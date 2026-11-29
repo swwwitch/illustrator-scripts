@@ -181,6 +181,7 @@ Adobe Illustratorでのデザイン制作に役立つスクリプト集です。
 - [選択した長方形を、左下隅・上辺中央・右下隅の 3 点を通る円弧に変換](readme-ja/RectangleToArc.md)
 - [角丸長方形の角の半径を変更](readme-ja/EditCornerRadius.md)
 - [テキストやオブジェクトの背面に図形を敷く](readme-ja/AddBackdrop.md)
+- [テキストやオブジェクトの背面に長方形を敷く](readme-ja/AddRectangleBackdrop.md)
 - [新聞の見出しのような画像を作る](readme-ja/ShimbunTitleMaker.md)
 - [波括弧（カーリーブラケット）をプレビューしながら作成](readme-ja/AiCurlyBracketMaker.md)
 - [ブレンドの作成と調整](readme-ja/BlendSp.md)
