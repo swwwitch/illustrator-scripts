@@ -11,7 +11,7 @@ Name=テキストやオブジェクトの背面に長方形を敷く
 Name[en]=Lay a rectangle behind text or objects
 Author=Masahiro Takano (@swwwitch)
 Target-App=Illustrator
-Version=1.0.0
+Version=1.1.0
 Release-Date=2026-11-29
 Tags=shape,シェイプ
 X-com.swwwitch-Script-Name=AddRectangleBackdrop
@@ -22,10 +22,10 @@ X-com.swwwitch-Source-URL=https://github.com/swwwitch/illustrator-scripts/blob/m
 Description-BEGIN
 [ja]
 選択したテキストやオブジェクトの背面に、長方形（角丸・ピル形状・正方形も可）を敷きます。
-既存の背面図形を一緒に選んでいれば、置き換えます。
+テキストの天地は、ディセンダーを除くか含むかを選べます。
 [en]
 Lays a rectangle (optionally rounded, pill-shaped or square) behind the selected text or objects.
-When an existing backdrop is selected too, the script replaces it.
+The text height can exclude or include descenders.
 Description-END
 SCRIPTMETA-END
 */
@@ -1840,6 +1840,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         kind: 'fill',             /* 'fill' | 'stroke' */
         strokeWidth: '1',
         colorMode: 'black',       /* 'text' | 'black' | 'white' | 'cmyk' */
+        heightBasis: 'hhh',       /* 'hhh' | 'hyhy' */
         cmykC: '0',
         cmykM: '0',
         cmykY: '0',
@@ -2806,6 +2807,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             margin:   { ja: "マージン", en: "Margin" },
             round:    { ja: "角丸", en: "Rounded Corners" },
             grouping: { ja: "グループ", en: "Group" },
+            heightBasis: { ja: "テキストの天地", en: "Text Height" },
             offset:   { ja: "位置の調整", en: "Offset" },
             fillStroke: { ja: "塗りと線", en: "Fill & Stroke" },
             color:    { ja: "カラー", en: "Color" }
@@ -2822,7 +2824,9 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             textColor:    { ja: "文字の色", en: "Text Color" },
             black:        { ja: "ブラック", en: "Black" },
             white:        { ja: "ホワイト", en: "White" },
-            cmyk:         { ja: "CMYK", en: "CMYK" }
+            cmyk:         { ja: "CMYK", en: "CMYK" },
+            hhh:          { ja: "ディセンダーを除く", en: "Exclude Descenders" },
+            hyhy:         { ja: "ディセンダーを含む", en: "Include Descenders" }
         },
         checkbox: {
             square:        { ja: "正方形", en: "Square" },
@@ -2843,6 +2847,14 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
                 en: "Rounds the corners of the backdrop. The field on the right sets the radius."
             },
             pill:          { ja: "左右の端を半円にして、丸いピル型にします。", en: "Rounds both ends into a pill shape." },
+            hhh: {
+                ja: "欧文を「H」に置き換えて測り、ベースラインからキャップハイトまでを天地にします。",
+                en: "Measures with Latin letters replaced by \"H\"; the height runs from the baseline to the cap height."
+            },
+            hyhy: {
+                ja: "欧文を「H」と「y」に置き換えて測り、ディセンダーからキャップハイトまでを天地にします。",
+                en: "Measures with Latin letters replaced by \"H\" and \"y\"; the height runs from the descender to the cap height."
+            },
             groupWithText: {
                 ja: "背景と対象のテキスト（テキストが無いときは選択の先頭のオブジェクト）を1つのグループにまとめます。",
                 en: "Groups the backdrop with the text (or, without text, the frontmost selected object)."
@@ -3824,6 +3836,22 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     }
 
     /**
+     * テキストの天地パネル（ディセンダーを除く／含む）を追加する
+     * @param {Group} parentColumn - 追加先の列
+     * @param {Object} dialogControls - コントロールの格納先
+     * @returns {void}
+     */
+    function addHeightBasisPanel(parentColumn, dialogControls) {
+        dialogControls.heightBasisPanel = addPanel(parentColumn, getLabel("panel.heightBasis"), null, 6);
+        dialogControls.rbHeightHHH = dialogControls.heightBasisPanel.add('radiobutton', undefined, getLabel("radio.hhh"));
+        dialogControls.rbHeightHHH.helpTip = getLabel("tooltip.hhh");
+        dialogControls.rbHeightHyHy = dialogControls.heightBasisPanel.add('radiobutton', undefined, getLabel("radio.hyhy"));
+        dialogControls.rbHeightHyHy.helpTip = getLabel("tooltip.hyhy");
+        dialogControls.rbHeightHHH.value = true;
+        dialogControls.heightBasisRadios = { hhh: dialogControls.rbHeightHHH, hyhy: dialogControls.rbHeightHyHy };
+    }
+
+    /**
      * グループパネルを追加する
      * @param {Group} parentColumn - 追加先の列
      * @param {Object} dialogControls - コントロールの格納先
@@ -3969,6 +3997,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         var leftColumn = addColumnGroup(columnsRow, ['fill', 'top']);
         var rightColumn = addColumnGroup(columnsRow, ['fill', 'top']);
 
+        addHeightBasisPanel(leftColumn, dialogControls);
         addMarginPanel(leftColumn, dialogControls, rulerUnit);
         addRoundPanel(leftColumn, dialogControls, rulerUnit);
         addGroupingPanel(leftColumn, dialogControls);
@@ -4112,6 +4141,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         dialogState.marginLink = !!dialogControls.marginLinkToggle.value;
         dialogState.kind = getSelectedRadioKey(dialogControls.fillStrokeRadios, 'fill');
         dialogState.colorMode = getSelectedRadioKey(dialogControls.colorRadios, 'black');
+        dialogState.heightBasis = getSelectedRadioKey(dialogControls.heightBasisRadios, 'hhh');
         dialogState._hasSaved = true;
         settingsStore.save(dialogState);
     }
@@ -4135,6 +4165,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         setLinkToggleValue(dialogControls.marginLinkToggle, !!dialogState.marginLink);
         selectRadioKey(dialogControls.fillStrokeRadios, dialogState.kind, 'fill');
         selectRadioKey(dialogControls.colorRadios, dialogState.colorMode, 'black');
+        selectRadioKey(dialogControls.heightBasisRadios, dialogState.heightBasis, 'hhh');
         dialogControls.lastRoundRadius = readFieldNumber(dialogControls.roundInput, 0);
     }
 
@@ -4143,31 +4174,46 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     // =========================================
 
     /**
-     * テキストの見た目の境界を測る（結果は控えて使い回す）
-     * - 左右と大きさ：字形の外形
-     * - 天地の中心：欧文を「H」に置き換えて測ったベースライン〜キャップハイトの中心（アセンダー・ディセンダーの有無でずれない）
+     * テキストの見た目の境界を測る（結果は天地の基準ごとに控えて使い回す）
+     * - 左右：字形の外形
+     * - 天地：欧文を置き換えて測った範囲（"hhh" はベースライン〜キャップハイト、"hyhy" はディセンダー〜キャップハイト）。
+     *   文字の中身（小文字・g や y の有無）によらず天地がそろう。縦組み・欧文の無いテキスト・置き換えで折り返しが変わるときは字形の外形
      * @param {Object} targetContext - 対象の情報
+     * @param {string} heightBasis - 天地の基準（"hhh" / "hyhy"）
      * @returns {{left: number, top: number, right: number, bottom: number, w: number, h: number}} 矩形情報
      */
-    function measureTextVisualBounds(targetContext) {
-        if (targetContext.textVisualRect) return targetContext.textVisualRect;
+    function measureTextVisualBounds(targetContext, heightBasis) {
+        var cachedRect = targetContext.textVisualRects[heightBasis];
+        if (cachedRect) return cachedRect;
         var textItem = targetContext.textItem;
         var glyphBounds = getGlyphBounds(textItem);
+        var visualRect;
         if (!glyphBounds) {
             /* 字形が無いときはフレームの境界 / Fall back to the frame bounds */
-            targetContext.textVisualRect = boundsToRect(textItem.geometricBounds);
-            return targetContext.textVisualRect;
+            visualRect = boundsToRect(textItem.geometricBounds);
+        } else {
+            var verticalBounds = isVerticalText(textItem) ? null : getReplacedHeightBounds(textItem, heightBasis);
+            if (verticalBounds) glyphBounds = [glyphBounds[0], verticalBounds[1], glyphBounds[2], verticalBounds[3]];
+            visualRect = boundsToRect(glyphBounds);
         }
-        var glyphRect = boundsToRect(glyphBounds);
-        var capBounds = isVerticalText(textItem) ? null : getCapHeightBounds(textItem);
-        if (capBounds) {
-            /* 大きさは字形のまま、天地の中心だけキャップハイトの範囲に合わせる / Keep the glyph size; center it on the cap-height range */
-            var capCenterY = (capBounds[1] + capBounds[3]) / 2;
-            glyphRect.top = capCenterY + glyphRect.h / 2;
-            glyphRect.bottom = capCenterY - glyphRect.h / 2;
-        }
-        targetContext.textVisualRect = glyphRect;
-        return targetContext.textVisualRect;
+        targetContext.textVisualRects[heightBasis] = visualRect;
+        return visualRect;
+    }
+
+    /**
+     * 欧文を置き換えて測った天地の範囲を返す
+     * - "hhh"：すべて「H」（上端はキャップハイト、下端はベースライン）
+     * - "hyhy"：上端は「H」、下端は「y」で測る（ディセンダーまで）。1文字や1行でも両方そろうよう、別々に置き換えて測る
+     * @param {TextFrame} textFrame - 対象のテキスト
+     * @param {string} heightBasis - 天地の基準（"hhh" / "hyhy"）
+     * @returns {number[]|null} [左, 上, 右, 下]。測れないときは null
+     */
+    function getReplacedHeightBounds(textFrame, heightBasis) {
+        var capBounds = getReplacedGlyphBounds(textFrame, "H");
+        if (!capBounds || heightBasis !== "hyhy") return capBounds;
+        var descenderBounds = getReplacedGlyphBounds(textFrame, "y");
+        if (!descenderBounds) return null;
+        return [capBounds[0], capBounds[1], capBounds[2], descenderBounds[3]];
     }
 
     /**
@@ -4192,12 +4238,12 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     }
 
     /**
-     * 欧文の文字をすべて「H」に置き換えた複製で、ベースラインからキャップハイトまでの範囲を返す
-     * （アセンダー・ディセンダーの有無で天地の中心がずれないようにする）
+     * 欧文の文字をすべて指定の1文字に置き換えた複製で、字形の範囲を返す（「H」でキャップハイト、「y」でディセンダーを測る）
      * @param {TextFrame} textFrame - 対象のテキスト
+     * @param {string} replacementChar - 置き換える文字
      * @returns {number[]|null} [左, 上, 右, 下]。欧文が無い、置き換えで行数が変わった、字形が無いときは null
      */
-    function getCapHeightBounds(textFrame) {
+    function getReplacedGlyphBounds(textFrame, replacementChar) {
         var text = textFrame.contents;
         var duplicateFrame = textFrame.duplicate();
         var outlineGroup = null;
@@ -4208,7 +4254,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             /* characters の番号は contents と1対1 / character indices match contents one to one */
             for (var i = 0; i < text.length; i++) {
                 if (!isCapHeightTarget(text.charCodeAt(i))) continue;
-                duplicateFrame.characters[i].contents = "H";
+                duplicateFrame.characters[i].contents = replacementChar;
                 replacedCount++;
             }
             /* エリア内文字で折り返しが変わったら使わない / Skip when area text rewraps */
@@ -4226,7 +4272,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     }
 
     /**
-     * 「H」に置き換えて天地を測る文字か（空白・改行・和文・絵文字は除く）
+     * 置き換えて天地を測る文字か（空白・改行・和文・絵文字は除く）
      * @param {number} charCode - 文字コード
      * @returns {boolean} 置き換える文字なら true
      */
@@ -4235,7 +4281,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     }
 
     /**
-     * 縦組みのテキストか（縦組みはキャップハイトで天地を合わせない）
+     * 縦組みのテキストか（縦組みは置き換えて天地を測らない）
      * @param {TextFrame} textFrame - 対象のテキスト
      * @returns {boolean} 縦組みなら true
      */
@@ -4274,7 +4320,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
      */
     function measureBaseRect(dialogControls, targetContext) {
         if (!targetContext.isTextMode) return measureSelectionRect(targetContext);
-        return measureTextVisualBounds(targetContext);
+        return measureTextVisualBounds(targetContext, getSelectedRadioKey(dialogControls.heightBasisRadios, 'hhh'));
     }
 
     /**
@@ -4284,7 +4330,9 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
      * @returns {void}
      */
     function applyDefaultsFromTarget(dialogControls, targetContext) {
-        var baseRect = targetContext.isTextMode ? measureTextVisualBounds(targetContext) : measureSelectionRect(targetContext);
+        var baseRect = targetContext.isTextMode
+            ? measureTextVisualBounds(targetContext, getSelectedRadioKey(dialogControls.heightBasisRadios, 'hhh'))
+            : measureSelectionRect(targetContext);
         var shortSide = Math.min(Math.abs(baseRect.w), Math.abs(baseRect.h));
         if (!isFinite(shortSide) || shortSide <= 0) return;
 
@@ -4587,7 +4635,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             targetItem: textItem || backdropMatch.target || selectionItems[0],
             existingBackdrop: backdropMatch.backdrop,
             enclosingGroup: backdropMatch.enclosingGroup,
-            textVisualRect: null
+            textVisualRects: {} /* 天地の基準ごとの計測結果 / measured rects per height basis */
         };
     }
 
@@ -4599,9 +4647,10 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
      */
     function adjustDialogForTarget(dialogControls, targetContext) {
         if (!targetContext.isTextMode) {
-            /* テキストが無いときは「テキストカラー」を使わない / No text color without text */
+            /* テキストが無いときは「テキストカラー」と「テキストの天地」を使わない / No text color or text height without text */
             if (dialogControls.rbTextColor.value) selectRadioKey(dialogControls.colorRadios, 'black', 'black');
             dialogControls.rbTextColor.enabled = false;
+            dialogControls.heightBasisPanel.enabled = false;
         }
     }
 
@@ -4649,6 +4698,16 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             syncRoundInput(dialogControls);
             updatePreview();
         };
+    }
+
+    /**
+     * テキストの天地（ディセンダーを除く／含む）のイベントをつなぐ
+     * @param {Object} dialogControls - コントロール
+     * @param {Function} updatePreview - プレビューを更新する処理
+     * @returns {void}
+     */
+    function bindHeightBasisEvents(dialogControls, updatePreview) {
+        for (var basisKey in dialogControls.heightBasisRadios) dialogControls.heightBasisRadios[basisKey].onClick = updatePreview;
     }
 
     /**
@@ -4705,6 +4764,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
      * @returns {void}
      */
     function bindDialogEvents(dialogControls, updatePreview) {
+        bindHeightBasisEvents(dialogControls, updatePreview);
         bindMarginEvents(dialogControls, updatePreview);
         bindRoundEvents(dialogControls, updatePreview);
         bindGroupingEvents(dialogControls, updatePreview);

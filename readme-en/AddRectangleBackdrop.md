@@ -12,6 +12,8 @@
 
 Lays a rectangle behind the selected text or objects. It can also be rounded, pill-shaped or square.
 
+The text height can exclude or include descenders (the parts of g, y, … below the baseline). Whatever the letters, text in the same style gets a rectangle of the same height.
+
 This is [Lay a shape behind text or objects](AddBackdrop.md) (AddBackdrop) without the circle, superellipse, Scale and Opacity, leaving rectangles only.
 
 ### Features
@@ -19,7 +21,7 @@ This is [Lay a shape behind text or objects](AddBackdrop.md) (AddBackdrop) witho
 - Margins (vertical / horizontal), a square option, rounded corners and a pill shape
 - Fill or stroke, and color (text color / black / white / CMYK)
 - Groups the backdrop with the text, or knocks the text out with Exclude
-- Text is centered vertically on its baseline-to-cap-height range, so descenders (g, y, …) do not shift it
+- The text height is either Exclude Descenders (baseline to cap height) or Include Descenders (descender to cap height), so it stays the same whatever the letters (lowercase, g, y, …)
 - Live preview while the dialog is open; OK commits everything as a single undo step
 - Settings are remembered until Illustrator quits
 
@@ -36,8 +38,9 @@ This is [Lay a shape behind text or objects](AddBackdrop.md) (AddBackdrop) witho
 
 **Size and position**
 
-- The width and size come from the glyph outlines of the text, as if it were outlined.
-- The vertical center is the middle of the baseline-to-cap-height range, measured with Latin letters replaced by "H". Vertical text and Japanese-only text use the center of the glyph outlines.
+- The width comes from the glyph outlines of the text, as if it were outlined.
+- The height is measured with Latin letters replaced: Exclude Descenders replaces them all with "H" (baseline to cap height); Include Descenders uses "H" and "y" (descender to cap height).
+- Vertical text, text without Latin letters, and area text that rewraps when replaced use the glyph outlines.
 
 **Replacing an existing backdrop**
 
@@ -50,6 +53,7 @@ With either of these selections, the script treats the shape as the existing bac
 
 | Option | What it does |
 | --- | --- |
+| Text Height | Exclude Descenders: the height runs from the baseline to the cap height (default). Include Descenders: from the descender to the cap height. Unavailable without text |
 | Margin: Vertical / Horizontal | Space added above/below and left/right of the base bounds. Defaults to a quarter of the short side on first use |
 | Margin: Link (link icon) | Uses the vertical value for the horizontal margin too |
 | Margin: Square | Makes a square whose side is the padded long side |
@@ -81,4 +85,5 @@ The stepper buttons (∧∨) to the left of each number field work the same way 
 
 ### Update History
 
+- v1.1.0 (2026-11-29) Added Exclude Descenders / Include Descenders under Text Height. The text height is now the measured range itself (it used to set only the center, keeping the glyph height)
 - v1.0.0 (2026-11-29) New script: AddBackdrop v1.7.13 without the circle, superellipse, Scale and Opacity, leaving rectangles only
