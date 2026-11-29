@@ -92,6 +92,7 @@ https://note.com/dtp_tranist/n/na8af4a7016ad
 
 ### Update History
 
+- v1.8.1 (2026-11-29) With Pill Shape on, the Round Corners checkbox is now dimmed along with its field
 - v1.8.0 (2026-11-29) Added Text Height (Exclude Descenders / Include Descenders); the height is now the range measured with Latin letters replaced. Include Descenders is picked automatically when the selected text has g, j, p, q, y or the like. Added Multiple Texts (Apply to Each / Apply as Group) for two or more selected texts. The rounded-corner checkbox now has a Round Corners label, and the corner radius no longer accepts negative values
 - v1.7.13 (2026-11-29) Text is now centered vertically on the baseline-to-cap-height range, measured with Latin letters replaced by "H", so descenders and ascenders (g, y, …) no longer shift the shape up or down (vertical text and Japanese-only text work as before)
 - v1.7.12 (2026-11-20) Clicking the script name and version at the bottom left opens About This Script (copy the script name, open the README and other links, show in Finder; shared part updated)

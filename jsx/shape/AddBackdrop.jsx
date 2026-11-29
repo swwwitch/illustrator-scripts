@@ -11,7 +11,7 @@ Name=テキストやオブジェクトの背面に図形を敷く
 Name[en]=Lay a shape behind text or objects
 Author=Masahiro Takano (@swwwitch)
 Target-App=Illustrator
-Version=1.8.0
+Version=1.8.1
 Release-Date=2025-12-23
 Tags=shape,シェイプ
 X-com.swwwitch-Script-Name=AddBackdrop
@@ -4531,11 +4531,13 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     }
 
     /**
-     * 角丸の数値欄の有効／無効を切り替える（ピル形状は半径が自動なので無効）
+     * 角丸のチェックボックスと数値欄の有効／無効を切り替える（ピル形状は半径が自動なので両方とも無効）
      * @param {Object} dialogControls - コントロール
      * @returns {void}
      */
     function syncRoundInput(dialogControls) {
+        /* ピル形状は半径が自動なので、［角丸］のチェックボックスごと無効にする / The pill sets its own radius, so dim the whole Round Corners row */
+        dialogControls.cbRoundEnable.enabled = !dialogControls.cbPill.value;
         if (dialogControls.cbPill.value) {
             setNumberFieldEnabled(dialogControls.roundInput, false);
             return;

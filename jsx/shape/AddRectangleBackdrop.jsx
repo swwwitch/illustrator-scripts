@@ -11,7 +11,7 @@ Name=テキストやオブジェクトの背面に長方形を敷く
 Name[en]=Lay a rectangle behind text or objects
 Author=Masahiro Takano (@swwwitch)
 Target-App=Illustrator
-Version=1.2.0
+Version=1.3.0
 Release-Date=2026-11-29
 Tags=shape,シェイプ
 X-com.swwwitch-Script-Name=AddRectangleBackdrop
@@ -92,6 +92,8 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     // =========================================
     var DEFAULT_MARGIN_DIVISOR    = 4;     /* マージンの初期値＝短辺÷この値 / Default margin = short side / this */
     var DEFAULT_ROUND_DIVISOR     = 5;     /* 角丸の初期値＝短辺÷この値 / Default corner radius = short side / this */
+    var PRESET_GRAY_K             = 40;    /* プリセットのグレー（K の濃度％） / Gray of the presets, K percent */
+    var PRESET_FALLBACK_ROUND_PT  = 4;     /* 角丸のプリセットで、半径が0のときに使う半径（pt） / Radius used by round presets when the field is 0 */
 
     // =========================================
     // レイアウト / Layout
@@ -181,6 +183,9 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     var UNIT_FIELD_CHARS         = 5;               /* 単位付きの数値欄（マージン・角丸・線幅）の文字数 / Characters of fields with a length unit */
     var CMYK_LABEL_WIDTH         = 22;              /* CMYK の項目名（「C :」）の幅 / Width of the CMYK plate labels */
     var CMYK_FIELD_SPACING       = 6;               /* CMYK 欄どうしの間隔 / Spacing between the CMYK fields */
+    var PRESET_BUTTON_WIDTH      = 48;              /* プリセットのボタンの幅 / Width of a preset button */
+    var PRESET_BUTTON_HEIGHT     = 30;              /* プリセットのボタンの高さ / Height of a preset button */
+    var PRESET_BUTTON_SPACING    = 4;               /* プリセットのボタンどうしの間隔 / Spacing between preset buttons */
 
     /**
      * 縦並びのパネルを追加する
@@ -1835,6 +1840,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         pill: false,
         groupWithText: true,
         exclude: false,
+        whiteText: false,
         offsetX: '0',
         offsetY: '0',
         kind: 'fill',             /* 'fill' | 'stroke' */
@@ -2810,6 +2816,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             grouping: { ja: "グループ", en: "Group" },
             heightBasis: { ja: "テキストの天地", en: "Text Height" },
             multiText: { ja: "複数のテキスト", en: "Multiple Texts" },
+            preset:    { ja: "プリセット", en: "Presets" },
             offset:   { ja: "位置の調整", en: "Offset" },
             fillStroke: { ja: "塗りと線", en: "Fill & Stroke" },
             color:    { ja: "カラー", en: "Color" }
@@ -2837,7 +2844,8 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             round:         { ja: "角丸", en: "Round Corners" },
             pill:          { ja: "ピル形状", en: "Pill Shape" },
             groupWithText: { ja: "テキストとグループ化", en: "Group with Text" },
-            exclude:       { ja: "中マド処理", en: "Exclude" }
+            exclude:       { ja: "中マド処理", en: "Exclude" },
+            whiteText:     { ja: "文字を白に", en: "White Text" }
         },
         tooltip: {
             marginV:       { ja: "対象の上下に足す余白です。", en: "Space added above and below the selection." },
@@ -2872,6 +2880,10 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
                 ja: "背景と対象のテキスト（テキストが無いときは選択の先頭のオブジェクト）を1つのグループにまとめます。",
                 en: "Groups the backdrop with the text (or, without text, the frontmost selected object)."
             },
+            whiteText: {
+                ja: "OK で、対象のテキストの文字の色を白にします。黒や濃い色の背景で使います。",
+                en: "On OK, changes the text color of the target text to white. Use it with a black or dark backdrop."
+            },
             exclude: {
                 ja: "背景と文字を「中マド」にして、文字部分を抜きます。グループ化と［文字の色］がオンになります。\nプレビューには表示されず、OK で適用されます。",
                 en: "Knocks the text out of the backdrop using Exclude. Turns on grouping and Text Color.\nNot shown in the preview; applied when you click OK."
@@ -2887,6 +2899,15 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             white:         { ja: "背景を白にします。", en: "Makes the backdrop white." },
             cmyk:          { ja: "背景の色をCMYKで指定します。", en: "Sets the backdrop color in CMYK." },
             cmykValue:     { ja: "この版の濃度（％）です。", en: "Ink percentage for this plate." },
+            presetStrokeRect:    { ja: "線・長方形（文字の色）", en: "Stroke, rectangle (text color)" },
+            presetGrayRect:      { ja: "グレーの塗り・長方形", en: "Gray fill, rectangle" },
+            presetBlackWhiteRect:  { ja: "黒の塗り・長方形（文字を白に）", en: "Black fill, rectangle (white text)" },
+            presetBlackWhiteRound: { ja: "黒の塗り・角丸（文字を白に）", en: "Black fill, rounded corners (white text)" },
+            presetBlackWhitePill:  { ja: "黒の塗り・ピル形状（文字を白に）", en: "Black fill, pill shape (white text)" },
+            presetStrokeRound:   { ja: "線・角丸（文字の色）", en: "Stroke, rounded corners (text color)" },
+            presetGrayRound:     { ja: "グレーの塗り・角丸", en: "Gray fill, rounded corners" },
+            presetStrokePill:    { ja: "線・ピル形状（文字の色）", en: "Stroke, pill shape (text color)" },
+            presetGrayPill:      { ja: "グレーの塗り・ピル形状", en: "Gray fill, pill shape" },
             transparencyGrid: {
                 ja: "透明グリッドの表示／非表示を切り替えます。白い背景の見え方を確かめるときに使います。",
                 en: "Toggles the transparency grid, which helps check a white backdrop."
@@ -3766,6 +3787,214 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     // ダイアログの位置と不透明度（再利用パーツ）ここまで / End of the reusable dialog position and opacity
 
     // =========================================
+    // プリセット / Presets
+    // =========================================
+
+    /* プリセットの定義。kind：塗り／線、color：text（文字の色）・black・gray（K の濃度 PRESET_GRAY_K の CMYK）、
+       corner：square（角なし）・round（角丸）・pill（ピル形状）、whiteText：文字の色を白にする
+       Preset definitions: fill or stroke, color, corner style, and whether to turn the text white */
+    var BACKDROP_PRESETS = [
+        { key: "presetStrokeRect",     kind: "stroke", color: "text",  corner: "square" },
+        { key: "presetStrokeRound",    kind: "stroke", color: "text",  corner: "round" },
+        { key: "presetStrokePill",     kind: "stroke", color: "text",  corner: "pill" },
+        { key: "presetGrayRect",       kind: "fill",   color: "gray",  corner: "square" },
+        { key: "presetGrayRound",      kind: "fill",   color: "gray",  corner: "round" },
+        { key: "presetGrayPill",       kind: "fill",   color: "gray",  corner: "pill" },
+        { key: "presetBlackWhiteRect", kind: "fill",   color: "black", corner: "square", whiteText: true },
+        { key: "presetBlackWhiteRound", kind: "fill",  color: "black", corner: "round",  whiteText: true },
+        { key: "presetBlackWhitePill", kind: "fill",   color: "black", corner: "pill",   whiteText: true }
+    ];
+    var PRESET_COLUMN_COUNT = 3; /* プリセットを何列に並べるか（行は線・グレー・黒、列は長方形・角丸・ピル形状） / Columns of the preset grid */
+
+    /**
+     * プリセットをダイアログの値に反映する（マージン・線幅・位置などはそのまま）
+     * @param {Object} dialogControls - コントロール
+     * @param {Object} preset - BACKDROP_PRESETS の要素
+     * @returns {void}
+     */
+    function applyPreset(dialogControls, preset) {
+        selectRadioKey(dialogControls.fillStrokeRadios, preset.kind, 'fill');
+
+        if (preset.color === 'gray') {
+            selectRadioKey(dialogControls.colorRadios, 'cmyk', 'black');
+            setFieldValue(dialogControls.cmykInputs.cmykC, 0);
+            setFieldValue(dialogControls.cmykInputs.cmykM, 0);
+            setFieldValue(dialogControls.cmykInputs.cmykY, 0);
+            setFieldValue(dialogControls.cmykInputs.cmykK, PRESET_GRAY_K);
+        } else {
+            /* テキストが無いときは［文字の色］が無効なのでブラック / Black when Text Color is unavailable */
+            selectRadioKey(dialogControls.colorRadios, dialogControls.rbTextColor.enabled ? 'text' : 'black', 'black');
+        }
+
+        dialogControls.cbSquare.value = false;
+        dialogControls.cbPill.value = (preset.corner === 'pill');
+        dialogControls.cbRoundEnable.value = (preset.corner === 'round');
+
+        dialogControls.cbExclude.value = false;
+        /* テキストが無いときは［文字を白に］が無効なので変えない / Leave White Text alone when it is unavailable */
+        if (dialogControls.cbWhiteText.enabled) dialogControls.cbWhiteText.value = !!preset.whiteText;
+
+        syncAllPanels(dialogControls);
+
+        /* 角丸なのに半径が0だと丸く見えないので、既定の半径を入れる / Give a visible radius when it is 0 */
+        if (preset.corner === 'round' && readLengthPoints(dialogControls.roundInput, 0) <= 0) {
+            setLengthPoints(dialogControls.roundInput, PRESET_FALLBACK_ROUND_PT);
+            dialogControls.lastRoundRadius = readFieldNumber(dialogControls.roundInput, 0);
+        }
+        redrawSteppersIn(dialogControls.dialog);
+    }
+
+    /**
+     * 角丸長方形のパスを作る（半径0なら長方形。円弧は折れ線で近似）
+     * @param {ScriptUIGraphics} iconGraphics - 描画先
+     * @param {number} left - 左端
+     * @param {number} top - 上端
+     * @param {number} width - 幅
+     * @param {number} height - 高さ
+     * @param {number} radius - 角の半径
+     * @returns {void}
+     */
+    function addRoundedRectPath(iconGraphics, left, top, width, height, radius) {
+        iconGraphics.newPath();
+        if (radius <= 0) {
+            iconGraphics.rectPath(left, top, width, height);
+            return;
+        }
+        var arcSteps = 6; /* 角1つを何本の線分で近似するか / segments per corner */
+        /* 角の中心と、その角の円弧の開始角度（度。右が0度、下が90度） / Corner centers and start angles */
+        var corners = [
+            [left + width - radius, top + height - radius, 0],
+            [left + radius, top + height - radius, 90],
+            [left + radius, top + radius, 180],
+            [left + width - radius, top + radius, 270]
+        ];
+        for (var i = 0; i < corners.length; i++) {
+            for (var k = 0; k <= arcSteps; k++) {
+                var angle = (corners[i][2] + 90 * k / arcSteps) * Math.PI / 180;
+                var pointX = corners[i][0] + radius * Math.cos(angle);
+                var pointY = corners[i][1] + radius * Math.sin(angle);
+                if (i === 0 && k === 0) iconGraphics.moveTo(pointX, pointY);
+                else iconGraphics.lineTo(pointX, pointY);
+            }
+        }
+        iconGraphics.closePath();
+    }
+
+    /**
+     * プリセットのボタンの絵を描く（背面図形の形と色に、文字を表す横棒を重ねる）
+     * @param {ScriptUIGraphics} iconGraphics - 描画先
+     * @param {Object} preset - BACKDROP_PRESETS の要素
+     * @param {boolean} isDimmed - 無効なら true
+     * @returns {void}
+     */
+    function drawPresetIcon(iconGraphics, preset, isDimmed) {
+        var shapeLeft = 7;
+        var shapeTop = 7;
+        var shapeWidth = PRESET_BUTTON_WIDTH - 14;
+        var shapeHeight = PRESET_BUTTON_HEIGHT - 14;
+        var cornerRadius = (preset.corner === 'pill') ? shapeHeight / 2 : ((preset.corner === 'round') ? 4 : 0);
+        var inkColor = isDimmed ? STEPPER_DIM_CHEVRON_COLOR : STEPPER_CHEVRON_COLOR;
+        var textColor = inkColor;
+
+        addRoundedRectPath(iconGraphics, shapeLeft, shapeTop, shapeWidth, shapeHeight, cornerRadius);
+        if (preset.kind === 'stroke') {
+            iconGraphics.strokePath(iconGraphics.newPen(iconGraphics.PenType.SOLID_COLOR, inkColor, 1.5));
+        } else {
+            var fillColor = (preset.color === 'gray') ? [0.62, 0.62, 0.62, isDimmed ? 0.35 : 1] : [0, 0, 0, isDimmed ? 0.35 : 1];
+            iconGraphics.fillPath(iconGraphics.newBrush(iconGraphics.BrushType.SOLID_COLOR, fillColor));
+            /* 文字を白にするプリセットは、文字を白で描く / White-text presets draw the text in white */
+            if (preset.whiteText) textColor = [1, 1, 1, isDimmed ? 0.5 : 1];
+            else textColor = [0, 0, 0, isDimmed ? 0.35 : 0.85];
+        }
+
+        /* 文字を表す横棒 / A bar standing for the text */
+        var barY = shapeTop + shapeHeight / 2;
+        iconGraphics.newPath();
+        iconGraphics.moveTo(shapeLeft + 7, barY);
+        iconGraphics.lineTo(shapeLeft + shapeWidth - 7, barY);
+        iconGraphics.strokePath(iconGraphics.newPen(iconGraphics.PenType.SOLID_COLOR, textColor, 2));
+    }
+
+    /**
+     * プリセットのボタンを1つ追加する（自作描画。押して離したときに onPick を呼ぶ）
+     * @param {Group} parentRow - 追加先の行
+     * @param {Object} preset - BACKDROP_PRESETS の要素
+     * @param {Function} onPick - 選んだときの処理（preset を渡す）
+     * @returns {Group} 追加したボタン
+     */
+    function addPresetButton(parentRow, preset, onPick) {
+        var presetButton = parentRow.add('group');
+        presetButton.margins = 0;
+        presetButton.preferredSize = [PRESET_BUTTON_WIDTH, PRESET_BUTTON_HEIGHT];
+        presetButton.minimumSize = [PRESET_BUTTON_WIDTH, PRESET_BUTTON_HEIGHT];
+        presetButton.maximumSize = [PRESET_BUTTON_WIDTH, PRESET_BUTTON_HEIGHT];
+        presetButton.helpTip = getLabel("tooltip." + preset.key);
+        presetButton.isPressed = false;
+
+        presetButton.onDraw = function () {
+            var buttonGraphics = presetButton.graphics;
+            /* 自作描画は自動でディムにならない。親の無効化も見る / Custom drawing is not dimmed automatically */
+            var isDimmed = !isStepperEnabledInTree(presetButton);
+            var backColor = isDimmed ? STEPPER_DIM_FILL_COLOR : (presetButton.isPressed ? STEPPER_PRESSED_COLOR : STEPPER_FILL_COLOR);
+            addRoundedRectPath(buttonGraphics, 0.5, 0.5, PRESET_BUTTON_WIDTH - 1, PRESET_BUTTON_HEIGHT - 1, 3);
+            buttonGraphics.fillPath(buttonGraphics.newBrush(buttonGraphics.BrushType.SOLID_COLOR, backColor));
+            addRoundedRectPath(buttonGraphics, 0.5, 0.5, PRESET_BUTTON_WIDTH - 1, PRESET_BUTTON_HEIGHT - 1, 3);
+            buttonGraphics.strokePath(buttonGraphics.newPen(buttonGraphics.PenType.SOLID_COLOR, isDimmed ? STEPPER_DIM_FRAME_COLOR : STEPPER_FRAME_COLOR, 1));
+            drawPresetIcon(buttonGraphics, preset, isDimmed);
+        };
+
+        /**
+         * 押下状態を変えて描き直す
+         * @param {boolean} isPressed - 押下中なら true
+         * @returns {void}
+         */
+        function repaint(isPressed) {
+            if (presetButton.isPressed === isPressed) return;
+            presetButton.isPressed = isPressed;
+            redrawStepperGroup(presetButton);
+        }
+        presetButton.addEventListener("mousedown", function () {
+            if (isStepperEnabledInTree(presetButton)) repaint(true);
+        });
+        presetButton.addEventListener("mouseup", function () {
+            if (!presetButton.isPressed) return;
+            repaint(false);
+            onPick(preset);
+        });
+        /* 押したまま外へ出たら選ばない / Leaving while pressed cancels the pick */
+        presetButton.addEventListener("mouseout", function () { repaint(false); });
+        return presetButton;
+    }
+
+    /**
+     * プリセットのパネルを追加する（右の列の上、ボタンを PRESET_COLUMN_COUNT 列の格子に並べる）
+     * @param {Group} parentColumn - 追加先の列
+     * @param {Object} dialogControls - コントロールの格納先（presetButtons と、選んだときの onPresetPick を使う）
+     * @returns {void}
+     */
+    function addPresetPanel(parentColumn, dialogControls) {
+        var presetPanel = addPanel(parentColumn, getLabel("panel.preset"), ['center', 'top']);
+        var presetGrid = presetPanel.add('group');
+        presetGrid.orientation = 'column';
+        presetGrid.alignChildren = ['left', 'top'];
+        presetGrid.spacing = PRESET_BUTTON_SPACING;
+        var presetRow = null;
+        dialogControls.presetButtons = [];
+        for (var i = 0; i < BACKDROP_PRESETS.length; i++) {
+            if (i % PRESET_COLUMN_COUNT === 0) {
+                presetRow = presetGrid.add('group');
+                presetRow.orientation = 'row';
+                presetRow.alignChildren = ['left', 'center'];
+                presetRow.spacing = PRESET_BUTTON_SPACING;
+            }
+            dialogControls.presetButtons.push(addPresetButton(presetRow, BACKDROP_PRESETS[i], function (preset) {
+                /* 切り替えたあとの処理は bindDialogEvents() で onPresetPick に入れる / The handler is set in the event wiring */
+                if (dialogControls.onPresetPick) dialogControls.onPresetPick(preset);
+            }));
+        }
+    }
+
+    // =========================================
     // ダイアログ / Dialog
     // =========================================
 
@@ -3905,16 +4134,20 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
      * @returns {void}
      */
     function addOffsetPanel(parentColumn, dialogControls, rulerUnit) {
-        var offsetPanel = addPanel(parentColumn, getLabel("panel.offset"));
+        var offsetPanel = addPanel(parentColumn, getLabel("panel.offset"), ['left', 'top']);
 
-        var offsetRow = offsetPanel.add('group');
-        offsetRow.orientation = 'row';
-        offsetRow.alignChildren = ['left', 'center'];
+        /* X と Y を縦に並べる / Stack X above Y */
+        var offsetXRow = offsetPanel.add('group');
+        offsetXRow.orientation = 'row';
+        offsetXRow.alignChildren = ['left', 'center'];
+        offsetXRow.add('statictext', undefined, labelText("fieldLabel.offsetX"));
+        dialogControls.offsetXInput = addLengthField(offsetXRow, 0, rulerUnit, getLabel("tooltip.offset"));
 
-        offsetRow.add('statictext', undefined, labelText("fieldLabel.offsetX"));
-        dialogControls.offsetXInput = addLengthField(offsetRow, 0, rulerUnit, getLabel("tooltip.offset"));
-        offsetRow.add('statictext', undefined, labelText("fieldLabel.offsetY"));
-        dialogControls.offsetYInput = addLengthField(offsetRow, 0, rulerUnit, getLabel("tooltip.offset"));
+        var offsetYRow = offsetPanel.add('group');
+        offsetYRow.orientation = 'row';
+        offsetYRow.alignChildren = ['left', 'center'];
+        offsetYRow.add('statictext', undefined, labelText("fieldLabel.offsetY"));
+        dialogControls.offsetYInput = addLengthField(offsetYRow, 0, rulerUnit, getLabel("tooltip.offset"));
     }
 
     /**
@@ -4006,6 +4239,9 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             cmykY: addCmykPlateField(yellowBlackRow, 'Y'),
             cmykK: addCmykPlateField(yellowBlackRow, 'K')
         };
+
+        dialogControls.cbWhiteText = colorPanel.add('checkbox', undefined, getLabel("checkbox.whiteText"));
+        dialogControls.cbWhiteText.helpTip = getLabel("tooltip.whiteText");
     }
 
     /**
@@ -4028,12 +4264,13 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         var rightColumn = addColumnGroup(columnsRow, ['fill', 'top']);
 
         addHeightBasisPanel(leftColumn, dialogControls);
+        addOffsetPanel(leftColumn, dialogControls, rulerUnit);
         addMarginPanel(leftColumn, dialogControls, rulerUnit);
         addRoundPanel(leftColumn, dialogControls, rulerUnit);
         addGroupingPanel(leftColumn, dialogControls);
 
+        addPresetPanel(rightColumn, dialogControls);
         addMultiTextPanel(rightColumn, dialogControls);
-        addOffsetPanel(rightColumn, dialogControls, rulerUnit);
         addFillStrokePanel(rightColumn, dialogControls, strokeUnit);
         addColorPanel(rightColumn, dialogControls);
 
@@ -4063,11 +4300,13 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     }
 
     /**
-     * 角丸の数値欄の有効／無効を切り替える（ピル形状は半径が自動なので無効）
+     * 角丸のチェックボックスと数値欄の有効／無効を切り替える（ピル形状は半径が自動なので両方とも無効）
      * @param {Object} dialogControls - コントロール
      * @returns {void}
      */
     function syncRoundInput(dialogControls) {
+        /* ピル形状は半径が自動なので、［角丸］のチェックボックスごと無効にする / The pill sets its own radius, so dim the whole Round Corners row */
+        dialogControls.cbRoundEnable.enabled = !dialogControls.cbPill.value;
         if (dialogControls.cbPill.value) {
             setNumberFieldEnabled(dialogControls.roundInput, false);
             return;
@@ -4150,7 +4389,8 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             roundEnable: dialogControls.cbRoundEnable,
             pill: dialogControls.cbPill,
             groupWithText: dialogControls.cbGroupWithText,
-            exclude: dialogControls.cbExclude
+            exclude: dialogControls.cbExclude,
+            whiteText: dialogControls.cbWhiteText
         };
     }
 
@@ -4768,6 +5008,8 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             /* テキストが無いときは「テキストカラー」と「テキストの天地」を使わない / No text color or text height without text */
             if (dialogControls.rbTextColor.value) selectRadioKey(dialogControls.colorRadios, 'black', 'black');
             dialogControls.rbTextColor.enabled = false;
+            dialogControls.cbWhiteText.value = false;
+            dialogControls.cbWhiteText.enabled = false;
             dialogControls.heightBasisPanel.enabled = false;
             dialogControls.multiTextPanel.enabled = false;
             return;
@@ -4878,7 +5120,17 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         bindNumberField(dialogControls.offsetXInput, updatePreview);
         bindNumberField(dialogControls.offsetYInput, updatePreview);
 
-        dialogControls.rbFill.onClick = dialogControls.rbStroke.onClick = function () {
+        dialogControls.rbFill.onClick = function () {
+            syncFillStroke(dialogControls);
+            updatePreview();
+        };
+        dialogControls.rbStroke.onClick = function () {
+            /* 線を選んだら、カラーを［文字の色］にする（テキストが無いときは無効なので変えない）
+               Choosing Stroke switches the color to Text Color (unless it is unavailable) */
+            if (dialogControls.rbTextColor.enabled) {
+                selectRadioKey(dialogControls.colorRadios, 'text', 'text');
+                syncColor(dialogControls);
+            }
             syncFillStroke(dialogControls);
             updatePreview();
         };
@@ -4890,6 +5142,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         };
         for (var colorKey in dialogControls.colorRadios) dialogControls.colorRadios[colorKey].onClick = onColorChanged;
         for (var plateKey in dialogControls.cmykInputs) bindNumberField(dialogControls.cmykInputs[plateKey], updatePreview);
+        dialogControls.cbWhiteText.onClick = updatePreview;
     }
 
     /**
@@ -4899,12 +5152,52 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
      * @returns {void}
      */
     function bindDialogEvents(dialogControls, updatePreview) {
+        dialogControls.onPresetPick = function (preset) {
+            applyPreset(dialogControls, preset);
+            updatePreview();
+        };
         bindHeightBasisEvents(dialogControls, updatePreview);
         bindMultiTextEvents(dialogControls, updatePreview);
         bindMarginEvents(dialogControls, updatePreview);
         bindRoundEvents(dialogControls, updatePreview);
         bindGroupingEvents(dialogControls, updatePreview);
         bindAppearanceEvents(dialogControls, updatePreview);
+    }
+
+    /**
+     * 対象のテキストの文字の色を白にする（確定用）
+     * @param {Object} targetContext - 対象の情報
+     * @returns {void}
+     */
+    function makeTextWhite(targetContext) {
+        for (var i = 0; i < targetContext.textItems.length; i++) {
+            try {
+                targetContext.textItems[i].textRange.characterAttributes.fillColor = makeGrayColor(0);
+            } catch (e) {
+                logDebug('makeTextWhite failed: ' + e);
+            }
+        }
+    }
+
+    /**
+     * プレビュー用：白くした複製を元のテキストの前に置き、元のテキストを隠す（巻き戻しで複製を消し、元を表示に戻す）
+     * 複製は元を隠す前に作る（duplicate() は hidden を引き継ぐ）
+     * @param {Object} targetContext - 対象の情報
+     * @param {PreviewManager} previewManager - プレビューの管理役
+     * @returns {void}
+     */
+    function previewWhiteText(targetContext, previewManager) {
+        for (var i = 0; i < targetContext.textItems.length; i++) {
+            var sourceText = targetContext.textItems[i];
+            if (sourceText.hidden) continue;
+            var whiteCopy = previewManager.track(sourceText.duplicate(sourceText, ElementPlacement.PLACEBEFORE));
+            try {
+                whiteCopy.textRange.characterAttributes.fillColor = makeGrayColor(0);
+            } catch (e) {
+                logDebug('previewWhiteText failed: ' + e);
+            }
+            previewManager.hideItem(sourceText);
+        }
     }
 
     /**
@@ -4921,6 +5214,8 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         for (var i = 0; i < targetContexts.length; i++) {
             var backdropShape = createBackdrop(doc, dialogControls, targetContexts[i]);
             backdropShape = finalizeBackdropShape(doc, backdropShape, dialogControls, targetContexts[i]);
+            /* 背面図形が文字の色を使うことがあるので、色を付けたあとで白にする / Whiten after the backdrop has read the text color */
+            if (dialogControls.cbWhiteText.value) makeTextWhite(targetContexts[i]);
             var resultItem = placeBackdrop(backdropShape, targetContexts[i], dialogControls.cbGroupWithText.value);
             if (dialogControls.cbExclude.value) resultItem = applyExclude(doc, resultItem);
             resultItems.push(resultItem);
@@ -4971,7 +5266,10 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             previewManager.addStep(function () {
                 hideReplacedBackdrop(targetContext, previewManager);
                 var targetContexts = buildTargetContexts(targetContext, dialogControls);
-                for (var i = 0; i < targetContexts.length; i++) createBackdrop(doc, dialogControls, targetContexts[i], previewManager);
+                for (var i = 0; i < targetContexts.length; i++) {
+                    createBackdrop(doc, dialogControls, targetContexts[i], previewManager);
+                    if (dialogControls.cbWhiteText.value) previewWhiteText(targetContexts[i], previewManager);
+                }
             });
             saveDialogState(dialogControls);
         }

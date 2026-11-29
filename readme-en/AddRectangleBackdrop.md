@@ -18,6 +18,7 @@ This is [Lay a shape behind text or objects](AddBackdrop.md) (AddBackdrop) witho
 
 ### Features
 
+- One-click preset buttons for common looks (stroke, gray fill or black fill with white text × rectangle, rounded corners or pill: nine in all)
 - Margins (vertical / horizontal), a square option, rounded corners and a pill shape
 - Fill or stroke, and color (text color / black / white / CMYK)
 - Groups the backdrop with the text, or knocks the text out with Exclude
@@ -55,6 +56,7 @@ With either of these selections, the script treats the shape as the existing bac
 
 | Option | What it does |
 | --- | --- |
+| Presets | Each button sets fill or stroke, color, rounded corners / pill shape and White Text at once (Exclude is turned off; margins, stroke weight, offset and so on stay as they are). Three rows of three: from the top, stroke (text color) / gray fill (CMYK K40%) / black fill with white text; from the left, rectangle / rounded corners / pill |
 | Text Height | Exclude Descenders: the height runs from the baseline to the cap height. Include Descenders: from the descender to the cap height. Include Descenders is picked automatically when the selected text has g, j, p, q, y or the like, Exclude Descenders otherwise. Unavailable without text |
 | Multiple Texts | With two or more texts selected, choose Apply to Each or Apply as Group. A group backdrop goes behind the backmost text, and Group with Text groups all the texts |
 | Margin: Vertical / Horizontal | Space added above/below and left/right of the base bounds. Defaults to a quarter of the short side on first use |
@@ -65,8 +67,9 @@ With either of these selections, the script treats the shape as the existing bac
 | Group with Text | Groups the backdrop with the target |
 | Exclude | Knocks the text out with Live Pathfinder Exclude. Also turns on grouping and Text Color. Unavailable for strokes. Not shown in the preview; applied when you click OK |
 | Offset: X / Y | Nudges the shape, in ruler units |
-| Fill & Stroke | Fill or stroke the shape; set the weight for a stroke |
+| Fill & Stroke | Fill or stroke the shape; set the weight for a stroke. Choosing Stroke switches the color to Text Color |
 | Color | Text Color / Black / White / CMYK |
+| White Text | On OK, changes the text color of the target text to white. The preview shows a whitened copy. Unavailable without text |
 
 The Show Transparency Grid button toggles the transparency grid, handy for checking a white backdrop.
 
@@ -88,6 +91,8 @@ The stepper buttons (∧∨) to the left of each number field work the same way 
 
 ### Update History
 
+- v1.3.0 (2026-11-29) Added nine presets at the top of the right column in three rows of three (stroke, gray fill or black fill with white text × rectangle, rounded corners or pill). Choosing Stroke now switches the color to Text Color. Added White Text under Color
+- v1.2.1 (2026-11-29) With Pill Shape on, the Round Corners checkbox is now dimmed along with its field
 - v1.2.0 (2026-11-29) Include Descenders is now picked automatically when the selected text has g, j, p, q, y or the like. Added Multiple Texts (Apply to Each / Apply as Group) for two or more selected texts. The rounded-corner checkbox now has a Round Corners label, and the corner radius no longer accepts negative values
 - v1.1.0 (2026-11-29) Added Exclude Descenders / Include Descenders under Text Height. The text height is now the measured range itself (it used to set only the center, keeping the glyph height)
 - v1.0.0 (2026-11-29) New script: AddBackdrop v1.7.13 without the circle, superellipse, Scale and Opacity, leaving rectangles only
