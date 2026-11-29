@@ -11,11 +11,11 @@ Name=テキストやオブジェクトの背面に図形を敷く
 Name[en]=Lay a shape behind text or objects
 Author=Masahiro Takano (@swwwitch)
 Target-App=Illustrator
-Version=1.8.1
+Version=1.9.0
 Release-Date=2025-12-23
 Tags=shape,シェイプ
 X-com.swwwitch-Script-Name=AddBackdrop
-X-com.swwwitch-Updated=2026-11-29
+X-com.swwwitch-Updated=2026-11-30
 X-com.swwwitch-README-JA=https://github.com/swwwitch/illustrator-scripts/blob/master/readme-ja/AddBackdrop.md
 X-com.swwwitch-README-EN=https://github.com/swwwitch/illustrator-scripts/blob/master/readme-en/AddBackdrop.md
 X-com.swwwitch-Article-URL=https://note.com/dtp_tranist/n/na8af4a7016ad
@@ -3866,6 +3866,29 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     }
 
     /**
+     * 選んだグループのうち、テキストと背面図形をまとめたグループ（前回の結果）から、置き換える背面図形を集める
+     * - グループの直下にテキストが1つ以上あり、テキスト以外のオブジェクトがあるもの。テキスト以外の最初のオブジェクトを背面図形とみなす
+     * @param {PageItem[]} selectionItems - 選択オブジェクト
+     * @returns {Object[]} {backdrop: 背面図形, enclosingGroup: グループ} の配列
+     */
+    function findGroupedBackdrops(selectionItems) {
+        var matches = [];
+        for (var i = 0; i < selectionItems.length; i++) {
+            var groupItem = selectionItems[i];
+            if (groupItem.typename !== 'GroupItem') continue;
+            var hasText = false;
+            var backdropItem = null;
+            for (var j = 0; j < groupItem.pageItems.length; j++) {
+                var childItem = groupItem.pageItems[j];
+                if (childItem.typename === 'TextFrame') hasText = true;
+                else if (!backdropItem) backdropItem = childItem;
+            }
+            if (hasText && backdropItem) matches.push({ backdrop: backdropItem, enclosingGroup: groupItem });
+        }
+        return matches;
+    }
+
+    /**
      * グループ内から形状判定に使う最初のパスを探す
      * @param {GroupItem} group - 対象グループ
      * @returns {PathItem|null} 見つかったパス
@@ -5221,33 +5244,38 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     // =========================================
 
     /**
-     * プレビュー用：既存の背面図形を隠す（グループは解除せず、背面図形だけを隠す。巻き戻しで表示に戻る）
+     * プレビュー用：既存の背面図形をすべて隠す（グループは解除せず、背面図形だけを隠す。巻き戻しで表示に戻る）
      * @param {Object} targetContext - 対象の情報
      * @param {PreviewManager} previewManager - プレビューの管理役
      * @returns {void}
      */
     function hideReplacedBackdrop(targetContext, previewManager) {
-        if (targetContext.existingBackdrop) previewManager.hideItem(targetContext.existingBackdrop);
+        for (var i = 0; i < targetContext.replacements.length; i++) previewManager.hideItem(targetContext.replacements[i].backdrop);
     }
 
     /**
-     * 確定用：既存の背面図形を削除する（グループは中身を出してから削除）
+     * 確定用：既存の背面図形をすべて削除する（グループは中身を出してから削除）
      * @param {Object} targetContext - 対象の情報
      * @returns {void}
      */
     function removeReplacedBackdrop(targetContext) {
-        if (targetContext.enclosingGroup) {
-            try {
-                releaseGroupChildren(targetContext.enclosingGroup, targetContext.existingBackdrop);
-            } catch (e) {
-                logDebug('removeReplacedBackdrop ungroup failed: ' + e);
+        for (var i = 0; i < targetContext.replacements.length; i++) {
+            var replacement = targetContext.replacements[i];
+            if (replacement.enclosingGroup) {
+                try {
+                    releaseGroupChildren(replacement.enclosingGroup, replacement.backdrop);
+                } catch (e) {
+                    logDebug('removeReplacedBackdrop ungroup failed: ' + e);
+                }
             }
+            safeRemove(replacement.backdrop, 'existingBackdrop');
+            safeRemove(replacement.enclosingGroup, 'enclosingGroup');
         }
-        safeRemove(targetContext.existingBackdrop, 'existingBackdrop');
-        safeRemove(targetContext.enclosingGroup, 'enclosingGroup');
+        targetContext.replacements = [];
         targetContext.existingBackdrop = null;
         targetContext.enclosingGroup = null;
     }
+
 
     // =========================================
     // メイン処理 / Main
@@ -5262,6 +5290,10 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         var textItems = collectSelectionTextFrames(selectionItems);
         var textItem = textItems[0] || null;
         var backdropMatch = findExistingBackdrop(selectionItems, textItem);
+        /* 置き換える既存の背面図形。グループを複数選んだときは、グループごとの背面図形をすべて置き換える
+           Backdrops to replace; with several groups selected, every group's backdrop is replaced */
+        var replacements = (selectionItems.length >= 2) ? findGroupedBackdrops(selectionItems) : [];
+        if (backdropMatch.backdrop) replacements.push({ backdrop: backdropMatch.backdrop, enclosingGroup: backdropMatch.enclosingGroup });
         return {
             selectionItems: selectionItems,
             textItem: textItem,
@@ -5269,8 +5301,10 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             isTextMode: !!textItem,
             /* テキストが無いときは、グループなど選択の先頭を配置の基準にする / Without text, the first selected item is the anchor */
             targetItem: textItem || backdropMatch.target || selectionItems[0],
-            existingBackdrop: backdropMatch.backdrop,
-            enclosingGroup: backdropMatch.enclosingGroup,
+            /* 形状の判定（AddBackdrop）や範囲の計測から外す背面図形は、最初の1つ / The first one is used for shape detection and excluded from measuring */
+            existingBackdrop: replacements.length ? replacements[0].backdrop : null,
+            enclosingGroup: replacements.length ? replacements[0].enclosingGroup : null,
+            replacements: replacements,
             textVisualRects: {}, /* 天地の基準ごとの計測結果 / measured rects per height basis */
             textRectCaches: [] /* テキストを2つ以上選んだとき、テキストごとの計測結果 / per-text measured rects for multiple texts */
         };

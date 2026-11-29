@@ -11,11 +11,11 @@ Name=テキストやオブジェクトの背面に長方形を敷く
 Name[en]=Lay a rectangle behind text or objects
 Author=Masahiro Takano (@swwwitch)
 Target-App=Illustrator
-Version=1.3.0
+Version=1.5.0
 Release-Date=2026-11-29
 Tags=shape,シェイプ
 X-com.swwwitch-Script-Name=AddRectangleBackdrop
-X-com.swwwitch-Updated=2026-11-29
+X-com.swwwitch-Updated=2026-11-30
 X-com.swwwitch-README-JA=https://github.com/swwwitch/illustrator-scripts/blob/master/readme-ja/AddRectangleBackdrop.md
 X-com.swwwitch-README-EN=https://github.com/swwwitch/illustrator-scripts/blob/master/readme-en/AddRectangleBackdrop.md
 X-com.swwwitch-Source-URL=https://github.com/swwwitch/illustrator-scripts/blob/master/jsx/shape/AddRectangleBackdrop.jsx
@@ -185,6 +185,8 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     var CMYK_FIELD_SPACING       = 6;               /* CMYK 欄どうしの間隔 / Spacing between the CMYK fields */
     var PRESET_BUTTON_WIDTH      = 48;              /* プリセットのボタンの幅 / Width of a preset button */
     var PRESET_BUTTON_HEIGHT     = 30;              /* プリセットのボタンの高さ / Height of a preset button */
+    var UNIFORM_SQUARE_INDENT    = 18;              /* ［大きさを揃える］の字下げ / Indent of Match Sizes under Square */
+    var UNIFORM_SQUARE_SPACING   = 2;               /* ［正方形］と［大きさを揃える］の間隔 / Gap between Square and Match Sizes */
     var PRESET_BUTTON_SPACING    = 4;               /* プリセットのボタンどうしの間隔 / Spacing between preset buttons */
 
     /**
@@ -1835,6 +1837,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         marginH: '0',
         marginLink: true,
         marginSquare: false,
+        uniformSquare: false,
         roundEnable: false,
         roundValue: '2',
         pill: false,
@@ -2841,6 +2844,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         },
         checkbox: {
             square:        { ja: "正方形", en: "Square" },
+            uniformSquare: { ja: "大きさを揃える", en: "Match Sizes" },
             round:         { ja: "角丸", en: "Round Corners" },
             pill:          { ja: "ピル形状", en: "Pill Shape" },
             groupWithText: { ja: "テキストとグループ化", en: "Group with Text" },
@@ -2855,6 +2859,10 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
                 en: "Uses the same value for the vertical and horizontal margins."
             },
             square:        { ja: "背景を正方形にします。", en: "Makes the backdrop a square." },
+            uniformSquare: {
+                ja: "テキストを複数選んで［それぞれに適用］で正方形を作るとき、いちばん大きい正方形に大きさを揃えます。",
+                en: "When making a square for each of several texts (Apply to Each), matches every square to the largest one."
+            },
             round: {
                 ja: "背景の角を丸めます。半径は右の欄で指定します。",
                 en: "Rounds the corners of the backdrop. The field on the right sets the radius."
@@ -3571,6 +3579,29 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         return backdropMatch;
     }
 
+    /**
+     * 選んだグループのうち、テキストと背面図形をまとめたグループ（前回の結果）から、置き換える背面図形を集める
+     * - グループの直下にテキストが1つ以上あり、テキスト以外のオブジェクトがあるもの。テキスト以外の最初のオブジェクトを背面図形とみなす
+     * @param {PageItem[]} selectionItems - 選択オブジェクト
+     * @returns {Object[]} {backdrop: 背面図形, enclosingGroup: グループ} の配列
+     */
+    function findGroupedBackdrops(selectionItems) {
+        var matches = [];
+        for (var i = 0; i < selectionItems.length; i++) {
+            var groupItem = selectionItems[i];
+            if (groupItem.typename !== 'GroupItem') continue;
+            var hasText = false;
+            var backdropItem = null;
+            for (var j = 0; j < groupItem.pageItems.length; j++) {
+                var childItem = groupItem.pageItems[j];
+                if (childItem.typename === 'TextFrame') hasText = true;
+                else if (!backdropItem) backdropItem = childItem;
+            }
+            if (hasText && backdropItem) matches.push({ backdrop: backdropItem, enclosingGroup: groupItem });
+        }
+        return matches;
+    }
+
     // =========================================
     // プレビュー / Preview
     // =========================================
@@ -4046,8 +4077,20 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         });
         dialogControls.marginLinkToggle.helpTip = getLabel("tooltip.marginLink");
 
-        dialogControls.cbSquare = dialogControls.marginPanel.add('checkbox', undefined, getLabel("checkbox.square"));
+        /* ［正方形］と［大きさを揃える］は、パネルの間隔より詰めて並べる / Keep Square and Match Sizes closer than the panel spacing */
+        var squareGroup = dialogControls.marginPanel.add('group');
+        squareGroup.orientation = 'column';
+        squareGroup.alignChildren = ['left', 'top'];
+        squareGroup.spacing = UNIFORM_SQUARE_SPACING;
+        squareGroup.margins = 0;
+        dialogControls.cbSquare = squareGroup.add('checkbox', undefined, getLabel("checkbox.square"));
         dialogControls.cbSquare.helpTip = getLabel("tooltip.square");
+
+        /* ［正方形］の下に字下げして置く / Indented under Square */
+        var uniformSquareRow = squareGroup.add('group');
+        uniformSquareRow.margins = [UNIFORM_SQUARE_INDENT, 0, 0, 0];
+        dialogControls.cbUniformSquare = uniformSquareRow.add('checkbox', undefined, getLabel("checkbox.uniformSquare"));
+        dialogControls.cbUniformSquare.helpTip = getLabel("tooltip.uniformSquare");
     }
 
     /**
@@ -4354,6 +4397,16 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         syncFillStroke(dialogControls);
         syncMarginLink(dialogControls);
         syncRoundInput(dialogControls);
+        syncUniformSquare(dialogControls);
+    }
+
+    /**
+     * ［大きさを揃える］は、正方形がオンで、テキストが2つ以上・［それぞれに適用］のときだけ有効にする
+     * @param {Object} dialogControls - コントロール（hasMultipleTexts は adjustDialogForTarget() が入れる）
+     * @returns {void}
+     */
+    function syncUniformSquare(dialogControls) {
+        dialogControls.cbUniformSquare.enabled = dialogControls.cbSquare.value && !!dialogControls.hasMultipleTexts && dialogControls.rbMultiEach.value;
     }
 
     // =========================================
@@ -4386,6 +4439,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     function getCheckboxMap(dialogControls) {
         return {
             marginSquare: dialogControls.cbSquare,
+            uniformSquare: dialogControls.cbUniformSquare,
             roundEnable: dialogControls.cbRoundEnable,
             pill: dialogControls.cbPill,
             groupWithText: dialogControls.cbGroupWithText,
@@ -4789,10 +4843,13 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
      * @param {Object} dialogControls - コントロール
      * @param {Object} targetContext - 対象の情報
      * @param {PreviewManager} [previewManager] - プレビューのときに渡す（作った図形を巻き戻しの対象に控える）
+     * @param {number} [uniformSquareSide] - ［大きさを揃える］のときの正方形の一辺（pt）
      * @returns {PathItem} 作った図形
      */
-    function createBackdrop(doc, dialogControls, targetContext, previewManager) {
+    function createBackdrop(doc, dialogControls, targetContext, previewManager, uniformSquareSide) {
         var geometry = computeBackdropGeometry(dialogControls, targetContext);
+        /* ［大きさを揃える］のときは、いちばん大きい正方形の一辺にする / Match Sizes uses the largest square's side */
+        if (uniformSquareSide) geometry.rectW = geometry.rectH = uniformSquareSide;
         var backdropShape = createRectangleBackdrop(doc, dialogControls, geometry);
         /* 途中で失敗しても消せるよう、作った直後に控える / Track it right away so a later failure still cleans up */
         if (previewManager) previewManager.track(backdropShape);
@@ -4889,33 +4946,38 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     // =========================================
 
     /**
-     * プレビュー用：既存の背面図形を隠す（グループは解除せず、背面図形だけを隠す。巻き戻しで表示に戻る）
+     * プレビュー用：既存の背面図形をすべて隠す（グループは解除せず、背面図形だけを隠す。巻き戻しで表示に戻る）
      * @param {Object} targetContext - 対象の情報
      * @param {PreviewManager} previewManager - プレビューの管理役
      * @returns {void}
      */
     function hideReplacedBackdrop(targetContext, previewManager) {
-        if (targetContext.existingBackdrop) previewManager.hideItem(targetContext.existingBackdrop);
+        for (var i = 0; i < targetContext.replacements.length; i++) previewManager.hideItem(targetContext.replacements[i].backdrop);
     }
 
     /**
-     * 確定用：既存の背面図形を削除する（グループは中身を出してから削除）
+     * 確定用：既存の背面図形をすべて削除する（グループは中身を出してから削除）
      * @param {Object} targetContext - 対象の情報
      * @returns {void}
      */
     function removeReplacedBackdrop(targetContext) {
-        if (targetContext.enclosingGroup) {
-            try {
-                releaseGroupChildren(targetContext.enclosingGroup, targetContext.existingBackdrop);
-            } catch (e) {
-                logDebug('removeReplacedBackdrop ungroup failed: ' + e);
+        for (var i = 0; i < targetContext.replacements.length; i++) {
+            var replacement = targetContext.replacements[i];
+            if (replacement.enclosingGroup) {
+                try {
+                    releaseGroupChildren(replacement.enclosingGroup, replacement.backdrop);
+                } catch (e) {
+                    logDebug('removeReplacedBackdrop ungroup failed: ' + e);
+                }
             }
+            safeRemove(replacement.backdrop, 'existingBackdrop');
+            safeRemove(replacement.enclosingGroup, 'enclosingGroup');
         }
-        safeRemove(targetContext.existingBackdrop, 'existingBackdrop');
-        safeRemove(targetContext.enclosingGroup, 'enclosingGroup');
+        targetContext.replacements = [];
         targetContext.existingBackdrop = null;
         targetContext.enclosingGroup = null;
     }
+
 
     // =========================================
     // メイン処理 / Main
@@ -4930,6 +4992,10 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         var textItems = collectSelectionTextFrames(selectionItems);
         var textItem = textItems[0] || null;
         var backdropMatch = findExistingBackdrop(selectionItems, textItem);
+        /* 置き換える既存の背面図形。グループを複数選んだときは、グループごとの背面図形をすべて置き換える
+           Backdrops to replace; with several groups selected, every group's backdrop is replaced */
+        var replacements = (selectionItems.length >= 2) ? findGroupedBackdrops(selectionItems) : [];
+        if (backdropMatch.backdrop) replacements.push({ backdrop: backdropMatch.backdrop, enclosingGroup: backdropMatch.enclosingGroup });
         return {
             selectionItems: selectionItems,
             textItem: textItem,
@@ -4937,11 +5003,28 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             isTextMode: !!textItem,
             /* テキストが無いときは、グループなど選択の先頭を配置の基準にする / Without text, the first selected item is the anchor */
             targetItem: textItem || backdropMatch.target || selectionItems[0],
-            existingBackdrop: backdropMatch.backdrop,
-            enclosingGroup: backdropMatch.enclosingGroup,
+            /* 形状の判定（AddBackdrop）や範囲の計測から外す背面図形は、最初の1つ / The first one is used for shape detection and excluded from measuring */
+            existingBackdrop: replacements.length ? replacements[0].backdrop : null,
+            enclosingGroup: replacements.length ? replacements[0].enclosingGroup : null,
+            replacements: replacements,
             textVisualRects: {}, /* 天地の基準ごとの計測結果 / measured rects per height basis */
             textRectCaches: [] /* テキストを2つ以上選んだとき、テキストごとの計測結果 / per-text measured rects for multiple texts */
         };
+    }
+
+    /**
+     * ［大きさを揃える］のとき、対象ごとの正方形のうちいちばん大きい一辺を返す
+     * @param {Object} dialogControls - コントロール
+     * @param {Object[]} targetContexts - buildTargetContexts() の戻り値
+     * @returns {number} 一辺（pt）。そろえないときは 0
+     */
+    function computeUniformSquareSide(dialogControls, targetContexts) {
+        if (!dialogControls.cbSquare.value || !dialogControls.cbUniformSquare.value || targetContexts.length < 2) return 0;
+        var largestSide = 0;
+        for (var i = 0; i < targetContexts.length; i++) {
+            largestSide = Math.max(largestSide, computeBackdropGeometry(dialogControls, targetContexts[i]).rectW);
+        }
+        return largestSide;
     }
 
     /**
@@ -5017,6 +5100,8 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
 
         /* テキストを2つ以上選んだときだけ［複数のテキスト］を使う / Multiple Texts needs two or more texts */
         dialogControls.multiTextPanel.enabled = targetContext.textItems.length >= 2;
+        dialogControls.hasMultipleTexts = dialogControls.multiTextPanel.enabled;
+        syncUniformSquare(dialogControls);
         /* ディセンダーのある文字があれば［ディセンダーを含む］、無ければ［ディセンダーを除く］ / Pick the height basis from the letters */
         selectRadioKey(dialogControls.heightBasisRadios, hasDescenderLetter(targetContext.textItems) ? 'hyhy' : 'hhh', 'hhh');
     }
@@ -5041,8 +5126,10 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
                 dialogControls.cbPill.value = false;
                 syncRoundInput(dialogControls);
             }
+            syncUniformSquare(dialogControls);
             updatePreview();
         };
+        dialogControls.cbUniformSquare.onClick = updatePreview;
     }
 
     /**
@@ -5084,7 +5171,11 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
      * @returns {void}
      */
     function bindMultiTextEvents(dialogControls, updatePreview) {
-        for (var multiKey in dialogControls.multiTextRadios) dialogControls.multiTextRadios[multiKey].onClick = updatePreview;
+        var onMultiTextChanged = function () {
+            syncUniformSquare(dialogControls);
+            updatePreview();
+        };
+        for (var multiKey in dialogControls.multiTextRadios) dialogControls.multiTextRadios[multiKey].onClick = onMultiTextChanged;
     }
 
     /**
@@ -5210,9 +5301,10 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     function commitBackdrop(doc, dialogControls, targetContext) {
         removeReplacedBackdrop(targetContext);
         var targetContexts = buildTargetContexts(targetContext, dialogControls);
+        var uniformSquareSide = computeUniformSquareSide(dialogControls, targetContexts);
         var resultItems = [];
         for (var i = 0; i < targetContexts.length; i++) {
-            var backdropShape = createBackdrop(doc, dialogControls, targetContexts[i]);
+            var backdropShape = createBackdrop(doc, dialogControls, targetContexts[i], null, uniformSquareSide);
             backdropShape = finalizeBackdropShape(doc, backdropShape, dialogControls, targetContexts[i]);
             /* 背面図形が文字の色を使うことがあるので、色を付けたあとで白にする / Whiten after the backdrop has read the text color */
             if (dialogControls.cbWhiteText.value) makeTextWhite(targetContexts[i]);
@@ -5266,8 +5358,9 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             previewManager.addStep(function () {
                 hideReplacedBackdrop(targetContext, previewManager);
                 var targetContexts = buildTargetContexts(targetContext, dialogControls);
+                var uniformSquareSide = computeUniformSquareSide(dialogControls, targetContexts);
                 for (var i = 0; i < targetContexts.length; i++) {
-                    createBackdrop(doc, dialogControls, targetContexts[i], previewManager);
+                    createBackdrop(doc, dialogControls, targetContexts[i], previewManager, uniformSquareSide);
                     if (dialogControls.cbWhiteText.value) previewWhiteText(targetContexts[i], previewManager);
                 }
             });

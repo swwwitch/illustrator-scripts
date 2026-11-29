@@ -50,6 +50,7 @@ This is [Lay a shape behind text or objects](AddBackdrop.md) (AddBackdrop) witho
 With either of these selections, the script treats the shape as the existing backdrop; on OK, the old shape is removed and replaced with the new rectangle.
 
 - A single group containing the text and a shape
+- Several groups, each containing text and a shape (each group's shape is replaced; Multiple Texts chooses between remaking each one and combining them into one)
 - The text (or a group) selected together with a shape
 
 ### Options
@@ -62,6 +63,7 @@ With either of these selections, the script treats the shape as the existing bac
 | Margin: Vertical / Horizontal | Space added above/below and left/right of the base bounds. Defaults to a quarter of the short side on first use |
 | Margin: Link (link icon) | Uses the vertical value for the horizontal margin too |
 | Margin: Square | Makes a square whose side is the padded long side |
+| Margin: Match Sizes | When making a square for each of several texts (Apply to Each), matches every square to the largest one. Available only when Square is on |
 | Rounded Corners | Turn on Round Corners to round the corners; the field sets the radius, applied with the Round Corners live effect. Defaults to a fifth of the short side on first use |
 | Pill Shape | Uses half the height as the radius so both ends become semicircles |
 | Group with Text | Groups the backdrop with the target |
@@ -91,6 +93,8 @@ The stepper buttons (∧∨) to the left of each number field work the same way 
 
 ### Update History
 
+- v1.5.0 (2026-11-30) Added Match Sizes under Square (when making a square for each of several texts with Apply to Each, every square matches the largest one)
+- v1.4.0 (2026-11-30) Running with several text-and-backdrop groups selected now replaces each group's backdrop (the old shapes used to remain, doubling up)
 - v1.3.0 (2026-11-29) Added nine presets at the top of the right column in three rows of three (stroke, gray fill or black fill with white text × rectangle, rounded corners or pill). Choosing Stroke now switches the color to Text Color. Added White Text under Color
 - v1.2.1 (2026-11-29) With Pill Shape on, the Round Corners checkbox is now dimmed along with its field
 - v1.2.0 (2026-11-29) Include Descenders is now picked automatically when the selected text has g, j, p, q, y or the like. Added Multiple Texts (Apply to Each / Apply as Group) for two or more selected texts. The rounded-corner checkbox now has a Round Corners label, and the corner radius no longer accepts negative values

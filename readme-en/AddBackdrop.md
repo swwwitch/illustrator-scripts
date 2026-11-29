@@ -44,6 +44,7 @@ The shape is sized from the visual bounds of the text as if it were outlined. Wh
 With either of these selections, the script treats the shape as the existing backdrop and reflects its type in the shape buttons. On OK, the old shape is removed and replaced.
 
 - A single group containing the text and a shape
+- Several groups, each containing text and a shape (each group's shape is replaced; Multiple Texts chooses between remaking each one and combining them into one)
 - The text (or a group) selected together with a shape
 
 ### Options
@@ -92,6 +93,7 @@ https://note.com/dtp_tranist/n/na8af4a7016ad
 
 ### Update History
 
+- v1.9.0 (2026-11-30) Running with several text-and-backdrop groups selected now replaces each group's backdrop (the old shapes used to remain, doubling up)
 - v1.8.1 (2026-11-29) With Pill Shape on, the Round Corners checkbox is now dimmed along with its field
 - v1.8.0 (2026-11-29) Added Text Height (Exclude Descenders / Include Descenders); the height is now the range measured with Latin letters replaced. Include Descenders is picked automatically when the selected text has g, j, p, q, y or the like. Added Multiple Texts (Apply to Each / Apply as Group) for two or more selected texts. The rounded-corner checkbox now has a Round Corners label, and the corner radius no longer accepts negative values
 - v1.7.13 (2026-11-29) Text is now centered vertically on the baseline-to-cap-height range, measured with Latin letters replaced by "H", so descenders and ascenders (g, y, …) no longer shift the shape up or down (vertical text and Japanese-only text work as before)
