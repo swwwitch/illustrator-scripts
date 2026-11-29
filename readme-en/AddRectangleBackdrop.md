@@ -21,7 +21,8 @@ This is [Lay a shape behind text or objects](AddBackdrop.md) (AddBackdrop) witho
 - Margins (vertical / horizontal), a square option, rounded corners and a pill shape
 - Fill or stroke, and color (text color / black / white / CMYK)
 - Groups the backdrop with the text, or knocks the text out with Exclude
-- The text height is either Exclude Descenders (baseline to cap height) or Include Descenders (descender to cap height), so it stays the same whatever the letters (lowercase, g, y, …)
+- The text height is either Exclude Descenders (baseline to cap height) or Include Descenders (descender to cap height), picked automatically from the selected text, so it stays the same whatever the letters (lowercase, g, y, …)
+- With two or more texts selected, apply to each text or to them as a group
 - Live preview while the dialog is open; OK commits everything as a single undo step
 - Settings are remembered until Illustrator quits
 
@@ -33,7 +34,8 @@ This is [Lay a shape behind text or objects](AddBackdrop.md) (AddBackdrop) witho
 
 **How the target is chosen**
 
-- If the selection contains text, the first text frame (including one inside a group) is the target.
+- If the selection contains text, the text frames (including ones inside groups) are the target.
+- With two or more texts selected, Multiple Texts chooses between Apply to Each (a backdrop for each text) and Apply as Group (one backdrop around all of them).
 - Otherwise, the bounds of the whole selection are used. Text Color is unavailable in that case.
 
 **Size and position**
@@ -53,11 +55,12 @@ With either of these selections, the script treats the shape as the existing bac
 
 | Option | What it does |
 | --- | --- |
-| Text Height | Exclude Descenders: the height runs from the baseline to the cap height (default). Include Descenders: from the descender to the cap height. Unavailable without text |
+| Text Height | Exclude Descenders: the height runs from the baseline to the cap height. Include Descenders: from the descender to the cap height. Include Descenders is picked automatically when the selected text has g, j, p, q, y or the like, Exclude Descenders otherwise. Unavailable without text |
+| Multiple Texts | With two or more texts selected, choose Apply to Each or Apply as Group. A group backdrop goes behind the backmost text, and Group with Text groups all the texts |
 | Margin: Vertical / Horizontal | Space added above/below and left/right of the base bounds. Defaults to a quarter of the short side on first use |
 | Margin: Link (link icon) | Uses the vertical value for the horizontal margin too |
 | Margin: Square | Makes a square whose side is the padded long side |
-| Rounded Corners | Corner radius, applied with the Round Corners live effect. Defaults to a fifth of the short side on first use |
+| Rounded Corners | Turn on Round Corners to round the corners; the field sets the radius, applied with the Round Corners live effect. Defaults to a fifth of the short side on first use |
 | Pill Shape | Uses half the height as the radius so both ends become semicircles |
 | Group with Text | Groups the backdrop with the target |
 | Exclude | Knocks the text out with Live Pathfinder Exclude. Also turns on grouping and Text Color. Unavailable for strokes. Not shown in the preview; applied when you click OK |
@@ -85,5 +88,6 @@ The stepper buttons (∧∨) to the left of each number field work the same way 
 
 ### Update History
 
+- v1.2.0 (2026-11-29) Include Descenders is now picked automatically when the selected text has g, j, p, q, y or the like. Added Multiple Texts (Apply to Each / Apply as Group) for two or more selected texts. The rounded-corner checkbox now has a Round Corners label, and the corner radius no longer accepts negative values
 - v1.1.0 (2026-11-29) Added Exclude Descenders / Include Descenders under Text Height. The text height is now the measured range itself (it used to set only the center, keeping the glyph height)
 - v1.0.0 (2026-11-29) New script: AddBackdrop v1.7.13 without the circle, superellipse, Scale and Opacity, leaving rectangles only

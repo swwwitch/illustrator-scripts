@@ -11,7 +11,7 @@ Name=テキストやオブジェクトの背面に長方形を敷く
 Name[en]=Lay a rectangle behind text or objects
 Author=Masahiro Takano (@swwwitch)
 Target-App=Illustrator
-Version=1.1.0
+Version=1.2.0
 Release-Date=2026-11-29
 Tags=shape,シェイプ
 X-com.swwwitch-Script-Name=AddRectangleBackdrop
@@ -1841,6 +1841,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         strokeWidth: '1',
         colorMode: 'black',       /* 'text' | 'black' | 'white' | 'cmyk' */
         heightBasis: 'hhh',       /* 'hhh' | 'hyhy' */
+        multiText: 'each',        /* 'each' | 'group' */
         cmykC: '0',
         cmykM: '0',
         cmykY: '0',
@@ -2808,6 +2809,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             round:    { ja: "角丸", en: "Rounded Corners" },
             grouping: { ja: "グループ", en: "Group" },
             heightBasis: { ja: "テキストの天地", en: "Text Height" },
+            multiText: { ja: "複数のテキスト", en: "Multiple Texts" },
             offset:   { ja: "位置の調整", en: "Offset" },
             fillStroke: { ja: "塗りと線", en: "Fill & Stroke" },
             color:    { ja: "カラー", en: "Color" }
@@ -2826,10 +2828,13 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             white:        { ja: "ホワイト", en: "White" },
             cmyk:         { ja: "CMYK", en: "CMYK" },
             hhh:          { ja: "ディセンダーを除く", en: "Exclude Descenders" },
-            hyhy:         { ja: "ディセンダーを含む", en: "Include Descenders" }
+            hyhy:         { ja: "ディセンダーを含む", en: "Include Descenders" },
+            multiEach:    { ja: "それぞれに適用", en: "Apply to Each" },
+            multiGroup:   { ja: "グループとして適用", en: "Apply as Group" }
         },
         checkbox: {
             square:        { ja: "正方形", en: "Square" },
+            round:         { ja: "角丸", en: "Round Corners" },
             pill:          { ja: "ピル形状", en: "Pill Shape" },
             groupWithText: { ja: "テキストとグループ化", en: "Group with Text" },
             exclude:       { ja: "中マド処理", en: "Exclude" }
@@ -2854,6 +2859,14 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             hyhy: {
                 ja: "欧文を「H」と「y」に置き換えて測り、ディセンダーからキャップハイトまでを天地にします。",
                 en: "Measures with Latin letters replaced by \"H\" and \"y\"; the height runs from the descender to the cap height."
+            },
+            multiEach: {
+                ja: "選択したテキストごとに背景を作ります。",
+                en: "Makes a backdrop for each selected text."
+            },
+            multiGroup: {
+                ja: "選択したテキストをまとめて囲む背景を1つ作ります。",
+                en: "Makes one backdrop around all the selected texts."
             },
             groupWithText: {
                 ja: "背景と対象のテキスト（テキストが無いときは選択の先頭のオブジェクト）を1つのグループにまとめます。",
@@ -3821,10 +3834,11 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         var roundRow = dialogControls.roundPanel.add('group');
         roundRow.orientation = 'row';
         roundRow.alignChildren = ['left', 'center'];
-        dialogControls.cbRoundEnable = roundRow.add('checkbox', undefined, '');
+        dialogControls.cbRoundEnable = roundRow.add('checkbox', undefined, getLabel("checkbox.round"));
         dialogControls.cbRoundEnable.helpTip = getLabel("tooltip.round");
         dialogControls.roundInput = addLengthField(roundRow, 2, rulerUnit, getLabel("tooltip.round"));
         dialogControls.roundInput.characters = UNIT_FIELD_CHARS;
+        setFieldRange(dialogControls.roundInput, 0, null); /* 角丸の半径に負の値は使わない / No negative corner radius */
         /* OFF→ON で戻す半径 / Radius restored when rounding is turned back on */
         dialogControls.lastRoundRadius = readFieldNumber(dialogControls.roundInput, 0);
 
@@ -3849,6 +3863,22 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         dialogControls.rbHeightHyHy.helpTip = getLabel("tooltip.hyhy");
         dialogControls.rbHeightHHH.value = true;
         dialogControls.heightBasisRadios = { hhh: dialogControls.rbHeightHHH, hyhy: dialogControls.rbHeightHyHy };
+    }
+
+    /**
+     * 複数のテキストパネル（それぞれに適用／グループとして適用）を追加する（テキストを2つ以上選んだときだけ有効）
+     * @param {Group} parentColumn - 追加先の列
+     * @param {Object} dialogControls - コントロールの格納先
+     * @returns {void}
+     */
+    function addMultiTextPanel(parentColumn, dialogControls) {
+        dialogControls.multiTextPanel = addPanel(parentColumn, getLabel("panel.multiText"), null, 6);
+        dialogControls.rbMultiEach = dialogControls.multiTextPanel.add('radiobutton', undefined, getLabel("radio.multiEach"));
+        dialogControls.rbMultiEach.helpTip = getLabel("tooltip.multiEach");
+        dialogControls.rbMultiGroup = dialogControls.multiTextPanel.add('radiobutton', undefined, getLabel("radio.multiGroup"));
+        dialogControls.rbMultiGroup.helpTip = getLabel("tooltip.multiGroup");
+        dialogControls.rbMultiEach.value = true;
+        dialogControls.multiTextRadios = { each: dialogControls.rbMultiEach, group: dialogControls.rbMultiGroup };
     }
 
     /**
@@ -4002,6 +4032,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         addRoundPanel(leftColumn, dialogControls, rulerUnit);
         addGroupingPanel(leftColumn, dialogControls);
 
+        addMultiTextPanel(rightColumn, dialogControls);
         addOffsetPanel(rightColumn, dialogControls, rulerUnit);
         addFillStrokePanel(rightColumn, dialogControls, strokeUnit);
         addColorPanel(rightColumn, dialogControls);
@@ -4142,6 +4173,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         dialogState.kind = getSelectedRadioKey(dialogControls.fillStrokeRadios, 'fill');
         dialogState.colorMode = getSelectedRadioKey(dialogControls.colorRadios, 'black');
         dialogState.heightBasis = getSelectedRadioKey(dialogControls.heightBasisRadios, 'hhh');
+        dialogState.multiText = getSelectedRadioKey(dialogControls.multiTextRadios, 'each');
         dialogState._hasSaved = true;
         settingsStore.save(dialogState);
     }
@@ -4159,13 +4191,15 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         for (key in fieldMap) {
             var savedValue = parseFloat(dialogState[key]);
             if (isNaN(savedValue)) savedValue = parseFloat(DEFAULT_SETTINGS[key]);
-            setFieldValue(fieldMap[key], savedValue);
+            /* 前回の値も欄の範囲に収める（以前に保存した負の半径など） / Keep saved values within the field range */
+            setFieldValue(fieldMap[key], clampSteppedValue(savedValue, fieldMap[key].stepOptions));
         }
         for (key in checkboxMap) checkboxMap[key].value = !!dialogState[key];
         setLinkToggleValue(dialogControls.marginLinkToggle, !!dialogState.marginLink);
         selectRadioKey(dialogControls.fillStrokeRadios, dialogState.kind, 'fill');
         selectRadioKey(dialogControls.colorRadios, dialogState.colorMode, 'black');
         selectRadioKey(dialogControls.heightBasisRadios, dialogState.heightBasis, 'hhh');
+        selectRadioKey(dialogControls.multiTextRadios, dialogState.multiText, 'each');
         dialogControls.lastRoundRadius = readFieldNumber(dialogControls.roundInput, 0);
     }
 
@@ -4185,6 +4219,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     function measureTextVisualBounds(targetContext, heightBasis) {
         var cachedRect = targetContext.textVisualRects[heightBasis];
         if (cachedRect) return cachedRect;
+        if (targetContext.groupedTextContexts) return measureGroupedTextBounds(targetContext, heightBasis);
         var textItem = targetContext.textItem;
         var glyphBounds = getGlyphBounds(textItem);
         var visualRect;
@@ -4198,6 +4233,29 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         }
         targetContext.textVisualRects[heightBasis] = visualRect;
         return visualRect;
+    }
+
+    /**
+     * グループとして適用するとき：テキストごとの見た目の境界をまとめた範囲を返す（結果は天地の基準ごとに控える）
+     * @param {Object} targetContext - buildTargetContexts() が作ったグループの対象（groupedTextContexts を持つ）
+     * @param {string} heightBasis - 天地の基準（"hhh" / "hyhy"）
+     * @returns {{left: number, top: number, right: number, bottom: number, w: number, h: number}} 矩形情報
+     */
+    function measureGroupedTextBounds(targetContext, heightBasis) {
+        var unionBounds = null;
+        for (var i = 0; i < targetContext.groupedTextContexts.length; i++) {
+            var textRect = measureTextVisualBounds(targetContext.groupedTextContexts[i], heightBasis);
+            if (!unionBounds) {
+                unionBounds = [textRect.left, textRect.top, textRect.right, textRect.bottom];
+                continue;
+            }
+            unionBounds[0] = Math.min(unionBounds[0], textRect.left);
+            unionBounds[1] = Math.max(unionBounds[1], textRect.top);
+            unionBounds[2] = Math.max(unionBounds[2], textRect.right);
+            unionBounds[3] = Math.min(unionBounds[3], textRect.bottom);
+        }
+        targetContext.textVisualRects[heightBasis] = boundsToRect(unionBounds);
+        return targetContext.textVisualRects[heightBasis];
     }
 
     /**
@@ -4330,9 +4388,11 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
      * @returns {void}
      */
     function applyDefaultsFromTarget(dialogControls, targetContext) {
-        var baseRect = targetContext.isTextMode
-            ? measureTextVisualBounds(targetContext, getSelectedRadioKey(dialogControls.heightBasisRadios, 'hhh'))
-            : measureSelectionRect(targetContext);
+        /* テキストが複数でも、最初の対象（グループのときはまとめた範囲）で決める / Use the first target (the combined range for a group) */
+        var firstContext = buildTargetContexts(targetContext, dialogControls)[0];
+        var baseRect = firstContext.isTextMode
+            ? measureTextVisualBounds(firstContext, getSelectedRadioKey(dialogControls.heightBasisRadios, 'hhh'))
+            : measureSelectionRect(firstContext);
         var shortSide = Math.min(Math.abs(baseRect.w), Math.abs(baseRect.h));
         if (!isFinite(shortSide) || shortSide <= 0) return;
 
@@ -4533,13 +4593,16 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     }
 
     /**
-     * 背面図形を対象の背面に置く（グループ化がONなら対象と1つのグループにする）
+     * 背面図形を対象の背面に置く（グループ化がONなら対象と1つのグループにする。グループとして適用するときはテキストすべて）
      * @param {PageItem} backdropShape - 背面図形
-     * @param {PageItem} targetItem - 対象オブジェクト
+     * @param {Object} targetContext - 対象の情報
      * @param {boolean} groupWithTarget - 対象とグループ化するか
      * @returns {PageItem} 配置後のオブジェクト（グループ化したときはグループ）
      */
-    function placeBackdrop(backdropShape, targetItem, groupWithTarget) {
+    function placeBackdrop(backdropShape, targetContext, groupWithTarget) {
+        var targetItem = targetContext.targetItem;
+        /* 前面から順に入れ、背面図形を最後（最背面）に足す / Add front to back, then the backdrop last */
+        var groupedItems = targetContext.groupedTextContexts ? targetContext.textItems : [targetItem];
         if (!groupWithTarget) {
             try {
                 backdropShape.move(targetItem, ElementPlacement.PLACEAFTER);
@@ -4556,8 +4619,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             } catch (eMoveGroup) {
                 logDebug('group move failed: ' + eMoveGroup);
             }
-            /* 対象を先に入れ、背面図形をその後ろ（最背面）に足す / Add the target first so the backdrop lands behind it */
-            targetItem.move(resultGroup, ElementPlacement.PLACEATEND);
+            for (var i = 0; i < groupedItems.length; i++) groupedItems[i].move(resultGroup, ElementPlacement.PLACEATEND);
             backdropShape.move(resultGroup, ElementPlacement.PLACEATEND);
             return resultGroup;
         } catch (eGroup) {
@@ -4625,18 +4687,74 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
      * @returns {Object} 対象の情報（テキスト、配置の基準、既存の背面図形など）
      */
     function resolveContext(selectionItems) {
-        var textItem = collectSelectionTextFrames(selectionItems)[0] || null;
+        var textItems = collectSelectionTextFrames(selectionItems);
+        var textItem = textItems[0] || null;
         var backdropMatch = findExistingBackdrop(selectionItems, textItem);
         return {
             selectionItems: selectionItems,
             textItem: textItem,
+            textItems: textItems, /* 選択したテキストすべて（前面から順） / every selected text, front first */
             isTextMode: !!textItem,
             /* テキストが無いときは、グループなど選択の先頭を配置の基準にする / Without text, the first selected item is the anchor */
             targetItem: textItem || backdropMatch.target || selectionItems[0],
             existingBackdrop: backdropMatch.backdrop,
             enclosingGroup: backdropMatch.enclosingGroup,
-            textVisualRects: {} /* 天地の基準ごとの計測結果 / measured rects per height basis */
+            textVisualRects: {}, /* 天地の基準ごとの計測結果 / measured rects per height basis */
+            textRectCaches: [] /* テキストを2つ以上選んだとき、テキストごとの計測結果 / per-text measured rects for multiple texts */
         };
+    }
+
+    /**
+     * 背面図形を作る対象の一覧を返す
+     * - テキストが1つ以下：選択全体の対象のまま
+     * - テキストが2つ以上：［それぞれに適用］はテキストごと、［グループとして適用］はテキストすべてをまとめた1つ（最背面のテキストの背面に置く）
+     * @param {Object} targetContext - resolveContext() の戻り値
+     * @param {Object} dialogControls - コントロール
+     * @returns {Object[]} 対象の情報の配列
+     */
+    function buildTargetContexts(targetContext, dialogControls) {
+        var textItems = targetContext.textItems;
+        if (textItems.length < 2) return [targetContext];
+        var textContexts = [];
+        for (var i = 0; i < textItems.length; i++) {
+            /* 計測結果はプレビューをまたいで使い回す / Reuse measurements across previews */
+            if (!targetContext.textRectCaches[i]) targetContext.textRectCaches[i] = {};
+            textContexts.push({
+                selectionItems: [textItems[i]],
+                textItem: textItems[i],
+                textItems: [textItems[i]],
+                isTextMode: true,
+                targetItem: textItems[i],
+                existingBackdrop: null,
+                enclosingGroup: null,
+                textVisualRects: targetContext.textRectCaches[i]
+            });
+        }
+        if (getSelectedRadioKey(dialogControls.multiTextRadios, 'each') === 'each') return textContexts;
+        return [{
+            selectionItems: targetContext.selectionItems,
+            textItem: textItems[0],
+            textItems: textItems,
+            isTextMode: true,
+            targetItem: textItems[textItems.length - 1],
+            existingBackdrop: targetContext.existingBackdrop,
+            enclosingGroup: targetContext.enclosingGroup,
+            textVisualRects: targetContext.textVisualRects,
+            groupedTextContexts: textContexts
+        }];
+    }
+
+    /**
+     * 選んだテキストに、ディセンダーのある欧文（g・j・p・q・y など）が含まれるか
+     * @param {TextFrame[]} textItems - 対象のテキスト
+     * @returns {boolean} 含まれれば true
+     */
+    function hasDescenderLetter(textItems) {
+        var descenderPattern = /[gjpqy\u00B5\u00E7\u00FE\u0105\u0119\u012F\u0123\u0137\u013C\u0146\u014B\u0157\u015F\u0163\u0173\u0192\u0219\u021B]/;
+        for (var i = 0; i < textItems.length; i++) {
+            if (descenderPattern.test(String(textItems[i].contents || ''))) return true;
+        }
+        return false;
     }
 
     /**
@@ -4651,7 +4769,14 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             if (dialogControls.rbTextColor.value) selectRadioKey(dialogControls.colorRadios, 'black', 'black');
             dialogControls.rbTextColor.enabled = false;
             dialogControls.heightBasisPanel.enabled = false;
+            dialogControls.multiTextPanel.enabled = false;
+            return;
         }
+
+        /* テキストを2つ以上選んだときだけ［複数のテキスト］を使う / Multiple Texts needs two or more texts */
+        dialogControls.multiTextPanel.enabled = targetContext.textItems.length >= 2;
+        /* ディセンダーのある文字があれば［ディセンダーを含む］、無ければ［ディセンダーを除く］ / Pick the height basis from the letters */
+        selectRadioKey(dialogControls.heightBasisRadios, hasDescenderLetter(targetContext.textItems) ? 'hyhy' : 'hhh', 'hhh');
     }
 
     /**
@@ -4711,6 +4836,16 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     }
 
     /**
+     * 複数のテキスト（それぞれに適用／グループとして適用）のイベントをつなぐ
+     * @param {Object} dialogControls - コントロール
+     * @param {Function} updatePreview - プレビューを更新する処理
+     * @returns {void}
+     */
+    function bindMultiTextEvents(dialogControls, updatePreview) {
+        for (var multiKey in dialogControls.multiTextRadios) dialogControls.multiTextRadios[multiKey].onClick = updatePreview;
+    }
+
+    /**
      * グループ化・中マド処理のイベントをつなぐ
      * @param {Object} dialogControls - コントロール
      * @param {Function} updatePreview - プレビューを更新する処理
@@ -4765,6 +4900,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
      */
     function bindDialogEvents(dialogControls, updatePreview) {
         bindHeightBasisEvents(dialogControls, updatePreview);
+        bindMultiTextEvents(dialogControls, updatePreview);
         bindMarginEvents(dialogControls, updatePreview);
         bindRoundEvents(dialogControls, updatePreview);
         bindGroupingEvents(dialogControls, updatePreview);
@@ -4772,7 +4908,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     }
 
     /**
-     * 確定処理：既存の背面図形を消し、背面図形を作って仕上げ、対象の背面に置く
+     * 確定処理：既存の背面図形を消し、対象ごとに背面図形を作って仕上げ、対象の背面に置く
      * @param {Document} doc - 対象ドキュメント
      * @param {Object} dialogControls - コントロール
      * @param {Object} targetContext - 対象の情報
@@ -4780,16 +4916,23 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
      */
     function commitBackdrop(doc, dialogControls, targetContext) {
         removeReplacedBackdrop(targetContext);
-        var backdropShape = createBackdrop(doc, dialogControls, targetContext);
-        backdropShape = finalizeBackdropShape(doc, backdropShape, dialogControls, targetContext);
-        var resultItem = placeBackdrop(backdropShape, targetContext.targetItem, dialogControls.cbGroupWithText.value);
-        if (dialogControls.cbExclude.value) resultItem = applyExclude(doc, resultItem);
+        var targetContexts = buildTargetContexts(targetContext, dialogControls);
+        var resultItems = [];
+        for (var i = 0; i < targetContexts.length; i++) {
+            var backdropShape = createBackdrop(doc, dialogControls, targetContexts[i]);
+            backdropShape = finalizeBackdropShape(doc, backdropShape, dialogControls, targetContexts[i]);
+            var resultItem = placeBackdrop(backdropShape, targetContexts[i], dialogControls.cbGroupWithText.value);
+            if (dialogControls.cbExclude.value) resultItem = applyExclude(doc, resultItem);
+            resultItems.push(resultItem);
+        }
         doc.selection = null;
-        /* メニューコマンドの結果は選択できないことがある / The result of a menu command may refuse selection */
-        try {
-            resultItem.selected = true;
-        } catch (e) {
-            logDebug('result selection failed: ' + e);
+        for (var j = 0; j < resultItems.length; j++) {
+            /* メニューコマンドの結果は選択できないことがある / The result of a menu command may refuse selection */
+            try {
+                resultItems[j].selected = true;
+            } catch (e) {
+                logDebug('result selection failed: ' + e);
+            }
         }
     }
 
@@ -4827,7 +4970,8 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             previewManager.rollback();
             previewManager.addStep(function () {
                 hideReplacedBackdrop(targetContext, previewManager);
-                createBackdrop(doc, dialogControls, targetContext, previewManager);
+                var targetContexts = buildTargetContexts(targetContext, dialogControls);
+                for (var i = 0; i < targetContexts.length; i++) createBackdrop(doc, dialogControls, targetContexts[i], previewManager);
             });
             saveDialogState(dialogControls);
         }
