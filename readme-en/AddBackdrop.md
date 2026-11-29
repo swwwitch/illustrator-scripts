@@ -87,6 +87,7 @@ https://note.com/dtp_tranist/n/na8af4a7016ad
 
 ### Update History
 
+- v1.7.13 (2026-11-29) Text is now centered vertically on the baseline-to-cap-height range, measured with Latin letters replaced by "H", so descenders and ascenders (g, y, …) no longer shift the shape up or down (vertical text and Japanese-only text work as before)
 - v1.7.12 (2026-11-20) Clicking the script name and version at the bottom left opens About This Script (copy the script name, open the README and other links, show in Finder; shared part updated)
 - v1.7.11 (2026-11-05) Moved the version from the title bar to the bottom left of the dialog, small and dimmed (shared part added)
 - v1.7.10 (2026-10-23): Fixed text and other objects on the canvas sometimes disappearing while the dialog was open (the preview no longer rolls back with Undo). Margins, corner radius, offset and stroke weight now use the unit shown in the field (such as mm); they were treated as points before. Added an opacity slider (Shift-drag in steps of 10%). Arranged the CMYK fields in two rows of two to narrow the dialog. Committed expressions and out-of-range values now update the preview too, and non-numeric input reverts to the previous value. Labels and tooltips adjusted

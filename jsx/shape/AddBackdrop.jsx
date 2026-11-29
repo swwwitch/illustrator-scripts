@@ -11,11 +11,11 @@ Name=テキストやオブジェクトの背面に図形を敷く
 Name[en]=Lay a shape behind text or objects
 Author=Masahiro Takano (@swwwitch)
 Target-App=Illustrator
-Version=1.7.12
+Version=1.7.13
 Release-Date=2025-12-23
 Tags=shape,シェイプ
 X-com.swwwitch-Script-Name=AddBackdrop
-X-com.swwwitch-Updated=2026-11-20
+X-com.swwwitch-Updated=2026-11-29
 X-com.swwwitch-README-JA=https://github.com/swwwitch/illustrator-scripts/blob/master/readme-ja/AddBackdrop.md
 X-com.swwwitch-README-EN=https://github.com/swwwitch/illustrator-scripts/blob/master/readme-en/AddBackdrop.md
 X-com.swwwitch-Article-URL=https://note.com/dtp_tranist/n/na8af4a7016ad
@@ -4660,26 +4660,108 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     // =========================================
 
     /**
-     * テキストの見た目の境界を測る（複製をアウトライン化して測り、結果は控えて使い回す）
+     * テキストの見た目の境界を測る（結果は控えて使い回す）
+     * - 左右と大きさ：字形の外形
+     * - 天地の中心：欧文を「H」に置き換えて測ったベースライン〜キャップハイトの中心（アセンダー・ディセンダーの有無でずれない）
      * @param {Object} targetContext - 対象の情報
      * @returns {{left: number, top: number, right: number, bottom: number, w: number, h: number}} 矩形情報
      */
     function measureTextVisualBounds(targetContext) {
         if (targetContext.textVisualRect) return targetContext.textVisualRect;
-        var textDuplicate = null;
-        var outlinedGroup = null;
-        try {
-            textDuplicate = targetContext.textItem.duplicate();
-            outlinedGroup = textDuplicate.createOutline();
-            targetContext.textVisualRect = boundsToRect(outlinedGroup.geometricBounds);
-        } catch (e) {
-            /* アウトライン化できないときはフレームの境界 / Fall back to the frame bounds */
-            targetContext.textVisualRect = boundsToRect(targetContext.textItem.geometricBounds);
-        } finally {
-            safeRemove(outlinedGroup, 'outlinedGroup');
-            safeRemove(textDuplicate, 'textDuplicate');
+        var textItem = targetContext.textItem;
+        var glyphBounds = getGlyphBounds(textItem);
+        if (!glyphBounds) {
+            /* 字形が無いときはフレームの境界 / Fall back to the frame bounds */
+            targetContext.textVisualRect = boundsToRect(textItem.geometricBounds);
+            return targetContext.textVisualRect;
         }
+        var glyphRect = boundsToRect(glyphBounds);
+        var capBounds = isVerticalText(textItem) ? null : getCapHeightBounds(textItem);
+        if (capBounds) {
+            /* 大きさは字形のまま、天地の中心だけキャップハイトの範囲に合わせる / Keep the glyph size; center it on the cap-height range */
+            var capCenterY = (capBounds[1] + capBounds[3]) / 2;
+            glyphRect.top = capCenterY + glyphRect.h / 2;
+            glyphRect.bottom = capCenterY - glyphRect.h / 2;
+        }
+        targetContext.textVisualRect = glyphRect;
         return targetContext.textVisualRect;
+    }
+
+    /**
+     * 字形の外形で測ったテキストの範囲を返す（アウトライン化した複製で測る）
+     * @param {TextFrame} textFrame - 対象のテキスト
+     * @returns {number[]|null} [左, 上, 右, 下]。字形が無ければ null
+     */
+    function getGlyphBounds(textFrame) {
+        var duplicateFrame = textFrame.duplicate();
+        var outlineGroup = null;
+        var bounds = null;
+        try {
+            outlineGroup = duplicateFrame.createOutline();
+            bounds = outlineGroup.geometricBounds;
+        } catch (e) {
+            bounds = null;
+        }
+        /* createOutline() は複製を消費するので、残っていれば消す / createOutline() consumes the duplicate; remove it only if it remains */
+        try { duplicateFrame.remove(); } catch (e) { }
+        safeRemove(outlineGroup, 'outlineGroup');
+        return bounds;
+    }
+
+    /**
+     * 欧文の文字をすべて「H」に置き換えた複製で、ベースラインからキャップハイトまでの範囲を返す
+     * （アセンダー・ディセンダーの有無で天地の中心がずれないようにする）
+     * @param {TextFrame} textFrame - 対象のテキスト
+     * @returns {number[]|null} [左, 上, 右, 下]。欧文が無い、置き換えで行数が変わった、字形が無いときは null
+     */
+    function getCapHeightBounds(textFrame) {
+        var text = textFrame.contents;
+        var duplicateFrame = textFrame.duplicate();
+        var outlineGroup = null;
+        var bounds = null;
+        try {
+            var lineCount = duplicateFrame.lines.length;
+            var replacedCount = 0;
+            /* characters の番号は contents と1対1 / character indices match contents one to one */
+            for (var i = 0; i < text.length; i++) {
+                if (!isCapHeightTarget(text.charCodeAt(i))) continue;
+                duplicateFrame.characters[i].contents = "H";
+                replacedCount++;
+            }
+            /* エリア内文字で折り返しが変わったら使わない / Skip when area text rewraps */
+            if (replacedCount > 0 && duplicateFrame.lines.length === lineCount) {
+                outlineGroup = duplicateFrame.createOutline();
+                bounds = outlineGroup.geometricBounds;
+            }
+        } catch (e) {
+            bounds = null;
+        }
+        /* createOutline() は複製を消費するので、残っていれば消す / createOutline() consumes the duplicate; remove it only if it remains */
+        try { duplicateFrame.remove(); } catch (e) { }
+        safeRemove(outlineGroup, 'outlineGroup');
+        return bounds;
+    }
+
+    /**
+     * 「H」に置き換えて天地を測る文字か（空白・改行・和文・絵文字は除く）
+     * @param {number} charCode - 文字コード
+     * @returns {boolean} 置き換える文字なら true
+     */
+    function isCapHeightTarget(charCode) {
+        return charCode > 0x20 && charCode < 0x2E80 && charCode !== 0x2028 && charCode !== 0x2029;
+    }
+
+    /**
+     * 縦組みのテキストか（縦組みはキャップハイトで天地を合わせない）
+     * @param {TextFrame} textFrame - 対象のテキスト
+     * @returns {boolean} 縦組みなら true
+     */
+    function isVerticalText(textFrame) {
+        try {
+            return textFrame.orientation === TextOrientation.VERTICAL;
+        } catch (e) {
+            return false;
+        }
     }
 
     /**
