@@ -179,7 +179,6 @@ After release, we continue to fix bugs and make adjustments through daily use.
 - [Edit the corner radius of rounded rectangles](readme-en/EditCornerRadius.md)
 - [Make a newspaper-style headline](readme-en/ShimbunTitleMaker.md)
 - [Lay a shape behind text or objects](readme-en/AddBackdrop.md)
-- [Lay a rectangle behind text or objects](readme-en/AddRectangleBackdrop.md)
 - [Draw a curly bracket against a live preview](readme-en/AiCurlyBracketMaker.md)
 - [Pathfinder operations from a palette](readme-en/AiSmartPathfinderPalette.md)
 - [Create and adjust a blend](readme-en/BlendSp.md)

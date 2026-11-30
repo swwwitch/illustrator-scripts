@@ -11,7 +11,7 @@ Name=テキストやオブジェクトの背面に図形を敷く
 Name[en]=Lay a shape behind text or objects
 Author=Masahiro Takano (@swwwitch)
 Target-App=Illustrator
-Version=1.9.0
+Version=2.0.0
 Release-Date=2025-12-23
 Tags=shape,シェイプ
 X-com.swwwitch-Script-Name=AddBackdrop
@@ -22,11 +22,11 @@ X-com.swwwitch-Article-URL=https://note.com/dtp_tranist/n/na8af4a7016ad
 X-com.swwwitch-Source-URL=https://github.com/swwwitch/illustrator-scripts/blob/master/jsx/shape/AddBackdrop.jsx
 Description-BEGIN
 [ja]
-選択したテキストやオブジェクトの背面に、正円・スーパー楕円・長方形の図形を敷きます。
-既存の背面図形を一緒に選んでいれば、形状を読み取って置き換えます。
+選択したテキストやオブジェクトの背面に、正円・スーパー楕円・長方形（角丸・ピル形状・正方形も可）を敷きます。
+プリセットで、線・薄い塗り・黒の塗りに白い文字などの組み合わせを1クリックで選べます。
 [en]
-Lays a circle, superellipse or rectangle behind the selected text or objects.
-When an existing backdrop is selected too, the script reads its shape and replaces it.
+Lays a circle, superellipse or rectangle (optionally rounded, pill-shaped or square) behind the selected text or objects.
+Presets pick common looks, such as a stroke, a light fill or white text on black, in one click.
 Description-END
 SCRIPTMETA-END
 */
@@ -91,13 +91,16 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     // =========================================
     // ユーザー設定 / User Settings
     // =========================================
-    var SUPERELLIPSE_EXPONENT     = 2.5;   /* スーパー楕円の指数（2で円、大きいほど四角に近づく） / Superellipse exponent */
+    var SUPERELLIPSE_EXPONENT     = 2.5;   /* スーパー楕円の指数の初期値（2で円、大きいほど四角に近づく） / Default superellipse exponent */
+    var SUPERELLIPSE_EXPONENT_MIN = 2;     /* スライダーの最小（正円） / Slider minimum (a circle) */
+    var SUPERELLIPSE_EXPONENT_MAX = 5;     /* スライダーの最大（四角に近い） / Slider maximum (close to a square) */
     var SUPERELLIPSE_POINT_COUNT  = 8;     /* スーパー楕円のアンカー数（既存図形の判定にも使う） / Anchor count, also used for detection */
     var SUPERELLIPSE_HANDLE_RATIO = 0.35;  /* ハンドル長の係数（大きいほど丸い） / Handle length ratio */
     var ONE_CHAR_DIAMETER_RATIO   = 1.5;   /* 1文字モードの直径（文字サイズに対する倍率） / Diameter per font size in single-character mode */
     var DEFAULT_MARGIN_DIVISOR    = 4;     /* マージンの初期値＝短辺÷この値 / Default margin = short side / this */
     var DEFAULT_ROUND_DIVISOR     = 5;     /* 角丸の初期値＝短辺÷この値 / Default corner radius = short side / this */
-    var OPACITY_SLIDER_SHIFT_STEP = 10;    /* 不透明度スライダーを shift＋ドラッグしたときの刻み（％） / Opacity slider step while Shift-dragging */
+    var PRESET_TEXT_TINT          = 30;    /* 薄い塗りのプリセットの塗り（文字の色の濃度％） / Fill tint of the light-fill presets, percent of the text color */
+    var PRESET_FALLBACK_ROUND_PT  = 4;     /* 角丸のプリセットで、半径が0のときに使う半径（pt） / Radius used by round presets when the field is 0 */
 
     // =========================================
     // レイアウト / Layout
@@ -183,13 +186,19 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     // UIレイアウト（再利用パーツ）ここまで / End of the reusable UI layout
 
     var FIELD_CHARS              = 4;               /* 数値欄の文字数 / Characters of numeric fields */
-    var SHAPE_ROW_BOTTOM_MARGIN  = 5;               /* 形状ラジオの下の余白 / Space below the shape radios */
-    var SHORT_FIELD_CHARS        = 3;               /* 短い数値欄（CMYK）の文字数 / Characters of short fields */
-    var PERCENT_FIELD_CHARS      = 4;               /* ％付きの数値欄（倍率・不透明度）の文字数 / Characters of percent fields */
+    var PERCENT_FIELD_CHARS      = 4;               /* ％付きの数値欄（倍率）の文字数 / Characters of percent fields */
     var UNIT_FIELD_CHARS         = 5;               /* 単位付きの数値欄（マージン・角丸・線幅）の文字数 / Characters of fields with a length unit */
-    var CMYK_LABEL_WIDTH         = 22;              /* CMYK の項目名（「C :」）の幅 / Width of the CMYK plate labels */
-    var CMYK_FIELD_SPACING       = 6;               /* CMYK 欄どうしの間隔 / Spacing between the CMYK fields */
-    var OPACITY_SLIDER_MIN_WIDTH = 80;              /* 不透明度スライダーの最小幅（パネル幅まで伸びる） / Minimum width of the opacity slider */
+    var CUSTOM_SWATCH_SIZE       = [36, 18];        /* ［カスタム］の色見本の大きさ / Size of the Custom swatch */
+    var SUPERELLIPSE_SLIDER_WIDTH = 100;             /* スーパー楕円のスライダーの幅 / Width of the superellipse slider */
+    var CUSTOM_ROW_SPACING       = 6;               /* ［カスタム］と色見本の間隔 / Gap between Custom and its swatch */
+    var PRESET_BUTTON_WIDTH      = 48;              /* プリセットのボタンの幅 / Width of a preset button */
+    var PRESET_BUTTON_HEIGHT     = 30;              /* プリセットのボタンの高さ / Height of a preset button */
+    var UNIFORM_SQUARE_INDENT    = 18;              /* ［大きさを揃える］の字下げ / Indent of Match Sizes under Square */
+    var UNIFORM_SQUARE_SPACING   = 2;               /* ［正方形］と［大きさを揃える］の間隔 / Gap between Square and Match Sizes */
+    var PRESET_SELECTED_FRAME_COLOR = [0.2, 0.55, 1, 1];   /* 選択中のプリセットの枠（強調色） / Frame of the selected preset (accent) */
+    var PRESET_COLUMN_FRAME_COLOR   = isDarkUI() ? [1, 1, 1, 0.45] : [0, 0, 0, 0.4]; /* 形状の列のプリセットの枠 / Frame of presets in the current shape column */
+    var PRESET_CIRCLE_ICON_INSET = 4;               /* 正円のプリセットの絵の上下の余白（長方形は7） / Top and bottom inset of circle preset icons (7 for rectangles) */
+    var PRESET_BUTTON_SPACING    = 4;               /* プリセットのボタンどうしの間隔 / Spacing between preset buttons */
 
     /**
      * 縦並びのパネルを追加する
@@ -1838,28 +1847,28 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         shape: 'circle',          /* 'circle' | 'superellipse' | 'rect' */
         scale: '90',
         oneChar: false,
+        superellipseExponent: '2.5', /* スーパー楕円の指数 / superellipse exponent */
         marginV: '0',
         marginH: '0',
         marginLink: true,
         marginSquare: false,
+        uniformSquare: false,
         roundEnable: false,
         roundValue: '2',
         pill: false,
         groupWithText: true,
         exclude: false,
+        whiteText: false,
         offsetX: '0',
         offsetY: '0',
-        kind: 'fill',             /* 'fill' | 'stroke' */
+        fillOn: true,             /* 塗り / fill */
+        strokeOn: false,          /* 線（塗りと両方オンのときは文字の色） / stroke, in the text color when fill is also on */
         strokeWidth: '1',
-        colorMode: 'black',       /* 'text' | 'black' | 'white' | 'cmyk' */
+        colorMode: 'black',       /* 'text' | 'black' | 'white' | 'custom' */
         heightBasis: 'hhh',       /* 'hhh' | 'hyhy' */
         multiText: 'each',        /* 'each' | 'group' */
-        cmykC: '0',
-        cmykM: '0',
-        cmykY: '0',
-        cmykK: '0',
-        opacityApply: false,
-        opacity: '60'
+        customColor: '',          /* ［カスタム］の色（"CMYK:0,0,0,50" の形。空ならドキュメントに合わせたグレー） / Custom color, serialized */
+        textTint: '100'           /* 文字の色の濃度（％） / tint of the text color, percent */
     };
     /* 前回の値（main で読み込む）/ Previous values, loaded in main */
     var dialogState = null;
@@ -3025,15 +3034,16 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         },
         panel: {
             scale:    { ja: "スケール", en: "Scale" },
+            ellipse:  { ja: "楕円", en: "Ellipse" },
             margin:   { ja: "マージン", en: "Margin" },
             round:    { ja: "角丸", en: "Rounded Corners" },
             grouping: { ja: "グループ", en: "Group" },
             heightBasis: { ja: "テキストの天地", en: "Text Height" },
             multiText: { ja: "複数のテキスト", en: "Multiple Texts" },
+            preset:    { ja: "プリセット", en: "Presets" },
             offset:   { ja: "位置の調整", en: "Offset" },
             fillStroke: { ja: "塗りと線", en: "Fill & Stroke" },
-            color:    { ja: "カラー", en: "Color" },
-            opacity:  { ja: "不透明度", en: "Opacity" }
+            color:    { ja: "カラー", en: "Color" }
         },
         fieldLabel: {
             scale:   { ja: "倍率", en: "Scale" },
@@ -3045,13 +3055,10 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         radio: {
             circle:       { ja: "正円", en: "Circle" },
             superellipse: { ja: "スーパー楕円", en: "Superellipse" },
-            rectangle:    { ja: "長方形", en: "Rectangle" },
-            fill:         { ja: "塗り", en: "Fill" },
-            stroke:       { ja: "線", en: "Stroke" },
             textColor:    { ja: "文字の色", en: "Text Color" },
-            black:        { ja: "ブラック", en: "Black" },
-            white:        { ja: "ホワイト", en: "White" },
-            cmyk:         { ja: "CMYK", en: "CMYK" },
+            black:        { ja: "黒", en: "Black" },
+            white:        { ja: "白", en: "White" },
+            custom:       { ja: "カスタム", en: "Custom" },
             hhh:          { ja: "ディセンダーを除く", en: "Exclude Descenders" },
             hyhy:         { ja: "ディセンダーを含む", en: "Include Descenders" },
             multiEach:    { ja: "それぞれに適用", en: "Apply to Each" },
@@ -3059,23 +3066,30 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         },
         checkbox: {
             oneChar:       { ja: "1文字", en: "Single Character" },
+            fill:          { ja: "塗り", en: "Fill" },
+            stroke:        { ja: "線", en: "Stroke" },
             square:        { ja: "正方形", en: "Square" },
+            uniformSquare: { ja: "大きさを揃える", en: "Match Sizes" },
             round:         { ja: "角丸", en: "Round Corners" },
             pill:          { ja: "ピル形状", en: "Pill Shape" },
             groupWithText: { ja: "テキストとグループ化", en: "Group with Text" },
-            exclude:       { ja: "中マド処理", en: "Exclude" }
+            exclude:       { ja: "中マド処理", en: "Exclude" },
+            whiteText:     { ja: "文字を白に", en: "White Text" }
         },
         tooltip: {
-            circle:        { ja: "背景を正円にします。（E キー）", en: "Makes the backdrop a circle. (E key)" },
+            circle:        { ja: "背景を正円にします。", en: "Makes the backdrop a circle." },
+            superellipseExponent: {
+                ja: "スーパー楕円の丸み（指数）です。2 で正円、大きいほど角の丸い四角に近づきます。",
+                en: "Roundness of the superellipse (exponent). 2 is a circle; larger values approach a rounded square."
+            },
             superellipse: {
                 ja: "背景をスーパー楕円（角の丸い四角に近い形）にします。（S キー）",
                 en: "Makes the backdrop a superellipse, between a circle and a rounded square. (S key)"
             },
-            rectangle:     { ja: "背景を長方形にします。（R キー）", en: "Makes the backdrop a rectangle. (R key)" },
             scale:         { ja: "対象に対する背景の大きさ（％）です。", en: "Size of the backdrop relative to the selection, in percent." },
             oneChar: {
-                ja: "文字サイズを基準に、1文字分の円を作ります。",
-                en: "Sizes the circle from the font size to fit a single character."
+                ja: "文字サイズを基準に、1文字分の円（正方形のときは正方形）を作ります。",
+                en: "Sizes the circle or square from the font size to fit a single character."
             },
             marginV:       { ja: "対象の上下に足す余白です。", en: "Space added above and below the selection." },
             marginH:       { ja: "対象の左右に足す余白です。", en: "Space added left and right of the selection." },
@@ -3084,6 +3098,10 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
                 en: "Uses the same value for the vertical and horizontal margins."
             },
             square:        { ja: "背景を正方形にします。", en: "Makes the backdrop a square." },
+            uniformSquare: {
+                ja: "テキストを複数選んで［それぞれに適用］で正方形を作るとき、いちばん大きい正方形に大きさを揃えます。",
+                en: "When making a square for each of several texts (Apply to Each), matches every square to the largest one."
+            },
             round: {
                 ja: "背景の角を丸めます。半径は右の欄で指定します。",
                 en: "Rounds the corners of the backdrop. The field on the right sets the radius."
@@ -3109,6 +3127,10 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
                 ja: "背景と対象のテキスト（テキストが無いときは選択の先頭のオブジェクト）を1つのグループにまとめます。",
                 en: "Groups the backdrop with the text (or, without text, the frontmost selected object)."
             },
+            whiteText: {
+                ja: "OK で、対象のテキストの文字の色を白にします。黒や濃い色の背景で使います。",
+                en: "On OK, changes the text color of the target text to white. Use it with a black or dark backdrop."
+            },
             exclude: {
                 ja: "背景と文字を「中マド」にして、文字部分を抜きます。グループ化と［文字の色］がオンになります。\nプレビューには表示されず、OK で適用されます。",
                 en: "Knocks the text out of the backdrop using Exclude. Turns on grouping and Text Color.\nNot shown in the preview; applied when you click OK."
@@ -3116,19 +3138,36 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             offset:        { ja: "背景の位置を、この値だけずらします。", en: "Nudges the backdrop by this amount." },
             fill:          { ja: "背景に塗りを付けます。", en: "Fills the backdrop." },
             stroke: {
-                ja: "背景に線を付けます。太さは右の欄で指定します。",
-                en: "Strokes the backdrop. The field on the right sets the weight."
-            },
-            opacity:       { ja: "背景の不透明度（％）です。", en: "Opacity of the backdrop, in percent." },
-            opacitySlider: {
-                ja: "ドラッグで不透明度を変えます（shift＋ドラッグで{step}%刻み）。",
-                en: "Drag to change the opacity (Shift-drag in steps of {step}%)."
+                ja: "背景に線を付けます。太さは右の欄で指定します。塗りと両方オンのときは、線を文字の色にします。",
+                en: "Strokes the backdrop. The field on the right sets the weight. With Fill also on, the stroke uses the text color."
             },
             textColor:     { ja: "文字の色をそのまま背景の色に使います。", en: "Uses the text color for the backdrop." },
             black:         { ja: "背景を黒にします。", en: "Makes the backdrop black." },
             white:         { ja: "背景を白にします。", en: "Makes the backdrop white." },
-            cmyk:          { ja: "背景の色をCMYKで指定します。", en: "Sets the backdrop color in CMYK." },
-            cmykValue:     { ja: "この版の濃度（％）です。", en: "Ink percentage for this plate." },
+            custom: {
+                ja: "色見本をクリックすると、Illustrator 標準のカラーピッカーで背景の色を選べます。",
+                en: "Click the swatch to choose the backdrop color in Illustrator's standard color picker."
+            },
+            textTint: {
+                ja: "［文字の色］を使うときの濃度（％）です。100% で文字と同じ色、小さくするほど薄くなります。",
+                en: "Tint of the text color when Text Color is chosen. 100% matches the text; lower values are lighter."
+            },
+            presetStrokeRect:    { ja: "線・長方形（文字の色）", en: "Stroke, rectangle (text color)" },
+            presetTintFillRect:      { ja: "文字の色30%の塗り・長方形", en: "30% text-color fill, rectangle" },
+            presetBlackWhiteRect:  { ja: "黒の塗り・長方形（文字を白に）", en: "Black fill, rectangle (white text)" },
+            presetBlackWhiteRound: { ja: "黒の塗り・角丸（文字を白に）", en: "Black fill, rounded corners (white text)" },
+            presetBlackWhitePill:  { ja: "黒の塗り・ピル形状（文字を白に）", en: "Black fill, pill shape (white text)" },
+            presetTintRect:  { ja: "文字の色の線と30%の塗り・長方形", en: "Text-color stroke with a 30% fill, rectangle" },
+            presetTintRound: { ja: "文字の色の線と30%の塗り・角丸", en: "Text-color stroke with a 30% fill, rounded corners" },
+            presetTintPill:  { ja: "文字の色の線と30%の塗り・ピル形状", en: "Text-color stroke with a 30% fill, pill shape" },
+            presetStrokeCircle:     { ja: "線・正円（文字の色）", en: "Stroke, circle (text color)" },
+            presetTintFillCircle:   { ja: "文字の色30%の塗り・正円", en: "30% text-color fill, circle" },
+            presetBlackWhiteCircle: { ja: "黒の塗り・正円（文字を白に）", en: "Black fill, circle (white text)" },
+            presetTintCircle:       { ja: "文字の色の線と30%の塗り・正円", en: "Text-color stroke with a 30% fill, circle" },
+            presetStrokeRound:   { ja: "線・角丸（文字の色）", en: "Stroke, rounded corners (text color)" },
+            presetTintFillRound:     { ja: "文字の色30%の塗り・角丸", en: "30% text-color fill, rounded corners" },
+            presetStrokePill:    { ja: "線・ピル形状（文字の色）", en: "Stroke, pill shape (text color)" },
+            presetTintFillPill:      { ja: "文字の色30%の塗り・ピル形状", en: "30% text-color fill, pill shape" },
             transparencyGrid: {
                 ja: "透明グリッドの表示／非表示を切り替えます。白い背景の見え方を確かめるときに使います。",
                 en: "Toggles the transparency grid, which helps check a white backdrop."
@@ -3368,10 +3407,11 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
      * @param {number} cy - 中心Y
      * @param {number} width - 幅
      * @param {number} height - 高さ
+     * @param {number} [exponent] - 指数（省略時は SUPERELLIPSE_EXPONENT）
      * @returns {void}
      */
-    function morphPathToSuperellipse(pathItem, cx, cy, width, height) {
-        var anchors = buildSuperellipseAnchorPoints(cx, cy, width, height, SUPERELLIPSE_EXPONENT, SUPERELLIPSE_POINT_COUNT);
+    function morphPathToSuperellipse(pathItem, cx, cy, width, height, exponent) {
+        var anchors = buildSuperellipseAnchorPoints(cx, cy, width, height, exponent || SUPERELLIPSE_EXPONENT, SUPERELLIPSE_POINT_COUNT);
         pathItem.setEntirePath(anchors);
         pathItem.closed = true;
 
@@ -4156,31 +4196,383 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     // ダイアログの位置と不透明度（再利用パーツ）ここまで / End of the reusable dialog position and opacity
 
     // =========================================
+    // プリセット / Presets
+    // =========================================
+
+    /* プリセットの定義。kind：fill（塗り）・stroke（線）・both（線は文字の色、塗りはカラーの設定）、
+       color：text（文字の色）・black・tint（文字の色の濃度 PRESET_TEXT_TINT％）、
+       corner：square（角なし）・round（角丸）・pill（ピル形状）・circle（正円）、whiteText：文字の色を白にする
+       Preset definitions: fill or stroke, color, corner style, and whether to turn the text white */
+    var BACKDROP_PRESETS = [
+        { key: "presetStrokeRect",       kind: "stroke", color: "text",  corner: "square" },
+        { key: "presetStrokeRound",      kind: "stroke", color: "text",  corner: "round" },
+        { key: "presetStrokePill",       kind: "stroke", color: "text",  corner: "pill" },
+        { key: "presetStrokeCircle",     kind: "stroke", color: "text",  corner: "circle" },
+        { key: "presetTintFillRect",     kind: "fill",   color: "tint",  corner: "square" },
+        { key: "presetTintFillRound",    kind: "fill",   color: "tint",  corner: "round" },
+        { key: "presetTintFillPill",     kind: "fill",   color: "tint",  corner: "pill" },
+        { key: "presetTintFillCircle",   kind: "fill",   color: "tint",  corner: "circle" },
+        { key: "presetBlackWhiteRect",   kind: "fill",   color: "black", corner: "square", whiteText: true },
+        { key: "presetBlackWhiteRound",  kind: "fill",   color: "black", corner: "round",  whiteText: true },
+        { key: "presetBlackWhitePill",   kind: "fill",   color: "black", corner: "pill",   whiteText: true },
+        { key: "presetBlackWhiteCircle", kind: "fill",   color: "black", corner: "circle", whiteText: true },
+        { key: "presetTintRect",         kind: "both",   color: "tint",  corner: "square" },
+        { key: "presetTintRound",        kind: "both",   color: "tint",  corner: "round" },
+        { key: "presetTintPill",         kind: "both",   color: "tint",  corner: "pill" },
+        { key: "presetTintCircle",       kind: "both",   color: "tint",  corner: "circle" }
+    ];
+    var PRESET_COLUMN_COUNT = 4; /* プリセットを何列に並べるか（行は線・薄い塗り・黒・線と薄い塗り、列は長方形・角丸・ピル形状・正円） / Columns of the preset grid */
+
+    /**
+     * プリセットをダイアログの値に反映する（マージン・線幅・位置などはそのまま）
+     * @param {Object} dialogControls - コントロール
+     * @param {Object} preset - BACKDROP_PRESETS の要素
+     * @returns {void}
+     */
+    function applyPreset(dialogControls, preset) {
+        dialogControls.cbFill.value = (preset.kind !== 'stroke');
+        dialogControls.cbStroke.value = (preset.kind !== 'fill');
+        /* 濃度を使うプリセット以外は、文字の色を100%に戻す / Other presets reset the tint to 100% */
+        setFieldValue(dialogControls.textTintInput, (preset.color === 'tint') ? PRESET_TEXT_TINT : 100);
+
+        /* 文字の色を使うプリセットでも、テキストが無いときは［文字の色］が無効なのでブラック / Black when Text Color is unavailable */
+        var useTextColor = (preset.color !== 'black') && dialogControls.rbTextColor.enabled;
+        selectRadioKey(dialogControls.colorRadios, useTextColor ? 'text' : 'black', 'black');
+
+        /* 正円のプリセット以外は長方形 / Every preset but the circle ones is a rectangle */
+        selectShapeKey(dialogControls, (preset.corner === 'circle') ? 'circle' : 'rect');
+        dialogControls.cbSquare.value = false;
+        dialogControls.cbPill.value = (preset.corner === 'pill');
+        dialogControls.cbRoundEnable.value = (preset.corner === 'round');
+
+        dialogControls.cbExclude.value = false;
+        /* テキストが無いときは［文字を白に］が無効なので変えない / Leave White Text alone when it is unavailable */
+        if (dialogControls.cbWhiteText.enabled) dialogControls.cbWhiteText.value = !!preset.whiteText;
+
+        syncAllPanels(dialogControls);
+
+        /* 角丸なのに半径が0だと丸く見えないので、既定の半径を入れる / Give a visible radius when it is 0 */
+        if (preset.corner === 'round' && readLengthPoints(dialogControls.roundInput, 0) <= 0) {
+            setLengthPoints(dialogControls.roundInput, PRESET_FALLBACK_ROUND_PT);
+            dialogControls.lastRoundRadius = readFieldNumber(dialogControls.roundInput, 0);
+        }
+        redrawSteppersIn(dialogControls.dialog);
+    }
+
+    /**
+     * 今の形状が、プリセットのどの列にあたるか
+     * @param {Object} dialogControls - コントロール
+     * @returns {string} 'square' | 'round' | 'pill' | 'circle'
+     */
+    function getPresetColumnKey(dialogControls) {
+        if (!dialogControls.isRectangle) return 'circle';
+        if (dialogControls.cbPill.value) return 'pill';
+        if (dialogControls.cbRoundEnable.value) return 'round';
+        return 'square';
+    }
+
+    /**
+     * ダイアログの今の値が、プリセットとそっくり同じか（プリセットを押したあとに何か変えたら false になる）
+     * @param {Object} dialogControls - コントロール
+     * @param {Object} preset - BACKDROP_PRESETS の要素
+     * @returns {boolean} 同じなら true
+     */
+    function isPresetCurrent(dialogControls, preset) {
+        if (preset.corner !== getPresetColumnKey(dialogControls)) return false;
+        if (preset.corner === 'circle' && dialogControls.rbSuperellipse.value) return false;
+        if (preset.corner !== 'circle' && dialogControls.cbSquare.value) return false;
+        if (dialogControls.cbFill.value !== (preset.kind !== 'stroke')) return false;
+        if (dialogControls.cbStroke.value !== (preset.kind !== 'fill')) return false;
+        if (dialogControls.cbExclude.value) return false;
+        var useTextColor = (preset.color !== 'black') && dialogControls.rbTextColor.enabled;
+        if (getSelectedRadioKey(dialogControls.colorRadios, 'black') !== (useTextColor ? 'text' : 'black')) return false;
+        if (useTextColor && Math.round(readPercentField(dialogControls.textTintInput, 100)) !== ((preset.color === 'tint') ? PRESET_TEXT_TINT : 100)) return false;
+        if (dialogControls.cbWhiteText.enabled && dialogControls.cbWhiteText.value !== !!preset.whiteText) return false;
+        return true;
+    }
+
+    /**
+     * プリセットのボタンの強調の種類（値がそっくり同じなら selected、形状の列が同じなら column）
+     * @param {Object} dialogControls - コントロール
+     * @param {Object} preset - BACKDROP_PRESETS の要素
+     * @returns {string} 'selected' | 'column' | ''
+     */
+    function getPresetHighlight(dialogControls, preset) {
+        if (isPresetCurrent(dialogControls, preset)) return 'selected';
+        return (preset.corner === getPresetColumnKey(dialogControls)) ? 'column' : '';
+    }
+
+    /**
+     * プリセットのボタンをすべて描き直す（強調を今の値に合わせる）
+     * @param {Object} dialogControls - コントロール
+     * @returns {void}
+     */
+    function refreshPresetButtons(dialogControls) {
+        if (!dialogControls.presetButtons) return;
+        for (var i = 0; i < dialogControls.presetButtons.length; i++) redrawStepperGroup(dialogControls.presetButtons[i]);
+    }
+
+    /**
+     * 角丸長方形のパスを作る（半径0なら長方形。円弧は折れ線で近似）
+     * @param {ScriptUIGraphics} iconGraphics - 描画先
+     * @param {number} left - 左端
+     * @param {number} top - 上端
+     * @param {number} width - 幅
+     * @param {number} height - 高さ
+     * @param {number} radius - 角の半径
+     * @returns {void}
+     */
+    function addRoundedRectPath(iconGraphics, left, top, width, height, radius) {
+        iconGraphics.newPath();
+        if (radius <= 0) {
+            iconGraphics.rectPath(left, top, width, height);
+            return;
+        }
+        var arcSteps = 6; /* 角1つを何本の線分で近似するか / segments per corner */
+        /* 角の中心と、その角の円弧の開始角度（度。右が0度、下が90度） / Corner centers and start angles */
+        var corners = [
+            [left + width - radius, top + height - radius, 0],
+            [left + radius, top + height - radius, 90],
+            [left + radius, top + radius, 180],
+            [left + width - radius, top + radius, 270]
+        ];
+        for (var i = 0; i < corners.length; i++) {
+            for (var k = 0; k <= arcSteps; k++) {
+                var angle = (corners[i][2] + 90 * k / arcSteps) * Math.PI / 180;
+                var pointX = corners[i][0] + radius * Math.cos(angle);
+                var pointY = corners[i][1] + radius * Math.sin(angle);
+                if (i === 0 && k === 0) iconGraphics.moveTo(pointX, pointY);
+                else iconGraphics.lineTo(pointX, pointY);
+            }
+        }
+        iconGraphics.closePath();
+    }
+
+    /**
+     * プリセットのボタンの絵を描く（背面図形の形と色に、文字を表す横棒を重ねる）
+     * @param {ScriptUIGraphics} iconGraphics - 描画先
+     * @param {Object} preset - BACKDROP_PRESETS の要素
+     * @param {boolean} isDimmed - 無効なら true
+     * @returns {void}
+     */
+    function drawPresetIcon(iconGraphics, preset, isDimmed) {
+        var shapeLeft = 7;
+        var shapeTop = 7;
+        var shapeWidth = PRESET_BUTTON_WIDTH - 14;
+        var shapeHeight = PRESET_BUTTON_HEIGHT - 14;
+        if (preset.corner === 'circle') {
+            /* 正円は長方形より少し大きく描き、上下左右の中央に置く / Circles are drawn a little larger, centered */
+            shapeHeight = PRESET_BUTTON_HEIGHT - PRESET_CIRCLE_ICON_INSET * 2;
+            shapeTop = PRESET_CIRCLE_ICON_INSET;
+            shapeLeft = (PRESET_BUTTON_WIDTH - shapeHeight) / 2;
+            shapeWidth = shapeHeight;
+        }
+        var cornerRadius = (preset.corner === 'pill' || preset.corner === 'circle') ? shapeHeight / 2 : ((preset.corner === 'round') ? 4 : 0);
+        var inkColor = isDimmed ? STEPPER_DIM_CHEVRON_COLOR : STEPPER_CHEVRON_COLOR;
+        var textColor = inkColor;
+
+        addRoundedRectPath(iconGraphics, shapeLeft, shapeTop, shapeWidth, shapeHeight, cornerRadius);
+        if (preset.kind === 'stroke') {
+            iconGraphics.strokePath(iconGraphics.newPen(iconGraphics.PenType.SOLID_COLOR, inkColor, 1.5));
+        } else if (preset.kind === 'both') {
+            /* 薄い塗りに、文字の色の線 / A light fill with a stroke in the text color */
+            iconGraphics.fillPath(iconGraphics.newBrush(iconGraphics.BrushType.SOLID_COLOR, [inkColor[0], inkColor[1], inkColor[2], inkColor[3] * 0.25]));
+            addRoundedRectPath(iconGraphics, shapeLeft, shapeTop, shapeWidth, shapeHeight, cornerRadius);
+            iconGraphics.strokePath(iconGraphics.newPen(iconGraphics.PenType.SOLID_COLOR, inkColor, 1.5));
+        } else {
+            /* 文字の色の薄い塗りは、線と同じ色を薄く / A tinted fill is the ink color, lightened */
+            var fillColor = (preset.color === 'tint') ? [inkColor[0], inkColor[1], inkColor[2], inkColor[3] * 0.25] : [0, 0, 0, isDimmed ? 0.35 : 1];
+            iconGraphics.fillPath(iconGraphics.newBrush(iconGraphics.BrushType.SOLID_COLOR, fillColor));
+            /* 文字を白にするプリセットは、文字を白で描く / White-text presets draw the text in white */
+            if (preset.whiteText) textColor = [1, 1, 1, isDimmed ? 0.5 : 1];
+            else if (preset.color !== 'tint') textColor = [0, 0, 0, isDimmed ? 0.35 : 0.85];
+        }
+
+        /* 文字を表す横棒 / A bar standing for the text */
+        var barY = shapeTop + shapeHeight / 2;
+        iconGraphics.newPath();
+        var barInset = (preset.corner === 'circle') ? 6 : 7;
+        iconGraphics.moveTo(shapeLeft + barInset, barY);
+        iconGraphics.lineTo(shapeLeft + shapeWidth - barInset, barY);
+        iconGraphics.strokePath(iconGraphics.newPen(iconGraphics.PenType.SOLID_COLOR, textColor, 2));
+    }
+
+    /**
+     * プリセットのボタンを1つ追加する（自作描画。押して離したときに onPick を呼ぶ）
+     * @param {Group} parentRow - 追加先の行
+     * @param {Object} preset - BACKDROP_PRESETS の要素
+     * @param {Function} onPick - 選んだときの処理（preset を渡す）
+     * @param {Function} getHighlight - 強調の種類を返す処理（preset を渡す。'selected' | 'column' | ''）
+     * @returns {Group} 追加したボタン
+     */
+    function addPresetButton(parentRow, preset, onPick, getHighlight) {
+        var presetButton = parentRow.add('group');
+        presetButton.margins = 0;
+        presetButton.preferredSize = [PRESET_BUTTON_WIDTH, PRESET_BUTTON_HEIGHT];
+        presetButton.minimumSize = [PRESET_BUTTON_WIDTH, PRESET_BUTTON_HEIGHT];
+        presetButton.maximumSize = [PRESET_BUTTON_WIDTH, PRESET_BUTTON_HEIGHT];
+        presetButton.helpTip = getLabel("tooltip." + preset.key);
+        presetButton.isPressed = false;
+
+        presetButton.onDraw = function () {
+            var buttonGraphics = presetButton.graphics;
+            /* 自作描画は自動でディムにならない。親の無効化も見る / Custom drawing is not dimmed automatically */
+            var isDimmed = !isStepperEnabledInTree(presetButton);
+            var backColor = isDimmed ? STEPPER_DIM_FILL_COLOR : (presetButton.isPressed ? STEPPER_PRESSED_COLOR : STEPPER_FILL_COLOR);
+            addRoundedRectPath(buttonGraphics, 0.5, 0.5, PRESET_BUTTON_WIDTH - 1, PRESET_BUTTON_HEIGHT - 1, 3);
+            buttonGraphics.fillPath(buttonGraphics.newBrush(buttonGraphics.BrushType.SOLID_COLOR, backColor));
+            /* 選択中は強調色の太い枠、形状の列は少し濃い枠 / Selected: a thick accent frame; same column: a darker frame */
+            var highlight = isDimmed ? '' : getHighlight(preset);
+            var frameColor = isDimmed ? STEPPER_DIM_FRAME_COLOR : STEPPER_FRAME_COLOR;
+            var frameWidth = 1;
+            var frameInset = 0.5;
+            if (highlight === 'selected') {
+                frameColor = PRESET_SELECTED_FRAME_COLOR;
+                frameWidth = 2;
+                frameInset = 1;
+            } else if (highlight === 'column') {
+                frameColor = PRESET_COLUMN_FRAME_COLOR;
+            }
+            addRoundedRectPath(buttonGraphics, frameInset, frameInset, PRESET_BUTTON_WIDTH - frameInset * 2, PRESET_BUTTON_HEIGHT - frameInset * 2, 3);
+            buttonGraphics.strokePath(buttonGraphics.newPen(buttonGraphics.PenType.SOLID_COLOR, frameColor, frameWidth));
+            drawPresetIcon(buttonGraphics, preset, isDimmed);
+        };
+
+        /**
+         * 押下状態を変えて描き直す
+         * @param {boolean} isPressed - 押下中なら true
+         * @returns {void}
+         */
+        function repaint(isPressed) {
+            if (presetButton.isPressed === isPressed) return;
+            presetButton.isPressed = isPressed;
+            redrawStepperGroup(presetButton);
+        }
+        presetButton.addEventListener("mousedown", function () {
+            if (isStepperEnabledInTree(presetButton)) repaint(true);
+        });
+        presetButton.addEventListener("mouseup", function () {
+            if (!presetButton.isPressed) return;
+            repaint(false);
+            onPick(preset);
+        });
+        /* 押したまま外へ出たら選ばない / Leaving while pressed cancels the pick */
+        presetButton.addEventListener("mouseout", function () { repaint(false); });
+        return presetButton;
+    }
+
+    /**
+     * プリセットのパネルを追加する（右の列の上、ボタンを PRESET_COLUMN_COUNT 列の格子に並べる）
+     * @param {Group} parentColumn - 追加先の列
+     * @param {Object} dialogControls - コントロールの格納先（presetButtons と、選んだときの onPresetPick を使う）
+     * @returns {void}
+     */
+    function addPresetPanel(parentColumn, dialogControls) {
+        var presetPanel = addPanel(parentColumn, getLabel("panel.preset"), ['center', 'top']);
+        var presetGrid = presetPanel.add('group');
+        presetGrid.orientation = 'column';
+        presetGrid.alignChildren = ['left', 'top'];
+        presetGrid.spacing = PRESET_BUTTON_SPACING;
+        var presetRow = null;
+        dialogControls.presetButtons = [];
+        for (var i = 0; i < BACKDROP_PRESETS.length; i++) {
+            if (i % PRESET_COLUMN_COUNT === 0) {
+                presetRow = presetGrid.add('group');
+                presetRow.orientation = 'row';
+                presetRow.alignChildren = ['left', 'center'];
+                presetRow.spacing = PRESET_BUTTON_SPACING;
+            }
+            dialogControls.presetButtons.push(addPresetButton(presetRow, BACKDROP_PRESETS[i], function (preset) {
+                /* 切り替えたあとの処理は bindDialogEvents() で onPresetPick に入れる / The handler is set in the event wiring */
+                if (dialogControls.onPresetPick) dialogControls.onPresetPick(preset);
+            }, function (preset) {
+                return getPresetHighlight(dialogControls, preset);
+            }));
+        }
+    }
+
+    // =========================================
     // ダイアログ / Dialog
     // =========================================
 
+
     /**
-     * 形状のラジオボタンを追加する（ダイアログ上部）
-     * @param {Window} dialog - ダイアログ
+     * 楕円パネル（正円／スーパー楕円）を追加する（スケールの下。楕円のときだけ置く）
+     * @param {Group} parentColumn - 追加先の列
      * @param {Object} dialogControls - コントロールの格納先
      * @returns {void}
      */
-    function addShapeRadios(dialog, dialogControls) {
-        var shapeRadioGroup = dialog.add('group');
-        shapeRadioGroup.orientation = 'row';
-        shapeRadioGroup.alignChildren = ['center', 'center'];
-        shapeRadioGroup.alignment = 'center';
-        shapeRadioGroup.margins = [0, 0, 0, SHAPE_ROW_BOTTOM_MARGIN];
-
-        dialogControls.rbCircle = shapeRadioGroup.add('radiobutton', undefined, getLabel("radio.circle"));
+    function addEllipsePanel(parentColumn, dialogControls) {
+        dialogControls.ellipsePanel = addPanel(parentColumn, getLabel("panel.ellipse"), null, 6);
+        dialogControls.rbCircle = dialogControls.ellipsePanel.add('radiobutton', undefined, getLabel("radio.circle"));
         dialogControls.rbCircle.helpTip = getLabel("tooltip.circle");
-        dialogControls.rbSuperellipse = shapeRadioGroup.add('radiobutton', undefined, getLabel("radio.superellipse"));
+        dialogControls.rbSuperellipse = dialogControls.ellipsePanel.add('radiobutton', undefined, getLabel("radio.superellipse"));
         dialogControls.rbSuperellipse.helpTip = getLabel("tooltip.superellipse");
-        dialogControls.rbRectangle = shapeRadioGroup.add('radiobutton', undefined, getLabel("radio.rectangle"));
-        dialogControls.rbRectangle.helpTip = getLabel("tooltip.rectangle");
         dialogControls.rbCircle.value = true;
+        dialogControls.ellipseRadios = { circle: dialogControls.rbCircle, superellipse: dialogControls.rbSuperellipse };
 
-        dialogControls.shapeRadios = { circle: dialogControls.rbCircle, superellipse: dialogControls.rbSuperellipse, rect: dialogControls.rbRectangle };
+        /* ［スーパー楕円］の下に字下げして、丸みのスライダーと値を置く / Roundness slider and value, indented under Superellipse */
+        var exponentRow = dialogControls.ellipsePanel.add('group');
+        exponentRow.orientation = 'row';
+        exponentRow.alignChildren = ['left', 'center'];
+        exponentRow.margins = [UNIFORM_SQUARE_INDENT, 0, 0, 0];
+        dialogControls.superellipseSlider = exponentRow.add('slider', undefined, SUPERELLIPSE_EXPONENT, SUPERELLIPSE_EXPONENT_MIN, SUPERELLIPSE_EXPONENT_MAX);
+        dialogControls.superellipseSlider.preferredSize.width = SUPERELLIPSE_SLIDER_WIDTH;
+        dialogControls.superellipseSlider.helpTip = getLabel("tooltip.superellipseExponent");
+        dialogControls.superellipseValueText = exponentRow.add('statictext', undefined, formatSuperellipseExponent(SUPERELLIPSE_EXPONENT));
+        dialogControls.superellipseValueText.characters = 3;
+        dialogControls.superellipseValueText.helpTip = getLabel("tooltip.superellipseExponent");
+    }
+
+    /**
+     * スーパー楕円の指数をスライダーから読む（0.1 刻みに丸める）
+     * @param {Object} dialogControls - コントロール
+     * @returns {number} 指数
+     */
+    function readSuperellipseExponent(dialogControls) {
+        var exponentValue = Math.round(dialogControls.superellipseSlider.value * 10) / 10;
+        return Math.max(SUPERELLIPSE_EXPONENT_MIN, Math.min(SUPERELLIPSE_EXPONENT_MAX, exponentValue));
+    }
+
+    /**
+     * スーパー楕円の指数を表示用の文字列にする（小数第1位まで）
+     * @param {number} exponentValue - 指数
+     * @returns {string} 表示（"2.5" など）
+     */
+    function formatSuperellipseExponent(exponentValue) {
+        return (Math.round(exponentValue * 10) / 10).toFixed(1);
+    }
+
+    /**
+     * スーパー楕円の丸みのスライダーは、［スーパー楕円］のときだけ有効にする
+     * @param {Object} dialogControls - コントロール
+     * @returns {void}
+     */
+    function syncSuperellipseSlider(dialogControls) {
+        var isSuperellipse = dialogControls.rbSuperellipse.value;
+        dialogControls.superellipseSlider.enabled = isSuperellipse;
+        dialogControls.superellipseValueText.enabled = isSuperellipse;
+    }
+
+    /**
+     * 今の形状を返す（長方形か楕円かと、楕円パネルの［正円］［スーパー楕円］から）
+     * @param {Object} dialogControls - コントロール
+     * @returns {string} 'circle' | 'superellipse' | 'rect'
+     */
+    function getShapeKey(dialogControls) {
+        if (dialogControls.isRectangle) return 'rect';
+        return dialogControls.rbSuperellipse.value ? 'superellipse' : 'circle';
+    }
+
+    /**
+     * 形状を選ぶ（'circle' / 'superellipse' は楕円パネルのラジオも切り替える）
+     * @param {Object} dialogControls - コントロール
+     * @param {string} shapeKey - 'circle' | 'superellipse' | 'rect'
+     * @returns {void}
+     */
+    function selectShapeKey(dialogControls, shapeKey) {
+        dialogControls.isRectangle = (shapeKey === 'rect');
+        if (!dialogControls.isRectangle) selectRadioKey(dialogControls.ellipseRadios, shapeKey, 'circle');
     }
 
     /**
@@ -4252,8 +4644,20 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         });
         dialogControls.marginLinkToggle.helpTip = getLabel("tooltip.marginLink");
 
-        dialogControls.cbSquare = dialogControls.marginPanel.add('checkbox', undefined, getLabel("checkbox.square"));
+        /* ［正方形］と［大きさを揃える］は、パネルの間隔より詰めて並べる / Keep Square and Match Sizes closer than the panel spacing */
+        var squareGroup = dialogControls.marginPanel.add('group');
+        squareGroup.orientation = 'column';
+        squareGroup.alignChildren = ['left', 'top'];
+        squareGroup.spacing = UNIFORM_SQUARE_SPACING;
+        squareGroup.margins = 0;
+        dialogControls.cbSquare = squareGroup.add('checkbox', undefined, getLabel("checkbox.square"));
         dialogControls.cbSquare.helpTip = getLabel("tooltip.square");
+
+        /* ［正方形］の下に字下げして置く / Indented under Square */
+        var uniformSquareRow = squareGroup.add('group');
+        uniformSquareRow.margins = [UNIFORM_SQUARE_INDENT, 0, 0, 0];
+        dialogControls.cbUniformSquare = uniformSquareRow.add('checkbox', undefined, getLabel("checkbox.uniformSquare"));
+        dialogControls.cbUniformSquare.helpTip = getLabel("tooltip.uniformSquare");
     }
 
     /**
@@ -4340,16 +4744,20 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
      * @returns {void}
      */
     function addOffsetPanel(parentColumn, dialogControls, rulerUnit) {
-        var offsetPanel = addPanel(parentColumn, getLabel("panel.offset"));
+        var offsetPanel = addPanel(parentColumn, getLabel("panel.offset"), ['left', 'top']);
 
-        var offsetRow = offsetPanel.add('group');
-        offsetRow.orientation = 'row';
-        offsetRow.alignChildren = ['left', 'center'];
+        /* X と Y を縦に並べる / Stack X above Y */
+        var offsetXRow = offsetPanel.add('group');
+        offsetXRow.orientation = 'row';
+        offsetXRow.alignChildren = ['left', 'center'];
+        offsetXRow.add('statictext', undefined, labelText("fieldLabel.offsetX"));
+        dialogControls.offsetXInput = addLengthField(offsetXRow, 0, rulerUnit, getLabel("tooltip.offset"));
 
-        offsetRow.add('statictext', undefined, labelText("fieldLabel.offsetX"));
-        dialogControls.offsetXInput = addLengthField(offsetRow, 0, rulerUnit, getLabel("tooltip.offset"));
-        offsetRow.add('statictext', undefined, labelText("fieldLabel.offsetY"));
-        dialogControls.offsetYInput = addLengthField(offsetRow, 0, rulerUnit, getLabel("tooltip.offset"));
+        var offsetYRow = offsetPanel.add('group');
+        offsetYRow.orientation = 'row';
+        offsetYRow.alignChildren = ['left', 'center'];
+        offsetYRow.add('statictext', undefined, labelText("fieldLabel.offsetY"));
+        dialogControls.offsetYInput = addLengthField(offsetYRow, 0, rulerUnit, getLabel("tooltip.offset"));
     }
 
     /**
@@ -4367,12 +4775,11 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         fillStrokeRow.alignChildren = ['left', 'center'];
         fillStrokeRow.spacing = 10;
 
-        dialogControls.rbFill = fillStrokeRow.add('radiobutton', undefined, getLabel("radio.fill"));
-        dialogControls.rbFill.helpTip = getLabel("tooltip.fill");
-        dialogControls.rbStroke = fillStrokeRow.add('radiobutton', undefined, getLabel("radio.stroke"));
-        dialogControls.rbStroke.helpTip = getLabel("tooltip.stroke");
-        dialogControls.rbFill.value = true;
-        dialogControls.fillStrokeRadios = { fill: dialogControls.rbFill, stroke: dialogControls.rbStroke };
+        dialogControls.cbFill = fillStrokeRow.add('checkbox', undefined, getLabel("checkbox.fill"));
+        dialogControls.cbFill.helpTip = getLabel("tooltip.fill");
+        dialogControls.cbStroke = fillStrokeRow.add('checkbox', undefined, getLabel("checkbox.stroke"));
+        dialogControls.cbStroke.helpTip = getLabel("tooltip.stroke");
+        dialogControls.cbFill.value = true;
 
         dialogControls.strokeWidthInput = addLengthField(fillStrokeRow, 1, strokeUnit, getLabel("tooltip.stroke"));
         dialogControls.strokeWidthInput.characters = UNIT_FIELD_CHARS;
@@ -4380,32 +4787,120 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     }
 
     /**
-     * CMYK の1版分（項目名の右に数値欄）を追加する
-     * @param {Group} parentContainer - 追加先の行
-     * @param {string} plateLabel - 版の名前（C / M / Y / K）
-     * @returns {EditText} 追加した数値欄
+     * ［カスタム］の色見本を追加する（クリックで標準のカラーピッカーを開く。選んだ色は dialogControls.customColor）
+     * @param {Group} parentRow - 追加先の行
+     * @param {Object} dialogControls - コントロールの格納先（customColor を使う。選んだあとは onCustomColorPicked を呼ぶ）
+     * @returns {Group} 色見本
      */
-    function addCmykPlateField(parentContainer, plateLabel) {
-        var plateText = parentContainer.add('statictext', undefined, labelText({ ja: plateLabel, en: plateLabel }));
-        plateText.preferredSize.width = CMYK_LABEL_WIDTH;
-        plateText.justify = 'right';
-        var plateInput = addNumberField(parentContainer, '0', getLabel("tooltip.cmykValue"), { integer: true }); /* 読み取りは parseInt / read with parseInt */
-        plateInput.characters = SHORT_FIELD_CHARS;
-        setFieldRange(plateInput, 0, 100);
-        return plateInput;
+    function addCustomSwatch(parentRow, dialogControls) {
+        var customSwatch = parentRow.add('group');
+        customSwatch.preferredSize = CUSTOM_SWATCH_SIZE;
+        customSwatch.minimumSize = CUSTOM_SWATCH_SIZE;
+        customSwatch.maximumSize = CUSTOM_SWATCH_SIZE;
+        customSwatch.helpTip = getLabel("tooltip.custom");
+        customSwatch.onDraw = function () {
+            var swatchGraphics = customSwatch.graphics;
+            var swatchWidth = customSwatch.size[0];
+            var swatchHeight = customSwatch.size[1];
+            var isDimmed = !isStepperEnabledInTree(customSwatch);
+            var swatchRgb = colorToScreenRgb(dialogControls.customColor);
+            swatchGraphics.newPath();
+            swatchGraphics.rectPath(0, 0, swatchWidth, swatchHeight);
+            swatchGraphics.fillPath(swatchGraphics.newBrush(swatchGraphics.BrushType.SOLID_COLOR, [swatchRgb[0], swatchRgb[1], swatchRgb[2], isDimmed ? 0.4 : 1]));
+            swatchGraphics.newPath();
+            swatchGraphics.rectPath(0.5, 0.5, swatchWidth - 1, swatchHeight - 1);
+            swatchGraphics.strokePath(swatchGraphics.newPen(swatchGraphics.PenType.SOLID_COLOR, [0.5, 0.5, 0.5, 1], 1));
+        };
+        /* OK なら選んだ色（ドキュメントのカラーモードの型）、キャンセルなら渡した色がそのまま返る
+           OK returns the picked color in the document's color mode; Cancel returns the color passed in */
+        customSwatch.addEventListener('click', function () {
+            if (!isStepperEnabledInTree(customSwatch)) return;
+            dialogControls.customColor = app.showColorPicker(dialogControls.customColor);
+            redrawStepperGroup(customSwatch);
+            if (dialogControls.onCustomColorPicked) dialogControls.onCustomColorPicked();
+        });
+        return customSwatch;
     }
 
     /**
-     * CMYK の2版分を横に並べた行を追加する
-     * @param {Group} parentContainer - 追加先
-     * @returns {Group} 追加した行
+     * 色を色見本に描くための RGB（0〜1）にする（CMYK は簡易換算）
+     * @param {Color} sourceColor - 色
+     * @returns {number[]} [r, g, b]（0〜1）
      */
-    function addCmykPlateRow(parentContainer) {
-        var plateRow = parentContainer.add('group');
-        plateRow.orientation = 'row';
-        plateRow.alignChildren = ['left', 'center'];
-        plateRow.spacing = CMYK_FIELD_SPACING;
-        return plateRow;
+    function colorToScreenRgb(sourceColor) {
+        if (!sourceColor) return [0.5, 0.5, 0.5];
+        if (sourceColor.typename === 'RGBColor') return [sourceColor.red / 255, sourceColor.green / 255, sourceColor.blue / 255];
+        if (sourceColor.typename === 'GrayColor') return [1 - sourceColor.gray / 100, 1 - sourceColor.gray / 100, 1 - sourceColor.gray / 100];
+        if (sourceColor.typename === 'CMYKColor') {
+            var keyRemain = 1 - sourceColor.black / 100;
+            return [(1 - sourceColor.cyan / 100) * keyRemain, (1 - sourceColor.magenta / 100) * keyRemain, (1 - sourceColor.yellow / 100) * keyRemain];
+        }
+        return [0.5, 0.5, 0.5];
+    }
+
+    /**
+     * ［カスタム］の初期色（ドキュメントのカラーモードに合わせた中間のグレー）
+     * @returns {RGBColor|CMYKColor} 色
+     */
+    function createDefaultCustomColor() {
+        if (app.activeDocument.documentColorSpace == DocumentColorSpace.RGB) return makeColorFromValues('RGB', [128, 128, 128]);
+        return makeColorFromValues('CMYK', [0, 0, 0, 50]);
+    }
+
+    /**
+     * 色の種類と値から色を作る
+     * @param {string} colorSpace - "CMYK" / "RGB" / "Gray"
+     * @param {number[]} colorValues - 値
+     * @returns {Color|null} 色（作れないときは null）
+     */
+    function makeColorFromValues(colorSpace, colorValues) {
+        var madeColor;
+        if (colorSpace === 'CMYK' && colorValues.length === 4) {
+            madeColor = new CMYKColor();
+            madeColor.cyan = colorValues[0];
+            madeColor.magenta = colorValues[1];
+            madeColor.yellow = colorValues[2];
+            madeColor.black = colorValues[3];
+            return madeColor;
+        }
+        if (colorSpace === 'RGB' && colorValues.length === 3) {
+            madeColor = new RGBColor();
+            madeColor.red = colorValues[0];
+            madeColor.green = colorValues[1];
+            madeColor.blue = colorValues[2];
+            return madeColor;
+        }
+        if (colorSpace === 'Gray' && colorValues.length === 1) return makeGrayColor(colorValues[0]);
+        return null;
+    }
+
+    /**
+     * 色をセッション記憶用の文字列にする（"CMYK:0,0,0,50" など。対象外の色は空）
+     * @param {Color} sourceColor - 色
+     * @returns {string} 文字列
+     */
+    function serializeColor(sourceColor) {
+        if (!sourceColor) return '';
+        if (sourceColor.typename === 'CMYKColor') return 'CMYK:' + [sourceColor.cyan, sourceColor.magenta, sourceColor.yellow, sourceColor.black].join(',');
+        if (sourceColor.typename === 'RGBColor') return 'RGB:' + [sourceColor.red, sourceColor.green, sourceColor.blue].join(',');
+        if (sourceColor.typename === 'GrayColor') return 'Gray:' + sourceColor.gray;
+        return '';
+    }
+
+    /**
+     * serializeColor() の文字列から色を戻す
+     * @param {string} colorText - 文字列
+     * @returns {Color|null} 色（戻せないときは null）
+     */
+    function deserializeColor(colorText) {
+        var colorMatch = /^(CMYK|RGB|Gray):([\d.,\-]+)$/.exec(String(colorText || ''));
+        if (!colorMatch) return null;
+        var colorValues = colorMatch[2].split(',');
+        for (var i = 0; i < colorValues.length; i++) {
+            colorValues[i] = parseFloat(colorValues[i]);
+            if (isNaN(colorValues[i])) return null;
+        }
+        return makeColorFromValues(colorMatch[1], colorValues);
     }
 
     /**
@@ -4416,55 +4911,43 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
      */
     function addColorPanel(parentColumn, dialogControls) {
         var colorPanel = addPanel(parentColumn, getLabel("panel.color"));
+        dialogControls.customColor = createDefaultCustomColor();
 
         var colorModeColumn = addColumnGroup(colorPanel, ['left', 'top']);
-        dialogControls.rbTextColor = colorModeColumn.add('radiobutton', undefined, getLabel("radio.textColor"));
+        /* ［文字の色］と濃度の欄を1行に置く（ラジオの排他は selectRadioKey() で取る）
+           Text Color and its tint share one row (radio exclusivity goes through selectRadioKey()) */
+        var textColorRow = colorModeColumn.add('group');
+        textColorRow.orientation = 'row';
+        textColorRow.alignChildren = ['left', 'center'];
+        textColorRow.spacing = CUSTOM_ROW_SPACING;
+        textColorRow.margins = 0;
+        dialogControls.rbTextColor = textColorRow.add('radiobutton', undefined, getLabel("radio.textColor"));
         dialogControls.rbTextColor.helpTip = getLabel("tooltip.textColor");
+        dialogControls.textTintInput = addNumberField(textColorRow, '100%', getLabel("tooltip.textTint"), { unit: '%', integer: true });
+        dialogControls.textTintInput.characters = FIELD_CHARS;
+        setFieldRange(dialogControls.textTintInput, 0, 100);
+
         dialogControls.rbBlack = colorModeColumn.add('radiobutton', undefined, getLabel("radio.black"));
         dialogControls.rbBlack.helpTip = getLabel("tooltip.black");
         dialogControls.rbWhite = colorModeColumn.add('radiobutton', undefined, getLabel("radio.white"));
         dialogControls.rbWhite.helpTip = getLabel("tooltip.white");
-        dialogControls.rbCmyk = colorModeColumn.add('radiobutton', undefined, getLabel("radio.cmyk"));
-        dialogControls.rbCmyk.helpTip = getLabel("tooltip.cmyk");
+
+        /* ［カスタム］はラジオと色見本を同じ行に置く。別のグループのラジオは排他にならないので、
+           選択は selectRadioKey() でまとめて切り替える（bindAppearanceEvents()）
+           Custom shares a row with its swatch; radios in another group are not exclusive, so selection goes through selectRadioKey() */
+        var customRow = colorModeColumn.add('group');
+        customRow.orientation = 'row';
+        customRow.alignChildren = ['left', 'center'];
+        customRow.spacing = CUSTOM_ROW_SPACING;
+        customRow.margins = 0;
+        dialogControls.rbCustom = customRow.add('radiobutton', undefined, getLabel("radio.custom"));
+        dialogControls.rbCustom.helpTip = getLabel("tooltip.custom");
+        dialogControls.customSwatch = addCustomSwatch(customRow, dialogControls);
         dialogControls.rbBlack.value = true;
-        dialogControls.colorRadios = { text: dialogControls.rbTextColor, black: dialogControls.rbBlack, white: dialogControls.rbWhite, cmyk: dialogControls.rbCmyk };
+        dialogControls.colorRadios = { text: dialogControls.rbTextColor, black: dialogControls.rbBlack, white: dialogControls.rbWhite, custom: dialogControls.rbCustom };
 
-        /* 4版を1行に並べると列の幅が広がるので、C・M と Y・K の2行にする / Two rows of two keep the column narrow */
-        dialogControls.cmykGroup = addColumnGroup(colorPanel, ['left', 'top']);
-        dialogControls.cmykGroup.spacing = CMYK_FIELD_SPACING;
-        var cyanMagentaRow = addCmykPlateRow(dialogControls.cmykGroup);
-        var yellowBlackRow = addCmykPlateRow(dialogControls.cmykGroup);
-        /* キーはセッション記憶の項目名と同じ / Keys match the session-memory fields */
-        dialogControls.cmykInputs = {
-            cmykC: addCmykPlateField(cyanMagentaRow, 'C'),
-            cmykM: addCmykPlateField(cyanMagentaRow, 'M'),
-            cmykY: addCmykPlateField(yellowBlackRow, 'Y'),
-            cmykK: addCmykPlateField(yellowBlackRow, 'K')
-        };
-    }
-
-    /**
-     * 不透明度パネルを追加する
-     * @param {Group} parentColumn - 追加先の列
-     * @param {Object} dialogControls - コントロールの格納先
-     * @returns {void}
-     */
-    function addOpacityPanel(parentColumn, dialogControls) {
-        var opacityPanel = addPanel(parentColumn, getLabel("panel.opacity"));
-
-        var opacityRow = opacityPanel.add('group');
-        opacityRow.orientation = 'row';
-        dialogControls.cbOpacityApply = opacityRow.add('checkbox', undefined, '');
-        dialogControls.cbOpacityApply.helpTip = getLabel("tooltip.opacity");
-        dialogControls.opacityInput = addNumberField(opacityRow, '60%', getLabel("tooltip.opacity"), { unit: '%' });
-        dialogControls.opacityInput.characters = PERCENT_FIELD_CHARS;
-        setFieldRange(dialogControls.opacityInput, 0, 100);
-
-        /* 幅はパネルに合わせて伸ばす（スライダーでダイアログを広げない） / The slider fills the panel without widening the dialog */
-        dialogControls.opacitySlider = opacityPanel.add('slider', undefined, 60, 0, 100);
-        dialogControls.opacitySlider.preferredSize.width = OPACITY_SLIDER_MIN_WIDTH;
-        dialogControls.opacitySlider.alignment = ['fill', 'center'];
-        dialogControls.opacitySlider.helpTip = getLabel("tooltip.opacitySlider", { step: OPACITY_SLIDER_SHIFT_STEP });
+        dialogControls.cbWhiteText = colorPanel.add('checkbox', undefined, getLabel("checkbox.whiteText"));
+        dialogControls.cbWhiteText.helpTip = getLabel("tooltip.whiteText");
     }
 
     /**
@@ -4480,7 +4963,9 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         setupWindow(dialog);
         dialogControls.dialog = dialog;
 
-        addShapeRadios(dialog, dialogControls);
+        /* 形状は上部のラジオを置かず、プリセット・E／R／S キー・既存の図形から決める（初期値は楕円）
+           No shape radios; presets, the E/R/S keys or an existing backdrop set the shape (ellipse by default) */
+        dialogControls.isRectangle = false;
 
         var columnsRow = dialog.add('group');
         columnsRow.orientation = 'row';
@@ -4488,17 +4973,18 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         var leftColumn = addColumnGroup(columnsRow, ['fill', 'top']);
         var rightColumn = addColumnGroup(columnsRow, ['fill', 'top']);
 
+        addMultiTextPanel(leftColumn, dialogControls);
         addHeightBasisPanel(leftColumn, dialogControls);
-        addScalePanel(leftColumn, dialogControls);
+        addOffsetPanel(leftColumn, dialogControls, rulerUnit);
         addMarginPanel(leftColumn, dialogControls, rulerUnit);
         addRoundPanel(leftColumn, dialogControls, rulerUnit);
-        addGroupingPanel(leftColumn, dialogControls);
+        addScalePanel(leftColumn, dialogControls);
+        addEllipsePanel(leftColumn, dialogControls);
 
-        addMultiTextPanel(rightColumn, dialogControls);
-        addOffsetPanel(rightColumn, dialogControls, rulerUnit);
+        addPresetPanel(rightColumn, dialogControls);
         addFillStrokePanel(rightColumn, dialogControls, strokeUnit);
         addColorPanel(rightColumn, dialogControls);
-        addOpacityPanel(rightColumn, dialogControls);
+        addGroupingPanel(rightColumn, dialogControls);
 
         /* ボタンエリア（左・スペーサー・右） / Button row (left, spacer, right) */
         var buttonRow = addButtonRow(dialog);
@@ -4516,22 +5002,6 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     // =========================================
 
     /**
-     * スケールパネルの有効／無効を切り替える（長方形は100%固定。ただし正方形ONのときは有効）
-     * @param {Object} dialogControls - コントロール
-     * @returns {void}
-     */
-    function syncScalePanel(dialogControls) {
-        if (dialogControls.rbRectangle.value && !dialogControls.cbSquare.value) {
-            setFieldValue(dialogControls.scaleInput, 100);
-            dialogControls.cbOneChar.value = false;
-            dialogControls.scalePanel.enabled = false;
-        } else {
-            dialogControls.scalePanel.enabled = true;
-        }
-        redrawSteppersIn(dialogControls.scalePanel);
-    }
-
-    /**
      * マージンの「連動」を反映する（ONなら左右を上下にそろえて無効化）
      * @param {Object} dialogControls - コントロール
      * @returns {void}
@@ -4539,18 +5009,6 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     function syncMarginLink(dialogControls) {
         if (dialogControls.marginLinkToggle.value) dialogControls.marginHInput.text = String(dialogControls.marginVInput.text);
         setNumberFieldEnabled(dialogControls.marginHInput, !dialogControls.marginLinkToggle.value);
-    }
-
-    /**
-     * マージンパネルは長方形のときだけ有効にする
-     * @param {Object} dialogControls - コントロール
-     * @returns {void}
-     */
-    function syncMarginPanel(dialogControls) {
-        dialogControls.marginPanel.enabled = dialogControls.rbRectangle.value;
-        redrawSteppersIn(dialogControls.marginPanel);
-        /* 親の無効化は自作描画に出ないので描き直す / Parent disabling does not reach custom drawing, so redraw */
-        redrawLinkToggle(dialogControls.marginLinkToggle);
     }
 
     /**
@@ -4577,26 +5035,17 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     }
 
     /**
-     * 角丸パネルは長方形のときだけ有効にする
-     * @param {Object} dialogControls - コントロール
-     * @returns {void}
-     */
-    function syncRoundPanel(dialogControls) {
-        dialogControls.roundPanel.enabled = dialogControls.rbRectangle.value;
-        syncRoundInput(dialogControls);
-        redrawSteppersIn(dialogControls.roundPanel);
-    }
-
-    /**
-     * 種別に合わせて線幅と中マド処理を切り替える（線のときは中マド処理を使えない）
+     * 塗りと線に合わせて線幅と中マド処理を切り替える（塗りが無いときは中マド処理を使えない）
      * @param {Object} dialogControls - コントロール
      * @returns {void}
      */
     function syncFillStroke(dialogControls) {
-        var isStrokeSelected = dialogControls.rbStroke.value;
-        setNumberFieldEnabled(dialogControls.strokeWidthInput, isStrokeSelected);
-        if (isStrokeSelected) dialogControls.cbExclude.value = false;
-        dialogControls.cbExclude.enabled = !isStrokeSelected;
+        /* どちらもオフにはしない（オフになっていたら塗りに戻す） / Never both off; fall back to fill */
+        if (!dialogControls.cbFill.value && !dialogControls.cbStroke.value) dialogControls.cbFill.value = true;
+        setNumberFieldEnabled(dialogControls.strokeWidthInput, dialogControls.cbStroke.value);
+        /* 中マド処理は塗りのときだけ / Exclude needs a fill */
+        if (!dialogControls.cbFill.value) dialogControls.cbExclude.value = false;
+        dialogControls.cbExclude.enabled = dialogControls.cbFill.value;
     }
 
     /**
@@ -4605,28 +5054,61 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
      * @returns {void}
      */
     function syncColor(dialogControls) {
-        dialogControls.cmykGroup.enabled = dialogControls.rbCmyk.value;
-        redrawSteppersIn(dialogControls.cmykGroup);
+        setNumberFieldEnabled(dialogControls.textTintInput, dialogControls.rbTextColor.value);
     }
 
     /**
-     * 不透明度の数値欄はチェックONのときだけ有効にする
+     * スケールパネルと楕円パネルは、楕円のときだけ置く（長方形のときはパネルごと消す。長方形は倍率100%・1文字なし）
      * @param {Object} dialogControls - コントロール
-     * @returns {void}
+     * @returns {boolean} 置く・消すを切り替えたら true
      */
-    function syncOpacity(dialogControls) {
-        setNumberFieldEnabled(dialogControls.opacityInput, dialogControls.cbOpacityApply.value);
-        dialogControls.opacitySlider.enabled = dialogControls.cbOpacityApply.value;
-        syncOpacitySlider(dialogControls);
+    function syncScalePanel(dialogControls) {
+        var isChanged = setPanelPresent(dialogControls.scalePanel, !dialogControls.isRectangle);
+        /* 楕円パネルも、スケールと同じく楕円のときだけ / The Ellipse panel follows the Scale panel */
+        if (setPanelPresent(dialogControls.ellipsePanel, !dialogControls.isRectangle)) isChanged = true;
+        redrawSteppersIn(dialogControls.scalePanel);
+        return isChanged;
     }
 
     /**
-     * 不透明度のスライダーを数値欄の値に合わせる
+     * マージンパネルは、長方形のときだけ置く（正円・スーパー楕円のときはパネルごと消す）
      * @param {Object} dialogControls - コントロール
-     * @returns {void}
+     * @returns {boolean} 置く・消すを切り替えたら true
      */
-    function syncOpacitySlider(dialogControls) {
-        dialogControls.opacitySlider.value = readPercentField(dialogControls.opacityInput, 100);
+    function syncMarginPanel(dialogControls) {
+        var isChanged = setPanelPresent(dialogControls.marginPanel, dialogControls.isRectangle);
+        redrawSteppersIn(dialogControls.marginPanel);
+        /* 自作描画のリンクアイコンも描き直す / Redraw the custom-drawn link icon too */
+        redrawLinkToggle(dialogControls.marginLinkToggle);
+        return isChanged;
+    }
+
+    /**
+     * 角丸パネルは、長方形のときだけ置く（正円・スーパー楕円のときはパネルごと消す）
+     * @param {Object} dialogControls - コントロール
+     * @returns {boolean} 置く・消すを切り替えたら true
+     */
+    function syncRoundPanel(dialogControls) {
+        var isChanged = setPanelPresent(dialogControls.roundPanel, dialogControls.isRectangle);
+        syncRoundInput(dialogControls);
+        redrawSteppersIn(dialogControls.roundPanel);
+        return isChanged;
+    }
+
+    /**
+     * パネルを置く・消す（隠すだけでなく、大きさを0にして場所も詰める。配置のし直しは呼び出し側でまとめて行う）
+     * 表示後に layout(true) すると、ウィンドウの大きさも合わせて変わる（2026-11-30 実測）
+     * @param {Panel} targetPanel - 対象のパネル
+     * @param {boolean} isPresent - 置くなら true
+     * @returns {boolean} 切り替えたら true
+     */
+    function setPanelPresent(targetPanel, isPresent) {
+        if (targetPanel.isPresent === isPresent) return false;
+        targetPanel.isPresent = isPresent;
+        targetPanel.visible = isPresent;
+        targetPanel.minimumSize = [0, 0];
+        targetPanel.maximumSize = isPresent ? [10000, 10000] : [0, 0];
+        return true;
     }
 
     /**
@@ -4635,11 +5117,16 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
      * @returns {void}
      */
     function syncShapeDependentPanels(dialogControls) {
-        syncRoundPanel(dialogControls);
-        syncMarginPanel(dialogControls);
-        syncScalePanel(dialogControls);
+        var isRoundChanged = syncRoundPanel(dialogControls);
+        var isMarginChanged = syncMarginPanel(dialogControls);
+        var isScaleChanged = syncScalePanel(dialogControls);
+        if (dialogControls.cbUniformSquare) syncUniformSquare(dialogControls);
+        syncSuperellipseSlider(dialogControls);
+        /* パネルを置く・消すを切り替えたら、表示後は1回だけ配置し直す / Re-lay out once after toggling panels */
+        /* モーダルのダイアログは表示中も visible が false なので、onShow で立てた印で判定する（2026-11-30 実測）
+           A modal dialog reports visible=false even while shown, so use the flag set in onShow */
+        if ((isRoundChanged || isMarginChanged || isScaleChanged) && dialogControls.isDialogShown) dialogControls.dialog.layout.layout(true);
     }
-
     /**
      * すべての連動をまとめて反映する
      * @param {Object} dialogControls - コントロール
@@ -4649,8 +5136,17 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         syncColor(dialogControls);
         syncFillStroke(dialogControls);
         syncMarginLink(dialogControls);
-        syncOpacity(dialogControls);
         syncShapeDependentPanels(dialogControls);
+        syncUniformSquare(dialogControls);
+    }
+
+    /**
+     * ［大きさを揃える］は、長方形の正方形がオンで、テキストが2つ以上・［それぞれに適用］のときだけ有効にする
+     * @param {Object} dialogControls - コントロール（hasMultipleTexts は adjustDialogForTarget() が入れる）
+     * @returns {void}
+     */
+    function syncUniformSquare(dialogControls) {
+        dialogControls.cbUniformSquare.enabled = dialogControls.isRectangle && dialogControls.cbSquare.value && !!dialogControls.hasMultipleTexts && dialogControls.rbMultiEach.value;
     }
 
     // =========================================
@@ -4670,10 +5166,9 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             roundValue: dialogControls.roundInput,
             offsetX: dialogControls.offsetXInput,
             offsetY: dialogControls.offsetYInput,
-            strokeWidth: dialogControls.strokeWidthInput,
-            opacity: dialogControls.opacityInput
+            strokeWidth: dialogControls.strokeWidthInput
         };
-        for (var key in dialogControls.cmykInputs) fieldMap[key] = dialogControls.cmykInputs[key];
+        fieldMap.textTint = dialogControls.textTintInput;
         return fieldMap;
     }
 
@@ -4685,12 +5180,15 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     function getCheckboxMap(dialogControls) {
         return {
             oneChar: dialogControls.cbOneChar,
+            fillOn: dialogControls.cbFill,
+            strokeOn: dialogControls.cbStroke,
             marginSquare: dialogControls.cbSquare,
+            uniformSquare: dialogControls.cbUniformSquare,
             roundEnable: dialogControls.cbRoundEnable,
             pill: dialogControls.cbPill,
             groupWithText: dialogControls.cbGroupWithText,
             exclude: dialogControls.cbExclude,
-            opacityApply: dialogControls.cbOpacityApply
+            whiteText: dialogControls.cbWhiteText
         };
     }
 
@@ -4710,9 +5208,10 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         }
         for (key in checkboxMap) dialogState[key] = !!checkboxMap[key].value;
         dialogState.marginLink = !!dialogControls.marginLinkToggle.value;
-        dialogState.shape = getSelectedRadioKey(dialogControls.shapeRadios, 'circle');
-        dialogState.kind = getSelectedRadioKey(dialogControls.fillStrokeRadios, 'fill');
+        dialogState.shape = getShapeKey(dialogControls);
+        dialogState.superellipseExponent = String(readSuperellipseExponent(dialogControls));
         dialogState.colorMode = getSelectedRadioKey(dialogControls.colorRadios, 'black');
+        dialogState.customColor = serializeColor(dialogControls.customColor);
         dialogState.heightBasis = getSelectedRadioKey(dialogControls.heightBasisRadios, 'hhh');
         dialogState.multiText = getSelectedRadioKey(dialogControls.multiTextRadios, 'each');
         dialogState._hasSaved = true;
@@ -4737,9 +5236,14 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         }
         for (key in checkboxMap) checkboxMap[key].value = !!dialogState[key];
         setLinkToggleValue(dialogControls.marginLinkToggle, !!dialogState.marginLink);
-        selectRadioKey(dialogControls.shapeRadios, dialogState.shape, 'circle');
-        selectRadioKey(dialogControls.fillStrokeRadios, dialogState.kind, 'fill');
+        selectShapeKey(dialogControls, dialogState.shape);
+        var savedExponent = parseFloat(dialogState.superellipseExponent);
+        if (!isNaN(savedExponent)) {
+            dialogControls.superellipseSlider.value = Math.max(SUPERELLIPSE_EXPONENT_MIN, Math.min(SUPERELLIPSE_EXPONENT_MAX, savedExponent));
+            dialogControls.superellipseValueText.text = formatSuperellipseExponent(dialogControls.superellipseSlider.value);
+        }
         selectRadioKey(dialogControls.colorRadios, dialogState.colorMode, 'black');
+        dialogControls.customColor = deserializeColor(dialogState.customColor) || dialogControls.customColor;
         selectRadioKey(dialogControls.heightBasisRadios, dialogState.heightBasis, 'hhh');
         selectRadioKey(dialogControls.multiTextRadios, dialogState.multiText, 'each');
         dialogControls.lastRoundRadius = readFieldNumber(dialogControls.roundInput, 0);
@@ -4925,17 +5429,16 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     }
 
     /**
-     * 1文字モードで測るか（グループとして適用するときは使わない）
+     * 1文字モードで測るか（長方形のときと、グループとして適用するときは使わない）
      * @param {Object} dialogControls - コントロール
      * @param {Object} targetContext - 対象の情報
      * @returns {boolean} 1文字モードなら true
      */
     function isOneCharMode(dialogControls, targetContext) {
-        return targetContext.isTextMode && dialogControls.cbOneChar.value && !targetContext.groupedTextContexts;
+        return targetContext.isTextMode && dialogControls.cbOneChar.value && !dialogControls.isRectangle && !targetContext.groupedTextContexts;
     }
-
     /**
-     * マージンとスケールの初期値を、対象の短辺から決める（前回の値が無いときだけ呼ぶ）
+     * マージンと角丸の初期値を、対象の短辺から決める（前回の値が無いときだけ呼ぶ）
      * @param {Object} dialogControls - コントロール
      * @param {Object} targetContext - 対象の情報
      * @returns {void}
@@ -4981,6 +5484,9 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
 
     /**
      * ダイアログの値から、背面図形の中心と寸法を求める
+     * - 正円・スーパー楕円：長辺の正方形がすっぽり入る円の直径 × 倍率（マージンは使わない）
+     * - 長方形：余白込みの幅・高さ × 倍率。正方形は余白込みの長辺 × 倍率
+     * - 1文字モード：文字サイズ × ONE_CHAR_DIAMETER_RATIO × 倍率（正円の直径・正方形の一辺）
      * @param {Object} dialogControls - コントロール
      * @param {Object} targetContext - 対象の情報
      * @returns {{cx: number, cy: number, diameter: number, rectW: number, rectH: number, baseW: number, scaleRatio: number}} 図形の寸法
@@ -4988,19 +5494,23 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     function computeBackdropGeometry(dialogControls, targetContext) {
         var baseRect = measureBaseRect(dialogControls, targetContext);
 
-        var marginY = readLengthPoints(dialogControls.marginVInput, 0);
-        var marginX = dialogControls.marginLinkToggle.value ? marginY : readLengthPoints(dialogControls.marginHInput, 0);
+        /* マージンは長方形だけ。楕円（マージンパネルが無い）は0として扱う / Margins apply to rectangles only; ellipses use 0 */
+        var isRectangle = dialogControls.isRectangle;
+        var marginY = isRectangle ? readLengthPoints(dialogControls.marginVInput, 0) : 0;
+        var marginX = !isRectangle ? 0 : (dialogControls.marginLinkToggle.value ? marginY : readLengthPoints(dialogControls.marginHInput, 0));
         var paddedW = baseRect.w + marginX * 2;
         var paddedH = baseRect.h + marginY * 2;
 
         var cx = baseRect.left + baseRect.w / 2;
         var cy = baseRect.top - baseRect.h / 2;
 
-        var scalePercent = readFieldNumber(dialogControls.scaleInput, 100);
+        /* 長方形はスケールパネルが無いので100% / Rectangles have no Scale panel, so 100% */
+        var scalePercent = dialogControls.isRectangle ? 100 : readFieldNumber(dialogControls.scaleInput, 100);
         if (scalePercent <= 0) scalePercent = 100;
         var scaleRatio = scalePercent / 100;
 
         var diameter;
+        var squareSide;
         if (isOneCharMode(dialogControls, targetContext)) {
             /* 1文字モード：文字サイズを基準に、上端から文字サイズの半分を中心にする / Size from the font size */
             var fontSize;
@@ -5010,27 +5520,30 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
                 fontSize = Math.max(baseRect.w, baseRect.h);
             }
             diameter = fontSize * ONE_CHAR_DIAMETER_RATIO * scaleRatio;
+            squareSide = diameter;
             cy = baseRect.top - fontSize / 2;
         } else {
             /* 正方形がすっぽり入る円の直径 / Diameter of the circle that encloses the square */
             diameter = Math.max(paddedW, paddedH) * Math.SQRT2 * scaleRatio;
+            /* 長方形の正方形は、余白込みの長辺を一辺にする / A rectangle's square takes the padded long side */
+            squareSide = Math.max(paddedW, paddedH) * scaleRatio;
         }
 
         cx += readLengthPoints(dialogControls.offsetXInput, 0);
         cy += readLengthPoints(dialogControls.offsetYInput, 0);
 
-        /* 正方形ONのときは正円と同じ直径を一辺にする / A square uses the circle's diameter as its side */
         var isSquareOn = dialogControls.cbSquare.value;
         return {
             cx: cx,
             cy: cy,
             diameter: diameter,
-            rectW: isSquareOn ? diameter : paddedW * scaleRatio,
-            rectH: isSquareOn ? diameter : paddedH * scaleRatio,
+            rectW: isSquareOn ? squareSide : paddedW * scaleRatio,
+            rectH: isSquareOn ? squareSide : paddedH * scaleRatio,
             baseW: baseRect.w,
             scaleRatio: scaleRatio
         };
     }
+
 
     // =========================================
     // 背面図形の作成 / Backdrop creation
@@ -5044,26 +5557,71 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
      */
     function resolveBackdropColor(dialogControls, targetContext) {
         if (dialogControls.rbTextColor.value) {
-            /* 混在した書式などで読めないことがある。そのときはブラック / Falls back to black when unreadable */
-            try {
-                var textColor = targetContext.textItem.textRange.characterAttributes.fillColor;
-                if (textColor) return textColor;
-            } catch (e) { }
+            /* 混在した書式などで読めないときはブラック。濃度は［文字の色の濃度］ / Black when unreadable; tinted by Text Color Tint */
+            return tintColor(resolveTextColor(targetContext), readPercentField(dialogControls.textTintInput, 100));
         }
         if (dialogControls.rbWhite.value) return makeGrayColor(0);
-        if (dialogControls.rbCmyk.value) {
-            var cmykColor = new CMYKColor();
-            cmykColor.cyan = readPercentField(dialogControls.cmykInputs.cmykC, 0);
-            cmykColor.magenta = readPercentField(dialogControls.cmykInputs.cmykM, 0);
-            cmykColor.yellow = readPercentField(dialogControls.cmykInputs.cmykY, 0);
-            cmykColor.black = readPercentField(dialogControls.cmykInputs.cmykK, 0);
-            return cmykColor;
-        }
+        if (dialogControls.rbCustom.value && dialogControls.customColor) return dialogControls.customColor;
         return makeGrayColor(100);
     }
 
     /**
-     * 背面図形に塗り／線と不透明度を設定する
+     * カラーの濃度を変えた色を返す（CMYK・グレー・特色は濃度を掛け、RGB・Lab は白に近づける。グラデーションなどはそのまま）
+     * @param {Color} sourceColor - 元のカラー
+     * @param {number} tintPercent - 濃度（％。100 で元のまま）
+     * @returns {Color} 濃度を変えたカラー
+     */
+    function tintColor(sourceColor, tintPercent) {
+        var ratio = Math.max(0, Math.min(100, tintPercent)) / 100;
+        if (ratio >= 1 || !sourceColor) return sourceColor;
+        var tinted;
+        switch (sourceColor.typename) {
+            case 'CMYKColor':
+                tinted = new CMYKColor();
+                tinted.cyan = sourceColor.cyan * ratio;
+                tinted.magenta = sourceColor.magenta * ratio;
+                tinted.yellow = sourceColor.yellow * ratio;
+                tinted.black = sourceColor.black * ratio;
+                return tinted;
+            case 'RGBColor':
+                tinted = new RGBColor();
+                tinted.red = 255 - (255 - sourceColor.red) * ratio;
+                tinted.green = 255 - (255 - sourceColor.green) * ratio;
+                tinted.blue = 255 - (255 - sourceColor.blue) * ratio;
+                return tinted;
+            case 'GrayColor':
+                return makeGrayColor(sourceColor.gray * ratio);
+            case 'SpotColor':
+                tinted = new SpotColor();
+                tinted.spot = sourceColor.spot;
+                tinted.tint = sourceColor.tint * ratio;
+                return tinted;
+            case 'LabColor':
+                tinted = new LabColor();
+                tinted.l = 100 - (100 - sourceColor.l) * ratio;
+                tinted.a = sourceColor.a * ratio;
+                tinted.b = sourceColor.b * ratio;
+                return tinted;
+            default:
+                return sourceColor;
+        }
+    }
+
+    /**
+     * 対象のテキストの文字の色を返す（テキストが無い・読めないときはブラック）
+     * @param {Object} targetContext - 対象の情報
+     * @returns {Color} カラー
+     */
+    function resolveTextColor(targetContext) {
+        try {
+            var textColor = targetContext.textItem.textRange.characterAttributes.fillColor;
+            if (textColor) return textColor;
+        } catch (e) { }
+        return makeGrayColor(100);
+    }
+
+    /**
+     * 背面図形に塗り／線を設定する
      * @param {PageItem} backdropItem - 背面図形
      * @param {Object} dialogControls - コントロール
      * @param {Object} targetContext - 対象の情報
@@ -5073,16 +5631,16 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         /* 図形の変換後などに色を受け付けないことがある。そのときは薄いグレーの塗り / Falls back to a light gray fill */
         try {
             var backdropColor = resolveBackdropColor(dialogControls, targetContext);
-            if (dialogControls.rbFill.value) {
-                backdropItem.filled = true;
-                backdropItem.stroked = false;
-                backdropItem.fillColor = backdropColor;
-            } else {
-                backdropItem.filled = false;
-                backdropItem.stroked = true;
+            var isFillOn = dialogControls.cbFill.value;
+            var isStrokeOn = dialogControls.cbStroke.value;
+            backdropItem.filled = isFillOn;
+            if (isFillOn) backdropItem.fillColor = backdropColor;
+            backdropItem.stroked = isStrokeOn;
+            if (isStrokeOn) {
                 var strokeWidth = readLengthPoints(dialogControls.strokeWidthInput, 1);
                 backdropItem.strokeWidth = (strokeWidth < 0) ? 1 : strokeWidth;
-                backdropItem.strokeColor = backdropColor;
+                /* 塗りと両方のときは、線を文字の色にする（カラーの設定は塗りに使う） / With a fill, the stroke takes the text color */
+                backdropItem.strokeColor = isFillOn ? resolveTextColor(targetContext) : backdropColor;
             }
         } catch (e) {
             try {
@@ -5091,18 +5649,6 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
                 backdropItem.stroked = false;
             } catch (eFallback) { }
         }
-
-        applyBackdropOpacity(backdropItem, dialogControls);
-    }
-
-    /**
-     * 背面図形に不透明度を設定する（チェックがオフなら100%）
-     * @param {PageItem} backdropItem - 背面図形
-     * @param {Object} dialogControls - コントロール
-     * @returns {void}
-     */
-    function applyBackdropOpacity(backdropItem, dialogControls) {
-        backdropItem.opacity = dialogControls.cbOpacityApply.value ? readPercentField(dialogControls.opacityInput, 100) : 100;
     }
 
     /**
@@ -5135,18 +5681,20 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
      * @param {Object} dialogControls - コントロール
      * @param {Object} targetContext - 対象の情報
      * @param {PreviewManager} [previewManager] - プレビューのときに渡す（作った図形を巻き戻しの対象に控える）
+     * @param {number} [uniformSquareSide] - ［大きさを揃える］のときの正方形の一辺（pt）
      * @returns {PathItem} 作った図形
      */
-    function createBackdrop(doc, dialogControls, targetContext, previewManager) {
+    function createBackdrop(doc, dialogControls, targetContext, previewManager, uniformSquareSide) {
         var geometry = computeBackdropGeometry(dialogControls, targetContext);
+        /* ［大きさを揃える］のときは、いちばん大きい正方形の一辺にする / Match Sizes uses the largest square's side */
+        if (uniformSquareSide) geometry.rectW = geometry.rectH = uniformSquareSide;
         var backdropShape;
-
-        if (dialogControls.rbRectangle.value) {
+        if (dialogControls.isRectangle) {
             backdropShape = createRectangleBackdrop(doc, dialogControls, geometry);
         } else {
             var diameter = geometry.diameter;
             backdropShape = doc.pathItems.ellipse(geometry.cy + diameter / 2, geometry.cx - diameter / 2, diameter, diameter);
-            if (dialogControls.rbSuperellipse.value) morphPathToSuperellipse(backdropShape, geometry.cx, geometry.cy, diameter, diameter);
+            if (getShapeKey(dialogControls) === 'superellipse') morphPathToSuperellipse(backdropShape, geometry.cx, geometry.cy, diameter, diameter, readSuperellipseExponent(dialogControls));
         }
         /* 途中で失敗しても消せるよう、作った直後に控える / Track it right away so a later failure still cleans up */
         if (previewManager) previewManager.track(backdropShape);
@@ -5167,7 +5715,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     }
 
     /**
-     * 確定時の仕上げ：正円は「シェイプに変換」、長方形は「ライブパスファインダー（合体）」
+     * 確定時の仕上げ：正円は「シェイプに変換」、長方形は「ライブパスファインダー（合体）」（スーパー楕円はそのまま）
      * @param {Document} doc - 対象ドキュメント
      * @param {PathItem} backdropShape - 背面図形
      * @param {Object} dialogControls - コントロール
@@ -5175,8 +5723,9 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
      * @returns {PageItem} 仕上げたオブジェクト
      */
     function finalizeBackdropShape(doc, backdropShape, dialogControls, targetContext) {
-        if (dialogControls.rbSuperellipse.value) return backdropShape;
-        var menuCommand = dialogControls.rbCircle.value ? 'Convert to Shape' : 'Live Pathfinder Add';
+        var shapeKey = getShapeKey(dialogControls);
+        if (shapeKey === 'superellipse') return backdropShape;
+        var menuCommand = (shapeKey === 'circle') ? 'Convert to Shape' : 'Live Pathfinder Add';
         try {
             var finalizedShape = runMenuCommandOnItem(doc, backdropShape, menuCommand);
             applyBackdropStyle(finalizedShape, dialogControls, targetContext);
@@ -5311,6 +5860,21 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     }
 
     /**
+     * ［大きさを揃える］のとき、対象ごとの正方形のうちいちばん大きい一辺を返す
+     * @param {Object} dialogControls - コントロール
+     * @param {Object[]} targetContexts - buildTargetContexts() の戻り値
+     * @returns {number} 一辺（pt）。そろえないときは 0
+     */
+    function computeUniformSquareSide(dialogControls, targetContexts) {
+        if (!dialogControls.isRectangle || !dialogControls.cbSquare.value || !dialogControls.cbUniformSquare.value || targetContexts.length < 2) return 0;
+        var largestSide = 0;
+        for (var i = 0; i < targetContexts.length; i++) {
+            largestSide = Math.max(largestSide, computeBackdropGeometry(dialogControls, targetContexts[i]).rectW);
+        }
+        return largestSide;
+    }
+
+    /**
      * 背面図形を作る対象の一覧を返す
      * - テキストが1つ以下：選択全体の対象のまま
      * - テキストが2つ以上：［それぞれに適用］はテキストごと、［グループとして適用］はテキストすべてをまとめた1つ（最背面のテキストの背面に置く）
@@ -5372,16 +5936,19 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     function adjustDialogForTarget(dialogControls, targetContext) {
         /* 既存の背面図形があれば形状を合わせる / Match the shape of an existing backdrop */
         if (targetContext.existingBackdrop) {
-            selectRadioKey(dialogControls.shapeRadios, detectShapeType(targetContext.existingBackdrop), 'rect');
+            selectShapeKey(dialogControls, detectShapeType(targetContext.existingBackdrop));
             syncShapeDependentPanels(dialogControls);
         }
 
         if (!targetContext.isTextMode) {
-            /* テキストが無いときは「1文字」「テキストカラー」「テキストの天地」を使わない / No single-character, text color or text height without text */
+            /* テキストが無いときは「1文字」も使わない / No single-character mode without text */
             dialogControls.cbOneChar.value = false;
             dialogControls.cbOneChar.enabled = false;
+            /* テキストが無いときは「テキストカラー」と「テキストの天地」を使わない / No text color or text height without text */
             if (dialogControls.rbTextColor.value) selectRadioKey(dialogControls.colorRadios, 'black', 'black');
             dialogControls.rbTextColor.enabled = false;
+            dialogControls.cbWhiteText.value = false;
+            dialogControls.cbWhiteText.enabled = false;
             dialogControls.heightBasisPanel.enabled = false;
             dialogControls.multiTextPanel.enabled = false;
             return;
@@ -5389,6 +5956,8 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
 
         /* テキストを2つ以上選んだときだけ［複数のテキスト］を使う / Multiple Texts needs two or more texts */
         dialogControls.multiTextPanel.enabled = targetContext.textItems.length >= 2;
+        dialogControls.hasMultipleTexts = dialogControls.multiTextPanel.enabled;
+        syncUniformSquare(dialogControls);
         /* ディセンダーのある文字があれば［ディセンダーを含む］、無ければ［ディセンダーを除く］ / Pick the height basis from the letters */
         selectRadioKey(dialogControls.heightBasisRadios, hasDescenderLetter(targetContext.textItems) ? 'hyhy' : 'hhh', 'hhh');
 
@@ -5399,7 +5968,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     }
 
     /**
-     * キー入力で形状を切り替える（E: 正円 / S: スーパー楕円 / R: 長方形）
+     * キー入力で形状を切り替える（E: 楕円 / S: スーパー楕円 / R: 長方形）
      * 数値欄にフォーカスがあっても効く（押した文字は欄に入らない）
      * @param {Object} dialogControls - コントロール
      * @returns {void}
@@ -5408,17 +5977,25 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         /* ダイアログの入力欄はすべて数値 / Every field in this dialog is numeric */
         var numericFields = [
             dialogControls.scaleInput, dialogControls.marginVInput, dialogControls.marginHInput, dialogControls.roundInput,
-            dialogControls.offsetXInput, dialogControls.offsetYInput, dialogControls.strokeWidthInput, dialogControls.opacityInput
+            dialogControls.offsetXInput, dialogControls.offsetYInput, dialogControls.strokeWidthInput, dialogControls.textTintInput
         ];
-        for (var plateKey in dialogControls.cmykInputs) numericFields.push(dialogControls.cmykInputs[plateKey]);
-        /* ラジオを選んで onClick（形状に応じたパネルの同期とプレビュー）/ Select the radio and run its onClick */
+        /**
+         * キーで形状を切り替える（E：楕円＝楕円パネルの選択のまま、S：スーパー楕円、R：長方形）
+         * @param {string} shapeKey - 'ellipse' | 'superellipse' | 'rect'
+         * @returns {boolean} キーを使ったので true
+         */
+        function switchShapeByKey(shapeKey) {
+            var nextShape = (shapeKey === 'ellipse') ? (dialogControls.rbSuperellipse.value ? 'superellipse' : 'circle') : shapeKey;
+            selectShapeKey(dialogControls, nextShape);
+            if (dialogControls.onShapeChanged) dialogControls.onShapeChanged();
+            return true;
+        }
         addKeyShortcuts(dialogControls.dialog, {
-            "E": dialogControls.shapeRadios.circle,
-            "S": dialogControls.shapeRadios.superellipse,
-            "R": dialogControls.shapeRadios.rect
+            "E": function () { return switchShapeByKey('ellipse'); },
+            "S": function () { return switchShapeByKey('superellipse'); },
+            "R": function () { return switchShapeByKey('rect'); }
         }, { numericFields: numericFields });
     }
-
     /**
      * 形状・スケールのイベントをつなぐ
      * @param {Object} dialogControls - コントロール
@@ -5430,13 +6007,24 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             syncShapeDependentPanels(dialogControls);
             updatePreview();
         };
-        for (var shapeKey in dialogControls.shapeRadios) dialogControls.shapeRadios[shapeKey].onClick = onShapeChanged;
+        dialogControls.onShapeChanged = onShapeChanged;
+        var onEllipseChanged = function () {
+            syncSuperellipseSlider(dialogControls);
+            updatePreview();
+        };
+        for (var ellipseKey in dialogControls.ellipseRadios) dialogControls.ellipseRadios[ellipseKey].onClick = onEllipseChanged;
+        /* ドラッグ中も 0.1 刻みに合わせてプレビューする / Preview while dragging, snapped to 0.1 */
+        dialogControls.superellipseSlider.onChanging = function () {
+            var exponentValue = readSuperellipseExponent(dialogControls);
+            dialogControls.superellipseSlider.value = exponentValue;
+            dialogControls.superellipseValueText.text = formatSuperellipseExponent(exponentValue);
+            updatePreview();
+        };
         addShapeKeyHandler(dialogControls);
 
         bindNumberField(dialogControls.scaleInput, updatePreview);
         dialogControls.cbOneChar.onClick = updatePreview;
     }
-
     /**
      * マージンのイベントをつなぐ
      * @param {Object} dialogControls - コントロール
@@ -5452,15 +6040,15 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         bindNumberField(dialogControls.marginHInput, updatePreview);
         dialogControls.onMarginLinkToggle = onMarginLinkChanged;
         dialogControls.cbSquare.onClick = function () {
-            /* 正方形ONでピル形状をOFFにし、スケールを使えるようにする / Square turns pill off and enables scale */
+            /* 正方形ONでピル形状をOFFにする / Square turns the pill shape off */
             if (dialogControls.cbSquare.value) {
                 dialogControls.cbPill.value = false;
                 syncRoundInput(dialogControls);
             }
-            syncScalePanel(dialogControls);
-            if (dialogControls.cbSquare.value) dialogControls.scaleInput.active = true;
+            syncUniformSquare(dialogControls);
             updatePreview();
         };
+        dialogControls.cbUniformSquare.onClick = updatePreview;
     }
 
     /**
@@ -5502,7 +6090,11 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
      * @returns {void}
      */
     function bindMultiTextEvents(dialogControls, updatePreview) {
-        for (var multiKey in dialogControls.multiTextRadios) dialogControls.multiTextRadios[multiKey].onClick = updatePreview;
+        var onMultiTextChanged = function () {
+            syncUniformSquare(dialogControls);
+            updatePreview();
+        };
+        for (var multiKey in dialogControls.multiTextRadios) dialogControls.multiTextRadios[multiKey].onClick = onMultiTextChanged;
     }
 
     /**
@@ -5538,65 +6130,100 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         bindNumberField(dialogControls.offsetXInput, updatePreview);
         bindNumberField(dialogControls.offsetYInput, updatePreview);
 
-        dialogControls.rbFill.onClick = dialogControls.rbStroke.onClick = function () {
+        dialogControls.cbFill.onClick = function () {
+            /* 最後の1つはオフにできない / The last one cannot be turned off */
+            if (!dialogControls.cbFill.value && !dialogControls.cbStroke.value) dialogControls.cbFill.value = true;
+            syncFillStroke(dialogControls);
+            updatePreview();
+        };
+        dialogControls.cbStroke.onClick = function () {
+            if (!dialogControls.cbFill.value && !dialogControls.cbStroke.value) dialogControls.cbStroke.value = true;
+            /* 線だけにしたら、カラーを［文字の色］にする（テキストが無いときは無効なので変えない）
+               Stroke alone switches the color to Text Color (unless it is unavailable) */
+            if (dialogControls.cbStroke.value && !dialogControls.cbFill.value && dialogControls.rbTextColor.enabled) {
+                selectRadioKey(dialogControls.colorRadios, 'text', 'text');
+                syncColor(dialogControls);
+            }
             syncFillStroke(dialogControls);
             updatePreview();
         };
         bindNumberField(dialogControls.strokeWidthInput, updatePreview);
 
-        var onColorChanged = function () {
+        /**
+         * カラーのラジオを選ぶ（［カスタム］は別のグループにあるので、排他は selectRadioKey() で取る）
+         * @param {string} colorKey - colorRadios のキー
+         * @returns {void}
+         */
+        function selectColorKey(colorKey) {
+            selectRadioKey(dialogControls.colorRadios, colorKey, 'black');
             syncColor(dialogControls);
             updatePreview();
-        };
-        for (var colorKey in dialogControls.colorRadios) dialogControls.colorRadios[colorKey].onClick = onColorChanged;
-        for (var plateKey in dialogControls.cmykInputs) bindNumberField(dialogControls.cmykInputs[plateKey], updatePreview);
-    }
-
-    /**
-     * 不透明度のイベントをつなぐ（数値欄とスライダーを連動させる）
-     * @param {Object} dialogControls - コントロール
-     * @param {Function} updatePreview - プレビューを更新する処理
-     * @param {Function} updateOpacityPreview - プレビューの不透明度だけを更新する処理
-     * @returns {void}
-     */
-    function bindOpacityEvents(dialogControls, updatePreview, updateOpacityPreview) {
-        dialogControls.cbOpacityApply.onClick = function () {
-            syncOpacity(dialogControls);
-            updatePreview();
-        };
-        bindNumberField(dialogControls.opacityInput, function () {
-            syncOpacitySlider(dialogControls);
-            updateOpacityPreview();
-            saveDialogState(dialogControls);
-        });
-        dialogControls.opacitySlider.onChanging = function () {
-            /* shift を押しながらのドラッグは OPACITY_SLIDER_SHIFT_STEP 刻み / Shift-drag snaps to OPACITY_SLIDER_SHIFT_STEP */
-            var sliderStep = ScriptUI.environment.keyboardState.shiftKey ? OPACITY_SLIDER_SHIFT_STEP : 1;
-            var opacityPercent = Math.round(dialogControls.opacitySlider.value / sliderStep) * sliderStep;
-            dialogControls.opacitySlider.value = opacityPercent;
-            setFieldValue(dialogControls.opacityInput, opacityPercent);
-            updateOpacityPreview();
-        };
-        /* 値を控えるのはドラッグを終えたときだけ / Save the value once the drag ends */
-        dialogControls.opacitySlider.onChange = function () { saveDialogState(dialogControls); };
+        }
+        for (var colorKey in dialogControls.colorRadios) {
+            (function (radioKey) {
+                dialogControls.colorRadios[radioKey].onClick = function () { selectColorKey(radioKey); };
+            })(colorKey);
+        }
+        /* 色見本で色を選んだら［カスタム］にする / Picking a swatch color selects Custom */
+        dialogControls.onCustomColorPicked = function () { selectColorKey('custom'); };
+        bindNumberField(dialogControls.textTintInput, updatePreview);
+        dialogControls.cbWhiteText.onClick = updatePreview;
     }
 
     /**
      * ダイアログのイベントをつなぐ
      * @param {Object} dialogControls - コントロール
      * @param {Function} updatePreview - プレビューを更新する処理
-     * @param {Function} updateOpacityPreview - プレビューの不透明度だけを更新する処理
      * @returns {void}
      */
-    function bindDialogEvents(dialogControls, updatePreview, updateOpacityPreview) {
+    function bindDialogEvents(dialogControls, updatePreview) {
+        dialogControls.onPresetPick = function (preset) {
+            applyPreset(dialogControls, preset);
+            updatePreview();
+        };
+        bindShapeEvents(dialogControls, updatePreview);
         bindHeightBasisEvents(dialogControls, updatePreview);
         bindMultiTextEvents(dialogControls, updatePreview);
-        bindShapeEvents(dialogControls, updatePreview);
         bindMarginEvents(dialogControls, updatePreview);
         bindRoundEvents(dialogControls, updatePreview);
         bindGroupingEvents(dialogControls, updatePreview);
         bindAppearanceEvents(dialogControls, updatePreview);
-        bindOpacityEvents(dialogControls, updatePreview, updateOpacityPreview);
+    }
+
+    /**
+     * 対象のテキストの文字の色を白にする（確定用）
+     * @param {Object} targetContext - 対象の情報
+     * @returns {void}
+     */
+    function makeTextWhite(targetContext) {
+        for (var i = 0; i < targetContext.textItems.length; i++) {
+            try {
+                targetContext.textItems[i].textRange.characterAttributes.fillColor = makeGrayColor(0);
+            } catch (e) {
+                logDebug('makeTextWhite failed: ' + e);
+            }
+        }
+    }
+
+    /**
+     * プレビュー用：白くした複製を元のテキストの前に置き、元のテキストを隠す（巻き戻しで複製を消し、元を表示に戻す）
+     * 複製は元を隠す前に作る（duplicate() は hidden を引き継ぐ）
+     * @param {Object} targetContext - 対象の情報
+     * @param {PreviewManager} previewManager - プレビューの管理役
+     * @returns {void}
+     */
+    function previewWhiteText(targetContext, previewManager) {
+        for (var i = 0; i < targetContext.textItems.length; i++) {
+            var sourceText = targetContext.textItems[i];
+            if (sourceText.hidden) continue;
+            var whiteCopy = previewManager.track(sourceText.duplicate(sourceText, ElementPlacement.PLACEBEFORE));
+            try {
+                whiteCopy.textRange.characterAttributes.fillColor = makeGrayColor(0);
+            } catch (e) {
+                logDebug('previewWhiteText failed: ' + e);
+            }
+            previewManager.hideItem(sourceText);
+        }
     }
 
     /**
@@ -5609,10 +6236,13 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     function commitBackdrop(doc, dialogControls, targetContext) {
         removeReplacedBackdrop(targetContext);
         var targetContexts = buildTargetContexts(targetContext, dialogControls);
+        var uniformSquareSide = computeUniformSquareSide(dialogControls, targetContexts);
         var resultItems = [];
         for (var i = 0; i < targetContexts.length; i++) {
-            var backdropShape = createBackdrop(doc, dialogControls, targetContexts[i]);
+            var backdropShape = createBackdrop(doc, dialogControls, targetContexts[i], null, uniformSquareSide);
             backdropShape = finalizeBackdropShape(doc, backdropShape, dialogControls, targetContexts[i]);
+            /* 背面図形が文字の色を使うことがあるので、色を付けたあとで白にする / Whiten after the backdrop has read the text color */
+            if (dialogControls.cbWhiteText.value) makeTextWhite(targetContexts[i]);
             var resultItem = placeBackdrop(backdropShape, targetContexts[i], dialogControls.cbGroupWithText.value);
             if (dialogControls.cbExclude.value) resultItem = applyExclude(doc, resultItem);
             resultItems.push(resultItem);
@@ -5658,35 +6288,23 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
          * プレビューを作り直し、ダイアログの値を控える
          * @returns {void}
          */
-        var previewBackdrops = [];
-
         function updatePreview() {
             previewManager.rollback();
-            previewBackdrops = [];
             previewManager.addStep(function () {
                 hideReplacedBackdrop(targetContext, previewManager);
                 var targetContexts = buildTargetContexts(targetContext, dialogControls);
+                var uniformSquareSide = computeUniformSquareSide(dialogControls, targetContexts);
                 for (var i = 0; i < targetContexts.length; i++) {
-                    previewBackdrops.push(createBackdrop(doc, dialogControls, targetContexts[i], previewManager));
+                    createBackdrop(doc, dialogControls, targetContexts[i], previewManager, uniformSquareSide);
+                    if (dialogControls.cbWhiteText.value) previewWhiteText(targetContexts[i], previewManager);
                 }
             });
+            /* 値が変わったら、プリセットの強調を合わせる / Keep the preset highlight in step with the values */
+            refreshPresetButtons(dialogControls);
             saveDialogState(dialogControls);
         }
 
-        /**
-         * プレビューの図形の不透明度だけを変える（スライダーのドラッグ中に図形を作り直さない）
-         * @returns {void}
-         */
-        function updateOpacityPreview() {
-            if (previewBackdrops.length === 0) {
-                updatePreview();
-                return;
-            }
-            for (var i = 0; i < previewBackdrops.length; i++) applyBackdropOpacity(previewBackdrops[i], dialogControls);
-            app.redraw();
-        }
-
-        bindDialogEvents(dialogControls, updatePreview, updateOpacityPreview);
+        bindDialogEvents(dialogControls, updatePreview);
 
         dialogControls.btnTransparencyGrid.onClick = function () {
             /* 表示の切り替えなので Undo 履歴には残らない / A view toggle, so it adds no undo step */
@@ -5700,7 +6318,10 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         };
 
         dialogControls.dialog.onShow = function () {
-            dialogControls.scaleInput.active = true;
+            dialogControls.isDialogShown = true;
+            /* 使える方の欄にカーソルを置く / Focus whichever field is available */
+            if (dialogControls.scalePanel.isPresent) dialogControls.scaleInput.active = true;
+            else dialogControls.marginVInput.active = true;
             if (!hadSavedState) {
                 /* 計測に失敗しても初期値のまま開く / Keep the stock values if measuring fails */
                 try {

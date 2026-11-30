@@ -10,20 +10,21 @@
 
 ### Overview
 
-Lays a circle, superellipse or rectangle behind the selected text or objects.
+Lays a circle, superellipse or rectangle behind the selected text or objects. Rectangles can also be rounded, pill-shaped or square.
 
-The shape is sized from the visual bounds of the text as if it were outlined. When an existing backdrop is selected too, the script reads its shape and replaces it.
+Presets pick common looks, such as a stroke, a light fill or white text on black, in one click. The text height can exclude or include descenders (the parts of g, y, … below the baseline), so text in the same style gets a shape of the same height whatever the letters.
 
 <img alt="The Add Backdrop dialog" src="../png/ss-990-1102-144-20260923-190826.png" width="50%" />
 
 ### Features
 
-- Three shapes: circle, superellipse and rectangle (also switchable with the E / S / R keys)
-- The text height either excludes or includes descenders (picked automatically from the selected text)
-- With two or more texts selected, apply to each text or to them as a group
+- Shapes: ellipse (circle or superellipse) and rectangle, switched with a preset or the E / S / R keys
+- One-click preset buttons for common looks (stroke, light text-color fill, black fill with white text, or a text-color stroke with a light fill × rectangle, rounded corners, pill or circle: sixteen in all)
 - Rectangles take margins, a square option, rounded corners and a pill shape
-- Fill or stroke, color (text color / black / white / CMYK) and opacity
-- Groups the backdrop with the text, or knocks the text out with Exclude
+- Fill, stroke or both, and color (text color with a tint / black / white / custom)
+- Groups the backdrop with the text, knocks the text out with Exclude, or turns the text white
+- The text height is either Exclude Descenders (baseline to cap height) or Include Descenders (descender to cap height), picked automatically from the selected text
+- With two or more texts selected, apply to each text or to them as a group (squares can be matched in size)
 - Live preview while the dialog is open; OK commits everything as a single undo step
 - Settings are remembered until Illustrator quits
 
@@ -31,17 +32,23 @@ The shape is sized from the visual bounds of the text as if it were outlined. Wh
 
 1. Select the text or objects to put a backdrop behind.
 2. Run the script.
-3. Set the shape and options, check the preview, and click OK.
+3. Choose a preset and set the options, check the preview, and click OK.
 
 **How the target is chosen**
 
 - If the selection contains text, the text frames (including ones inside groups) are the target.
 - With two or more texts selected, Multiple Texts chooses between Apply to Each (a backdrop for each text) and Apply as Group (one backdrop around all of them).
-- Otherwise, the bounds of the whole selection are used. Single Character and Text Color are unavailable in that case.
+- Otherwise, the bounds of the whole selection are used. Single Character, Text Color and White Text are unavailable in that case.
+
+**Size and position**
+
+- The width comes from the glyph outlines of the text, as if it were outlined.
+- The height is measured with Latin letters replaced: Exclude Descenders replaces them all with "H" (baseline to cap height); Include Descenders uses "H" and "y" (descender to cap height).
+- Vertical text, text without Latin letters, and area text that rewraps when replaced use the glyph outlines.
 
 **Replacing an existing backdrop**
 
-With either of these selections, the script treats the shape as the existing backdrop and reflects its type in the shape buttons. On OK, the old shape is removed and replaced.
+With any of these selections, the script treats the shape as the existing backdrop and reads its type (ellipse or rectangle). On OK, the old shape is removed and replaced.
 
 - A single group containing the text and a shape
 - Several groups, each containing text and a shape (each group's shape is replaced; Multiple Texts chooses between remaking each one and combining them into one)
@@ -51,23 +58,27 @@ With either of these selections, the script treats the shape as the existing bac
 
 | Option | What it does |
 | --- | --- |
-| Scale: Scale | Size of the shape relative to the base bounds, in percent. Defaults to 90%. Fixed at 100% for rectangles (except squares) |
-| Scale: Single Character | Draws a circle whose diameter is 1.5 times the font size. Turned on automatically for text with a single non-space character. Not used with Apply as Group |
-| Text Height | Exclude Descenders: the height runs from the baseline to the cap height. Include Descenders: from the descender to the cap height. Include Descenders is picked automatically when the selected text has g, j, p, q, y or the like, Exclude Descenders otherwise. Unavailable without text |
+| Shape | Ellipse / Rectangle, switched with a preset (the rightmost column is an ellipse, the others rectangles) or the E / R keys; there are no separate shape buttons. For an ellipse, choose Circle (default) or Superellipse in the Ellipse panel under Scale (S key for Superellipse). For a superellipse, the slider below adjusts its roundness (exponent 2–5, default 2.5) |
+| Presets | The preset that matches the current values exactly gets a blue frame, and the column of the current shape (rectangle / rounded corners / pill / circle) a darker frame. Each button switches to a rectangle (a circle in the rightmost column) and sets fill or stroke, color, rounded corners / pill shape and White Text at once (Exclude is turned off; margins, stroke weight, offset and so on stay as they are). Four rows of four: from the top, stroke (text color) / 30% text-color fill / black fill with white text / text-color stroke with a 30% text-color fill; from the left, rectangle / rounded corners / pill / circle |
 | Multiple Texts | With two or more texts selected, choose Apply to Each or Apply as Group. A group backdrop goes behind the backmost text, and Group with Text groups all the texts |
-| Margin: Vertical / Horizontal | Space added above/below and left/right of the base bounds. Defaults to a quarter of the short side on first use |
+| Scale: Scale | Size of the shape relative to the base bounds, in percent. Defaults to 90%. The Scale panel appears only for circles and superellipses; for rectangles the whole panel is removed (scale 100%) |
+| Scale: Single Character | Makes a circle whose diameter is 1.5 times the font size. Turned on automatically for text with a single non-space character. Not used with Apply as Group |
+| Text Height | Exclude Descenders: the height runs from the baseline to the cap height. Include Descenders: from the descender to the cap height. Include Descenders is picked automatically when the selected text has g, j, p, q, y or the like, Exclude Descenders otherwise. Unavailable without text |
+| Offset: X / Y | Nudges the shape, in ruler units |
+| Margin: Vertical / Horizontal | Space added above/below and left/right of the base bounds. Defaults to a quarter of the short side on first use. Not used for ellipses |
 | Margin: Link (link icon) | Uses the vertical value for the horizontal margin too |
-| Margin: Square | Makes a square whose side equals the circle's diameter |
+| Margin: Square | Makes a square whose side is the padded long side |
+| Margin: Match Sizes | When making a square for each of several texts (Apply to Each), matches every square to the largest one. Available only when Square is on |
 | Rounded Corners | Turn on Round Corners to round the corners; the field sets the radius, applied with the Round Corners live effect. Defaults to a fifth of the short side on first use |
 | Pill Shape | Uses half the height as the radius so both ends become semicircles |
+| Fill & Stroke | Fill and Stroke checkboxes; both can be on (at least one always is). Set the weight for a stroke. With both on, the fill uses the color setting and the stroke uses the text color. Stroke alone switches the color to Text Color |
+| Color | Text Color / Black / White / Custom. Click the swatch next to Custom to choose a color in Illustrator's standard color picker (picking one selects Custom) |
+| Text Color Tint | The field to the right of Text Color. Tint of the text color, in percent. 100% matches the text; lower values are lighter (CMYK, gray and spot colors are scaled; RGB is blended toward white) |
+| White Text | On OK, changes the text color of the target text to white. The preview shows a whitened copy. Unavailable without text |
 | Group with Text | Groups the backdrop with the target |
-| Exclude | Knocks the text out with Live Pathfinder Exclude. Also turns on grouping and Text Color. Unavailable for strokes. Not shown in the preview; applied when you click OK |
-| Offset: X / Y | Nudges the shape, in ruler units |
-| Fill & Stroke | Fill or stroke the shape; set the weight for a stroke |
-| Color | Text Color / Black / White / CMYK |
-| Opacity | When on, sets the opacity of the shape. A slider also changes it; Shift-drag moves in steps of 10% |
+| Exclude | Knocks the text out with Live Pathfinder Exclude. Also turns on grouping and Text Color. Unavailable without a fill. Not shown in the preview; applied when you click OK |
 
-Margins, Square, Rounded Corners and Pill Shape apply to rectangles only.
+The Margin and Rounded Corners panels (including Square, Match Sizes and Pill Shape) appear only for rectangles, and the Scale and Ellipse panels only for ellipses. Panels that do not apply are removed, taking their space with them.
 
 The Show Transparency Grid button toggles the transparency grid, handy for checking a white backdrop.
 
@@ -75,16 +86,17 @@ The Show Transparency Grid button toggles the transparency grid, handy for check
 
 | Key | Action |
 | --- | --- |
-| E / S / R | Switch to circle / superellipse / rectangle |
+| E / S / R | Switch to ellipse / superellipse / rectangle |
 | Up / Down | To the next whole number (1.5 → 2) |
 | Shift + Up / Down | To the next multiple of 10 (232 → 240) |
-| Option + Up / Down | ±0.1 (whole numbers only in the CMYK fields) |
+| Option + Up / Down | ±0.1 (whole numbers only in Text Color Tint) |
 
 The stepper buttons (∧∨) to the left of each number field work the same way with a click, Shift-click, or Option-click.
 
 ### Notes
 
 - On commit, a circle is converted to a live shape with Convert to Shape, a rectangle becomes a compound shape via Live Pathfinder Add, and a superellipse stays an 8-point path.
+- A rectangle made with Group with Text off is not picked up for replacement when selected with the text (it is a compound shape).
 - The preview relies on Illustrator's undo history.
 
 ### Article
@@ -93,6 +105,7 @@ https://note.com/dtp_tranist/n/na8af4a7016ad
 
 ### Update History
 
+- v2.0.0 (2026-11-30) Merged AddRectangleBackdrop: added presets (sixteen, four rows of four: rectangle / rounded corners / pill / circle), Fill and Stroke checkboxes (with both on, the stroke takes the text color), Text Color Tint, Custom color with a swatch that opens the standard color picker (the four CMYK fields are gone), White Text and Match Sizes. The shape buttons at the top are gone: the shape is switched with presets and the E / S / R keys, with Circle or Superellipse chosen in the Ellipse panel under Scale. Presets now show the selected one (blue frame) and the current shape's column (darker frame). The Scale and Ellipse panels no longer appear for rectangles, nor the Margin and Rounded Corners panels for ellipses (their space is closed up). Black and White are now labeled 黒 and 白 in Japanese. The Text Color tint field now sits on the Text Color row. Added a slider for the superellipse's roundness. Ellipses no longer include the margins in their size (the diameter used to be based on the padded bounds). X and Y of Offset are now stacked and the panels were rearranged. A square's side is now the padded long side instead of the circle's diameter. Removed Opacity
 - v1.9.0 (2026-11-30) Running with several text-and-backdrop groups selected now replaces each group's backdrop (the old shapes used to remain, doubling up)
 - v1.8.1 (2026-11-29) With Pill Shape on, the Round Corners checkbox is now dimmed along with its field
 - v1.8.0 (2026-11-29) Added Text Height (Exclude Descenders / Include Descenders); the height is now the range measured with Latin letters replaced. Include Descenders is picked automatically when the selected text has g, j, p, q, y or the like. Added Multiple Texts (Apply to Each / Apply as Group) for two or more selected texts. The rounded-corner checkbox now has a Round Corners label, and the corner radius no longer accepts negative values
