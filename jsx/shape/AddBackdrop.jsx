@@ -11,7 +11,7 @@ Name=テキストやオブジェクトの背面に図形を敷く
 Name[en]=Lay a shape behind text or objects
 Author=Masahiro Takano (@swwwitch)
 Target-App=Illustrator
-Version=2.0.0
+Version=2.0.1
 Release-Date=2025-12-23
 Tags=shape,シェイプ
 X-com.swwwitch-Script-Name=AddBackdrop
@@ -186,7 +186,6 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     // UIレイアウト（再利用パーツ）ここまで / End of the reusable UI layout
 
     var FIELD_CHARS              = 4;               /* 数値欄の文字数 / Characters of numeric fields */
-    var PERCENT_FIELD_CHARS      = 4;               /* ％付きの数値欄（倍率）の文字数 / Characters of percent fields */
     var UNIT_FIELD_CHARS         = 5;               /* 単位付きの数値欄（マージン・角丸・線幅）の文字数 / Characters of fields with a length unit */
     var CUSTOM_SWATCH_SIZE       = [36, 18];        /* ［カスタム］の色見本の大きさ / Size of the Custom swatch */
     var SUPERELLIPSE_SLIDER_WIDTH = 100;             /* スーパー楕円のスライダーの幅 / Width of the superellipse slider */
@@ -3030,7 +3029,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     /* カテゴリ分けした日英ラベル定義 / Categorized Japanese-English label definitions */
     var LABELS = {
         dialog: {
-            title: { ja: "背面に図形を敷く", en: "Add Backdrop" }
+            title: { ja: "座布団メーカー（背面に図形を敷く）", en: "Backdrop Maker (Add Backdrop)" }
         },
         panel: {
             scale:    { ja: "スケール", en: "Scale" },
@@ -3088,8 +3087,8 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             },
             scale:         { ja: "対象に対する背景の大きさ（％）です。", en: "Size of the backdrop relative to the selection, in percent." },
             oneChar: {
-                ja: "文字サイズを基準に、1文字分の円（正方形のときは正方形）を作ります。",
-                en: "Sizes the circle or square from the font size to fit a single character."
+                ja: "文字サイズを基準に、1文字分の円を作ります。",
+                en: "Sizes the circle from the font size to fit a single character."
             },
             marginV:       { ja: "対象の上下に足す余白です。", en: "Space added above and below the selection." },
             marginH:       { ja: "対象の左右に足す余白です。", en: "Space added left and right of the selection." },
@@ -3141,7 +3140,10 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
                 ja: "背景に線を付けます。太さは右の欄で指定します。塗りと両方オンのときは、線を文字の色にします。",
                 en: "Strokes the backdrop. The field on the right sets the weight. With Fill also on, the stroke uses the text color."
             },
-            textColor:     { ja: "文字の色をそのまま背景の色に使います。", en: "Uses the text color for the backdrop." },
+            textColor: {
+                ja: "文字の色を背景の色に使います。濃度は右の欄で指定します。",
+                en: "Uses the text color for the backdrop. The field on the right sets its tint."
+            },
             black:         { ja: "背景を黒にします。", en: "Makes the backdrop black." },
             white:         { ja: "背景を白にします。", en: "Makes the backdrop white." },
             custom: {
@@ -3152,22 +3154,22 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
                 ja: "［文字の色］を使うときの濃度（％）です。100% で文字と同じ色、小さくするほど薄くなります。",
                 en: "Tint of the text color when Text Color is chosen. 100% matches the text; lower values are lighter."
             },
-            presetStrokeRect:    { ja: "線・長方形（文字の色）", en: "Stroke, rectangle (text color)" },
-            presetTintFillRect:      { ja: "文字の色30%の塗り・長方形", en: "30% text-color fill, rectangle" },
-            presetBlackWhiteRect:  { ja: "黒の塗り・長方形（文字を白に）", en: "Black fill, rectangle (white text)" },
-            presetBlackWhiteRound: { ja: "黒の塗り・角丸（文字を白に）", en: "Black fill, rounded corners (white text)" },
-            presetBlackWhitePill:  { ja: "黒の塗り・ピル形状（文字を白に）", en: "Black fill, pill shape (white text)" },
-            presetTintRect:  { ja: "文字の色の線と30%の塗り・長方形", en: "Text-color stroke with a 30% fill, rectangle" },
-            presetTintRound: { ja: "文字の色の線と30%の塗り・角丸", en: "Text-color stroke with a 30% fill, rounded corners" },
-            presetTintPill:  { ja: "文字の色の線と30%の塗り・ピル形状", en: "Text-color stroke with a 30% fill, pill shape" },
+            presetStrokeRect:       { ja: "線・長方形（文字の色）", en: "Stroke, rectangle (text color)" },
+            presetStrokeRound:      { ja: "線・角丸（文字の色）", en: "Stroke, rounded corners (text color)" },
+            presetStrokePill:       { ja: "線・ピル形状（文字の色）", en: "Stroke, pill shape (text color)" },
             presetStrokeCircle:     { ja: "線・正円（文字の色）", en: "Stroke, circle (text color)" },
+            presetTintFillRect:     { ja: "文字の色30%の塗り・長方形", en: "30% text-color fill, rectangle" },
+            presetTintFillRound:    { ja: "文字の色30%の塗り・角丸", en: "30% text-color fill, rounded corners" },
+            presetTintFillPill:     { ja: "文字の色30%の塗り・ピル形状", en: "30% text-color fill, pill shape" },
             presetTintFillCircle:   { ja: "文字の色30%の塗り・正円", en: "30% text-color fill, circle" },
+            presetBlackWhiteRect:   { ja: "黒の塗り・長方形（文字を白に）", en: "Black fill, rectangle (white text)" },
+            presetBlackWhiteRound:  { ja: "黒の塗り・角丸（文字を白に）", en: "Black fill, rounded corners (white text)" },
+            presetBlackWhitePill:   { ja: "黒の塗り・ピル形状（文字を白に）", en: "Black fill, pill shape (white text)" },
             presetBlackWhiteCircle: { ja: "黒の塗り・正円（文字を白に）", en: "Black fill, circle (white text)" },
+            presetTintRect:         { ja: "文字の色の線と30%の塗り・長方形", en: "Text-color stroke with a 30% fill, rectangle" },
+            presetTintRound:        { ja: "文字の色の線と30%の塗り・角丸", en: "Text-color stroke with a 30% fill, rounded corners" },
+            presetTintPill:         { ja: "文字の色の線と30%の塗り・ピル形状", en: "Text-color stroke with a 30% fill, pill shape" },
             presetTintCircle:       { ja: "文字の色の線と30%の塗り・正円", en: "Text-color stroke with a 30% fill, circle" },
-            presetStrokeRound:   { ja: "線・角丸（文字の色）", en: "Stroke, rounded corners (text color)" },
-            presetTintFillRound:     { ja: "文字の色30%の塗り・角丸", en: "30% text-color fill, rounded corners" },
-            presetStrokePill:    { ja: "線・ピル形状（文字の色）", en: "Stroke, pill shape (text color)" },
-            presetTintFillPill:      { ja: "文字の色30%の塗り・ピル形状", en: "30% text-color fill, pill shape" },
             transparencyGrid: {
                 ja: "透明グリッドの表示／非表示を切り替えます。白い背景の見え方を確かめるときに使います。",
                 en: "Toggles the transparency grid, which helps check a white backdrop."
@@ -3213,14 +3215,14 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
 
     /**
      * オブジェクトを削除する（失敗してもログを出して続行）
-     * @param {PageItem} item - 削除するオブジェクト
+     * @param {PageItem} removableItem - 削除するオブジェクト
      * @param {string} itemLabel - ログに出す名前
      * @returns {void}
      */
-    function safeRemove(item, itemLabel) {
-        if (!item) return;
+    function safeRemove(removableItem, itemLabel) {
+        if (!removableItem) return;
         try {
-            item.remove();
+            removableItem.remove();
         } catch (e) {
             logDebug('remove failed (' + itemLabel + '): ' + e);
         }
@@ -3229,30 +3231,30 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     /**
      * オブジェクトだけを選択してメニューコマンドを実行し、結果のオブジェクトを返す
      * @param {Document} doc - 対象ドキュメント
-     * @param {PageItem} item - 対象オブジェクト
+     * @param {PageItem} commandTarget - 対象オブジェクト
      * @param {string} menuCommand - executeMenuCommand に渡すコマンド名
      * @returns {PageItem} 実行後に選択されているオブジェクト（取れなければ元のオブジェクト）
      */
-    function runMenuCommandOnItem(doc, item, menuCommand) {
+    function runMenuCommandOnItem(doc, commandTarget, menuCommand) {
         doc.selection = null;
-        item.selected = true;
+        commandTarget.selected = true;
         app.executeMenuCommand(menuCommand);
-        var resultItem = (doc.selection && doc.selection.length) ? doc.selection[0] : item;
+        var resultItem = (doc.selection && doc.selection.length) ? doc.selection[0] : commandTarget;
         doc.selection = null;
         return resultItem;
     }
 
     /**
      * グループ内のオブジェクトをグループの直前（前面側）へ出す
-     * @param {GroupItem} group - 解除するグループ
+     * @param {GroupItem} releasedGroup - 解除するグループ
      * @param {PageItem} keepItem - グループに残すオブジェクト
      * @returns {void}
      */
-    function releaseGroupChildren(group, keepItem) {
-        for (var i = group.pageItems.length - 1; i >= 0; i--) {
-            var child = group.pageItems[i];
-            if (child === keepItem) continue;
-            child.move(group, ElementPlacement.PLACEBEFORE);
+    function releaseGroupChildren(releasedGroup, keepItem) {
+        for (var i = releasedGroup.pageItems.length - 1; i >= 0; i--) {
+            var childItem = releasedGroup.pageItems[i];
+            if (childItem === keepItem) continue;
+            childItem.move(releasedGroup, ElementPlacement.PLACEBEFORE);
         }
     }
 
@@ -3271,9 +3273,9 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
      * @returns {GrayColor} カラー
      */
     function makeGrayColor(grayValue) {
-        var color = new GrayColor();
-        color.gray = grayValue;
-        return color;
+        var grayColor = new GrayColor();
+        grayColor.gray = grayValue;
+        return grayColor;
     }
 
     /**
@@ -3393,9 +3395,9 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             var theta = (Math.PI * 2 * i) / pointCount;
             var cosTheta = Math.cos(theta);
             var sinTheta = Math.sin(theta);
-            var x = Math.pow(Math.abs(cosTheta), 2 / exponent) * (width / 2) * signOf(cosTheta);
-            var y = Math.pow(Math.abs(sinTheta), 2 / exponent) * (height / 2) * signOf(sinTheta);
-            anchors.push([cx + x, cy + y]);
+            var offsetX = Math.pow(Math.abs(cosTheta), 2 / exponent) * (width / 2) * signOf(cosTheta);
+            var offsetY = Math.pow(Math.abs(sinTheta), 2 / exponent) * (height / 2) * signOf(sinTheta);
+            anchors.push([cx + offsetX, cy + offsetY]);
         }
         return anchors;
     }
@@ -3444,14 +3446,14 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
 
     /**
      * ライブ効果「角を丸くする」を適用する
-     * @param {PageItem} item - 対象オブジェクト
+     * @param {PageItem} shapeItem - 対象の図形
      * @param {number} radius - 半径（pt）
      * @returns {void}
      */
-    function applyRoundCornersLive(item, radius) {
+    function applyRoundCornersLive(shapeItem, radius) {
         if (!radius || radius <= 0) return;
         try {
-            item.applyEffect('<LiveEffect name="Adobe Round Corners"><Dict data="R radius ' + radius + ' "/></LiveEffect>');
+            shapeItem.applyEffect('<LiveEffect name="Adobe Round Corners"><Dict data="R radius ' + radius + ' "/></LiveEffect>');
         } catch (e) {
             logDebug('applyRoundCornersLive failed: ' + e);
         }
@@ -3930,38 +3932,39 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
 
     /**
      * グループ内から形状判定に使う最初のパスを探す
-     * @param {GroupItem} group - 対象グループ
+     * @param {GroupItem} searchedGroup - 対象グループ
      * @returns {PathItem|null} 見つかったパス
      */
-    function findFirstPathInGroup(group) {
-        for (var i = 0; i < group.pageItems.length; i++) {
-            var child = group.pageItems[i];
-            if (child.typename === 'PathItem') return child;
-            if (child.typename === 'CompoundPathItem' && child.pathItems.length > 0) return child.pathItems[0];
+    function findFirstPathInGroup(searchedGroup) {
+        for (var i = 0; i < searchedGroup.pageItems.length; i++) {
+            var childItem = searchedGroup.pageItems[i];
+            if (childItem.typename === 'PathItem') return childItem;
+            if (childItem.typename === 'CompoundPathItem' && childItem.pathItems.length > 0) return childItem.pathItems[0];
         }
         return null;
     }
 
     /**
      * 既存の図形から形状の種類を判定する
-     * @param {PageItem} item - 対象オブジェクト
+     * @param {PageItem} backdropItem - 既存の背面図形
      * @returns {string} 'circle' | 'superellipse' | 'rect'
      */
-    function detectShapeType(item) {
+    function detectShapeType(backdropItem) {
+        /* プラグインアイテムの中など、パスの情報を読めないものは長方形とみなす / Treat unreadable items (inside plug-in items, etc.) as rectangles */
         try {
-            var path = item;
-            if (item.typename === 'CompoundPathItem') path = item.pathItems[0];
-            if (item.typename === 'GroupItem') {
-                path = findFirstPathInGroup(item);
-                if (!path) {
+            var measuredPath = backdropItem;
+            if (backdropItem.typename === 'CompoundPathItem') measuredPath = backdropItem.pathItems[0];
+            if (backdropItem.typename === 'GroupItem') {
+                measuredPath = findFirstPathInGroup(backdropItem);
+                if (!measuredPath) {
                     /* パスが無ければ縦横比で判定 / Without a path, judge by the aspect ratio */
-                    var groupRect = boundsToRect(item.geometricBounds);
+                    var groupRect = boundsToRect(backdropItem.geometricBounds);
                     return (Math.abs(groupRect.w - groupRect.h) < Math.max(groupRect.w, groupRect.h) * 0.05) ? 'circle' : 'rect';
                 }
             }
-            if (!path || path.typename !== 'PathItem') return 'rect';
+            if (!measuredPath || measuredPath.typename !== 'PathItem') return 'rect';
 
-            var pathPoints = path.pathPoints;
+            var pathPoints = measuredPath.pathPoints;
             if (pathPoints.length === SUPERELLIPSE_POINT_COUNT) return 'superellipse';
             if (pathPoints.length !== 4) return 'rect';
 
@@ -4398,6 +4401,35 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     }
 
     /**
+     * プリセットのボタンの地・枠・絵を描く（選択中は強調色の太い枠、形状の列は少し濃い枠）
+     * @param {ScriptUIGraphics} buttonGraphics - 描画先
+     * @param {Object} preset - BACKDROP_PRESETS の要素
+     * @param {boolean} isDimmed - 無効なら true
+     * @param {boolean} isPressed - 押下中なら true
+     * @param {string} highlight - 'selected' | 'column' | ''
+     * @returns {void}
+     */
+    function drawPresetButton(buttonGraphics, preset, isDimmed, isPressed, highlight) {
+        var backColor = isDimmed ? STEPPER_DIM_FILL_COLOR : (isPressed ? STEPPER_PRESSED_COLOR : STEPPER_FILL_COLOR);
+        addRoundedRectPath(buttonGraphics, 0.5, 0.5, PRESET_BUTTON_WIDTH - 1, PRESET_BUTTON_HEIGHT - 1, 3);
+        buttonGraphics.fillPath(buttonGraphics.newBrush(buttonGraphics.BrushType.SOLID_COLOR, backColor));
+
+        var frameColor = isDimmed ? STEPPER_DIM_FRAME_COLOR : STEPPER_FRAME_COLOR;
+        var frameWidth = 1;
+        var frameInset = 0.5;
+        if (highlight === 'selected') {
+            frameColor = PRESET_SELECTED_FRAME_COLOR;
+            frameWidth = 2;
+            frameInset = 1;
+        } else if (highlight === 'column') {
+            frameColor = PRESET_COLUMN_FRAME_COLOR;
+        }
+        addRoundedRectPath(buttonGraphics, frameInset, frameInset, PRESET_BUTTON_WIDTH - frameInset * 2, PRESET_BUTTON_HEIGHT - frameInset * 2, 3);
+        buttonGraphics.strokePath(buttonGraphics.newPen(buttonGraphics.PenType.SOLID_COLOR, frameColor, frameWidth));
+        drawPresetIcon(buttonGraphics, preset, isDimmed);
+    }
+
+    /**
      * プリセットのボタンを1つ追加する（自作描画。押して離したときに onPick を呼ぶ）
      * @param {Group} parentRow - 追加先の行
      * @param {Object} preset - BACKDROP_PRESETS の要素
@@ -4415,27 +4447,9 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         presetButton.isPressed = false;
 
         presetButton.onDraw = function () {
-            var buttonGraphics = presetButton.graphics;
             /* 自作描画は自動でディムにならない。親の無効化も見る / Custom drawing is not dimmed automatically */
             var isDimmed = !isStepperEnabledInTree(presetButton);
-            var backColor = isDimmed ? STEPPER_DIM_FILL_COLOR : (presetButton.isPressed ? STEPPER_PRESSED_COLOR : STEPPER_FILL_COLOR);
-            addRoundedRectPath(buttonGraphics, 0.5, 0.5, PRESET_BUTTON_WIDTH - 1, PRESET_BUTTON_HEIGHT - 1, 3);
-            buttonGraphics.fillPath(buttonGraphics.newBrush(buttonGraphics.BrushType.SOLID_COLOR, backColor));
-            /* 選択中は強調色の太い枠、形状の列は少し濃い枠 / Selected: a thick accent frame; same column: a darker frame */
-            var highlight = isDimmed ? '' : getHighlight(preset);
-            var frameColor = isDimmed ? STEPPER_DIM_FRAME_COLOR : STEPPER_FRAME_COLOR;
-            var frameWidth = 1;
-            var frameInset = 0.5;
-            if (highlight === 'selected') {
-                frameColor = PRESET_SELECTED_FRAME_COLOR;
-                frameWidth = 2;
-                frameInset = 1;
-            } else if (highlight === 'column') {
-                frameColor = PRESET_COLUMN_FRAME_COLOR;
-            }
-            addRoundedRectPath(buttonGraphics, frameInset, frameInset, PRESET_BUTTON_WIDTH - frameInset * 2, PRESET_BUTTON_HEIGHT - frameInset * 2, 3);
-            buttonGraphics.strokePath(buttonGraphics.newPen(buttonGraphics.PenType.SOLID_COLOR, frameColor, frameWidth));
-            drawPresetIcon(buttonGraphics, preset, isDimmed);
+            drawPresetButton(presetButton.graphics, preset, isDimmed, presetButton.isPressed, isDimmed ? '' : getHighlight(preset));
         };
 
         /**
@@ -4535,6 +4549,19 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     }
 
     /**
+     * スーパー楕円の指数をスライダーと値の表示に入れる（範囲に収め、0.1 刻みに丸める）
+     * @param {Object} dialogControls - コントロール
+     * @param {number} exponentValue - 指数
+     * @returns {void}
+     */
+    function setSuperellipseExponent(dialogControls, exponentValue) {
+        dialogControls.superellipseSlider.value = exponentValue;
+        var roundedExponent = readSuperellipseExponent(dialogControls);
+        dialogControls.superellipseSlider.value = roundedExponent;
+        dialogControls.superellipseValueText.text = formatSuperellipseExponent(roundedExponent);
+    }
+
+    /**
      * スーパー楕円の指数を表示用の文字列にする（小数第1位まで）
      * @param {number} exponentValue - 指数
      * @returns {string} 表示（"2.5" など）
@@ -4587,7 +4614,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         var scaleRow = dialogControls.scalePanel.add('group');
         scaleRow.add('statictext', undefined, labelText("fieldLabel.scale"));
         dialogControls.scaleInput = addNumberField(scaleRow, '90%', getLabel("tooltip.scale"), { unit: '%' });
-        dialogControls.scaleInput.characters = PERCENT_FIELD_CHARS;
+        dialogControls.scaleInput.characters = FIELD_CHARS;
 
         var oneCharRow = dialogControls.scalePanel.add('group');
         oneCharRow.orientation = 'row';
@@ -4933,7 +4960,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         dialogControls.rbWhite.helpTip = getLabel("tooltip.white");
 
         /* ［カスタム］はラジオと色見本を同じ行に置く。別のグループのラジオは排他にならないので、
-           選択は selectRadioKey() でまとめて切り替える（bindAppearanceEvents()）
+           選択は selectRadioKey() でまとめて切り替える（bindColorEvents()）
            Custom shares a row with its swatch; radios in another group are not exclusive, so selection goes through selectRadioKey() */
         var customRow = colorModeColumn.add('group');
         customRow.orientation = 'row';
@@ -5200,13 +5227,14 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     function saveDialogState(dialogControls) {
         var fieldMap = getTextFieldMap(dialogControls);
         var checkboxMap = getCheckboxMap(dialogControls);
-        var key;
+        var fieldKey;
+        var checkboxKey;
         /* 単位は付けず数値だけを控える（復元時に欄の単位を付け直す）/ Save the number only; the unit is added back on restore */
-        for (key in fieldMap) {
-            var fieldValue = parseFloat(fieldMap[key].text);
-            dialogState[key] = isNaN(fieldValue) ? DEFAULT_SETTINGS[key] : String(fieldValue);
+        for (fieldKey in fieldMap) {
+            var fieldValue = parseFloat(fieldMap[fieldKey].text);
+            dialogState[fieldKey] = isNaN(fieldValue) ? DEFAULT_SETTINGS[fieldKey] : String(fieldValue);
         }
-        for (key in checkboxMap) dialogState[key] = !!checkboxMap[key].value;
+        for (checkboxKey in checkboxMap) dialogState[checkboxKey] = !!checkboxMap[checkboxKey].value;
         dialogState.marginLink = !!dialogControls.marginLinkToggle.value;
         dialogState.shape = getShapeKey(dialogControls);
         dialogState.superellipseExponent = String(readSuperellipseExponent(dialogControls));
@@ -5227,21 +5255,19 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         if (!dialogState._hasSaved) return;
         var fieldMap = getTextFieldMap(dialogControls);
         var checkboxMap = getCheckboxMap(dialogControls);
-        var key;
-        for (key in fieldMap) {
-            var savedValue = parseFloat(dialogState[key]);
-            if (isNaN(savedValue)) savedValue = parseFloat(DEFAULT_SETTINGS[key]);
+        var fieldKey;
+        var checkboxKey;
+        for (fieldKey in fieldMap) {
+            var savedValue = parseFloat(dialogState[fieldKey]);
+            if (isNaN(savedValue)) savedValue = parseFloat(DEFAULT_SETTINGS[fieldKey]);
             /* 前回の値も欄の範囲に収める（以前に保存した負の半径など） / Keep saved values within the field range */
-            setFieldValue(fieldMap[key], clampSteppedValue(savedValue, fieldMap[key].stepOptions));
+            setFieldValue(fieldMap[fieldKey], clampSteppedValue(savedValue, fieldMap[fieldKey].stepOptions));
         }
-        for (key in checkboxMap) checkboxMap[key].value = !!dialogState[key];
+        for (checkboxKey in checkboxMap) checkboxMap[checkboxKey].value = !!dialogState[checkboxKey];
         setLinkToggleValue(dialogControls.marginLinkToggle, !!dialogState.marginLink);
         selectShapeKey(dialogControls, dialogState.shape);
         var savedExponent = parseFloat(dialogState.superellipseExponent);
-        if (!isNaN(savedExponent)) {
-            dialogControls.superellipseSlider.value = Math.max(SUPERELLIPSE_EXPONENT_MIN, Math.min(SUPERELLIPSE_EXPONENT_MAX, savedExponent));
-            dialogControls.superellipseValueText.text = formatSuperellipseExponent(dialogControls.superellipseSlider.value);
-        }
+        if (!isNaN(savedExponent)) setSuperellipseExponent(dialogControls, savedExponent);
         selectRadioKey(dialogControls.colorRadios, dialogState.colorMode, 'black');
         dialogControls.customColor = deserializeColor(dialogState.customColor) || dialogControls.customColor;
         selectRadioKey(dialogControls.heightBasisRadios, dialogState.heightBasis, 'hhh');
@@ -5326,20 +5352,30 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
      * @returns {number[]|null} [左, 上, 右, 下]。字形が無ければ null
      */
     function getGlyphBounds(textFrame) {
-        var duplicateFrame = textFrame.duplicate();
+        return measureOutlinedBounds(textFrame.duplicate());
+    }
+
+    /**
+     * テキストの複製をアウトライン化して範囲を測り、複製とアウトラインを消す
+     * @param {TextFrame} duplicateFrame - 測る複製（この関数の中で消す）
+     * @returns {number[]|null} [左, 上, 右, 下]。字形が無くアウトライン化できなければ null
+     */
+    function measureOutlinedBounds(duplicateFrame) {
         var outlineGroup = null;
-        var bounds = null;
+        var outlineBounds = null;
+        /* 字形の無いテキストは createOutline() が例外になる / createOutline() throws for text without glyphs */
         try {
             outlineGroup = duplicateFrame.createOutline();
-            bounds = outlineGroup.geometricBounds;
+            outlineBounds = outlineGroup.geometricBounds;
         } catch (e) {
-            bounds = null;
+            outlineBounds = null;
         }
-        /* createOutline() は複製を消費するので、残っていれば消す / createOutline() consumes the duplicate; remove it only if it remains */
-        try { duplicateFrame.remove(); } catch (e) { }
+        /* createOutline() は複製を消費するので、残っているときだけ消す / createOutline() consumes the duplicate; remove it only if it remains */
+        if (!outlineGroup) safeRemove(duplicateFrame, 'duplicateFrame');
         safeRemove(outlineGroup, 'outlineGroup');
-        return bounds;
+        return outlineBounds;
     }
+
 
     /**
      * 欧文の文字をすべて指定の1文字に置き換えた複製で、字形の範囲を返す（「H」でキャップハイト、「y」でディセンダーを測る）
@@ -5348,32 +5384,29 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
      * @returns {number[]|null} [左, 上, 右, 下]。欧文が無い、置き換えで行数が変わった、字形が無いときは null
      */
     function getReplacedGlyphBounds(textFrame, replacementChar) {
-        var text = textFrame.contents;
+        var sourceText = textFrame.contents;
         var duplicateFrame = textFrame.duplicate();
-        var outlineGroup = null;
-        var bounds = null;
+        var lineCount = duplicateFrame.lines.length;
+        var replacedCount = 0;
+        /* characters の番号は contents と1対1。合わない特殊な文字があれば測らない
+           Character indices match contents one to one; give up if some special character breaks that */
         try {
-            var lineCount = duplicateFrame.lines.length;
-            var replacedCount = 0;
-            /* characters の番号は contents と1対1 / character indices match contents one to one */
-            for (var i = 0; i < text.length; i++) {
-                if (!isCapHeightTarget(text.charCodeAt(i))) continue;
+            for (var i = 0; i < sourceText.length; i++) {
+                if (!isCapHeightTarget(sourceText.charCodeAt(i))) continue;
                 duplicateFrame.characters[i].contents = replacementChar;
                 replacedCount++;
             }
-            /* エリア内文字で折り返しが変わったら使わない / Skip when area text rewraps */
-            if (replacedCount > 0 && duplicateFrame.lines.length === lineCount) {
-                outlineGroup = duplicateFrame.createOutline();
-                bounds = outlineGroup.geometricBounds;
-            }
         } catch (e) {
-            bounds = null;
+            replacedCount = 0;
         }
-        /* createOutline() は複製を消費するので、残っていれば消す / createOutline() consumes the duplicate; remove it only if it remains */
-        try { duplicateFrame.remove(); } catch (e) { }
-        safeRemove(outlineGroup, 'outlineGroup');
-        return bounds;
+        /* 欧文が無い、またはエリア内文字で折り返しが変わったら使わない / Skip without Latin letters or when area text rewraps */
+        if (replacedCount === 0 || duplicateFrame.lines.length !== lineCount) {
+            safeRemove(duplicateFrame, 'duplicateFrame');
+            return null;
+        }
+        return measureOutlinedBounds(duplicateFrame);
     }
+
 
     /**
      * 置き換えて天地を測る文字か（空白・改行・和文・絵文字は除く）
@@ -5390,12 +5423,9 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
      * @returns {boolean} 縦組みなら true
      */
     function isVerticalText(textFrame) {
-        try {
-            return textFrame.orientation === TextOrientation.VERTICAL;
-        } catch (e) {
-            return false;
-        }
+        return textFrame.orientation === TextOrientation.VERTICAL;
     }
+
 
     /**
      * 選択オブジェクト全体の境界を測る（置き換える既存の背面図形は除く）
@@ -5426,6 +5456,21 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         if (!targetContext.isTextMode) return measureSelectionRect(targetContext);
         if (isOneCharMode(dialogControls, targetContext)) return boundsToRect(targetContext.textItem.geometricBounds);
         return measureTextVisualBounds(targetContext, getSelectedRadioKey(dialogControls.heightBasisRadios, 'hhh'));
+    }
+
+    /**
+     * 1文字モードの基準にする文字サイズを返す（読めないときは基準の矩形の長辺）
+     * @param {Object} targetContext - 対象の情報
+     * @param {{w: number, h: number}} baseRect - 基準の矩形
+     * @returns {number} 文字サイズ（pt）
+     */
+    function readOneCharFontSize(targetContext, baseRect) {
+        /* 空のテキストなどでは文字の属性を読めないことがある / Character attributes may be unreadable, e.g. for empty text */
+        try {
+            return targetContext.textItem.textRange.characterAttributes.size;
+        } catch (e) {
+            return Math.max(baseRect.w, baseRect.h);
+        }
     }
 
     /**
@@ -5513,12 +5558,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         var squareSide;
         if (isOneCharMode(dialogControls, targetContext)) {
             /* 1文字モード：文字サイズを基準に、上端から文字サイズの半分を中心にする / Size from the font size */
-            var fontSize;
-            try {
-                fontSize = targetContext.textItem.textRange.characterAttributes.size;
-            } catch (e) {
-                fontSize = Math.max(baseRect.w, baseRect.h);
-            }
+            var fontSize = readOneCharFontSize(targetContext, baseRect);
             diameter = fontSize * ONE_CHAR_DIAMETER_RATIO * scaleRatio;
             squareSide = diameter;
             cy = baseRect.top - fontSize / 2;
@@ -5643,11 +5683,9 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
                 backdropItem.strokeColor = isFillOn ? resolveTextColor(targetContext) : backdropColor;
             }
         } catch (e) {
-            try {
-                backdropItem.fillColor = makeGrayColor(20);
-                backdropItem.filled = true;
-                backdropItem.stroked = false;
-            } catch (eFallback) { }
+            backdropItem.fillColor = makeGrayColor(20);
+            backdropItem.filled = true;
+            backdropItem.stroked = false;
         }
     }
 
@@ -5699,19 +5737,28 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         /* 途中で失敗しても消せるよう、作った直後に控える / Track it right away so a later failure still cleans up */
         if (previewManager) previewManager.track(backdropShape);
 
-        /* 対象の直後（背面）へ。移動できない位置なら最背面へ / Place behind the target, or send to back */
+        placeBehindItem(backdropShape, targetContext.targetItem);
+
+        applyBackdropStyle(backdropShape, dialogControls, targetContext);
+        return backdropShape;
+    }
+
+    /**
+     * 図形を対象の直後（背面）へ移す。移せない位置（別のレイヤーの中など）なら最背面へ
+     * @param {PageItem} movedItem - 移す図形
+     * @param {PageItem} anchorItem - 基準のオブジェクト
+     * @returns {void}
+     */
+    function placeBehindItem(movedItem, anchorItem) {
         try {
-            backdropShape.move(targetContext.targetItem, ElementPlacement.PLACEAFTER);
+            movedItem.move(anchorItem, ElementPlacement.PLACEAFTER);
         } catch (e) {
             try {
-                backdropShape.zOrder(ZOrderMethod.SENDTOBACK);
+                movedItem.zOrder(ZOrderMethod.SENDTOBACK);
             } catch (eZOrder) {
                 logDebug('zOrder fallback failed: ' + eZOrder);
             }
         }
-
-        applyBackdropStyle(backdropShape, dialogControls, targetContext);
-        return backdropShape;
     }
 
     /**
@@ -5748,11 +5795,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         /* 前面から順に入れ、背面図形を最後（最背面）に足す / Add front to back, then the backdrop last */
         var groupedItems = targetContext.groupedTextContexts ? targetContext.textItems : [targetItem];
         if (!groupWithTarget) {
-            try {
-                backdropShape.move(targetItem, ElementPlacement.PLACEAFTER);
-            } catch (e) {
-                logDebug('ungrouped backdrop move failed: ' + e);
-            }
+            placeBehindItem(backdropShape, targetItem);
             return backdropShape;
         }
 
@@ -6015,9 +6058,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         for (var ellipseKey in dialogControls.ellipseRadios) dialogControls.ellipseRadios[ellipseKey].onClick = onEllipseChanged;
         /* ドラッグ中も 0.1 刻みに合わせてプレビューする / Preview while dragging, snapped to 0.1 */
         dialogControls.superellipseSlider.onChanging = function () {
-            var exponentValue = readSuperellipseExponent(dialogControls);
-            dialogControls.superellipseSlider.value = exponentValue;
-            dialogControls.superellipseValueText.text = formatSuperellipseExponent(exponentValue);
+            setSuperellipseExponent(dialogControls, dialogControls.superellipseSlider.value);
             updatePreview();
         };
         addShapeKeyHandler(dialogControls);
@@ -6121,15 +6162,23 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     }
 
     /**
-     * 位置・塗りと線・カラーのイベントをつなぐ
+     * 位置の調整のイベントをつなぐ
      * @param {Object} dialogControls - コントロール
      * @param {Function} updatePreview - プレビューを更新する処理
      * @returns {void}
      */
-    function bindAppearanceEvents(dialogControls, updatePreview) {
+    function bindOffsetEvents(dialogControls, updatePreview) {
         bindNumberField(dialogControls.offsetXInput, updatePreview);
         bindNumberField(dialogControls.offsetYInput, updatePreview);
+    }
 
+    /**
+     * 塗りと線のイベントをつなぐ（どちらか1つは必ずオン。線だけにしたらカラーを［文字の色］に）
+     * @param {Object} dialogControls - コントロール
+     * @param {Function} updatePreview - プレビューを更新する処理
+     * @returns {void}
+     */
+    function bindFillStrokeEvents(dialogControls, updatePreview) {
         dialogControls.cbFill.onClick = function () {
             /* 最後の1つはオフにできない / The last one cannot be turned off */
             if (!dialogControls.cbFill.value && !dialogControls.cbStroke.value) dialogControls.cbFill.value = true;
@@ -6148,9 +6197,17 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             updatePreview();
         };
         bindNumberField(dialogControls.strokeWidthInput, updatePreview);
+    }
 
+    /**
+     * カラーのイベントをつなぐ（［文字の色］と［カスタム］は別のグループにあるので、排他は selectRadioKey() で取る）
+     * @param {Object} dialogControls - コントロール
+     * @param {Function} updatePreview - プレビューを更新する処理
+     * @returns {void}
+     */
+    function bindColorEvents(dialogControls, updatePreview) {
         /**
-         * カラーのラジオを選ぶ（［カスタム］は別のグループにあるので、排他は selectRadioKey() で取る）
+         * カラーのラジオを選ぶ
          * @param {string} colorKey - colorRadios のキー
          * @returns {void}
          */
@@ -6170,6 +6227,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         dialogControls.cbWhiteText.onClick = updatePreview;
     }
 
+
     /**
      * ダイアログのイベントをつなぐ
      * @param {Object} dialogControls - コントロール
@@ -6187,7 +6245,9 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         bindMarginEvents(dialogControls, updatePreview);
         bindRoundEvents(dialogControls, updatePreview);
         bindGroupingEvents(dialogControls, updatePreview);
-        bindAppearanceEvents(dialogControls, updatePreview);
+        bindOffsetEvents(dialogControls, updatePreview);
+        bindFillStrokeEvents(dialogControls, updatePreview);
+        bindColorEvents(dialogControls, updatePreview);
     }
 
     /**
@@ -6196,14 +6256,22 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
      * @returns {void}
      */
     function makeTextWhite(targetContext) {
-        for (var i = 0; i < targetContext.textItems.length; i++) {
-            try {
-                targetContext.textItems[i].textRange.characterAttributes.fillColor = makeGrayColor(0);
-            } catch (e) {
-                logDebug('makeTextWhite failed: ' + e);
-            }
+        for (var i = 0; i < targetContext.textItems.length; i++) setTextFillWhite(targetContext.textItems[i]);
+    }
+
+    /**
+     * テキストの文字の色を白にする（ロックされた文字などで失敗してもログを出して続行）
+     * @param {TextFrame} textFrame - 対象のテキスト
+     * @returns {void}
+     */
+    function setTextFillWhite(textFrame) {
+        try {
+            textFrame.textRange.characterAttributes.fillColor = makeGrayColor(0);
+        } catch (e) {
+            logDebug('setTextFillWhite failed: ' + e);
         }
     }
+
 
     /**
      * プレビュー用：白くした複製を元のテキストの前に置き、元のテキストを隠す（巻き戻しで複製を消し、元を表示に戻す）
@@ -6216,12 +6284,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         for (var i = 0; i < targetContext.textItems.length; i++) {
             var sourceText = targetContext.textItems[i];
             if (sourceText.hidden) continue;
-            var whiteCopy = previewManager.track(sourceText.duplicate(sourceText, ElementPlacement.PLACEBEFORE));
-            try {
-                whiteCopy.textRange.characterAttributes.fillColor = makeGrayColor(0);
-            } catch (e) {
-                logDebug('previewWhiteText failed: ' + e);
-            }
+            setTextFillWhite(previewManager.track(sourceText.duplicate(sourceText, ElementPlacement.PLACEBEFORE)));
             previewManager.hideItem(sourceText);
         }
     }
@@ -6259,6 +6322,50 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     }
 
     /**
+     * プレビューを作り直し、ダイアログの値を控える処理を作る
+     * @param {Document} doc - 対象ドキュメント
+     * @param {Object} dialogControls - コントロール
+     * @param {Object} targetContext - 対象の情報
+     * @param {PreviewManager} previewManager - プレビューの管理役
+     * @returns {Function} プレビューを更新する処理
+     */
+    function createPreviewUpdater(doc, dialogControls, targetContext, previewManager) {
+        return function () {
+            previewManager.rollback();
+            previewManager.addStep(function () {
+                hideReplacedBackdrop(targetContext, previewManager);
+                var targetContexts = buildTargetContexts(targetContext, dialogControls);
+                var uniformSquareSide = computeUniformSquareSide(dialogControls, targetContexts);
+                for (var i = 0; i < targetContexts.length; i++) {
+                    createBackdrop(doc, dialogControls, targetContexts[i], previewManager, uniformSquareSide);
+                    if (dialogControls.cbWhiteText.value) previewWhiteText(targetContexts[i], previewManager);
+                }
+            });
+            /* 値が変わったら、プリセットの強調を合わせる / Keep the preset highlight in step with the values */
+            refreshPresetButtons(dialogControls);
+            saveDialogState(dialogControls);
+        };
+    }
+
+    /**
+     * ［透明グリッドを表示］［キャンセル］ボタンのイベントをつなぐ
+     * @param {Object} dialogControls - コントロール
+     * @param {PreviewManager} previewManager - プレビューの管理役
+     * @returns {void}
+     */
+    function bindDialogButtons(dialogControls, previewManager) {
+        dialogControls.btnTransparencyGrid.onClick = function () {
+            /* 表示の切り替えなので Undo 履歴には残らない / A view toggle, so it adds no undo step */
+            app.executeMenuCommand('TransparencyGrid Menu Item');
+            app.redraw();
+        };
+        dialogControls.btnCancel.onClick = function () {
+            previewManager.rollback();
+            dialogControls.dialog.close(0);
+        };
+    }
+
+    /**
      * エントリーポイント
      * @returns {void}
      */
@@ -6284,38 +6391,9 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         syncAllPanels(dialogControls);
         adjustDialogForTarget(dialogControls, targetContext);
 
-        /**
-         * プレビューを作り直し、ダイアログの値を控える
-         * @returns {void}
-         */
-        function updatePreview() {
-            previewManager.rollback();
-            previewManager.addStep(function () {
-                hideReplacedBackdrop(targetContext, previewManager);
-                var targetContexts = buildTargetContexts(targetContext, dialogControls);
-                var uniformSquareSide = computeUniformSquareSide(dialogControls, targetContexts);
-                for (var i = 0; i < targetContexts.length; i++) {
-                    createBackdrop(doc, dialogControls, targetContexts[i], previewManager, uniformSquareSide);
-                    if (dialogControls.cbWhiteText.value) previewWhiteText(targetContexts[i], previewManager);
-                }
-            });
-            /* 値が変わったら、プリセットの強調を合わせる / Keep the preset highlight in step with the values */
-            refreshPresetButtons(dialogControls);
-            saveDialogState(dialogControls);
-        }
-
+        var updatePreview = createPreviewUpdater(doc, dialogControls, targetContext, previewManager);
         bindDialogEvents(dialogControls, updatePreview);
-
-        dialogControls.btnTransparencyGrid.onClick = function () {
-            /* 表示の切り替えなので Undo 履歴には残らない / A view toggle, so it adds no undo step */
-            app.executeMenuCommand('TransparencyGrid Menu Item');
-            app.redraw();
-        };
-
-        dialogControls.btnCancel.onClick = function () {
-            previewManager.rollback();
-            dialogControls.dialog.close(0);
-        };
+        bindDialogButtons(dialogControls, previewManager);
 
         dialogControls.dialog.onShow = function () {
             dialogControls.isDialogShown = true;
