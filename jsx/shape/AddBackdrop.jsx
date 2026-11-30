@@ -11,7 +11,7 @@ Name=テキストやオブジェクトの背面に図形を敷く
 Name[en]=Lay a shape behind text or objects
 Author=Masahiro Takano (@swwwitch)
 Target-App=Illustrator
-Version=2.0.1
+Version=2.0.2
 Release-Date=2025-12-23
 Tags=shape,シェイプ
 X-com.swwwitch-Script-Name=AddBackdrop
@@ -23,10 +23,10 @@ X-com.swwwitch-Source-URL=https://github.com/swwwitch/illustrator-scripts/blob/m
 Description-BEGIN
 [ja]
 選択したテキストやオブジェクトの背面に、正円・スーパー楕円・長方形（角丸・ピル形状・正方形も可）を敷きます。
-プリセットで、線・薄い塗り・黒の塗りに白い文字などの組み合わせを1クリックで選べます。
+プリセットで、線・薄い塗り・文字の色の塗りに白い文字などの組み合わせを1クリックで選べます。
 [en]
 Lays a circle, superellipse or rectangle (optionally rounded, pill-shaped or square) behind the selected text or objects.
-Presets pick common looks, such as a stroke, a light fill or white text on black, in one click.
+Presets pick common looks, such as a stroke, a light fill or white text on a text-color fill, in one click.
 Description-END
 SCRIPTMETA-END
 */
@@ -3162,10 +3162,10 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             presetTintFillRound:    { ja: "文字の色30%の塗り・角丸", en: "30% text-color fill, rounded corners" },
             presetTintFillPill:     { ja: "文字の色30%の塗り・ピル形状", en: "30% text-color fill, pill shape" },
             presetTintFillCircle:   { ja: "文字の色30%の塗り・正円", en: "30% text-color fill, circle" },
-            presetBlackWhiteRect:   { ja: "黒の塗り・長方形（文字を白に）", en: "Black fill, rectangle (white text)" },
-            presetBlackWhiteRound:  { ja: "黒の塗り・角丸（文字を白に）", en: "Black fill, rounded corners (white text)" },
-            presetBlackWhitePill:   { ja: "黒の塗り・ピル形状（文字を白に）", en: "Black fill, pill shape (white text)" },
-            presetBlackWhiteCircle: { ja: "黒の塗り・正円（文字を白に）", en: "Black fill, circle (white text)" },
+            presetSolidWhiteRect:   { ja: "文字の色の塗り・長方形（文字を白に）", en: "Text-color fill, rectangle (white text)" },
+            presetSolidWhiteRound:  { ja: "文字の色の塗り・角丸（文字を白に）", en: "Text-color fill, rounded corners (white text)" },
+            presetSolidWhitePill:   { ja: "文字の色の塗り・ピル形状（文字を白に）", en: "Text-color fill, pill shape (white text)" },
+            presetSolidWhiteCircle: { ja: "文字の色の塗り・正円（文字を白に）", en: "Text-color fill, circle (white text)" },
             presetTintRect:         { ja: "文字の色の線と30%の塗り・長方形", en: "Text-color stroke with a 30% fill, rectangle" },
             presetTintRound:        { ja: "文字の色の線と30%の塗り・角丸", en: "Text-color stroke with a 30% fill, rounded corners" },
             presetTintPill:         { ja: "文字の色の線と30%の塗り・ピル形状", en: "Text-color stroke with a 30% fill, pill shape" },
@@ -4203,7 +4203,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     // =========================================
 
     /* プリセットの定義。kind：fill（塗り）・stroke（線）・both（線は文字の色、塗りはカラーの設定）、
-       color：text（文字の色）・black・tint（文字の色の濃度 PRESET_TEXT_TINT％）、
+       color：text（文字の色）・tint（文字の色の濃度 PRESET_TEXT_TINT％）・black（今は使っていない）、
        corner：square（角なし）・round（角丸）・pill（ピル形状）・circle（正円）、whiteText：文字の色を白にする
        Preset definitions: fill or stroke, color, corner style, and whether to turn the text white */
     var BACKDROP_PRESETS = [
@@ -4215,16 +4215,16 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         { key: "presetTintFillRound",    kind: "fill",   color: "tint",  corner: "round" },
         { key: "presetTintFillPill",     kind: "fill",   color: "tint",  corner: "pill" },
         { key: "presetTintFillCircle",   kind: "fill",   color: "tint",  corner: "circle" },
-        { key: "presetBlackWhiteRect",   kind: "fill",   color: "black", corner: "square", whiteText: true },
-        { key: "presetBlackWhiteRound",  kind: "fill",   color: "black", corner: "round",  whiteText: true },
-        { key: "presetBlackWhitePill",   kind: "fill",   color: "black", corner: "pill",   whiteText: true },
-        { key: "presetBlackWhiteCircle", kind: "fill",   color: "black", corner: "circle", whiteText: true },
+        { key: "presetSolidWhiteRect",   kind: "fill",   color: "text",  corner: "square", whiteText: true },
+        { key: "presetSolidWhiteRound",  kind: "fill",   color: "text",  corner: "round",  whiteText: true },
+        { key: "presetSolidWhitePill",   kind: "fill",   color: "text",  corner: "pill",   whiteText: true },
+        { key: "presetSolidWhiteCircle", kind: "fill",   color: "text",  corner: "circle", whiteText: true },
         { key: "presetTintRect",         kind: "both",   color: "tint",  corner: "square" },
         { key: "presetTintRound",        kind: "both",   color: "tint",  corner: "round" },
         { key: "presetTintPill",         kind: "both",   color: "tint",  corner: "pill" },
         { key: "presetTintCircle",       kind: "both",   color: "tint",  corner: "circle" }
     ];
-    var PRESET_COLUMN_COUNT = 4; /* プリセットを何列に並べるか（行は線・薄い塗り・黒・線と薄い塗り、列は長方形・角丸・ピル形状・正円） / Columns of the preset grid */
+    var PRESET_COLUMN_COUNT = 4; /* プリセットを何列に並べるか（行は線・薄い塗り・文字の色の塗り・線と薄い塗り、列は長方形・角丸・ピル形状・正円） / Columns of the preset grid */
 
     /**
      * プリセットをダイアログの値に反映する（マージン・線幅・位置などはそのまま）
