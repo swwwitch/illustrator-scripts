@@ -24,7 +24,7 @@ Presets pick common looks, such as a stroke, a light fill or white text on a tex
 - Fill, stroke or both, and color (text color with a tint / black / white / custom)
 - Groups the backdrop with the text, knocks the text out with Exclude, or turns the text white
 - The text height is either Exclude Descenders (baseline to cap height) or Include Descenders (descender to cap height), picked automatically from the selected text
-- With two or more texts selected, apply to each text or to them as a group (squares can be matched in size)
+- With two or more texts selected, apply to each text or to them as a group (squares and ellipses can be matched in size)
 - Live preview while the dialog is open; OK commits everything as a single undo step
 - Settings are remembered until Illustrator quits
 
@@ -54,11 +54,13 @@ With any of these selections, the script treats the shape as the existing backdr
 - Several groups, each containing text and a shape (each group's shape is replaced; Multiple Texts chooses between remaking each one and combining them into one)
 - The text (or a group) selected together with a shape
 
+When replacing, if the text is white and the backdrop is colored (made with White Text), the backdrop's color is treated as the text color, so Text Color and the stroke use that color instead of white. With White Text off, the text is also turned back to that color (white text would otherwise vanish).
+
 ### Options
 
 | Option | What it does |
 | --- | --- |
-| Shape | Ellipse / Rectangle, switched with a preset (the rightmost column is an ellipse, the others rectangles) or the E / R keys; there are no separate shape buttons. For an ellipse, choose Circle (default) or Superellipse in the Ellipse panel under Scale (S key for Superellipse). For a superellipse, the slider below adjusts its roundness (exponent 2–5, default 2.5) |
+| Shape | Ellipse / Rectangle, switched with a preset (the rightmost column is an ellipse, the others rectangles) or the E / R keys; there are no separate shape buttons. For an ellipse, choose Circle (default) or Superellipse in the Ellipse panel under Scale (S key for Superellipse). For a superellipse, the slider below adjusts its roundness (exponent 2–5, default 2.5). Match Sizes makes every circle match the largest one when making one for each of several texts (Apply to Each) |
 | Presets | The preset that matches the current values exactly gets a blue frame, and the column of the current shape (rectangle / rounded corners / pill / circle) a darker frame. Each button switches to a rectangle (a circle in the rightmost column) and sets fill or stroke, color, rounded corners / pill shape and White Text at once (Exclude is turned off; margins, stroke weight, offset and so on stay as they are). Four rows of four: from the top, stroke (text color) / 30% text-color fill / text-color fill with white text / text-color stroke with a 30% text-color fill; from the left, rectangle / rounded corners / pill / circle |
 | Multiple Texts | With two or more texts selected, choose Apply to Each or Apply as Group. A group backdrop goes behind the backmost text, and Group with Text groups all the texts |
 | Scale: Scale | Size of the shape relative to the base bounds, in percent. Defaults to 90%. The Scale panel appears only for circles and superellipses; for rectangles the whole panel is removed (scale 100%) |
@@ -96,7 +98,6 @@ The stepper buttons (∧∨) to the left of each number field work the same way 
 ### Notes
 
 - On commit, a circle is converted to a live shape with Convert to Shape, a rectangle becomes a compound shape via Live Pathfinder Add, and a superellipse stays an 8-point path.
-- A rectangle made with Group with Text off is not picked up for replacement when selected with the text (it is a compound shape).
 - The preview relies on Illustrator's undo history.
 
 ### Article
@@ -105,6 +106,9 @@ https://note.com/dtp_tranist/n/na8af4a7016ad
 
 ### Update History
 
+- v2.1.0 (2026-11-30) Added Match Sizes to the Ellipse panel (when making a circle for each of several texts with Apply to Each, every circle matches the largest one)
+- v2.0.4 (2026-11-30) Remaking a group of white text and a colored backdrop with White Text off (for example with a stroke preset) now turns the text back to the backdrop's color (it used to stay white and vanish)
+- v2.0.3 (2026-11-30) When a group of white text and a colored backdrop (made with White Text) is selected, the backdrop's color is now treated as the text color (it used to be taken as white, giving a white backdrop)
 - v2.0.2 (2026-11-30) The third row of presets (white text) now fills with the text color instead of black
 - v2.0.1 (2026-11-30) The dialog title is now "Backdrop Maker (Add Backdrop)". Updated the Single Character and Text Color tooltips to match the current behavior. Internal cleanup (merged duplicates, split long functions, clearer names)
 - v2.0.0 (2026-11-30) Merged AddRectangleBackdrop: added presets (sixteen, four rows of four: rectangle / rounded corners / pill / circle), Fill and Stroke checkboxes (with both on, the stroke takes the text color), Text Color Tint, Custom color with a swatch that opens the standard color picker (the four CMYK fields are gone), White Text and Match Sizes. The shape buttons at the top are gone: the shape is switched with presets and the E / S / R keys, with Circle or Superellipse chosen in the Ellipse panel under Scale. Presets now show the selected one (blue frame) and the current shape's column (darker frame). The Scale and Ellipse panels no longer appear for rectangles, nor the Margin and Rounded Corners panels for ellipses (their space is closed up). Black and White are now labeled 黒 and 白 in Japanese. The Text Color tint field now sits on the Text Color row. Added a slider for the superellipse's roundness. Ellipses no longer include the margins in their size (the diameter used to be based on the padded bounds). X and Y of Offset are now stacked and the panels were rearranged. A square's side is now the padded long side instead of the circle's diameter. Removed Opacity

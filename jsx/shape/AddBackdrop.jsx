@@ -11,7 +11,7 @@ Name=テキストやオブジェクトの背面に図形を敷く
 Name[en]=Lay a shape behind text or objects
 Author=Masahiro Takano (@swwwitch)
 Target-App=Illustrator
-Version=2.0.2
+Version=2.1.0
 Release-Date=2025-12-23
 Tags=shape,シェイプ
 X-com.swwwitch-Script-Name=AddBackdrop
@@ -1852,6 +1852,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         marginLink: true,
         marginSquare: false,
         uniformSquare: false,
+        uniformEllipse: false,
         roundEnable: false,
         roundValue: '2',
         pill: false,
@@ -3069,6 +3070,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             stroke:        { ja: "線", en: "Stroke" },
             square:        { ja: "正方形", en: "Square" },
             uniformSquare: { ja: "大きさを揃える", en: "Match Sizes" },
+            uniformEllipse: { ja: "大きさを揃える", en: "Match Sizes" },
             round:         { ja: "角丸", en: "Round Corners" },
             pill:          { ja: "ピル形状", en: "Pill Shape" },
             groupWithText: { ja: "テキストとグループ化", en: "Group with Text" },
@@ -3097,6 +3099,10 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
                 en: "Uses the same value for the vertical and horizontal margins."
             },
             square:        { ja: "背景を正方形にします。", en: "Makes the backdrop a square." },
+            uniformEllipse: {
+                ja: "テキストを複数選んで［それぞれに適用］で円を作るとき、いちばん大きい円に大きさを揃えます。",
+                en: "When making a circle for each of several texts (Apply to Each), matches every circle to the largest one."
+            },
             uniformSquare: {
                 ja: "テキストを複数選んで［それぞれに適用］で正方形を作るとき、いちばん大きい正方形に大きさを揃えます。",
                 en: "When making a square for each of several texts (Apply to Each), matches every square to the largest one."
@@ -4536,6 +4542,9 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         dialogControls.superellipseValueText = exponentRow.add('statictext', undefined, formatSuperellipseExponent(SUPERELLIPSE_EXPONENT));
         dialogControls.superellipseValueText.characters = 3;
         dialogControls.superellipseValueText.helpTip = getLabel("tooltip.superellipseExponent");
+
+        dialogControls.cbUniformEllipse = dialogControls.ellipsePanel.add('checkbox', undefined, getLabel("checkbox.uniformEllipse"));
+        dialogControls.cbUniformEllipse.helpTip = getLabel("tooltip.uniformEllipse");
     }
 
     /**
@@ -5147,7 +5156,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         var isRoundChanged = syncRoundPanel(dialogControls);
         var isMarginChanged = syncMarginPanel(dialogControls);
         var isScaleChanged = syncScalePanel(dialogControls);
-        if (dialogControls.cbUniformSquare) syncUniformSquare(dialogControls);
+        if (dialogControls.cbUniformSquare) syncUniformSize(dialogControls);
         syncSuperellipseSlider(dialogControls);
         /* パネルを置く・消すを切り替えたら、表示後は1回だけ配置し直す / Re-lay out once after toggling panels */
         /* モーダルのダイアログは表示中も visible が false なので、onShow で立てた印で判定する（2026-11-30 実測）
@@ -5164,17 +5173,21 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         syncFillStroke(dialogControls);
         syncMarginLink(dialogControls);
         syncShapeDependentPanels(dialogControls);
-        syncUniformSquare(dialogControls);
+        syncUniformSize(dialogControls);
     }
 
     /**
-     * ［大きさを揃える］は、長方形の正方形がオンで、テキストが2つ以上・［それぞれに適用］のときだけ有効にする
+     * ［大きさを揃える］は、テキストが2つ以上・［それぞれに適用］のときだけ有効にする
+     * （長方形は［正方形］がオンのとき、楕円はいつでも）
      * @param {Object} dialogControls - コントロール（hasMultipleTexts は adjustDialogForTarget() が入れる）
      * @returns {void}
      */
-    function syncUniformSquare(dialogControls) {
-        dialogControls.cbUniformSquare.enabled = dialogControls.isRectangle && dialogControls.cbSquare.value && !!dialogControls.hasMultipleTexts && dialogControls.rbMultiEach.value;
+    function syncUniformSize(dialogControls) {
+        var isEachTarget = !!dialogControls.hasMultipleTexts && dialogControls.rbMultiEach.value;
+        dialogControls.cbUniformSquare.enabled = isEachTarget && dialogControls.isRectangle && dialogControls.cbSquare.value;
+        dialogControls.cbUniformEllipse.enabled = isEachTarget && !dialogControls.isRectangle;
     }
+
 
     // =========================================
     // ダイアログの記憶 / Dialog memory
@@ -5211,6 +5224,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             strokeOn: dialogControls.cbStroke,
             marginSquare: dialogControls.cbSquare,
             uniformSquare: dialogControls.cbUniformSquare,
+            uniformEllipse: dialogControls.cbUniformEllipse,
             roundEnable: dialogControls.cbRoundEnable,
             pill: dialogControls.cbPill,
             groupWithText: dialogControls.cbGroupWithText,
@@ -5648,16 +5662,103 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     }
 
     /**
-     * 対象のテキストの文字の色を返す（テキストが無い・読めないときはブラック）
+     * 対象のテキストの文字の色を返す（白い文字に色の付いた背面図形なら背面図形の色。テキストが無い・読めないときはブラック）
      * @param {Object} targetContext - 対象の情報
      * @returns {Color} カラー
      */
     function resolveTextColor(targetContext) {
+        var overrideColor = findTextColorOverride(targetContext.textColorOverrides, targetContext.textItem);
+        if (overrideColor) return overrideColor;
+        return readTextFillColor(targetContext.textItem) || makeGrayColor(100);
+    }
+
+    /**
+     * テキストの文字の色を読む（混在した書式などで読めないときは null）
+     * @param {TextFrame} textFrame - 対象のテキスト
+     * @returns {Color|null} 文字の色
+     */
+    function readTextFillColor(textFrame) {
         try {
-            var textColor = targetContext.textItem.textRange.characterAttributes.fillColor;
-            if (textColor) return textColor;
+            return textFrame.textRange.characterAttributes.fillColor || null;
+        } catch (e) {
+            return null;
+        }
+    }
+
+    /**
+     * 背面図形の色を読む（塗りがあれば塗り、無ければ線。複合パス・グループは最初のパス）
+     * @param {PageItem} backdropItem - 背面図形
+     * @returns {Color|null} 色（読めないときは null）
+     */
+    function readBackdropColor(backdropItem) {
+        var colorSource = backdropItem;
+        if (backdropItem.typename === 'CompoundPathItem') colorSource = backdropItem.pathItems[0];
+        if (backdropItem.typename === 'GroupItem') colorSource = findFirstPathInGroup(backdropItem);
+        if (!colorSource) return null;
+        /* プラグインアイテムなど、塗りと線を持たないものもある / Some items, such as plug-in items, have no fill or stroke */
+        try {
+            if (colorSource.filled) return colorSource.fillColor;
+            if (colorSource.stroked) return colorSource.strokeColor;
         } catch (e) { }
-        return makeGrayColor(100);
+        return null;
+    }
+
+    /**
+     * 白か（グレー・CMYK はほぼ0%、RGB はほぼ255、特色は濃度ほぼ0%）
+     * @param {Color} checkedColor - 色
+     * @returns {boolean} 白なら true
+     */
+    function isWhiteColor(checkedColor) {
+        if (!checkedColor) return false;
+        switch (checkedColor.typename) {
+            case 'GrayColor':
+                return checkedColor.gray <= 0.5;
+            case 'CMYKColor':
+                return checkedColor.cyan <= 0.5 && checkedColor.magenta <= 0.5 && checkedColor.yellow <= 0.5 && checkedColor.black <= 0.5;
+            case 'RGBColor':
+                return checkedColor.red >= 254.5 && checkedColor.green >= 254.5 && checkedColor.blue >= 254.5;
+            case 'SpotColor':
+                return checkedColor.tint <= 0.5;
+            default:
+                return false;
+        }
+    }
+
+    /**
+     * 置き換える背面図形ごとに、白い文字なら「背面図形の色を文字の色とみなす」組を集める
+     * - グループの中の背面図形：同じグループの直下のテキスト
+     * - グループの外の背面図形：選んだテキストすべて
+     * @param {Object[]} replacements - 置き換える背面図形（{backdrop, enclosingGroup}）
+     * @param {TextFrame[]} textItems - 選んだテキスト
+     * @returns {Object[]} {textFrame: テキスト, color: 文字の色とみなす色} の配列
+     */
+    function collectTextColorOverrides(replacements, textItems) {
+        var overrides = [];
+        for (var i = 0; i < replacements.length; i++) {
+            var backdropColor = readBackdropColor(replacements[i].backdrop);
+            if (!backdropColor || isWhiteColor(backdropColor)) continue;
+            var enclosingGroup = replacements[i].enclosingGroup;
+            for (var j = 0; j < textItems.length; j++) {
+                if (enclosingGroup && textItems[j].parent !== enclosingGroup) continue;
+                if (!isWhiteColor(readTextFillColor(textItems[j]))) continue;
+                overrides.push({ textFrame: textItems[j], color: backdropColor });
+            }
+        }
+        return overrides;
+    }
+
+    /**
+     * テキストに、文字の色とみなす色があれば返す
+     * @param {Object[]} overrides - collectTextColorOverrides() の戻り値
+     * @param {TextFrame} textFrame - 対象のテキスト
+     * @returns {Color|null} 色（無ければ null）
+     */
+    function findTextColorOverride(overrides, textFrame) {
+        if (!overrides || !textFrame) return null;
+        for (var i = 0; i < overrides.length; i++) {
+            if (overrides[i].textFrame === textFrame) return overrides[i].color;
+        }
+        return null;
     }
 
     /**
@@ -5719,13 +5820,14 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
      * @param {Object} dialogControls - コントロール
      * @param {Object} targetContext - 対象の情報
      * @param {PreviewManager} [previewManager] - プレビューのときに渡す（作った図形を巻き戻しの対象に控える）
-     * @param {number} [uniformSquareSide] - ［大きさを揃える］のときの正方形の一辺（pt）
+     * @param {number} [uniformSize] - ［大きさを揃える］のときの寸法（pt。長方形は正方形の一辺、楕円は直径）
      * @returns {PathItem} 作った図形
      */
-    function createBackdrop(doc, dialogControls, targetContext, previewManager, uniformSquareSide) {
+    function createBackdrop(doc, dialogControls, targetContext, previewManager, uniformSize) {
         var geometry = computeBackdropGeometry(dialogControls, targetContext);
-        /* ［大きさを揃える］のときは、いちばん大きい正方形の一辺にする / Match Sizes uses the largest square's side */
-        if (uniformSquareSide) geometry.rectW = geometry.rectH = uniformSquareSide;
+        /* ［大きさを揃える］のときは、いちばん大きい図形の寸法にする（長方形は正方形の一辺、楕円は直径） / Match Sizes uses the largest size */
+        if (uniformSize && dialogControls.isRectangle) geometry.rectW = geometry.rectH = uniformSize;
+        if (uniformSize && !dialogControls.isRectangle) geometry.diameter = uniformSize;
         var backdropShape;
         if (dialogControls.isRectangle) {
             backdropShape = createRectangleBackdrop(doc, dialogControls, geometry);
@@ -5887,6 +5989,9 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         var replacements = (selectionItems.length >= 2) ? findGroupedBackdrops(selectionItems) : [];
         if (backdropMatch.backdrop) replacements.push({ backdrop: backdropMatch.backdrop, enclosingGroup: backdropMatch.enclosingGroup });
         return {
+            /* 白い文字に色の付いた背面図形（［文字を白に］で作ったもの）は、背面図形の色を文字の色として扱う
+               For white text on a colored backdrop (made with White Text), the backdrop's color stands in for the text color */
+            textColorOverrides: collectTextColorOverrides(replacements, textItems),
             selectionItems: selectionItems,
             textItem: textItem,
             textItems: textItems, /* 選択したテキストすべて（前面から順） / every selected text, front first */
@@ -5903,19 +6008,24 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     }
 
     /**
-     * ［大きさを揃える］のとき、対象ごとの正方形のうちいちばん大きい一辺を返す
+     * ［大きさを揃える］のとき、対象ごとの図形のうちいちばん大きい寸法を返す（正方形は一辺、楕円は直径）
      * @param {Object} dialogControls - コントロール
      * @param {Object[]} targetContexts - buildTargetContexts() の戻り値
-     * @returns {number} 一辺（pt）。そろえないときは 0
+     * @returns {number} 寸法（pt）。揃えないときは 0
      */
-    function computeUniformSquareSide(dialogControls, targetContexts) {
-        if (!dialogControls.isRectangle || !dialogControls.cbSquare.value || !dialogControls.cbUniformSquare.value || targetContexts.length < 2) return 0;
-        var largestSide = 0;
+    function computeUniformSize(dialogControls, targetContexts) {
+        if (targetContexts.length < 2) return 0;
+        var isSquareUniform = dialogControls.isRectangle && dialogControls.cbSquare.value && dialogControls.cbUniformSquare.value;
+        var isEllipseUniform = !dialogControls.isRectangle && dialogControls.cbUniformEllipse.value;
+        if (!isSquareUniform && !isEllipseUniform) return 0;
+        var largestSize = 0;
         for (var i = 0; i < targetContexts.length; i++) {
-            largestSide = Math.max(largestSide, computeBackdropGeometry(dialogControls, targetContexts[i]).rectW);
+            var geometry = computeBackdropGeometry(dialogControls, targetContexts[i]);
+            largestSize = Math.max(largestSize, isSquareUniform ? geometry.rectW : geometry.diameter);
         }
-        return largestSide;
+        return largestSize;
     }
+
 
     /**
      * 背面図形を作る対象の一覧を返す
@@ -5940,7 +6050,8 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
                 targetItem: textItems[i],
                 existingBackdrop: null,
                 enclosingGroup: null,
-                textVisualRects: targetContext.textRectCaches[i]
+                textVisualRects: targetContext.textRectCaches[i],
+                textColorOverrides: targetContext.textColorOverrides
             });
         }
         if (getSelectedRadioKey(dialogControls.multiTextRadios, 'each') === 'each') return textContexts;
@@ -5953,7 +6064,8 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             existingBackdrop: targetContext.existingBackdrop,
             enclosingGroup: targetContext.enclosingGroup,
             textVisualRects: targetContext.textVisualRects,
-            groupedTextContexts: textContexts
+            groupedTextContexts: textContexts,
+            textColorOverrides: targetContext.textColorOverrides
         }];
     }
 
@@ -6000,7 +6112,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         /* テキストを2つ以上選んだときだけ［複数のテキスト］を使う / Multiple Texts needs two or more texts */
         dialogControls.multiTextPanel.enabled = targetContext.textItems.length >= 2;
         dialogControls.hasMultipleTexts = dialogControls.multiTextPanel.enabled;
-        syncUniformSquare(dialogControls);
+        syncUniformSize(dialogControls);
         /* ディセンダーのある文字があれば［ディセンダーを含む］、無ければ［ディセンダーを除く］ / Pick the height basis from the letters */
         selectRadioKey(dialogControls.heightBasisRadios, hasDescenderLetter(targetContext.textItems) ? 'hyhy' : 'hhh', 'hhh');
 
@@ -6086,10 +6198,11 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
                 dialogControls.cbPill.value = false;
                 syncRoundInput(dialogControls);
             }
-            syncUniformSquare(dialogControls);
+            syncUniformSize(dialogControls);
             updatePreview();
         };
         dialogControls.cbUniformSquare.onClick = updatePreview;
+        dialogControls.cbUniformEllipse.onClick = updatePreview;
     }
 
     /**
@@ -6132,7 +6245,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
      */
     function bindMultiTextEvents(dialogControls, updatePreview) {
         var onMultiTextChanged = function () {
-            syncUniformSquare(dialogControls);
+            syncUniformSize(dialogControls);
             updatePreview();
         };
         for (var multiKey in dialogControls.multiTextRadios) dialogControls.multiTextRadios[multiKey].onClick = onMultiTextChanged;
@@ -6251,43 +6364,66 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     }
 
     /**
-     * 対象のテキストの文字の色を白にする（確定用）
+     * テキストに付ける文字の色を決める
+     * - ［文字を白に］がオン：白
+     * - オフで、白い文字に色の付いた背面図形を置き換えるとき：背面図形の色に戻す（白い文字のままだと白い背景で見えない）
+     * - それ以外：変えない（null）
+     * @param {Object} dialogControls - コントロール
+     * @param {Object} targetContext - 対象の情報
+     * @param {TextFrame} textFrame - 対象のテキスト
+     * @returns {Color|null} 付ける色（変えないときは null）
+     */
+    function getPlannedTextFill(dialogControls, targetContext, textFrame) {
+        if (dialogControls.cbWhiteText.value) return makeGrayColor(0);
+        return findTextColorOverride(targetContext.textColorOverrides, textFrame);
+    }
+
+    /**
+     * 対象のテキストに文字の色を付ける（確定用。getPlannedTextFill() が null のテキストは変えない）
+     * @param {Object} dialogControls - コントロール
      * @param {Object} targetContext - 対象の情報
      * @returns {void}
      */
-    function makeTextWhite(targetContext) {
-        for (var i = 0; i < targetContext.textItems.length; i++) setTextFillWhite(targetContext.textItems[i]);
-    }
-
-    /**
-     * テキストの文字の色を白にする（ロックされた文字などで失敗してもログを出して続行）
-     * @param {TextFrame} textFrame - 対象のテキスト
-     * @returns {void}
-     */
-    function setTextFillWhite(textFrame) {
-        try {
-            textFrame.textRange.characterAttributes.fillColor = makeGrayColor(0);
-        } catch (e) {
-            logDebug('setTextFillWhite failed: ' + e);
+    function applyPlannedTextFills(dialogControls, targetContext) {
+        for (var i = 0; i < targetContext.textItems.length; i++) {
+            var plannedColor = getPlannedTextFill(dialogControls, targetContext, targetContext.textItems[i]);
+            if (plannedColor) setTextFill(targetContext.textItems[i], plannedColor);
         }
     }
 
+    /**
+     * テキストの文字の色を変える（ロックされた文字などで失敗してもログを出して続行）
+     * @param {TextFrame} textFrame - 対象のテキスト
+     * @param {Color} fillColor - 色
+     * @returns {void}
+     */
+    function setTextFill(textFrame, fillColor) {
+        try {
+            textFrame.textRange.characterAttributes.fillColor = fillColor;
+        } catch (e) {
+            logDebug('setTextFill failed: ' + e);
+        }
+    }
 
     /**
-     * プレビュー用：白くした複製を元のテキストの前に置き、元のテキストを隠す（巻き戻しで複製を消し、元を表示に戻す）
+     * プレビュー用：色を変えた複製を元のテキストの前に置き、元のテキストを隠す（巻き戻しで複製を消し、元を表示に戻す）
      * 複製は元を隠す前に作る（duplicate() は hidden を引き継ぐ）
+     * @param {Object} dialogControls - コントロール
      * @param {Object} targetContext - 対象の情報
      * @param {PreviewManager} previewManager - プレビューの管理役
      * @returns {void}
      */
-    function previewWhiteText(targetContext, previewManager) {
+    function previewPlannedTextFills(dialogControls, targetContext, previewManager) {
         for (var i = 0; i < targetContext.textItems.length; i++) {
             var sourceText = targetContext.textItems[i];
             if (sourceText.hidden) continue;
-            setTextFillWhite(previewManager.track(sourceText.duplicate(sourceText, ElementPlacement.PLACEBEFORE)));
+            var plannedColor = getPlannedTextFill(dialogControls, targetContext, sourceText);
+            if (!plannedColor) continue;
+            setTextFill(previewManager.track(sourceText.duplicate(sourceText, ElementPlacement.PLACEBEFORE)), plannedColor);
             previewManager.hideItem(sourceText);
         }
     }
+
 
     /**
      * 確定処理：既存の背面図形を消し、対象ごとに背面図形を作って仕上げ、対象の背面に置く
@@ -6299,13 +6435,13 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     function commitBackdrop(doc, dialogControls, targetContext) {
         removeReplacedBackdrop(targetContext);
         var targetContexts = buildTargetContexts(targetContext, dialogControls);
-        var uniformSquareSide = computeUniformSquareSide(dialogControls, targetContexts);
+        var uniformSize = computeUniformSize(dialogControls, targetContexts);
         var resultItems = [];
         for (var i = 0; i < targetContexts.length; i++) {
-            var backdropShape = createBackdrop(doc, dialogControls, targetContexts[i], null, uniformSquareSide);
+            var backdropShape = createBackdrop(doc, dialogControls, targetContexts[i], null, uniformSize);
             backdropShape = finalizeBackdropShape(doc, backdropShape, dialogControls, targetContexts[i]);
-            /* 背面図形が文字の色を使うことがあるので、色を付けたあとで白にする / Whiten after the backdrop has read the text color */
-            if (dialogControls.cbWhiteText.value) makeTextWhite(targetContexts[i]);
+            /* 背面図形が文字の色を使うことがあるので、図形に色を付けたあとで文字の色を変える / Change the text color after the backdrop has read it */
+            applyPlannedTextFills(dialogControls, targetContexts[i]);
             var resultItem = placeBackdrop(backdropShape, targetContexts[i], dialogControls.cbGroupWithText.value);
             if (dialogControls.cbExclude.value) resultItem = applyExclude(doc, resultItem);
             resultItems.push(resultItem);
@@ -6335,10 +6471,10 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             previewManager.addStep(function () {
                 hideReplacedBackdrop(targetContext, previewManager);
                 var targetContexts = buildTargetContexts(targetContext, dialogControls);
-                var uniformSquareSide = computeUniformSquareSide(dialogControls, targetContexts);
+                var uniformSize = computeUniformSize(dialogControls, targetContexts);
                 for (var i = 0; i < targetContexts.length; i++) {
-                    createBackdrop(doc, dialogControls, targetContexts[i], previewManager, uniformSquareSide);
-                    if (dialogControls.cbWhiteText.value) previewWhiteText(targetContexts[i], previewManager);
+                    createBackdrop(doc, dialogControls, targetContexts[i], previewManager, uniformSize);
+                    previewPlannedTextFills(dialogControls, targetContexts[i], previewManager);
                 }
             });
             /* 値が変わったら、プリセットの強調を合わせる / Keep the preset highlight in step with the values */
