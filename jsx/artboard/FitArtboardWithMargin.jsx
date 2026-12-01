@@ -11,11 +11,11 @@ Name=オブジェクトに合わせてアートボードのサイズを調整
 Name[en]=Fit artboard size to your objects
 Author=Masahiro Takano (@swwwitch)
 Target-App=Illustrator
-Version=1.10.11
+Version=1.10.12
 Release-Date=2025-04-20
 Tags=artboard,アートボード
 X-com.swwwitch-Script-Name=FitArtboardWithMargin
-X-com.swwwitch-Updated=2026-11-20
+X-com.swwwitch-Updated=2026-11-30
 X-com.swwwitch-README-JA=https://github.com/swwwitch/illustrator-scripts/blob/master/readme-ja/FitArtboardWithMargin.md
 X-com.swwwitch-README-EN=https://github.com/swwwitch/illustrator-scripts/blob/master/readme-en/FitArtboardWithMargin.md
 X-com.swwwitch-Article-URL=https://note.com/dtp_tranist/n/n15d3c6c5a1e5
@@ -3595,8 +3595,12 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
      * @returns {void}
      */
     function collectMeasureTargets(items, tempObjects, measureItems) {
-        for (var i = 0; i < items.length; i++) {
-            var item = items[i];
+        /* 先に配列へ控える。グループの pageItems は生きたコレクションで、テキストの複製・アウトラインが
+           同じグループに入るたびに伸び、元のテキストを何度も複製して止まらなくなる
+           Snapshot first: a group's pageItems is live, so clones/outlines added to it would re-visit the original text forever */
+        var itemList = normalizeSelectionItems(items);
+        for (var i = 0; i < itemList.length; i++) {
+            var item = itemList[i];
             if (!isMeasurableItem(item)) continue;
             if (item.typename === "TextFrame") {
                 // 複製を先に登録 → アウトライン化（失敗時も複製を削除できる） / track clone before outlining

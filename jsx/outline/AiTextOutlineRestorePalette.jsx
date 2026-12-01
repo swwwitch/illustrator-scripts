@@ -10,11 +10,11 @@ Name=テキストのアウトライン化と復元
 Name[en]=Outline text and restore it later
 Author=Masahiro Takano (@swwwitch)
 Target-App=Illustrator
-Version=2.3.0
+Version=2.3.1
 Release-Date=2024-07-23
 Tags=outline,アウトライン
 X-com.swwwitch-Script-Name=AiTextOutlineRestorePalette
-X-com.swwwitch-Updated=2026-11-24
+X-com.swwwitch-Updated=2026-11-25
 X-com.swwwitch-README-JA=https://github.com/swwwitch/illustrator-scripts/blob/master/readme-ja/AiTextOutlineRestorePalette.md
 X-com.swwwitch-README-EN=https://github.com/swwwitch/illustrator-scripts/blob/master/readme-en/AiTextOutlineRestorePalette.md
 X-com.swwwitch-Article-URL=https://note.com/dtp_tranist/n/nc476be8ad43c
@@ -1450,7 +1450,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
 
     /* --- note の値に入れられない文字（% ; | = 改行）を % で逃がす / Escape characters that would break the note value --- */
     function workerEscapeRunValue(value) {
-        return String(value).replace(/%/g, "%25").replace(/;/g, "%3B").replace(/\|/g, "%7C").replace(/=/g, "%3D").replace(/\r/g, "%0D").replace(/\n/g, "%0A");
+        return String(value).replace(/%/g, "%25").replace(/;/g, "%3B").replace(/\|/g, "%7C").replace(/[=]/g, "%3D").replace(/\r/g, "%0D").replace(/\n/g, "%0A");
     }
 
     /* --- 先頭の文字・段落と書式が異なる範囲を読む / Read the ranges whose format differs from the first character --- */
