@@ -40,3 +40,4 @@ https://note.com/dtp_tranist/n/nb71dac0648f4
 - v1.0.3 (2026-10-04) Japanese labels now end with " :" (half-width space and colon) (shared part update)
 - v1.0.4 (2026-10-18) Target application changed to Illustrator. Fixed unselected objects being left behind and selected ones being removed; sublayers and items inside groups are now handled
 - v1.0.5 (2026-10-18) The alert for unsaved changes now says so. The temp file is always saved in Illustrator format (.ai), even when the original is PDF or EPS
+- v1.0.6 (2026-12-02) The version, the README and other links, and the name used for saved settings now keep working even when the SCRIPTMETA block at the top is removed for redistribution (shared part updated)

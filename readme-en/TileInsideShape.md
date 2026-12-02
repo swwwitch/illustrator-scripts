@@ -49,6 +49,7 @@ The fill area can also be the backmost object or the active artboard.
 
 ### Update History
 
+- v2.2.2 (2026-12-02) The version, the README and other links, and the name used for saved settings now keep working even when the SCRIPTMETA block at the top is removed for redistribution (shared part updated)
 - v2.2.1 (2026-11-20) Clicking the script name and version at the bottom left opens About This Script (copy the script name, open the README and other links, show in Finder; shared part updated)
 - v2.2.0 (2026-11-08) Added the Target panel to choose the fill area from Largest Object, Backmost Object and Active Artboard. Active Artboard tiles every selected object and runs with a single object selected (the Fill Area panel is dimmed). Original objects over the fill area are hidden from the preview on and stay hidden after tiling (Cancel shows and reselects them again). The chosen target is remembered until Illustrator quits, like the other settings
 - v2.1.1 (2026-11-05) Moved the version from the title bar to the bottom left of the dialog, small and dimmed (shared part added)

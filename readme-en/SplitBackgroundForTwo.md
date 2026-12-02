@@ -82,4 +82,5 @@
 - v2.10.11 (2026-10-29): Fixed values being rounded to 2 decimals instead of 3 with in, cm, pica and other units of 10 pt or more. Unit conversion now uses the shared helpers
 - v2.10.12 (2026-11-05) Moved the version from the title bar to the bottom left of the dialog, small and dimmed (shared part added)
 - v2.10.13 (2026-11-20) Clicking the script name and version at the bottom left opens About This Script (copy the script name, open the README and other links, show in Finder; shared part updated)
+- v2.10.14 (2026-12-02) The version, the README and other links, and the name used for saved settings now keep working even when the SCRIPTMETA block at the top is removed for redistribution (shared part updated)
 

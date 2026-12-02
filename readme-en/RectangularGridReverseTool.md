@@ -57,6 +57,7 @@ Evenly respaces the rules inside the outer rectangle, within that rectangle. The
 
 ### Update History
 
+- v1.4.3 (2026-12-02) The version, the README and other links, and the name used for saved settings now keep working even when the SCRIPTMETA block at the top is removed for redistribution (shared part updated)
 - v1.4.2 (2026-11-20) Clicking the script name and version at the bottom left opens About This Script (copy the script name, open the README and other links, show in Finder; shared part updated)
 - v1.4.1 (2026-11-05) Moved the version from the title bar to the bottom left of the dialog, small and dimmed (shared part added)
 - v1.4.0 (2026-10-20) Added Simple / Advanced modes. Simple mode brings in AverageRulesInRectangle.jsx (evenly respaces the rules inside the outer rectangle, optionally keeping their lengths). The dialog resizes to fit the mode. Fixed the whole table shrinking when the outer rectangle has a fill (the fill stays as a background). Rectangles with extra anchor points (on an edge or overlapping where the path closes) or slightly off coordinates now also count as the frame, so the table no longer shrinks

@@ -13,3 +13,7 @@
 Sets the auto-kerning method of the selected text to Optical.
 Optical = `OPTICAL`. Proportional metrics is off and tsume is 0%.
 It applies to the whole selection immediately, and does nothing when nothing is selected.
+
+### Update History
+
+- v1.0.1 (2026-12-02): The version, the README and other links, and the name used for saved settings now keep working even when the SCRIPTMETA block at the top is removed for redistribution (shared part updated)

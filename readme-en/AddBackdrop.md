@@ -106,6 +106,7 @@ https://note.com/dtp_tranist/n/na8af4a7016ad
 
 ### Update History
 
+- v2.1.1 (2026-12-02) The version, the README and other links, and the name used for saved settings now keep working even when the SCRIPTMETA block at the top is removed for redistribution (shared part updated)
 - v2.1.0 (2026-11-30) Added Match Sizes to the Ellipse panel (when making a circle for each of several texts with Apply to Each, every circle matches the largest one)
 - v2.0.4 (2026-11-30) Remaking a group of white text and a colored backdrop with White Text off (for example with a stroke preset) now turns the text back to the backdrop's color (it used to stay white and vanish)
 - v2.0.3 (2026-11-30) When a group of white text and a colored backdrop (made with White Text) is selected, the backdrop's color is now treated as the text color (it used to be taken as white, giving a white backdrop)

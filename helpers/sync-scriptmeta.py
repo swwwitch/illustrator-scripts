@@ -12,6 +12,8 @@ SCRIPTMETA を直接書き換える。このツールは残りを決まった形
 - Tags は置き場所のフォルダー（jsx/<フォルダー>/…）から英語・日本語の語を入れる（FOLDER_TAGS）
 - X-com.swwwitch-Source-URL は GitHub 上の最新版ソースの URL。URL の値は非 ASCII と空白をパーセントエンコードする
 - 項目の並びをそろえ、スクリプト情報の部品をテンプレートと同じ中身に書き直す
+- 部品の SCRIPT_META_COPY（SCRIPTMETA の写し）に、そのスクリプトの COPY_KEYS の値を書く。再配布で SCRIPTMETA が削られても、
+  getScriptMetaValue() がこの写しから値を返す。コードが getScriptMetaValue() で COPY_KEYS に無い項目を読んでいたらエラー
 
 SCRIPTMETA を書き換えたり、README の見出しを変えたり、スクリプトを追加・移動・改名したりしたら、コミット前に実行する。
 
@@ -20,9 +22,11 @@ SCRIPTMETA を書き換えたり、README の見出しを変えたり、スク�
 
 The SCRIPTMETA block is the source of each script's basic info; scripts read it at run time with the
 Script info part. This tool fills in Script-ID, Name / Name[en] (README titles), Tags (folder), Source-URL,
-normalizes the field order and refreshes the Script info part from jsx/_templates/ScriptMeta.jsx.
+normalizes the field order and refreshes the Script info part from jsx/_templates/ScriptMeta.jsx, writing the
+script's own values into SCRIPT_META_COPY so the script still works when SCRIPTMETA is removed.
 """
 import glob
+import json
 import os
 import re
 import sys
@@ -39,6 +43,18 @@ X_PREFIX = "X-com.swwwitch-"  # 独自項目の作成者 ID / author ID of the c
 PART_TEMPLATE = os.path.join(ROOT, "jsx", "_templates", "ScriptMeta.jsx")
 PART_START = "// スクリプト情報（再利用パーツ） / Script info (reusable)"
 PART_END = "// スクリプト情報（再利用パーツ）ここまで / End of the reusable script info"
+
+# SCRIPT_META_COPY に写す項目（コードが getScriptMetaValue() で読む項目）/ fields copied into SCRIPT_META_COPY
+COPY_KEYS = (
+    "Version",
+    "Name",
+    X_PREFIX + "Script-Name",
+    X_PREFIX + "Updated",
+    X_PREFIX + "README-JA",
+    X_PREFIX + "README-EN",
+    X_PREFIX + "Article-URL",
+    X_PREFIX + "Source-URL",
+)
 
 # 独自項目の並び（ここに無い X- 項目は後ろに元の順で残す）/ order of the custom fields
 X_ORDER = (
@@ -112,6 +128,8 @@ FOLDER_TAGS = {
 
 BLOCK_RE = re.compile(r"/\*\nSCRIPTMETA-BEGIN\n(?P<fields>.*?)(?:\nDescription-BEGIN\n(?P<desc>.*?)\nDescription-END)?\nSCRIPTMETA-END\n\*/\n", re.S)
 PART_RE = re.compile(re.escape(PART_START) + r"\n.*?" + re.escape(PART_END) + r"\n", re.S)
+COPY_RE = re.compile(r"var SCRIPT_META_COPY = \{\n(?:    .*\n)*?\};\n")
+META_READ_RE = re.compile(r"getScriptMetaValue\(([^()]*)\)")
 SCRIPT_ID_RE = re.compile(r"^[A-Za-z0-9._-]+$")
 RESERVED_RE = re.compile(r"(SCRIPTMETA(-DIST)?|Description)-(BEGIN|END)", re.I)
 
@@ -121,7 +139,31 @@ def read_part():
         match = PART_RE.search(fp.read())
     if not match:
         sys.exit("ERROR " + PART_TEMPLATE + " にスクリプト情報の部品がありません")
+    if len(COPY_RE.findall(match.group(0))) != 1:
+        sys.exit("ERROR " + PART_TEMPLATE + " の部品に SCRIPT_META_COPY がありません")
     return match.group(0)
+
+
+def js_string(value):
+    """JavaScript（ES3）の文字列リテラル / ES3 string literal"""
+    return json.dumps(value, ensure_ascii=False).replace("\u2028", "\\u2028").replace("\u2029", "\\u2029")
+
+
+def build_copy(block):
+    """SCRIPTMETA（build_block の結果）から SCRIPT_META_COPY の宣言を作る / the SCRIPT_META_COPY declaration"""
+    head = block.split("\nSCRIPTMETA-BEGIN\n", 1)[1]
+    head = re.split(r"\n(?:Description-BEGIN|SCRIPTMETA-END)\n", head, 1)[0]
+    values = dict(parse_fields(head))
+    lines = ['    %s: %s' % (js_string(key), js_string(values[key])) for key in COPY_KEYS if values.get(key)]
+    return "var SCRIPT_META_COPY = {\n" + ",\n".join(lines) + "\n};\n"
+
+
+def check_meta_reads(text):
+    """getScriptMetaValue() に文字列で渡している項目が COPY_KEYS にあるか / every literal key the code reads is copied"""
+    for args in META_READ_RE.findall(text):
+        for key in re.findall(r'"([^"]+)"', args):
+            if key not in COPY_KEYS:
+                raise ValueError("getScriptMetaValue(\"" + key + "\") の項目が COPY_KEYS にありません（写しに入らない）")
 
 
 def readme_title(url, is_japanese):
@@ -268,7 +310,9 @@ def main():
             new_text = text[:match.start()] + block + text[match.end():]
             if len(PART_RE.findall(new_text)) != 1:
                 raise ValueError("スクリプト情報の部品がありません（" + os.path.relpath(PART_TEMPLATE, ROOT) + " から貼る）")
-            new_text = PART_RE.sub(lambda m: part, new_text, count=1)
+            check_meta_reads(new_text)
+            script_part = COPY_RE.sub(lambda m: build_copy(block), part, count=1)
+            new_text = PART_RE.sub(lambda m: script_part, new_text, count=1)
         except ValueError as e:
             errors.append(rel + ": " + str(e))
             continue

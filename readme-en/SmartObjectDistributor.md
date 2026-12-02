@@ -120,6 +120,7 @@ Run the script with nothing or a single object selected, and it first imports im
 
 ## Changelog
 
+- v3.9.2 (2026-12-02) The version, the README and other links, and the name used for saved settings now keep working even when the SCRIPTMETA block at the top is removed for redistribution (shared part updated)
 - v3.9.1 (2026-11-22) Backmost Object now uses the backmost of the selected objects instead of the backmost object in the whole document (fixes a frame being taken from outside the selection or from inside a group, which put every selected object into the cells). The Object Anchor widget is now centered in its panel
 - v3.9.0 (2026-11-22) Took in the image import of PlaceImagesInGrid.jsx: with nothing or a single object selected, the script places chosen images, then opens the arrange dialog box. Added mask presets (with four built-in ones) to Mask. Turning on a mask now sets Cell Handling to Don't Keep. Renamed Keep Original Objects to Keep Originals and moved it into Placement & Arrangement and added Fit to Window at the left of the button row. Mask is now None / Cell / Image; Image masks each object at its own size
 - v3.8.0 (2026-11-20) The Auto buttons for Scale and Round Corners are now icons, placed at the right of their field rows

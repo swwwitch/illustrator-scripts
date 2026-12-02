@@ -128,6 +128,7 @@ The template-layer attribute cannot be set through the API, so a temporary actio
 
 ## Update history
 
+- v2.3.2 (2026-12-02) The version, the README and other links, and the name used for saved settings now keep working even when the SCRIPTMETA block at the top is removed for redistribution (shared part updated)
 - v2.3.0 (2026-11-24) Formats that vary by character or paragraph (font, size, leading, tracking, scale, fill color, baseline shift, tsume, alignment) are saved and restored. Type on a path keeps its path as a guide and is put back on it on restore. Missing fonts are named in the status line (including fonts kept as missing fonts)
 - v2.2.0 (2026-11-24) Linked area type is supported. Text and noted outlines inside groups can now be processed by selecting the group (groups left empty are removed). The restore redraws only once, so it runs faster. Vertical text is now created vertical from the start (changing the orientation partway through the restore could leave the fill color, alignment and other attributes unapplied). Spot color tints are saved and restored. No invisible rectangle is left behind when area type cannot be created
 - v2.1.0 (2026-11-24) Area type is supported: the type and the frame's width and height are saved in the note and restored as area type of the same size

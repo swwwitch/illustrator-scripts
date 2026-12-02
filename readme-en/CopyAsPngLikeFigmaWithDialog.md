@@ -39,3 +39,4 @@
 - v1.1.3 (20260930): Fixed an error when running with characters selected by the Type tool
 - v1.1.4 (2026-10-01): Unified the window and panel margins and spacing with the shared layout part
 - v1.1.5 (2026-10-04) Japanese labels now end with " :" (half-width space and colon) (shared part update)
+- v1.1.6 (2026-12-02) The version, the README and other links, and the name used for saved settings now keep working even when the SCRIPTMETA block at the top is removed for redistribution (shared part updated)

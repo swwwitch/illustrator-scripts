@@ -36,6 +36,7 @@ osacompile -o /Applications/OpenInFileViewer.app helpers/OpenInFileViewer.apples
 
 ### Update History
 
+- v1.2.4 (2026-12-02) The version, the README and other links, and the name used for saved settings now keep working even when the SCRIPTMETA block at the top is removed for redistribution (shared part updated)
 - v1.2.3 (2026-11-20) Clicking the script name and version at the bottom left opens About This Script (copy the script name, open the README and other links, show in Finder; shared part updated)
 - v1.2.2 (2026-11-05) Moved the version from the title bar to the bottom left of the dialog, small and dimmed (shared part added)
 - v1.2.1 (2026-10-04) Japanese labels now end with " :" (half-width space and colon) (shared part update)

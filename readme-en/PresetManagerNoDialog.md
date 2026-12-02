@@ -23,6 +23,7 @@ Run the script.
 
 ### Update History
 
+- v1.2.1 (2026-12-02) The version, the README and other links, and the name used for saved settings now keep working even when the SCRIPTMETA block at the top is removed for redistribution (shared part updated)
 - v1.2.0 (2026-10-09) The artboard border now matches [Light] in ArtboardDisplayPresetManagerPalette (light gray, width 1)
 - v1.1.0 (2026-09-25) Narrowed to [Preset 1] only: dropped `minimal` / `full` and the `ACTIVE_PRESET` switch, and folded the keys and values into a single table
 - v1.0.1 (2026-09-25) `preset1` now matches [Preset 1] in PresetManager exactly: added Unlock on Canvas and dropped the Smart Guides / snap-to-grid settings

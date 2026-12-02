@@ -25,3 +25,4 @@ Enters mask-edit mode when the selection is a clipping group, and otherwise buil
 
 - v1.0
 - v1.0.1 (2026-09-30): Fixed an error when running with characters selected by the Type tool
+- v1.0.2 (2026-12-02): The version, the README and other links, and the name used for saved settings now keep working even when the SCRIPTMETA block at the top is removed for redistribution (shared part updated)

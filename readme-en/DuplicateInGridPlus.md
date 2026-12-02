@@ -101,6 +101,7 @@ The two options are mutually exclusive — turning one on turns the other off. W
 
 ## Changelog
 
+- v2.2.1 (2026-12-02) The version, the README and other links, and the name used for saved settings now keep working even when the SCRIPTMETA block at the top is removed for redistribution (shared part updated)
 - v2.2.0 (2026-11-24) Replaced Zoom and Light mode with Fit to Window. Moved Repeat Method above Repeat Count. Added a randomness slider under Random. Added Grid (Brick) and Grid (Honeycomb) repeat methods. Added a slider to Gap
 - v2.1.11 (2026-11-22) Removed the version from the window title; the script name and version now show at the bottom left (click for About This Script)
 - v2.1.10 (2026-10-16) Right-only button rows are now centered when the dialog's inner width is up to 240 px (was 200 px) (shared part update)

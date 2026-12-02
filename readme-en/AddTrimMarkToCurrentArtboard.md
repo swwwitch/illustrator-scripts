@@ -41,6 +41,7 @@
 - v1.0 (20250205): Initial version
 - v1.1 (20260401): Unlock the トンボ layer for the run and restore its original lock state afterwards
 - v1.1.1 (20260927): Does nothing when no document is open
+- v1.1.2 (20261202): The version, the README and other links, and the name used for saved settings now keep working even when the SCRIPTMETA block at the top is removed for redistribution (shared part updated)
 
 ### Script info
 

@@ -35,6 +35,7 @@ https://note.com/dtp_tranist/n/n140952ad5011 (Japanese)
 
 ### Update History
 
+- v1.1.3 (2026-12-02) The version, the README and other links, and the name used for saved settings now keep working even when the SCRIPTMETA block at the top is removed for redistribution (shared part updated)
 - v1.1.2 (2026-10-04) Japanese labels now end with " :" (half-width space and colon) (shared part update)
 - v1.1.1 (2026-09-15) Added a link to the article, localized the alert into Japanese and English, and reorganized internal naming and processing
 - v1.1.0 (2026-05-09)

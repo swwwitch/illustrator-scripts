@@ -86,6 +86,7 @@ The up/down buttons to the left of each number field work the same way as the ar
 
 ### Update history
 
+- v1.3.2 (2026-12-02) The version, the README and other links, and the name used for saved settings now keep working even when the SCRIPTMETA block at the top is removed for redistribution (shared part updated)
 - v1.3.1 (2026-11-22) Removed the version from the window title; the script name and version now show at the bottom left (click for About This Script)
 - v1.3.0 (2026-10-11) Added a Reset button on the left of the button row to restore every setting to its default
 - v1.2.8 (2026-10-01) Added space below the button row to match Illustrator's own dialogs

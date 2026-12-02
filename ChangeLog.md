@@ -1,5 +1,11 @@
 # Change Log
 
+## 20261202
+
+### 調整
+
+- 先頭の SCRIPTMETA を削って再配布しても、バージョン・README などのリンク・設定の保存名がそのまま使えるようにした（共通部品 ScriptMeta v1.2.0、416本、各パッチ+1）。部品の SCRIPT_META_COPY に SCRIPTMETA の写しを持ち、SCRIPTMETA に無い項目は写しから読む。写しは helpers/sync-scriptmeta.py が書く
+
 ## 20261130
 
 ### 調整

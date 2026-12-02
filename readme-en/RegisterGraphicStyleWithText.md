@@ -34,3 +34,4 @@ Registers the appearance of the selected object as a graphic style, using the se
 - v1.1.0
 - v1.1.1 (2026-09-28): Temporary actions now go through a shared load/play/unload routine, so the action set and temporary file are cleaned up even on failure
 - v1.1.2 (2026-09-30): Fixed an error when running with characters selected by the Type tool
+- v1.1.3 (2026-12-02): The version, the README and other links, and the name used for saved settings now keep working even when the SCRIPTMETA block at the top is removed for redistribution (shared part updated)

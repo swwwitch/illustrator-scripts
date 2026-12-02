@@ -73,6 +73,7 @@ Several libraries can be chosen; one block per library is stacked vertically.
 
 ### Update History
 
+- v1.1.5 (2026-12-02) The version, the README and other links, and the name used for saved settings now keep working even when the SCRIPTMETA block at the top is removed for redistribution (shared part updated)
 - v1.1.4 (2026-11-20) Clicking the script name and version at the bottom left opens About This Script (copy the script name, open the README and other links, show in Finder; shared part updated)
 - v1.1.3 (2026-11-05) Moved the version from the title bar to the bottom left of the dialog, small and dimmed (shared part added)
 - v1.1.2 (2026-10-27) Fixed a "Target layer cannot be modified" error that could occur on OK (a swatch already in the document with the same name is reused; the others are imported through a temporary layer). The swatch names read for the preview are kept until Illustrator quits, so libraries are not opened again on later runs

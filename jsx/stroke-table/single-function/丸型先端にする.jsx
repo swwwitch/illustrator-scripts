@@ -9,11 +9,11 @@ Name=線端を丸型先端に設定
 Name[en]=Set the stroke cap to Round Cap
 Author=Masahiro Takano (@swwwitch)
 Target-App=Illustrator
-Version=1.0.2
+Version=1.0.3
 Release-Date=2024-08-22
 Tags=stroke,線,table,表
 X-com.swwwitch-Script-Name=丸型先端にする
-X-com.swwwitch-Updated=2026-10-04
+X-com.swwwitch-Updated=2026-12-02
 X-com.swwwitch-README-JA=https://github.com/swwwitch/illustrator-scripts/blob/master/readme-ja/%E4%B8%B8%E5%9E%8B%E5%85%88%E7%AB%AF%E3%81%AB%E3%81%99%E3%82%8B.md
 X-com.swwwitch-README-EN=https://github.com/swwwitch/illustrator-scripts/blob/master/readme-en/%E4%B8%B8%E5%9E%8B%E5%85%88%E7%AB%AF%E3%81%AB%E3%81%99%E3%82%8B.md
 X-com.swwwitch-Source-URL=https://github.com/swwwitch/illustrator-scripts/blob/master/jsx/stroke-table/single-function/%E4%B8%B8%E5%9E%8B%E5%85%88%E7%AB%AF%E3%81%AB%E3%81%99%E3%82%8B.jsx
@@ -30,8 +30,10 @@ SCRIPTMETA-END
 // 基本情報 / Basic info
 // =========================================
 // スクリプト情報（再利用パーツ） / Script info (reusable)
-/* 基本情報は先頭の SCRIPTMETA が元。実行時に読み、getScriptMetaValue("Version") のように直接読む（値は SCRIPTMETA を書き換え、helpers/sync-scriptmeta.py で同期）
-   The basic info lives in the SCRIPTMETA block at the top; read its fields directly with getScriptMetaValue() */
+/* 基本情報は先頭の SCRIPTMETA が元。実行時に読み、getScriptMetaValue("Version") のように直接読む（値は SCRIPTMETA を書き換え、helpers/sync-scriptmeta.py で同期）。
+   再配布で SCRIPTMETA が削られても動くように、コードで読む項目の写しを SCRIPT_META_COPY に持つ
+   The basic info lives in the SCRIPTMETA block at the top; read its fields directly with getScriptMetaValue().
+   SCRIPT_META_COPY keeps a copy of the fields the code reads, so the script still works when SCRIPTMETA is removed */
 
 /**
  * このスクリプトの先頭にある SCRIPTMETA の項目（Description の手前まで）を読む
@@ -65,16 +67,29 @@ function readScriptMeta() {
 
 var SCRIPT_META = readScriptMeta();
 
+/* SCRIPTMETA の写し。helpers/sync-scriptmeta.py が SCRIPTMETA から書く（手で直さない）
+   A copy of SCRIPTMETA written by helpers/sync-scriptmeta.py; do not edit by hand */
+var SCRIPT_META_COPY = {
+    "Version": "1.0.3",
+    "Name": "線端を丸型先端に設定",
+    "X-com.swwwitch-Script-Name": "丸型先端にする",
+    "X-com.swwwitch-Updated": "2026-12-02",
+    "X-com.swwwitch-README-JA": "https://github.com/swwwitch/illustrator-scripts/blob/master/readme-ja/%E4%B8%B8%E5%9E%8B%E5%85%88%E7%AB%AF%E3%81%AB%E3%81%99%E3%82%8B.md",
+    "X-com.swwwitch-README-EN": "https://github.com/swwwitch/illustrator-scripts/blob/master/readme-en/%E4%B8%B8%E5%9E%8B%E5%85%88%E7%AB%AF%E3%81%AB%E3%81%99%E3%82%8B.md",
+    "X-com.swwwitch-Source-URL": "https://github.com/swwwitch/illustrator-scripts/blob/master/jsx/stroke-table/single-function/%E4%B8%B8%E5%9E%8B%E5%85%88%E7%AB%AF%E3%81%AB%E3%81%99%E3%82%8B.jsx"
+};
+
 /**
- * SCRIPTMETA の項目の値を返す
+ * SCRIPTMETA の項目の値を返す。SCRIPTMETA に無ければ（削られた・読めないとき）写しの値
  * @param {string} fieldKey - 項目名（"Version"、"X-com.swwwitch-Updated" など）
- * @returns {string} 値。項目が無ければ空文字
+ * @returns {string} 値。どちらにも無ければ空文字
  */
 function getScriptMetaValue(fieldKey) {
-    return SCRIPT_META.hasOwnProperty(fieldKey) ? SCRIPT_META[fieldKey] : "";
+    if (SCRIPT_META.hasOwnProperty(fieldKey)) return SCRIPT_META[fieldKey];
+    return SCRIPT_META_COPY.hasOwnProperty(fieldKey) ? SCRIPT_META_COPY[fieldKey] : "";
 }
 
-/* SCRIPTMETA が読めないとき（ファイルを経由しない実行）は、スクリプト名だけファイル名から補う / fall back to the file name */
+/* SCRIPTMETA にも写しにも無いときは、スクリプト名だけファイル名から補う / fall back to the file name */
 var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(new File($.fileName).name).replace(/\.[^.]+$/, ""); /* スクリプト名（設定の保存名） / script name, the key for saved settings */
 // スクリプト情報（再利用パーツ）ここまで / End of the reusable script info
 

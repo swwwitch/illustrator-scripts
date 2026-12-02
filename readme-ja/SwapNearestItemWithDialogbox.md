@@ -46,4 +46,5 @@ LegacyTextItem, NonNativeItem, Guide, Annotation, PathPoint、
 
 ### 更新履歴
 
+- v1.0.9（2026-12-02）先頭の SCRIPTMETA を削って再配布しても、バージョン・README などのリンク・設定の保存名がそのまま使えるようにした（共通部品の更新）
 - v1.0.8（2026-10-04）項目名のコロンを「 :」（半角スペース＋半角コロン）に変更（共通部品の更新）

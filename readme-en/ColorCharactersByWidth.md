@@ -50,6 +50,7 @@
 
 ### Update History
 
+- v1.4.1 (2026-12-02) The version, the README and other links, and the name used for saved settings now keep working even when the SCRIPTMETA block at the top is removed for redistribution (shared part updated)
 - v1.4.0 (2026-10-16) Renamed from ColorNumberByWidth. Added Draw Spaces to the Spaces panel. When off, no space rectangles are drawn and the panel's other settings are dimmed
 - v1.3.0 (2026-10-16) Added colored rectangles over half-width and full-width spaces, drawn on a dedicated layer, with an option to group them. Each setting has a checkbox; unchecked kinds are not colored or drawn
 - v1.2.1 (2026-10-16) The button row is back to the shared part's standard layout (centered when the dialog's inner width is up to 240 px)

@@ -89,4 +89,5 @@ A line can carry the font name alone, or the name followed by a size and a leadi
 - v1.3.13 (2026-10-04) Japanese labels now end with " :" (half-width space and colon) (shared part update)
 - v1.3.14 (2026-11-05) Moved the version from the title bar to the bottom left of the dialog, small and dimmed (shared part added)
 - v1.3.15 (2026-11-20) Clicking the script name and version at the bottom left opens About This Script (copy the script name, open the README and other links, show in Finder; shared part updated)
+- v1.3.16 (2026-12-02) The version, the README and other links, and the name used for saved settings now keep working even when the SCRIPTMETA block at the top is removed for redistribution (shared part updated)
 

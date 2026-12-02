@@ -48,4 +48,5 @@ text is left selected. A demo script for building samples and mockups.
 
 ### Update history
 
+- v1.0.1 (20261202) : The version, the README and other links, and the name used for saved settings now keep working even when the SCRIPTMETA block at the top is removed for redistribution (shared part updated)
 - v1.0 (20250813) : Initial release

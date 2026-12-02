@@ -45,3 +45,4 @@ Locked or hidden layers and objects are unlocked and shown while processing, the
 - v1.0.0 (20261121): Initial release
 - v1.1.0 (20261121): Added Convert to CMYK and the switch to CMYK document color mode, grayscale conversion of symbol contents, and K100 text
 - v1.2.0 (20261121): Unused symbols are deleted without being converted (shorter conversion time)
+- v1.2.1 (20261202): The version, the README and other links, and the name used for saved settings now keep working even when the SCRIPTMETA block at the top is removed for redistribution (shared part updated)

@@ -39,3 +39,4 @@
 - v1.3 (20250816): Made the target layer name configurable
 - v1.4 (20250816): Added a redraw-suppression option
 - v1.4.2 (20260927): Does nothing when no document is open
+- v1.4.3 (20261202): The version, the README and other links, and the name used for saved settings now keep working even when the SCRIPTMETA block at the top is removed for redistribution (shared part updated)

@@ -46,6 +46,7 @@
 - FontWeightDown v1.0.0 (20260928): Added FontWeightDown, which switches to the next lighter weight
 - v1.0.2 (2026-10-04) Japanese labels now end with " :" (half-width space and colon) (shared part update)
 - v1.0.3 / FontWeightDown v1.0.2 (2026-11-08) Weight detection now matches TypefaceSampler v1.4.13 (run-together styles such as BoldItalic and LtIt, abbreviations and terms such as Hv, Dm, SemiLight and UltraBold, Chinese and Korean style names and full-width "Ｗ３" are recognized; YoOne, FOT-芯・鉛筆, MLチョコレート and Othoro Pro follow their own family order)
+- v1.0.4 / FontWeightDown v1.0.3 (2026-12-02) The version, the README and other links, and the name used for saved settings now keep working even when the SCRIPTMETA block at the top is removed for redistribution (shared part updated)
 
 ### Script info
 

@@ -54,6 +54,7 @@ https://note.com/dtp_tranist/n/n6b28a104130d
 
 ### Update History
 
+- v1.2.1 (2026-12-02): The version, the README and other links, and the name used for saved settings now keep working even when the SCRIPTMETA block at the top is removed for redistribution (shared part updated)
 - v1.2.0 (2026-11-04): Fixed unclosed enclosing paths (for example drawn with the Pencil tool) being treated as dividing lines, which also turned the background into a region; only open paths whose ends are far apart now divide. Dividing lines are extended by 3 pt at both ends so lines stopping short of the edge still divide. Tiny or very thin regions are skipped. Paths and images inside groups are used. Clip groups for divided regions are ordered left to right (top to bottom within a column)
 - v1.1.0 (2026-11-04): Lines (open paths) across the image now divide it into regions, each clipped separately
 - v1.0.0 (2026-11-03): Initial version

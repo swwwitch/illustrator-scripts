@@ -47,3 +47,4 @@ https://note.com/dtp_tranist/n/na3c45cea09b7 (Japanese)
 - v1.3.9 (2026-10-21) The dialog now remembers its settings (direction, spacing, alignment, options) from when it was last closed, for the rest of the Illustrator session
 - v1.3.10 (2026-10-29) With the ruler unit set to Ha (H), unit labels now read "H" instead of "Q" (unit handling unified)
 - v1.3.12 (2026-11-20) Clicking the script name and version at the bottom left opens About This Script (copy the script name, open the README and other links, show in Finder; shared part updated)
+- v1.3.13 (2026-12-02) The version, the README and other links, and the name used for saved settings now keep working even when the SCRIPTMETA block at the top is removed for redistribution (shared part updated)

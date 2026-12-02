@@ -166,6 +166,7 @@ These can be changed in the User settings section at the top of the script.
 
 ## Update history
 
+- v1.7.3 (2026-12-02): The version, the README and other links, and the name used for saved settings now keep working even when the SCRIPTMETA block at the top is removed for redistribution (shared part updated)
 - v1.7.2 (2026-11-20): Clicking the script name and version at the bottom left opens About This Script (copy the script name, open the README and other links, show in Finder; shared part updated)
 - v1.7.0 (2026-11-03): Added support for vertical stacks (detected from the arrangement; marks pointing down are placed in the middle of each gap, top to bottom). In a vertical stack the dialog shows Mirror vertically and Keep left and right edges vertical, and swaps the Height and Width labels. When no pair has a gap in the detected direction, the other direction is tried. In a vertical stack the mark size is based on the smaller of the combined width and the gap
 - v1.6.1 (2026-10-18): Fixed the Offset label in White Outline being cut off (the label column now fits the measured labels). Fixed the white outline sticking out square at the tip of → and of > with Keep top and bottom edges horizontal (the parts are now united before the offset). The stroke width now carries over when switching shapes (`➡` keeps its own)

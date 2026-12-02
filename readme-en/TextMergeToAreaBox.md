@@ -103,6 +103,7 @@ Adjust `LINE_Y_THRESHOLD` if lines are split unexpectedly, or if separate lines 
 - v1.3.0 (2026-08-13) : Changed kinsoku to "Soft_v2" (applied to the whole text so it shows in the Paragraph panel, falling back to "Soft" where unavailable); lines made up of single-byte characters now break at sentence ends; the frame is extended downward when the last line overflows; added a minimum width so narrow selections no longer fail
 - v1.3.1 (2026-09-19) : Document references now go through app.activeDocument (no change in behavior)
 - v1.3.2 (2026-10-04) Japanese labels now end with " :" (half-width space and colon) (shared part update)
+- v1.3.3 (2026-12-02) The version, the README and other links, and the name used for saved settings now keep working even when the SCRIPTMETA block at the top is removed for redistribution (shared part updated)
 
 ### Script info
 

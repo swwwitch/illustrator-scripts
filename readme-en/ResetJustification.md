@@ -27,3 +27,4 @@ Resets the justification settings — word spacing, letter spacing and glyph sca
 - v1.0
 - v1.0.2 (2026-09-27): Reworded the completion message and added English alerts
 - v1.0.3 (2026-10-04) Japanese labels now end with " :" (half-width space and colon) (shared part update)
+- v1.0.4 (2026-12-02) The version, the README and other links, and the name used for saved settings now keep working even when the SCRIPTMETA block at the top is removed for redistribution (shared part updated)

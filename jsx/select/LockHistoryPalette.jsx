@@ -10,11 +10,11 @@ Name=ロックしたオブジェクトを履歴に残して戻す
 Name[en]=Keep a history of what you locked and bring it back
 Author=Masahiro Takano (@swwwitch)
 Target-App=Illustrator
-Version=1.0.9
+Version=1.0.10
 Release-Date=2026-09-23
 Tags=selection,選択
 X-com.swwwitch-Script-Name=LockHistoryPalette
-X-com.swwwitch-Updated=2026-10-10
+X-com.swwwitch-Updated=2026-12-02
 X-com.swwwitch-README-JA=https://github.com/swwwitch/illustrator-scripts/blob/master/readme-ja/LockHistoryPalette.md
 X-com.swwwitch-README-EN=https://github.com/swwwitch/illustrator-scripts/blob/master/readme-en/LockHistoryPalette.md
 X-com.swwwitch-Article-URL=https://note.com/dtp_tranist/n/n577d8a654ec1
@@ -48,8 +48,10 @@ palette. Objects locked with command+2 are not recorded.
 // 基本情報 / Basic info
 // =========================================
 // スクリプト情報（再利用パーツ） / Script info (reusable)
-/* 基本情報は先頭の SCRIPTMETA が元。実行時に読み、getScriptMetaValue("Version") のように直接読む（値は SCRIPTMETA を書き換え、helpers/sync-scriptmeta.py で同期）
-   The basic info lives in the SCRIPTMETA block at the top; read its fields directly with getScriptMetaValue() */
+/* 基本情報は先頭の SCRIPTMETA が元。実行時に読み、getScriptMetaValue("Version") のように直接読む（値は SCRIPTMETA を書き換え、helpers/sync-scriptmeta.py で同期）。
+   再配布で SCRIPTMETA が削られても動くように、コードで読む項目の写しを SCRIPT_META_COPY に持つ
+   The basic info lives in the SCRIPTMETA block at the top; read its fields directly with getScriptMetaValue().
+   SCRIPT_META_COPY keeps a copy of the fields the code reads, so the script still works when SCRIPTMETA is removed */
 
 /**
  * このスクリプトの先頭にある SCRIPTMETA の項目（Description の手前まで）を読む
@@ -83,16 +85,30 @@ function readScriptMeta() {
 
 var SCRIPT_META = readScriptMeta();
 
+/* SCRIPTMETA の写し。helpers/sync-scriptmeta.py が SCRIPTMETA から書く（手で直さない）
+   A copy of SCRIPTMETA written by helpers/sync-scriptmeta.py; do not edit by hand */
+var SCRIPT_META_COPY = {
+    "Version": "1.0.10",
+    "Name": "ロックしたオブジェクトを履歴に残して戻す",
+    "X-com.swwwitch-Script-Name": "LockHistoryPalette",
+    "X-com.swwwitch-Updated": "2026-12-02",
+    "X-com.swwwitch-README-JA": "https://github.com/swwwitch/illustrator-scripts/blob/master/readme-ja/LockHistoryPalette.md",
+    "X-com.swwwitch-README-EN": "https://github.com/swwwitch/illustrator-scripts/blob/master/readme-en/LockHistoryPalette.md",
+    "X-com.swwwitch-Article-URL": "https://note.com/dtp_tranist/n/n577d8a654ec1",
+    "X-com.swwwitch-Source-URL": "https://github.com/swwwitch/illustrator-scripts/blob/master/jsx/select/LockHistoryPalette.jsx"
+};
+
 /**
- * SCRIPTMETA の項目の値を返す
+ * SCRIPTMETA の項目の値を返す。SCRIPTMETA に無ければ（削られた・読めないとき）写しの値
  * @param {string} fieldKey - 項目名（"Version"、"X-com.swwwitch-Updated" など）
- * @returns {string} 値。項目が無ければ空文字
+ * @returns {string} 値。どちらにも無ければ空文字
  */
 function getScriptMetaValue(fieldKey) {
-    return SCRIPT_META.hasOwnProperty(fieldKey) ? SCRIPT_META[fieldKey] : "";
+    if (SCRIPT_META.hasOwnProperty(fieldKey)) return SCRIPT_META[fieldKey];
+    return SCRIPT_META_COPY.hasOwnProperty(fieldKey) ? SCRIPT_META_COPY[fieldKey] : "";
 }
 
-/* SCRIPTMETA が読めないとき（ファイルを経由しない実行）は、スクリプト名だけファイル名から補う / fall back to the file name */
+/* SCRIPTMETA にも写しにも無いときは、スクリプト名だけファイル名から補う / fall back to the file name */
 var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(new File($.fileName).name).replace(/\.[^.]+$/, ""); /* スクリプト名（設定の保存名） / script name, the key for saved settings */
 // スクリプト情報（再利用パーツ）ここまで / End of the reusable script info
 

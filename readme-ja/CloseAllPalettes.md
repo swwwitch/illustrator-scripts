@@ -40,6 +40,7 @@ ViewTogglePalette / SwapNearestItemPalette
 
 ### 更新履歴
 
+- v1.1.4（2026-12-02）先頭の SCRIPTMETA を削って再配布しても、バージョン・README などのリンク・設定の保存名がそのまま使えるようにした（共通部品の更新）
 - v1.1.3（2026-11-13）SwapNearestItemPalette を対象に追加。
 - v1.1.2（2026-10-04）項目名のコロンを「 :」（半角スペース＋半角コロン）に変更（共通部品の更新）
 - v1.1.1（2026-10-03）ViewTogglePalette を対象に追加。

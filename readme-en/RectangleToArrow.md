@@ -109,6 +109,7 @@ https://note.com/dtp_tranist/n/n789072361c12
 
 ### Update History
 
+- v1.7.4 (2026-12-02) The version, the README and other links, and the name used for saved settings now keep working even when the SCRIPTMETA block at the top is removed for redistribution (shared part updated)
 - v1.7.3 (2026-11-20) Clicking the script name and version at the bottom left opens About This Script (copy the script name, open the README and other links, show in Finder; shared part updated)
 - v1.7.2 (2026-11-05) Moved the version from the title bar to the bottom left of the dialog, small and dimmed (shared part added)
 - v1.7.1 (2026-10-18) The white outline Joins now follow the type (Round for Stroke (Round Cap), Miter otherwise). Reworked the cleanup after Expand Appearance: for round caps, the cap and join arcs are rebuilt around the original line vertices in pieces of 90° or less; butt caps are left as they are. Fixed caps that the cleanup could distort. Centered the double-headed and reverse icons in the Type panel. For the stroke types, the white outline Offset now follows half the Thickness. Joins are now Miter and Round radio buttons, stacked. Removed the Adjust Tips checkbox; the tip adjustment now applies only when Expand Appearance is on. Added an Outline button on the left of the button row (toggles Outline and Preview)

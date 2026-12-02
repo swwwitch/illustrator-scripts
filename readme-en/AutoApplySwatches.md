@@ -42,3 +42,4 @@ https://gist.github.com/shspage/02c6d8654cf6b3798b6c0b69d976a891
 - v1.0.3 (2026-10-04) Japanese labels now end with " :" (half-width space and colon) (shared part update)
 - v1.1.0 (2026-10-20) When only lines are selected, colors are applied to the strokes (zero widths become 1 pt)
 - v1.2.1 (2026-10-21) Each object and text is colored on its fill only, stroke only, or both in different colors, matching what it already has
+- v1.2.2 (2026-12-02) The version, the README and other links, and the name used for saved settings now keep working even when the SCRIPTMETA block at the top is removed for redistribution (shared part updated)

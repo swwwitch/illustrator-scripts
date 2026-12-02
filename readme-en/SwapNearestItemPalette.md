@@ -47,6 +47,7 @@ A floating palette stays open and the direction is picked with the arrow keys or
 
 ### Update History
 
+- v1.1.1 (2026-12-02) The version, the README and other links, and the name used for saved settings now keep working even when the SCRIPTMETA block at the top is removed for redistribution (shared part updated)
 - v1.1.0 (2026-11-13) Created as a floating-palette version of the dialog version (SwapNearestItemWithDialogbox.jsx). The selection can be changed while the palette is open. Added arrow buttons. The version is shown at the bottom of the window. Added to the targets of CloseAllPalettes
 - v1.0.8 (2026-10-04) Japanese labels now end with " :" (half-width space and colon) (shared part update)
 - v1.0.7 (20260930): Fixed an error when running with characters selected by the Type tool

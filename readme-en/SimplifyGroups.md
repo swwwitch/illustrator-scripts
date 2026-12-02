@@ -37,3 +37,4 @@
 - v1.0.0 (20250707): Initial release
 - v1.3.1 (20260922): Reworked the processing; objects can now be moved into clipping groups masked by text; locked or hidden subgroups are now left intact
 - v1.3.2 (20261123): Clipping groups inside the selection are now kept, so their masks are not released
+- v1.3.3 (20261202): The version, the README and other links, and the name used for saved settings now keep working even when the SCRIPTMETA block at the top is removed for redistribution (shared part updated)

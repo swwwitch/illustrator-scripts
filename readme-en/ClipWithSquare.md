@@ -31,6 +31,7 @@
 - v1.0 (20231126): Initial version
 - v1.1 (20250813): Stabilized the release-and-rebuild of clipping masks, and tidied the comments
 - v1.1.1 (20260930): Fixed an error when running with characters selected by the Type tool
+- v1.1.2 (20261202): The version, the README and other links, and the name used for saved settings now keep working even when the SCRIPTMETA block at the top is removed for redistribution (shared part updated)
 
 ### Script info
 

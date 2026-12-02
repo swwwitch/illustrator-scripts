@@ -50,3 +50,4 @@ For example, selecting one red-stroked object and one blue-filled object selects
 - v1.1.1 (2026-10-04) Japanese labels now end with " :" (half-width space and colon) (shared part update)
 - v1.2.0 (2026-10-21) Paths and compound paths with no fill or no stroke are also selected when a reference path has no fill or no stroke
 - v1.2.1 (2026-11-12) Paths with no fill or no stroke are now added only when a reference path has neither fill nor stroke (fixes paths of other colors being selected when a reference had only its fill or only its stroke set to none). Faster: references already found by an earlier search are skipped, and less reselection is done. Runs in its own script engine (#targetengine) to start faster
+- v1.2.2 (2026-12-02) The version, the README and other links, and the name used for saved settings now keep working even when the SCRIPTMETA block at the top is removed for redistribution (shared part updated)
