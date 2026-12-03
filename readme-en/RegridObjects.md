@@ -15,7 +15,9 @@
 - Assumes the selected objects are roughly arranged in a grid, and re-lays them out using horizontal and vertical spacing values.
 - Always-on preview. Values are typed directly into the fields, or stepped with the stepper buttons left of each field or with Up/Down (to the next whole number, 1.5 → 2; to the next multiple of ten with Shift; by 0.1 with Option).
 - Spacing is entered in the current ruler unit (mm / pt / px, and so on) and converted to points internally; the unit is shown inside the fields.
-- Existing groups (including clip groups) are treated as a single object with one bounding box, rather than being broken apart.
+- The slider below the fields also changes the spacing (from 0 up to the largest object width or height; Shift-drag snaps to 10s). It works while Link is on.
+- The auto icon (magic wand) to the right of the fields re-measures the horizontal and vertical gaps from the layout when the dialog opened, and turns Link off when they differ. The initial horizontal value is also measured as the median gap between columns.
+- Existing groups (including clip groups) are treated as a single object with one bounding box, rather than being broken apart. Clip groups are measured by their mask (path, compound path or text), and groups that contain clip groups leave out the hidden parts.
 - Objects are not grouped automatically afterwards; they simply stay selected.
 - The dialog switches between Japanese and English automatically (`$.locale`).
 - The link icon to the right of the fields mirrors the horizontal value into the vertical one.
@@ -24,8 +26,10 @@
 - Rows and columns are detected from overlapping extents, so objects of different sizes and shapes (such as headings and captions) stay in their rows and columns.
 - Force Grid: instead of inferring columns from position, it assigns (row, column) top to bottom and left to right.
 - Align in Cell: a 3×3 picker sets where each object sits within its cell (column width × row height); top left by default.
-- Transpose is a toggle: on, it swaps rows and columns while tolerating gaps; off, it returns to the pre-transpose state.
+- Transpose is a toggle: on, it swaps rows and columns while tolerating gaps; off, it returns to the pre-transpose state. When two objects would land in the same cell, it shows an alert and turns itself off.
 - Transposing a single row into a single column, and vice versa, is supported.
+- Keyboard shortcuts: B Brick, Shift+B Honeycomb, G Force Grid, S Transpose, L Link (they also work while typing in the gap fields).
+- Each preview lays the objects out again from where they were when the dialog opened. After OK, a single Undo reverts the script; Cancel leaves nothing in the Undo history.
 
 Example with objects of different sizes and shapes (sample text and font names selected separately; detected as 4 rows × 3 columns)
 
@@ -33,6 +37,16 @@ Example with objects of different sizes and shapes (sample text and font names s
 
 ### Update History
 
+- v1.9.0 (2026-12-02)
+  - Added a gap slider
+  - Added an auto icon that re-measures the horizontal and vertical gaps from the layout when the dialog opened
+  - Added keyboard shortcuts (B Brick, Shift+B Honeycomb, G Force Grid, S Transpose, L Link)
+  - Reworked how the preview is reverted, so work done before the script ran can no longer be undone by mistake
+  - When rows and columns cannot be swapped, the alert appears once and Transpose turns off
+  - Clip groups are measured by their mask through the shared part, now including text masks and groups that contain clip groups
+  - The initial horizontal gap is the median gap between columns
+  - Renamed "レンガ状" to "レンガ" in the Japanese UI
+  - Bare numbers typed into the fields get the field's unit, and ft/in ruler units are read correctly (shared part update)
 - v1.8.8 (2026-11-20) Clicking the script name and version at the bottom left opens About This Script (copy the script name, open the README and other links, show in Finder; shared part updated)
 - v1.8.7 (2026-11-05) Moved the version from the title bar to the bottom left of the dialog, small and dimmed (shared part added)
 - v1.8.6 (2026-10-16) Right-only button rows are now centered when the dialog's inner width is up to 240 px (was 200 px) (shared part update)
@@ -57,4 +71,4 @@ https://note.com/dtp_tranist/n/n08861d0e40c3
 
 ### Script info
 
-- Version: v1.8.6
+- Version: v1.9.0

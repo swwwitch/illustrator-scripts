@@ -10,11 +10,11 @@ Name=だいたいグリッド状の並びを間隔を指定して再配置
 Name[en]=Re-space a roughly gridded selection
 Author=Masahiro Takano (@swwwitch)
 Target-App=Illustrator
-Version=1.8.8
+Version=1.9.0
 Release-Date=2025-10-31
 Tags=alignment,整列
 X-com.swwwitch-Script-Name=RegridObjects
-X-com.swwwitch-Updated=2026-11-20
+X-com.swwwitch-Updated=2026-12-02
 X-com.swwwitch-README-JA=https://github.com/swwwitch/illustrator-scripts/blob/master/readme-ja/RegridObjects.md
 X-com.swwwitch-README-EN=https://github.com/swwwitch/illustrator-scripts/blob/master/readme-en/RegridObjects.md
 X-com.swwwitch-Article-URL=https://note.com/dtp_tranist/n/n08861d0e40c3
@@ -22,10 +22,10 @@ X-com.swwwitch-Source-URL=https://github.com/swwwitch/illustrator-scripts/blob/m
 Description-BEGIN
 [ja]
 だいたいグリッド状に並んでいる選択オブジェクトを、指定した左右・上下の間隔で再配置します。
-間隔は現在の定規単位で入力でき、常時プレビューで結果を確認できます。
+間隔は入力欄・スライダー・今の並びからの自動計算で指定でき、常時プレビューで結果を確認できます。
 [en]
 Re-lays out a roughly grid-shaped selection at the horizontal and vertical spacing you specify.
-The spacing is entered in the current ruler units, with a continuous preview of the result.
+Set the spacing in the fields, with the slider, or by measuring the current layout, with a continuous preview of the result.
 Description-END
 SCRIPTMETA-END
 */
@@ -34,8 +34,10 @@ SCRIPTMETA-END
 // 基本情報 / Basic info
 // =========================================
 // スクリプト情報（再利用パーツ） / Script info (reusable)
-/* 基本情報は先頭の SCRIPTMETA が元。実行時に読み、getScriptMetaValue("Version") のように直接読む（値は SCRIPTMETA を書き換え、helpers/sync-scriptmeta.py で同期）
-   The basic info lives in the SCRIPTMETA block at the top; read its fields directly with getScriptMetaValue() */
+/* 基本情報は先頭の SCRIPTMETA が元。実行時に読み、getScriptMetaValue("Version") のように直接読む（値は SCRIPTMETA を書き換え、helpers/sync-scriptmeta.py で同期）。
+   再配布で SCRIPTMETA が削られても動くように、コードで読む項目の写しを SCRIPT_META_COPY に持つ
+   The basic info lives in the SCRIPTMETA block at the top; read its fields directly with getScriptMetaValue().
+   SCRIPT_META_COPY keeps a copy of the fields the code reads, so the script still works when SCRIPTMETA is removed */
 
 /**
  * このスクリプトの先頭にある SCRIPTMETA の項目（Description の手前まで）を読む
@@ -69,16 +71,30 @@ function readScriptMeta() {
 
 var SCRIPT_META = readScriptMeta();
 
+/* SCRIPTMETA の写し。helpers/sync-scriptmeta.py が SCRIPTMETA から書く（手で直さない）
+   A copy of SCRIPTMETA written by helpers/sync-scriptmeta.py; do not edit by hand */
+var SCRIPT_META_COPY = {
+    "Version": "1.9.0",
+    "Name": "だいたいグリッド状の並びを間隔を指定して再配置",
+    "X-com.swwwitch-Script-Name": "RegridObjects",
+    "X-com.swwwitch-Updated": "2026-12-02",
+    "X-com.swwwitch-README-JA": "https://github.com/swwwitch/illustrator-scripts/blob/master/readme-ja/RegridObjects.md",
+    "X-com.swwwitch-README-EN": "https://github.com/swwwitch/illustrator-scripts/blob/master/readme-en/RegridObjects.md",
+    "X-com.swwwitch-Article-URL": "https://note.com/dtp_tranist/n/n08861d0e40c3",
+    "X-com.swwwitch-Source-URL": "https://github.com/swwwitch/illustrator-scripts/blob/master/jsx/alignment/RegridObjects.jsx"
+};
+
 /**
- * SCRIPTMETA の項目の値を返す
+ * SCRIPTMETA の項目の値を返す。SCRIPTMETA に無ければ（削られた・読めないとき）写しの値
  * @param {string} fieldKey - 項目名（"Version"、"X-com.swwwitch-Updated" など）
- * @returns {string} 値。項目が無ければ空文字
+ * @returns {string} 値。どちらにも無ければ空文字
  */
 function getScriptMetaValue(fieldKey) {
-    return SCRIPT_META.hasOwnProperty(fieldKey) ? SCRIPT_META[fieldKey] : "";
+    if (SCRIPT_META.hasOwnProperty(fieldKey)) return SCRIPT_META[fieldKey];
+    return SCRIPT_META_COPY.hasOwnProperty(fieldKey) ? SCRIPT_META_COPY[fieldKey] : "";
 }
 
-/* SCRIPTMETA が読めないとき（ファイルを経由しない実行）は、スクリプト名だけファイル名から補う / fall back to the file name */
+/* SCRIPTMETA にも写しにも無いときは、スクリプト名だけファイル名から補う / fall back to the file name */
 var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(new File($.fileName).name).replace(/\.[^.]+$/, ""); /* スクリプト名（設定の保存名） / script name, the key for saved settings */
 // スクリプト情報（再利用パーツ）ここまで / End of the reusable script info
 
@@ -91,8 +107,15 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     // ユーザー設定 / User settings
     // =========================================
 
-    /* ハニカムの行送りに掛ける係数（通常・レンガ状は 1.0）/ Row-step factor for the honeycomb layout (normal and brick use 1.0) */
+    /* ハニカムの行送りに掛ける係数（通常・レンガは 1.0）/ Row-step factor for the honeycomb layout (normal and brick use 1.0) */
     var HONEYCOMB_ROW_STEP_FACTOR = 0.75;
+
+    /* 間隔スライダーの上限の最小値（pt。上限は選択の中でいちばん大きい幅・高さ）
+       Lower bound for the gap slider's maximum (pt); the maximum is the largest object side in the selection */
+    var GAP_SLIDER_MIN_MAX_PT = 72;
+
+    /* スライダーを動かしている間にプレビューを描き直す最短の間隔（ms）/ minimum interval between previews while dragging the slider */
+    var PREVIEW_THROTTLE_MS = 120;
 
     // =========================================
     // レイアウト / Layout
@@ -180,6 +203,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     /* ダイアログ固有の寸法 / Dialog-specific sizes */
     var SUB_OPTION_MARGINS = [15, 0, 0, 0];      /* サブオプションの字下げ / indent of sub-options */
     var GAP_INPUT_CHARS    = 4;                  /* 間隔の入力欄の文字数 / width of the gap fields, in characters */
+    var GAP_SLIDER_WIDTH   = 150;                /* 間隔スライダーの幅（パネルいっぱいより短く）/ width of the gap slider, shorter than the panel */
 
     // UI の明暗（再利用パーツ） / UI theme (reusable)
 
@@ -218,9 +242,13 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
        「p」は「1p6」（1パイカ6ポイント）の形にも使う
        Units UnitValue lacks, mapped onto UnitValue units (how many of `unit` make one) */
     var STEPPER_UNIT_ALIASES = {
-        "q": { unit: "mm", amount: 0.25 }, /* 級 / Q */
-        "h": { unit: "mm", amount: 0.25 }, /* 歯 / H */
-        "p": { unit: "pc", amount: 1 }     /* パイカ / pica */
+        "q": { unit: "mm", amount: 0.25 },    /* 級 / Q */
+        "h": { unit: "mm", amount: 0.25 },    /* 歯 / H */
+        "p": { unit: "pc", amount: 1 },       /* パイカ / pica */
+        "ft/in": { unit: "ft", amount: 1 },   /* Illustrator の単位コード7の表示 / Illustrator unit code 7 */
+        "c": { unit: "ci", amount: 1 },       /* シセロ（InDesign の表示） / ciceros as InDesign shows them */
+        "ag": { unit: "in", amount: 1 / 14 }, /* アゲート / agates */
+        "ap": { unit: "tpt", amount: 1 }      /* アメリカンポイント / American points */
     };
 
     // -----------------------------------------
@@ -314,6 +342,28 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     }
 
     /**
+     * 数値欄の単位を差し替える（単位の設定やドロップダウンを切り替えたとき用）。
+     * shouldConvert が true なら値を新しい単位へ換算し（10 mm → 28.35 pt）、false なら数値はそのままで単位だけ付け替える
+     * @param {EditText} numberInput - addSteppedField() で作った入力欄、または bindSteppedArrowKeys() を呼んだ入力欄
+     * @param {string} unit - 新しい単位（例 " pt"。単位なしは ""）
+     * @param {boolean} [shouldConvert] - 値も換算するなら true
+     * @returns {void}
+     */
+    function setSteppedFieldUnit(numberInput, unit, shouldConvert) {
+        var stepOptions = numberInput.stepperGroup.stepOptions;
+        var oldUnit = stepOptions.unit || "";
+        var value = parseFloat(numberInput.text);
+        stepOptions.unit = unit;
+        if (isNaN(value)) return;
+        if (shouldConvert) {
+            var converted = evaluateArithmetic(String(value) + oldUnit, unit);
+            if (!isNaN(converted)) value = converted;
+        }
+        numberInput.text = formatStepperNumber(value) + unit;
+        numberInput.lastValidText = numberInput.text;
+    }
+
+    /**
      * 入力欄の値を増減する∧∨ボタンを、隙間なく縦に積んで追加する
      * @param {Group|Panel} parent - 追加先
      * @param {Function} getNumberInput - 対象の入力欄を返す関数（入力欄を∧∨より後に作れるよう、クリック時に引く）
@@ -384,9 +434,15 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             if (isNaN(value)) return; /* 計算できなければ各スクリプトの処理に任せる / leave it to the script's own handler */
             /* 式か、換算で値が変わったときだけ書き戻す（ただの数値は書式を崩さない） / rewrite only expressions and converted values */
             var hasOperator = /[*\/()\u00D7\u00F7\uFF0A\uFF0F\uFF08\uFF09]|[\d.\uFF10-\uFF19][^\d.\uFF10-\uFF19]*[+\-\u2212\uFF0B\uFF0D]/.test(numberInput.text);
-            if (!hasOperator && value === parseFloat(numberInput.text)) return;
+            if (!hasOperator && value === parseFloat(numberInput.text)) {
+                /* 単位を省いて入れた数値には、欄の単位だけ付け足す（桁は丸めない） / append the field unit to a bare number */
+                var trimmedText = numberInput.text.replace(/^\s+|\s+$/g, "");
+                if (fieldUnit && /[\d.]$/.test(trimmedText)) numberInput.text = trimmedText + fieldUnit;
+                return;
+            }
             numberInput.text = formatStepperNumber(value) + (fieldUnit || "");
         });
+        numberInput.stepperGroup = stepperGroup; /* setSteppedFieldUnit() から∧∨の設定を引けるようにする / lets setSteppedFieldUnit() find the options */
     }
 
     // -----------------------------------------
@@ -514,7 +570,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
          * @returns {number} 欄の単位での値（換算できない単位なら NaN）
          */
         function readUnitSuffix(value) {
-            var unitMatch = /^([A-Za-z]+|%|°)/.exec(source.substring(position));
+            var unitMatch = /^(ft\/in|[A-Za-z]+|%|°)/i.exec(source.substring(position));
             if (!unitMatch) return value; /* 単位なしは欄の単位 / no unit means the field's unit */
             position += unitMatch[0].length;
             var unitKey = unitMatch[0].toLowerCase();
@@ -1147,6 +1203,185 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     }
 
     // リンクアイコン（再利用パーツ）ここまで / End of the reusable link toggle
+
+    // アイコンのボタン（再利用パーツ） / Icon buttons (reusable)
+
+    var ICON_BUTTON_SIZE = [24, 22]; /* 既定の大きさ / default size */
+    var ICON_BUTTON_UI_DARK = isDarkUI();
+    var ICON_BUTTON_COLOR     = ICON_BUTTON_UI_DARK ? [1, 1, 1, 1]    : [0, 0, 0, 0.70]; /* 絵の色 / icon color */
+    var ICON_BUTTON_DIM_COLOR = ICON_BUTTON_UI_DARK ? [1, 1, 1, 0.20] : [0, 0, 0, 0.25]; /* 無効時の色 / color when disabled */
+
+    /**
+     * onDraw で絵を描くアイコンのボタンを追加する。押すと onClick を呼ぶ（無効の間は押せず、薄く描く）
+     * @param {Group} parent - 追加先
+     * @param {number[]} iconSize - [幅, 高さ]
+     * @param {Function} drawIcon - 絵を描く関数 (iconGraphics, iconWidth, iconHeight, iconColor)
+     * @returns {Group} アイコン
+     */
+    function addIconButton(parent, iconSize, drawIcon) {
+        var iconButton = parent.add("group");
+        iconButton.preferredSize = iconSize;
+        iconButton.minimumSize = iconSize;
+        iconButton.maximumSize = iconSize;
+        iconButton.onDraw = function () {
+            var iconColor = isIconButtonEnabledInTree(iconButton) ? ICON_BUTTON_COLOR : ICON_BUTTON_DIM_COLOR;
+            drawIcon(iconButton.graphics, iconSize[0], iconSize[1], iconColor);
+        };
+        iconButton.addEventListener("mousedown", function () {
+            if (!isIconButtonEnabledInTree(iconButton)) return;
+            if (typeof iconButton.onClick === "function") iconButton.onClick();
+        });
+        return iconButton;
+    }
+
+    /**
+     * アイコンのボタンの有効／無効を切り替えて描き直す（変わらないときは描き直さない）
+     * @param {Group} iconButton - addIconButton() で作ったアイコン
+     * @param {boolean} isEnabled - 有効にするなら true
+     * @returns {void}
+     */
+    function setIconButtonEnabled(iconButton, isEnabled) {
+        if (iconButton.enabled === isEnabled) return;
+        iconButton.enabled = isEnabled;
+        /* group には notify() が無いため、隠して再表示して描き直させる / groups have no notify(), so hide and show to repaint */
+        iconButton.hide();
+        iconButton.show();
+    }
+
+    /**
+     * コントロールと親がすべて有効かを判定する（親の無効化は子の enabled に出ないため、親もたどる）
+     * @param {Object} control - 判定するコントロール
+     * @returns {boolean} すべて有効なら true
+     */
+    function isIconButtonEnabledInTree(control) {
+        for (var node = control; node; node = node.parent) {
+            if (!node.enabled) return false;
+        }
+        return true;
+    }
+
+    /**
+     * 絵の座標の長方形の並びを、縦横比を保って中央に置いて塗る（ScriptUI は多角形を塗れないため、斜めも長方形の並びで描く）
+     * @param {ScriptUIGraphics} iconGraphics - 描画先
+     * @param {number} iconWidth - アイコンの幅
+     * @param {number} iconHeight - アイコンの高さ
+     * @param {number[]} designSize - 絵の [幅, 高さ]
+     * @param {number[][]} designRects - 長方形 [左, 上, 右, 下] の並び
+     * @param {number[]} iconColor - [r, g, b, a]
+     * @returns {void}
+     */
+    function fillIconButtonRects(iconGraphics, iconWidth, iconHeight, designSize, designRects, iconColor) {
+        var iconScale = Math.min(iconWidth / designSize[0], iconHeight / designSize[1]);
+        var originX = (iconWidth - designSize[0] * iconScale) / 2;
+        var originY = (iconHeight - designSize[1] * iconScale) / 2;
+        iconGraphics.newPath();
+        for (var i = 0; i < designRects.length; i++) {
+            var designRect = designRects[i];
+            if (designRect[2] <= designRect[0] || designRect[3] <= designRect[1]) continue;
+            iconGraphics.rectPath(originX + designRect[0] * iconScale, originY + designRect[1] * iconScale,
+                (designRect[2] - designRect[0]) * iconScale, (designRect[3] - designRect[1]) * iconScale);
+        }
+        iconGraphics.fillPath(iconGraphics.newBrush(iconGraphics.BrushType.SOLID_COLOR, iconColor));
+    }
+
+    /**
+     * 保存アイコン（トレイに下向きの矢印）を描く。1223×993 の絵。
+     * 矢じりとトレイの V 字の切り欠きは細い長方形を並べ、トレイの四角い穴は塗らずに残す
+     * @param {ScriptUIGraphics} iconGraphics - 描画先
+     * @param {number} iconWidth - アイコンの幅
+     * @param {number} iconHeight - アイコンの高さ
+     * @param {number[]} iconColor - [r, g, b, a]
+     * @returns {void}
+     */
+    function drawSaveIcon(iconGraphics, iconWidth, iconHeight, iconColor) {
+        var designWidth = 1223;
+        var trayHole = [78, 688, 230, 840]; /* トレイの四角い穴 [左, 上, 右, 下] / the tray's square hole */
+        var sliceCount = 16;
+        var designRects = [[535, 0, 688, 383]]; /* 矢印の軸 / arrow shaft */
+        var k;
+
+        /** 穴と重なる部分を除いて長方形を足す / add a rectangle minus the tray hole */
+        function addTrayRect(left, top, right, bottom) {
+            if (right <= trayHole[0] || left >= trayHole[2] || bottom <= trayHole[1] || top >= trayHole[3]) {
+                designRects.push([left, top, right, bottom]);
+                return;
+            }
+            designRects.push([left, top, right, trayHole[1]], [left, trayHole[3], right, bottom],
+                [left, Math.max(top, trayHole[1]), trayHole[0], Math.min(bottom, trayHole[3])],
+                [trayHole[2], Math.max(top, trayHole[1]), right, Math.min(bottom, trayHole[3])]);
+        }
+
+        /* 下向きの矢じり（上の付け根から先端へ細っていく）/ the downward head */
+        for (k = 0; k < sliceCount; k++) {
+            var headHalf = 251 * (1 - (k + 0.5) / sliceCount);
+            var headTop = 383 + (703 - 383) * k / sliceCount;
+            designRects.push([612 - headHalf, headTop, 612 + headHalf, headTop + (703 - 383) / sliceCount]);
+        }
+        /* トレイ：上辺に V 字の切り欠き（幅 458 から下へ細り、856 で閉じる）/ tray with a V notch along the top */
+        for (k = 0; k < sliceCount; k++) {
+            var notchTop = 612 + (856 - 612) * k / sliceCount;
+            var notchBottom = notchTop + (856 - 612) / sliceCount;
+            var notchHalf = 229 * (1 - (k + 0.5) / sliceCount);
+            addTrayRect(0, notchTop, 612 - notchHalf, notchBottom);
+            addTrayRect(612 + notchHalf, notchTop, designWidth, notchBottom);
+        }
+        addTrayRect(0, 856, designWidth, 993);
+        fillIconButtonRects(iconGraphics, iconWidth, iconHeight, [designWidth, 993], designRects, iconColor);
+    }
+
+    /**
+     * 削除アイコン（ゴミ箱）を描く。756×825 の絵
+     * @param {ScriptUIGraphics} iconGraphics - 描画先
+     * @param {number} iconWidth - アイコンの幅
+     * @param {number} iconHeight - アイコンの高さ
+     * @param {number[]} iconColor - [r, g, b, a]
+     * @returns {void}
+     */
+    function drawTrashIcon(iconGraphics, iconWidth, iconHeight, iconColor) {
+        fillIconButtonRects(iconGraphics, iconWidth, iconHeight, [756, 825], [
+            [206, 0, 550, 70], [206, 70, 275, 137], [481, 70, 550, 137],     /* 取っ手 / handle */
+            [0, 137, 756, 207],                                               /* ふた / lid */
+            [69, 207, 138, 825], [618, 207, 688, 825], [138, 756, 618, 825], /* 本体 / body */
+            [206, 275, 275, 687], [343, 275, 413, 687], [481, 275, 550, 687] /* 縦の線 / ribs */
+        ], iconColor);
+    }
+
+    /**
+     * 自動計算アイコン（魔法の杖と3つのきらめき）を描く。24×22 の絵を、縦横比を保って中央に置く。
+     * 行数・列数や比率など、値を自動で求める［自動］ボタンの代わりに使う
+     * @param {ScriptUIGraphics} iconGraphics - 描画先
+     * @param {number} iconWidth - アイコンの幅
+     * @param {number} iconHeight - アイコンの高さ
+     * @param {number[]} iconColor - [r, g, b, a]
+     * @returns {void}
+     */
+    function drawAutoIcon(iconGraphics, iconWidth, iconHeight, iconColor) {
+        var iconScale = Math.min(iconWidth / 24, iconHeight / 22);
+        var originX = (iconWidth - 24 * iconScale) / 2;
+        var originY = (iconHeight - 22 * iconScale) / 2;
+
+        /** 絵の座標で線を1本引く / stroke one line in design coordinates */
+        function strokeLine(x1, y1, x2, y2, lineWidth) {
+            iconGraphics.newPath();
+            iconGraphics.moveTo(originX + x1 * iconScale, originY + y1 * iconScale);
+            iconGraphics.lineTo(originX + x2 * iconScale, originY + y2 * iconScale);
+            iconGraphics.strokePath(iconGraphics.newPen(iconGraphics.PenType.SOLID_COLOR, iconColor, lineWidth * iconScale));
+        }
+
+        /** 十字のきらめきを描く / draw a cross-shaped sparkle */
+        function drawSparkle(centerX, centerY, radius) {
+            strokeLine(centerX - radius, centerY, centerX + radius, centerY, 1.2);
+            strokeLine(centerX, centerY - radius, centerX, centerY + radius, 1.2);
+        }
+
+        strokeLine(4, 19, 14, 9, 2.2);     /* 杖 / wand */
+        strokeLine(14, 9, 16.5, 6.5, 3.2); /* 杖の先 / wand tip */
+        drawSparkle(18.5, 12.5, 2.5);
+        drawSparkle(9, 5, 2.5);
+        drawSparkle(20, 3.5, 1.8);
+    }
+
+    // アイコンのボタン（再利用パーツ）ここまで / End of the reusable icon buttons
 
     // 基準点ウィジェット（再利用パーツ） / Anchor widget (reusable)
 
@@ -2955,39 +3190,6 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     var regridSettings = settingsStore.load(DEFAULT_SETTINGS);
 
     // =========================================
-    // プレビュー履歴ユーティリティ / Preview history util
-    // =========================================
-
-    /* =========================================
-     * PreviewHistory util (extractable)
-     * ヒストリーを残さないプレビューのための小さなユーティリティ。
-     * 他スクリプトでもこのブロックをコピペすれば再利用できます。
-     * $.global に載せて共有するので、このスクリプトで使わない cancelTask も残しておく。
-     * 使い方:
-     *   PreviewHistory.start();      // ダイアログ表示時などにカウンタ初期化
-     *   PreviewHistory.bump();       // プレビュー描画ごと（または操作ごと）にカウント(+1)
-     *   PreviewHistory.undo();       // 閉じる/キャンセル時に一括Undo
-     *   PreviewHistory.cancelTask(t);// app.scheduleTaskのキャンセル補助
-     * ========================================= */
-
-    (function (g) {
-        if (!g.PreviewHistory) {
-            g.PreviewHistory = {
-                start: function () { g.__previewUndoCount = 0; },
-                bump: function () { g.__previewUndoCount = (g.__previewUndoCount | 0) + 1; },
-                undo: function () {
-                    var n = g.__previewUndoCount | 0;
-                    try { for (var i = 0; i < n; i++) app.executeMenuCommand('undo'); } catch (e) { }
-                    g.__previewUndoCount = 0;
-                },
-                cancelTask: function (taskId) {
-                    try { if (taskId) app.cancelTask(taskId); } catch (e) { }
-                }
-            };
-        }
-    })($.global);
-
-    // =========================================
     // 単位 / Units
     // =========================================
 
@@ -3129,6 +3331,211 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
 
     // ローカライズ（再利用パーツ）ここまで / End of the reusable localization
 
+    // キーボードショートカット（再利用パーツ） / Keyboard shortcuts (reusable)
+
+    /* 入力中はショートカットを止めるコントロールの種類 / Control types that swallow keys while focused */
+    var KEY_SHORTCUT_TYPING_TYPES = { edittext: true, dropdownlist: true, listbox: true };
+
+    /* 修飾キーの並び順（キーの表記をそろえる）/ Canonical order of modifiers in a key spec */
+    var KEY_SHORTCUT_MODIFIERS = ["SHIFT", "ALT", "CMD"];
+
+    /* 修飾キーの別名 / Aliases accepted for the modifiers */
+    var KEY_SHORTCUT_MODIFIER_ALIASES = {
+        SHIFT: "SHIFT",
+        ALT: "ALT", OPTION: "ALT", OPT: "ALT",
+        CMD: "CMD", COMMAND: "CMD", META: "CMD", CTRL: "CMD", CONTROL: "CMD"
+    };
+
+    /**
+     * キーの指定（"Shift+R" など）を、照合用の表記（"SHIFT+R"）にそろえる
+     * @param {string} keySpec - キーの指定。修飾キーは "Shift+" / "Alt+" / "Cmd+" を前に付ける
+     * @returns {string} 照合用の表記（大文字、修飾キーは SHIFT → ALT → CMD の順）
+     */
+    function normalizeKeyShortcutSpec(keySpec) {
+        var specParts = String(keySpec).split("+");
+        var baseKey = specParts.pop().toUpperCase();
+        var modifierFlags = {};
+        for (var i = 0; i < specParts.length; i++) {
+            var modifierName = KEY_SHORTCUT_MODIFIER_ALIASES[specParts[i].toUpperCase()];
+            if (modifierName) modifierFlags[modifierName] = true;
+        }
+        return buildKeyShortcutSpec(modifierFlags, baseKey);
+    }
+
+    /**
+     * 修飾キーの状態とキー名から照合用の表記を組み立てる
+     * @param {Object} modifierFlags - { SHIFT: true, ALT: true, CMD: true } のうち押されているもの
+     * @param {string} baseKey - 大文字のキー名
+     * @returns {string} 照合用の表記
+     */
+    function buildKeyShortcutSpec(modifierFlags, baseKey) {
+        var specText = "";
+        for (var i = 0; i < KEY_SHORTCUT_MODIFIERS.length; i++) {
+            if (modifierFlags[KEY_SHORTCUT_MODIFIERS[i]]) specText += KEY_SHORTCUT_MODIFIERS[i] + "+";
+        }
+        return specText + baseKey;
+    }
+
+    /**
+     * keydown イベントから照合用の表記を作る。修飾キーはイベントと keyboardState の両方を見る
+     * @param {Object} keyEvent - keydown イベント
+     * @returns {string} 照合用の表記。キー名が無いときは空文字
+     */
+    function readKeyShortcutSpec(keyEvent) {
+        if (!keyEvent || !keyEvent.keyName) return "";
+        var keyboardState = {};
+        try { keyboardState = ScriptUI.environment.keyboardState; } catch (e) { }
+        var modifierFlags = {
+            SHIFT: !!(keyEvent.shiftKey || keyboardState.shiftKey),
+            ALT: !!(keyEvent.altKey || keyboardState.altKey),
+            CMD: !!(keyEvent.metaKey || keyEvent.ctrlKey || keyboardState.metaKey || keyboardState.ctrlKey)
+        };
+        return buildKeyShortcutSpec(modifierFlags, String(keyEvent.keyName).toUpperCase());
+    }
+
+    /**
+     * コントロールが押せる状態か（自分と親がすべて有効で表示中か）を返す
+     * @param {Object} control - コントロール
+     * @returns {boolean} 押せるなら true
+     */
+    function isKeyShortcutControlUsable(control) {
+        for (var node = control; node; node = node.parent) {
+            if (node.enabled === false || node.visible === false) return false;
+        }
+        return true;
+    }
+
+    /**
+     * キーを受けたコントロールが、文字を入力する欄か
+     * @param {Object} focusedControl - イベントの発生元
+     * @param {Object[]} numericFields - 数値だけの欄（ショートカットを効かせる）
+     * @returns {boolean} 入力中としてショートカットを止めるなら true
+     */
+    function isKeyShortcutTypingTarget(focusedControl, numericFields) {
+        if (!focusedControl || !KEY_SHORTCUT_TYPING_TYPES[focusedControl.type]) return false;
+        for (var i = 0; i < numericFields.length; i++) {
+            if (numericFields[i] === focusedControl) return false;
+        }
+        return true;
+    }
+
+    /**
+     * コントロールをクリックしたときと同じ動作をする
+     * ラジオは同じ親のラジオを外して選び、チェックボックスは反転してから onClick を呼ぶ
+     * @param {Object} control - ラジオボタン・チェックボックス・ボタンなど
+     * @returns {void}
+     */
+    function pressKeyShortcutControl(control) {
+        if (control.type === "radiobutton") {
+            /* 同じ親の直下だけが排他になるので、クリックと同じく兄弟を外す / Clear siblings like a click would */
+            var siblings = control.parent ? control.parent.children : [];
+            for (var i = 0; i < siblings.length; i++) {
+                if (siblings[i] !== control && siblings[i].type === "radiobutton") siblings[i].value = false;
+            }
+            control.value = true;
+        } else if (control.type === "checkbox") {
+            control.value = !control.value;
+        }
+        if (typeof control.onClick === "function") {
+            control.onClick.call(control);
+        } else if (control.type === "button" && typeof control.notify === "function") {
+            /* onClick の無い OK・キャンセルは notify で既定の動作（閉じる）を起こす / Let default buttons close the dialog */
+            control.notify("onClick");
+        }
+    }
+
+    /**
+     * 1つのショートカットを実行する
+     * @param {Object|Function} shortcutTarget - コントロール、または関数
+     * @param {Object} keyEvent - keydown イベント
+     * @returns {boolean} キーを使ったなら true（false なら文字をそのまま通す）
+     */
+    function runKeyShortcutTarget(shortcutTarget, keyEvent) {
+        var targetControl = shortcutTarget;
+        if (typeof shortcutTarget === "function") {
+            var runResult = shortcutTarget(keyEvent);
+            if (runResult === false || runResult === null) return false;
+            if (!runResult || typeof runResult !== "object" || !runResult.type) return true;
+            targetControl = runResult;
+        }
+        /* 無効なコントロールのキーも使ったことにして、数値欄へ文字を入れない / Consume the key even when disabled */
+        if (isKeyShortcutControlUsable(targetControl)) pressKeyShortcutControl(targetControl);
+        return true;
+    }
+
+    /**
+     * キーの指定に修飾キーの表示名を当てて、ツールチップ用の表記にする
+     * @param {string} normalizedSpec - 照合用の表記（"SHIFT+R" など）
+     * @returns {string} 表示用の表記（"Shift+R" など）
+     */
+    function formatKeyShortcutLabel(normalizedSpec) {
+        var isMac = ($.os.indexOf("Mac") === 0);
+        var displayNames = { SHIFT: "Shift", ALT: isMac ? "Option" : "Alt", CMD: isMac ? "Cmd" : "Ctrl" };
+        var specParts = normalizedSpec.split("+");
+        var baseKey = specParts.pop();
+        var labelText = "";
+        for (var i = 0; i < specParts.length; i++) labelText += displayNames[specParts[i]] + "+";
+        if (baseKey.length > 1) baseKey = baseKey.charAt(0) + baseKey.substring(1).toLowerCase();
+        return labelText + baseKey;
+    }
+
+    /**
+     * コントロールのツールチップの末尾にキーを足す（すでに書いてあれば足さない）
+     * @param {Object} control - コントロール
+     * @param {string} normalizedSpec - 照合用の表記
+     * @returns {void}
+     */
+    function appendKeyShortcutToTip(control, normalizedSpec) {
+        var keyLabel = formatKeyShortcutLabel(normalizedSpec);
+        var currentTip = control.helpTip ? String(control.helpTip) : "";
+        if (currentTip.indexOf("（" + keyLabel) >= 0 || currentTip.indexOf("(" + keyLabel) >= 0) return;
+        var keySuffix = (uiLang === "ja") ? "（" + keyLabel + "）" : " (" + keyLabel + ")";
+        control.helpTip = currentTip ? currentTip + keySuffix : keyLabel;
+    }
+
+    /**
+     * ダイアログ・パレットに文字キーのショートカットを付ける
+     * @param {Window} targetWindow - キーを受けるダイアログ・パレット
+     * @param {Object} shortcutMap - { "L": ラジオ, "Shift+R": ボタン, "G": 関数, "Escape": { target: 関数, inFields: true } }
+     * @param {Object} [shortcutOptions] - numericFields（数値だけの欄の配列）/ afterKey（キーを使ったあとに呼ぶ関数）/ showInTip（ツールチップにキーを足す）
+     * @returns {Object} 照合用の表記 → { target, inFields } の表（テスト・デバッグ用）
+     */
+    function addKeyShortcuts(targetWindow, shortcutMap, shortcutOptions) {
+        var shortcutSettings = shortcutOptions || {};
+        var numericFields = shortcutSettings.numericFields || [];
+        var bindingTable = {};
+
+        for (var keySpec in shortcutMap) {
+            if (!shortcutMap.hasOwnProperty(keySpec)) continue;
+            var mapEntry = shortcutMap[keySpec];
+            if (!mapEntry) continue;
+            var isWrapped = (typeof mapEntry === "object" && !mapEntry.type && mapEntry.target);
+            var normalizedSpec = normalizeKeyShortcutSpec(keySpec);
+            bindingTable[normalizedSpec] = {
+                target: isWrapped ? mapEntry.target : mapEntry,
+                inFields: !!(isWrapped && mapEntry.inFields)
+            };
+            var tipControl = bindingTable[normalizedSpec].target;
+            if (shortcutSettings.showInTip && typeof tipControl === "object" && tipControl.type) {
+                appendKeyShortcutToTip(tipControl, normalizedSpec);
+            }
+        }
+
+        /* キャプチャで受けて、数値欄に文字が入る前に止める / Capture phase keeps the letter out of numeric fields */
+        targetWindow.addEventListener("keydown", function (keyEvent) {
+            var binding = bindingTable[readKeyShortcutSpec(keyEvent)];
+            if (!binding) return;
+            if (!binding.inFields && isKeyShortcutTypingTarget(keyEvent.target, numericFields)) return;
+            if (!runKeyShortcutTarget(binding.target, keyEvent)) return;
+            if (keyEvent.preventDefault) keyEvent.preventDefault();
+            if (typeof shortcutSettings.afterKey === "function") shortcutSettings.afterKey(keyEvent);
+        }, true);
+
+        return bindingTable;
+    }
+
+    // キーボードショートカット（再利用パーツ）ここまで / End of the reusable keyboard shortcuts
+
     /* ラベル定義（カテゴリ分け）/ Label definitions (categorized) */
     var LABELS = {
         dialog: {
@@ -3144,7 +3551,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             vertical: { ja: "上下", en: "V" }
         },
         checkbox: {
-            brick: { ja: "レンガ状", en: "Brick" },
+            brick: { ja: "レンガ", en: "Brick" },
             honeycomb: { ja: "ハニカム", en: "Honeycomb" },
             forceGrid: { ja: "強制グリッド", en: "Force Grid" },
             transpose: { ja: "行列入れ替え", en: "Swap Rows/Columns" }
@@ -3166,12 +3573,20 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
                 ja: "左右の間隔と同じ値を上下にも使います。オフにすると上下を個別に指定できます。",
                 en: "Uses the horizontal gap for the vertical one too. Turn it off to set them separately."
             },
+            autoGap: {
+                ja: "ダイアログボックスを開いたときの並びから、左右・上下の間隔を測り直して入れます。値が異なるときは［連動］をオフにします。",
+                en: "Re-measures the horizontal and vertical gaps from the layout when the dialog opened. Turns Link off when they differ."
+            },
+            gapSlider: {
+                ja: "間隔を変更します（0からオブジェクトの幅・高さの最大値まで。shift＋ドラッグで10単位）。［連動］がオンのときに使えます。",
+                en: "Changes the gap (from 0 up to the largest object width or height; Shift-drag snaps to 10s). Available while Link is on."
+            },
             brick: {
                 ja: "1行ごとに半ピッチずらして、レンガ積みのように配置します。",
                 en: "Offsets every other row by half a pitch, like a brick wall."
             },
             honeycomb: {
-                ja: "レンガ状に加えて行送りを詰め、六角形に近い並びにします。",
+                ja: "［レンガ］に加えて行送りを詰め、六角形に近い並びにします。",
                 en: "On top of the brick offset, tightens the row step for a honeycomb-like arrangement."
             },
             forceGrid: {
@@ -3256,24 +3671,26 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
      * 間隔設定ダイアログを組み立てる（イベント結線は呼び出し側で行う）
      * @param {number} initialGapX - 左右間隔の初期値（pt）
      * @param {{label: string, pointsPerUnit: number}} rulerUnit - 定規の単位
+     * @param {number} maxItemExtent - 選択の中でいちばん大きい幅・高さ（pt。スライダーの上限に使う）
      * @returns {object} ダイアログと各コントロールの参照
      */
-    function buildGridSpacingDialog(initialGapX, rulerUnit) {
-        // タイトルとバージョンを合成 / combine title and version
+    function buildGridSpacingDialog(initialGapX, rulerUnit, maxItemExtent) {
         var spacingDialog = new Window('dialog', getLabel('dialog.title'));
         setupWindow(spacingDialog);
 
         // 単位は欄の中に出す（「10 mm」の形）/ the unit is shown inside the fields ("10 mm")
         var unitSuffix = " " + rulerUnit.label;
         var spacingPanel = spacingDialog.add('panel', undefined, getLabel('panel.spacing'));
-        // 2カラム構成なので row のまま余白のみ共通化。連動アイコンは入力欄の上下中央に置く
-        // two-column panel: keep row, share margins; the link icon sits vertically centered beside the fields
-        setupPanel(spacingPanel, COLUMN_SPACING);
-        spacingPanel.orientation = 'row';
-        spacingPanel.alignChildren = ['left', 'center'];
+        setupPanel(spacingPanel);
 
-        // 左カラム / left column
-        var gapInputColumn = spacingPanel.add('group');
+        // 上段：入力欄・連動アイコン・自動計算アイコン（アイコンは入力欄の上下中央）
+        // top row: the fields, the link icon and the auto icon (icons vertically centered beside the fields)
+        var gapFieldRow = spacingPanel.add('group');
+        gapFieldRow.orientation = 'row';
+        gapFieldRow.alignChildren = ['left', 'center'];
+        gapFieldRow.spacing = COLUMN_SPACING;
+
+        var gapInputColumn = gapFieldRow.add('group');
         gapInputColumn.orientation = 'column';
         gapInputColumn.alignChildren = 'left';
 
@@ -3283,18 +3700,30 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         // 連動ONで始めるので上下は左右と同じ値 / Link starts on, so vertical mirrors horizontal
         var verticalGapInput = addGapField(gapInputColumn, 'fieldLabel.vertical', horizontalGapInput.text, 'tooltip.vertical', unitSuffix);
 
-        // 右カラム（連動アイコン。ONで始める。切り替え後の処理は bindDialogEvents() で onLinkToggle に入れる）
-        // right column: the link icon, starting on; its handler is set later in bindDialogEvents()
-        var linkToggle = addLinkToggle(spacingPanel, true, function () {
+        // 連動アイコン（ONで始める。切り替え後の処理は bindDialogEvents() で onLinkToggle に入れる）
+        // the link icon, starting on; its handler is set later in bindDialogEvents()
+        var linkToggle = addLinkToggle(gapFieldRow, true, function () {
             if (linkToggle.onLinkToggle) linkToggle.onLinkToggle();
         });
         linkToggle.helpTip = getLabel('tooltip.link');
+
+        // 自動計算アイコン（開いたときの並びから間隔を測り直す）/ the auto icon re-measures the gaps from the original layout
+        var autoGapIcon = addIconButton(gapFieldRow, ICON_BUTTON_SIZE, drawAutoIcon);
+        autoGapIcon.helpTip = getLabel('tooltip.autoGap');
+
+        // 下段：間隔スライダー（上限は選択の幅・高さの最大値、最低 GAP_SLIDER_MIN_MAX_PT）
+        // bottom row: the gap slider, up to the largest object side (at least GAP_SLIDER_MIN_MAX_PT)
+        var gapSlider = spacingPanel.add('slider', undefined, 0, 0,
+            Math.ceil(ptToUnit(Math.max(maxItemExtent, GAP_SLIDER_MIN_MAX_PT), rulerUnit)));
+        gapSlider.preferredSize.width = GAP_SLIDER_WIDTH;
+        gapSlider.alignment = ['left', 'center'];
+        gapSlider.helpTip = getLabel('tooltip.gapSlider');
 
         // オプション（チェックボックスをまとめる）/ Options panel
         var optionsPanel = spacingDialog.add('panel', undefined, getLabel('panel.options'));
         setupPanel(optionsPanel, 6);
 
-        // レンガ状／ハニカム（レンガ状のサブオプション）/ Brick and Honeycomb (sub-option of Brick)
+        // レンガ／ハニカム（レンガのサブオプション）/ Brick and Honeycomb (sub-option of Brick)
         var brickCheckbox = addOptionCheckbox(optionsPanel, 'checkbox.brick', 'tooltip.brick', false);
         var honeycombCheckbox = addOptionCheckbox(optionsPanel, 'checkbox.honeycomb', 'tooltip.honeycomb', true);
         honeycombCheckbox.enabled = false;
@@ -3328,9 +3757,12 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
 
         return {
             spacingDialog: spacingDialog,
+            unitSuffix: unitSuffix,
             horizontalGapInput: horizontalGapInput,
             verticalGapInput: verticalGapInput,
             linkToggle: linkToggle,
+            autoGapIcon: autoGapIcon,
+            gapSlider: gapSlider,
             brickCheckbox: brickCheckbox,
             honeycombCheckbox: honeycombCheckbox,
             forceGridCheckbox: forceGridCheckbox,
@@ -3354,15 +3786,29 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     }
 
     /**
-     * ［レンガ状］［ハニカム］［行列入れ替え］の状態に合わせて間隔を適用する。
+     * 左右・上下の欄の値を入れ替える（直前の正しい値も入れ替える）
+     * @param {object} dialogControls - buildGridSpacingDialog() の戻り値
+     * @returns {void}
+     */
+    function swapGapTexts(dialogControls) {
+        var horizontalGapInput = dialogControls.horizontalGapInput;
+        var verticalGapInput = dialogControls.verticalGapInput;
+        var horizontalText = horizontalGapInput.text;
+        horizontalGapInput.text = verticalGapInput.text;
+        verticalGapInput.text = horizontalText;
+        horizontalGapInput.lastValidText = horizontalGapInput.text;
+        verticalGapInput.lastValidText = verticalGapInput.text;
+    }
+
+    /**
+     * ［レンガ］［ハニカム］［行列入れ替え］の状態に合わせて間隔を適用する。
      * 行列入れ替えONのときは、間隔0で並べ直す→転置→基準を取り直す→間隔を適用、の順に進める
      * @param {object} layoutActions - main が用意する配置処理一式
      * @param {object} dialogControls - buildGridSpacingDialog() の戻り値
      * @param {{gapX: number, gapY: number}} gaps - 左右・上下の間隔（pt）
-     * @param {boolean} bumpHistory - プレビュー時は各ステップで PreviewHistory.bump() する（確定時は false）
-     * @returns {void}
+     * @returns {boolean} 並べたら true。同じセルに複数入って行列を入れ替えられないときは false（途中で止める）
      */
-    function applyLayoutFromDialog(layoutActions, dialogControls, gaps, bumpHistory) {
+    function applyLayoutFromDialog(layoutActions, dialogControls, gaps) {
         var isBrick = dialogControls.brickCheckbox.value;
         var isHoneycomb = isBrick && dialogControls.honeycombCheckbox.value;
         var rowStepFactor = isHoneycomb ? HONEYCOMB_ROW_STEP_FACTOR : 1.0;
@@ -3370,58 +3816,72 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         if (dialogControls.transposeCheckbox.value) {
             // 転置は間隔0で実行し、その後に間隔を適用 / Transpose with zero gaps, then apply the gaps
             layoutActions.applySpacing(0, 0, false, 1.0);
-            if (bumpHistory) PreviewHistory.bump();
-
-            layoutActions.transpose();
-            if (bumpHistory) PreviewHistory.bump();
-
+            if (!layoutActions.transpose()) return false;
             // 転置後の配置を新しい基準に / adopt the transposed layout as the baseline
             layoutActions.resetBaselineToCurrent();
         }
         layoutActions.applySpacing(gaps.gapX, gaps.gapY, isBrick, rowStepFactor);
-        if (bumpHistory) PreviewHistory.bump();
+        return true;
     }
 
     /**
      * 確定時の値の整え（addSteppedField() の onChange）のあとにもプレビューを描き直す。
      * 数値でない入力を直前の値へ戻したときに、プレビューが入力中の値のまま残らないようにする
      * @param {EditText} gapInput - addGapField() で作った入力欄
-     * @param {Function} updatePreview - プレビューを描き直す関数
+     * @param {Function} onGapEdited - 値が変わったときの処理
      * @returns {void}
      */
-    function refreshPreviewAfterNormalize(gapInput, updatePreview) {
+    function refreshPreviewAfterNormalize(gapInput, onGapEdited) {
         var normalizeGapText = gapInput.onChange;
         gapInput.onChange = function () {
             normalizeGapText();
-            updatePreview();
+            onGapEdited();
         };
     }
 
     /**
      * ダイアログのイベントを結線する
      * @param {object} dialogControls - buildGridSpacingDialog() の戻り値
-     * @param {Function} updatePreview - プレビューを描き直す関数
+     * @param {object} dialogHandlers - updatePreview（描き直す）/ syncGapSlider（欄の値をスライダーへ）/
+     *     onGapSliderMoved(isReleased) / applyMeasuredGaps（測った間隔を入れる）
      * @returns {void}
      */
-    function bindDialogEvents(dialogControls, updatePreview) {
+    function bindDialogEvents(dialogControls, dialogHandlers) {
+        var updatePreview = dialogHandlers.updatePreview;
         var horizontalGapInput = dialogControls.horizontalGapInput;
         var verticalGapInput = dialogControls.verticalGapInput;
         var linkToggle = dialogControls.linkToggle;
         var brickCheckbox = dialogControls.brickCheckbox;
         var honeycombCheckbox = dialogControls.honeycombCheckbox;
+        var gapSlider = dialogControls.gapSlider;
 
-        horizontalGapInput.onChanging = updatePreview;
+        /**
+         * 間隔の欄が変わったときの処理（スライダーをそろえてから描き直す）
+         * @returns {void}
+         */
+        function onGapEdited() {
+            dialogHandlers.syncGapSlider();
+            updatePreview();
+        }
+
+        horizontalGapInput.onChanging = onGapEdited;
         // 連動ON中の上下欄は無効なので、ここに来るのは連動OFFのときだけ / only reachable with Link off (the field is disabled otherwise)
-        verticalGapInput.onChanging = updatePreview;
-        refreshPreviewAfterNormalize(horizontalGapInput, updatePreview);
-        refreshPreviewAfterNormalize(verticalGapInput, updatePreview);
+        verticalGapInput.onChanging = onGapEdited;
+        refreshPreviewAfterNormalize(horizontalGapInput, onGapEdited);
+        refreshPreviewAfterNormalize(verticalGapInput, onGapEdited);
 
         linkToggle.onLinkToggle = function () {
             setSteppedFieldEnabled(verticalGapInput, !linkToggle.value);
+            dialogHandlers.syncGapSlider();
             updatePreview();
         };
 
-        // レンガ状OFFでハニカムも解除 / Brick off also clears Honeycomb
+        dialogControls.autoGapIcon.onClick = dialogHandlers.applyMeasuredGaps;
+
+        gapSlider.onChanging = function () { dialogHandlers.onGapSliderMoved(false); };
+        gapSlider.onChange = function () { dialogHandlers.onGapSliderMoved(true); };
+
+        // レンガOFFでハニカムも解除 / Brick off also clears Honeycomb
         brickCheckbox.onClick = function () {
             honeycombCheckbox.enabled = brickCheckbox.value;
             if (!brickCheckbox.value) honeycombCheckbox.value = false;
@@ -3435,71 +3895,607 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         // 行列入れ替えはトグル：ONで転置、OFFで転置前に戻す。連動OFFなら左右・上下の値も入れ替える
         // Toggle: ON transposes, OFF reverts. With Link off, the H/V values are swapped too
         dialogControls.transposeCheckbox.onClick = function () {
-            if (!linkToggle.value) {
-                var horizontalText = horizontalGapInput.text;
-                horizontalGapInput.text = verticalGapInput.text;
-                verticalGapInput.text = horizontalText;
-            }
+            if (!linkToggle.value) swapGapTexts(dialogControls);
+            dialogHandlers.syncGapSlider();
             updatePreview();
         };
     }
 
     /**
-     * 間隔設定ダイアログを表示し、プレビューと確定適用を行う
-     * @param {object} layoutActions - main が用意する配置処理一式
-     *   applySpacing（(gapX, gapY, isBrick, rowStepFactor) => void）、transpose（行列入れ替え）、
-     *   restoreInitialPositions（ダイアログ開始時点へ戻す）、resetBaselineToCurrent（現在位置を新しい基準にする）
-     * @param {number} initialGapX - 左右間隔の初期値（pt）
+     * ダイアログのキーボードショートカットを付ける（間隔の欄の入力中も効く。単位の綴りに使わない文字だけ割り当てる）
+     * @param {object} dialogControls - buildGridSpacingDialog() の戻り値
      * @returns {void}
      */
-    function showGridSpacingDialog(layoutActions, initialGapX) {
+    function bindDialogShortcuts(dialogControls) {
+        var linkToggle = dialogControls.linkToggle;
+        addKeyShortcuts(dialogControls.spacingDialog, {
+            "B": dialogControls.brickCheckbox,
+            "Shift+B": dialogControls.honeycombCheckbox,
+            "G": dialogControls.forceGridCheckbox,
+            "S": dialogControls.transposeCheckbox,
+            "L": function () {
+                setLinkToggleValue(linkToggle, !linkToggle.value);
+                linkToggle.onLinkToggle();
+            }
+        }, {
+            numericFields: [dialogControls.horizontalGapInput, dialogControls.verticalGapInput],
+            showInTip: true
+        });
+        /* 連動アイコンは関数で割り当てたので、ツールチップのキーは自分で足す / the link icon is mapped through a function, so add its key by hand */
+        appendKeyShortcutToTip(linkToggle, normalizeKeyShortcutSpec("L"));
+    }
+
+    /**
+     * 間隔設定ダイアログを表示し、プレビューと確定適用を行う。
+     * プレビューは取り消し（undo）を使わず、毎回ダイアログを開いたときの位置へ戻してから並べ直す。
+     * 閉じるときは、プレビューで増えた取り消しの履歴を、開いたときの位置に戻るまで取り消す（undoPreviewHistory）
+     * @param {object} layoutActions - main が用意する配置処理一式
+     *   applySpacing（(gapX, gapY, isBrick, rowStepFactor) => void）、transpose（行列入れ替え。入れ替えられなければ false）、
+     *   restoreInitialPositions（ダイアログ開始時点へ戻す）、isAtInitialPositions（開始時点の位置にあるか）、
+     *   resetBaselineToCurrent（現在位置を新しい基準にする）
+     * @param {object} dialogContext - selectedItems（対象）/ measuredGaps（{x, y}、開いたときの間隔 pt）/ maxItemExtent（いちばん大きい幅・高さ pt）
+     * @returns {void}
+     */
+    function showGridSpacingDialog(layoutActions, dialogContext) {
         // 入力値は表示単位、内部処理は pt / inputs are in display units; internal geometry is in pt
         var rulerUnit = getUnitInfo();
-        var dialogControls = buildGridSpacingDialog(initialGapX, rulerUnit);
+        var dialogControls = buildGridSpacingDialog(dialogContext.measuredGaps.x, rulerUnit, dialogContext.maxItemExtent);
+        var horizontalGapInput = dialogControls.horizontalGapInput;
+        var verticalGapInput = dialogControls.verticalGapInput;
+        var linkToggle = dialogControls.linkToggle;
+        var gapSlider = dialogControls.gapSlider;
+        /* 上限が小さい単位（in など）では 0.1 刻み / 0.1 steps when the range is small (inches and so on) */
+        var gapSliderStep = (gapSlider.maxvalue <= 20) ? 0.1 : 1;
+        var lastPreviewTime = 0;
+        var previewRedrawCount = 0; /* プレビューで描き直した回数（取り消しの履歴の段数の上限）/ preview redraws, the most history steps to undo */
 
         /**
-         * 直前のプレビューを一括Undoし、現在のUI状態で描き直す（ヒストリーを汚さない）
+         * ダイアログを開いたときの位置へ戻し、今の設定で並べ直す。
+         * 同じセルに複数入って行列を入れ替えられないとき（アラートは transpose が出す）は、［行列入れ替え］をオフに戻して並べ直す
+         * @returns {void}
+         */
+        function renderLayout() {
+            if (linkToggle.value) verticalGapInput.text = horizontalGapInput.text;
+            layoutActions.restoreInitialPositions();
+            layoutActions.resetBaselineToCurrent();
+            if (applyLayoutFromDialog(layoutActions, dialogControls, readGapsInPoints(dialogControls, rulerUnit))) return;
+
+            dialogControls.transposeCheckbox.value = false;
+            if (!linkToggle.value) swapGapTexts(dialogControls);
+            syncGapSlider();
+            layoutActions.restoreInitialPositions();
+            layoutActions.resetBaselineToCurrent();
+            applyLayoutFromDialog(layoutActions, dialogControls, readGapsInPoints(dialogControls, rulerUnit));
+        }
+
+        /**
+         * 今の設定でプレビューを描き直す
          * @returns {void}
          */
         function updatePreview() {
-            PreviewHistory.undo();
             // 強制グリッド／セル内の揃えを設定に反映（レイアウト処理もここを見る）/ store Force Grid and the cell alignment
             regridSettings.forceGrid = !!dialogControls.forceGridCheckbox.value;
             regridSettings.cellAnchor = getAnchorWidgetName(dialogControls.cellAnchorWidget);
             settingsStore.save(regridSettings);
-            // Undo後の現在位置を基準に作り直す / rebuild the baseline from the post-undo positions
-            layoutActions.resetBaselineToCurrent();
 
-            if (dialogControls.linkToggle.value) {
-                dialogControls.verticalGapInput.text = dialogControls.horizontalGapInput.text;
-            }
-            applyLayoutFromDialog(layoutActions, dialogControls, readGapsInPoints(dialogControls, rulerUnit), true);
+            renderLayout();
+            /* 描き直すたびに取り消しの履歴が1段増える / every redraw adds one history step */
+            app.redraw();
+            previewRedrawCount++;
+            lastPreviewTime = new Date().getTime();
         }
 
-        bindDialogEvents(dialogControls, updatePreview);
+        /**
+         * スライダーを動かしている間は間引いて描き直す（離したときは必ず描き直す）
+         * @param {boolean} isReleased - 離したときなら true
+         * @returns {void}
+         */
+        function updatePreviewThrottled(isReleased) {
+            if (!isReleased && (new Date().getTime() - lastPreviewTime) < PREVIEW_THROTTLE_MS) return;
+            updatePreview();
+        }
 
-        // プレビュー用ヒストリー管理を開始し、開いたときに一度プレビュー / start the preview history and draw once
-        PreviewHistory.start();
+        /**
+         * 左右の欄の値をスライダーへ反映し、スライダーの有効／無効を決める（1本で左右・上下を動かすので［連動］ONのときだけ）
+         * @returns {void}
+         */
+        function syncGapSlider() {
+            var gapValue = parseFloat(horizontalGapInput.text);
+            if (!isNaN(gapValue)) gapSlider.value = Math.max(gapSlider.minvalue, Math.min(gapSlider.maxvalue, gapValue));
+            gapSlider.enabled = linkToggle.value;
+        }
+
+        /**
+         * 間隔スライダーが動いたときの処理（shift を押しながらなら10単位）
+         * @param {boolean} isReleased - 離したときなら true
+         * @returns {void}
+         */
+        function onGapSliderMoved(isReleased) {
+            if (!gapSlider.enabled) return;
+            var snapStep = ScriptUI.environment.keyboardState.shiftKey ? 10 : gapSliderStep;
+            var gapValue = Math.min(gapSlider.maxvalue, Math.round(gapSlider.value / snapStep) * snapStep);
+            gapValue = Math.round(gapValue * 10) / 10; /* 0.1刻みの誤差を落とす / drop float noise from 0.1 steps */
+            gapSlider.value = gapValue;
+            writeSteppedValue(horizontalGapInput, gapValue, { unit: dialogControls.unitSuffix });
+            updatePreviewThrottled(isReleased);
+        }
+
+        /**
+         * 開いたときの並びで測った左右・上下の間隔を欄に入れる。値が異なるときは［連動］をオフにする。
+         * ［行列入れ替え］がオンなら、列の間隔が上下に、行の間隔が左右になる
+         * @returns {void}
+         */
+        function applyMeasuredGaps() {
+            var measuredGaps = dialogContext.measuredGaps;
+            var isTransposed = dialogControls.transposeCheckbox.value;
+            var horizontalValue = ptToUnit(isTransposed ? measuredGaps.y : measuredGaps.x, rulerUnit);
+            var verticalValue = ptToUnit(isTransposed ? measuredGaps.x : measuredGaps.y, rulerUnit);
+            var gapOptions = { unit: dialogControls.unitSuffix };
+            writeSteppedValue(horizontalGapInput, horizontalValue, gapOptions);
+            writeSteppedValue(verticalGapInput, verticalValue, gapOptions);
+            /* 表示（小数第2位）で同じ値なら連動にする / link when the displayed values match */
+            setLinkToggleValue(linkToggle, horizontalGapInput.text === verticalGapInput.text);
+            setSteppedFieldEnabled(verticalGapInput, !linkToggle.value);
+            syncGapSlider();
+            updatePreview();
+        }
+
+        bindDialogEvents(dialogControls, {
+            updatePreview: updatePreview,
+            syncGapSlider: syncGapSlider,
+            onGapSliderMoved: onGapSliderMoved,
+            applyMeasuredGaps: applyMeasuredGaps
+        });
+        bindDialogShortcuts(dialogControls);
+
+        // 開いたときに一度プレビュー。先に描き直して、実行前の未確定の変更をプレビューの履歴と分ける（あとで一緒に取り消さないように）
+        // draw the preview once on open; redraw first so pending changes from before never share a history step with the preview
+        app.redraw();
+        syncGapSlider();
         updatePreview();
 
         addVersionFooter(dialogControls.spacingDialog);
         prepareDialogWindow(dialogControls.spacingDialog, SCRIPT_NAME);
         var dialogResult = dialogControls.spacingDialog.show();
 
-        // プレビュー分を一括Undo / undo the preview
-        PreviewHistory.undo();
+        // プレビューの履歴を取り消してから確定する（⌘Z 1回で実行前に戻れるように）/ drop the preview history first so one Undo reverts the script
+        undoPreviewHistory(layoutActions, previewRedrawCount);
         if (dialogResult == 1) {
-            // OK：最終値で確定適用 / OK: apply with the final values
-            layoutActions.resetBaselineToCurrent();
-            applyLayoutFromDialog(layoutActions, dialogControls, readGapsInPoints(dialogControls, rulerUnit), false);
+            // OK：最終値で並べ直す（プレビューと同じ結果）/ OK: lay out with the final values (same as the preview)
+            renderLayout();
         } else {
-            // キャンセル：ダイアログ開始時点へ戻す / Cancel: restore the initial positions
+            // キャンセル：ダイアログ開始時点の位置へ戻す（取り消しで戻りきらなかったときの保険）/ Cancel: restore the initial positions
             layoutActions.restoreInitialPositions();
         }
-
-        // 念のためカウンタ初期化 / reset counter
-        PreviewHistory.start();
     }
+
+    /**
+     * プレビューで増えた取り消しの履歴を取り消す。
+     * どのプレビューもオブジェクトを translate してから描き直すので、描き直し1回につき履歴は1段以上増える（実測）。
+     * そこで描き直した回数までは確かめずに取り消し、その先は1回ごとに位置を確かめて、ダイアログを開いたときの位置に戻ったら止める
+     * （開いたときの位置＝スクリプト実行前の状態なので、それより前の作業は取り消さない）。
+     * 戻りきらなくても、呼び出し側が位置を戻すので結果は変わらない
+     * @param {object} layoutActions - main が用意する配置処理一式（isAtInitialPositions を使う）
+     * @param {number} redrawCount - プレビューで描き直した回数
+     * @returns {void}
+     */
+    function undoPreviewHistory(layoutActions, redrawCount) {
+        /* 位置を確かめながら取り消す分の上限（念のため）/ cap on the checked extra steps, just in case */
+        var maxSteps = redrawCount * 2 + 4;
+        for (var i = 0; i < maxSteps; i++) {
+            if (i >= redrawCount && layoutActions.isAtInitialPositions()) return;
+            try {
+                app.undo();
+            } catch (e) {
+                return; /* 取り消せるものが無い / nothing left to undo */
+            }
+        }
+    }
+
+    // =========================================
+    // 選択の収集と境界 / Selection items and bounds
+    // =========================================
+
+    // 選択の収集と境界（再利用パーツ） / Selection items and bounds (reusable)
+
+    /* 座標を同じと見なす許容値（pt） / Tolerance for treating coordinates as equal, in points */
+    var SELECTION_ITEMS_TOLERANCE = 0.001;
+
+    /**
+     * 選択やコレクションを、オブジェクトの配列にそろえる
+     * TextRange・PathItem は length を持つので、typename で1個か集まりかを見分ける
+     * @param {*} source - doc.selection、配列、DOM のコレクション、または単独のオブジェクト
+     * @returns {Array} オブジェクトの配列（空なら []）
+     */
+    function normalizeSelectionItems(source) {
+        var items = [];
+        if (!source) return items;
+        var typeName = "";
+        try { typeName = source.typename || ""; } catch (e) { /* 読めない種類 / unreadable kind */ }
+        /* 単数形の typename は1個（PageItems などのコレクションは s で終わる）
+           A singular typename is one object (collections such as PageItems end in s) */
+        if (typeName && !/s$/.test(typeName)) return [source];
+        if (typeof source.length !== "number") return items;
+        for (var i = 0; i < source.length; i++) items.push(source[i]);
+        return items;
+    }
+
+    /**
+     * 文字カーソルの選択（TextRange）を、それを含むテキストフレームに読み替える
+     * @param {TextRange} textRange - 文字の範囲
+     * @returns {TextFrame|null} テキストフレーム（たどれなければ null）
+     */
+    function resolveTextRangeFrame(textRange) {
+        var current = textRange;
+        /* parent をたどる（深さは念のため制限） / Walk up the parents, with a safety limit */
+        for (var depth = 0; depth < 10 && current; depth++) {
+            try {
+                if (current.typename === "TextFrame") return current;
+                current = current.parent;
+            } catch (e) {
+                break;
+            }
+        }
+        /* ストーリーの先頭フレームで代用する / Fall back to the first frame of the story */
+        try {
+            var storyFrames = textRange.story.textFrames;
+            if (storyFrames.length > 0) return storyFrames[0];
+        } catch (e2) { /* ストーリーを持たない / no story */ }
+        return null;
+    }
+
+    /**
+     * 選択から条件に合うオブジェクトを集める（グループ・レイヤーを再帰でたどり、重複は除く）
+     * 条件に合ったオブジェクトの中へは進まない
+     * @param {*} source - doc.selection、配列、コレクション、または単独のオブジェクト
+     * @param {Object} [options] - 収集の設定
+     * @param {function(PageItem): boolean} [options.accept] - 集める条件（既定はグループ・レイヤー以外すべて）
+     * @param {boolean} [options.enterGroups] - グループの中をたどる（既定 true）
+     * @param {boolean} [options.enterClipGroups] - クリップグループの中をたどる（既定は enterGroups と同じ）
+     * @param {boolean} [options.enterCompoundPaths] - 複合パスの中のパスをたどる（既定 false）
+     * @param {boolean} [options.textRangeToFrame] - 文字の選択をテキストフレームに読み替える（既定 true）
+     * @param {boolean} [options.skipLocked] - ロックされたものを中ごと外す（既定 false）
+     * @param {boolean} [options.skipHidden] - 非表示のものを中ごと外す（既定 false）
+     * @param {boolean} [options.skipClipMasks] - クリッピングマスクを外す（既定 false）
+     * @param {boolean} [options.skipGuides] - ガイドを外す（既定 false）
+     * @param {boolean} [options.unique] - 同じ参照を1回だけにする（既定 true。数千件で遅ければ false）
+     * @returns {Array} 集めたオブジェクト（前面→背面の順）
+     */
+    function collectSelectionItems(source, options) {
+        var opts = options || {};
+        var enterGroups = (opts.enterGroups !== false);
+        var enterClipGroups = (opts.enterClipGroups === undefined) ? enterGroups : (opts.enterClipGroups === true);
+        var accept = opts.accept || function (item) {
+            return item.typename !== "GroupItem" && item.typename !== "Layer";
+        };
+        var collected = [];
+
+        /**
+         * 集めた配列に加える（unique のときは同じ参照を足さない）
+         * @param {PageItem} item - 加えるオブジェクト
+         * @returns {void}
+         */
+        function pushItem(item) {
+            if (opts.unique !== false) {
+                for (var k = 0; k < collected.length; k++) {
+                    if (collected[k] === item) return;
+                }
+            }
+            collected.push(item);
+        }
+
+        /**
+         * 設定に従って外すオブジェクトか判定する
+         * @param {PageItem} item - 判定するオブジェクト
+         * @returns {boolean} 外すなら true
+         */
+        function isSkipped(item) {
+            try {
+                if (item.typename === "Layer") {
+                    if (opts.skipLocked && item.locked) return true;
+                    if (opts.skipHidden && !item.visible) return true;
+                    return false;
+                }
+                if (opts.skipLocked && item.locked) return true;
+                if (opts.skipHidden && item.hidden) return true;
+                if (opts.skipGuides && item.guides === true) return true;
+                if (opts.skipClipMasks && isClipMaskItem(item)) return true;
+            } catch (e) {
+                /* 読めないプロパティは「外さない」に倒す / Unreadable properties do not exclude */
+            }
+            return false;
+        }
+
+        /**
+         * 1件をたどって集める
+         * @param {PageItem} item - 対象のオブジェクト
+         * @returns {void}
+         */
+        function visit(item) {
+            if (!item) return;
+            var typeName = "";
+            try { typeName = item.typename; } catch (e) { return; }
+
+            if (typeName === "TextRange" || typeName === "InsertionPoint") {
+                if (opts.textRangeToFrame === false) {
+                    if (accept(item)) pushItem(item);
+                    return;
+                }
+                visit(resolveTextRangeFrame(item));
+                return;
+            }
+            if (isSkipped(item)) return;
+            if (accept(item)) {
+                pushItem(item);
+                return;
+            }
+
+            var children = null;
+            if (typeName === "GroupItem") {
+                var isClipped = false;
+                try { isClipped = (item.clipped === true); } catch (e2) { }
+                if (isClipped ? enterClipGroups : enterGroups) children = item.pageItems;
+            } else if (typeName === "CompoundPathItem") {
+                if (opts.enterCompoundPaths) children = item.pathItems;
+            } else if (typeName === "Layer") {
+                /* 重なり順はサブレイヤーとページアイテムで別々なので、ページアイテム→サブレイヤーの順にする
+                   Page items and sublayers stack separately; visit page items first, then sublayers */
+                walk(item.pageItems);
+                walk(item.layers);
+                return;
+            }
+            if (children) walk(children);
+        }
+
+        /**
+         * 集まりの各要素をたどる
+         * @param {*} list - 配列またはコレクション
+         * @returns {void}
+         */
+        function walk(list) {
+            var listItems = normalizeSelectionItems(list);
+            for (var i = 0; i < listItems.length; i++) visit(listItems[i]);
+        }
+
+        walk(source);
+        return collected;
+    }
+
+    /**
+     * テキストフレームの種類を "point" / "area" / "path" で返す
+     * @param {TextFrame} textFrame - テキストフレーム
+     * @returns {string} 種類のキー（判定できなければ ""）
+     */
+    function getTextFrameKindKey(textFrame) {
+        try {
+            if (textFrame.kind === TextType.POINTTEXT) return "point";
+            if (textFrame.kind === TextType.AREATEXT) return "area";
+            if (textFrame.kind === TextType.PATHTEXT) return "path";
+        } catch (e) { /* kind を読めない / kind is unreadable */ }
+        return "";
+    }
+
+    /**
+     * 選択からテキストフレームを集める（グループの中・文字カーソルの選択を含む）
+     * @param {*} source - doc.selection など
+     * @param {Object} [options] - collectSelectionItems と同じ設定に加えて次を受ける
+     * @param {string[]} [options.kinds] - 集める種類（"point" / "area" / "path"。既定はすべて）
+     * @returns {TextFrame[]} テキストフレーム（前面→背面の順）
+     */
+    function collectSelectionTextFrames(source, options) {
+        var opts = {};
+        var sourceOptions = options || {};
+        for (var key in sourceOptions) {
+            if (sourceOptions.hasOwnProperty(key)) opts[key] = sourceOptions[key];
+        }
+        var kindFilter = null;
+        if (opts.kinds && opts.kinds.length) {
+            kindFilter = {};
+            for (var i = 0; i < opts.kinds.length; i++) kindFilter[opts.kinds[i]] = true;
+        }
+        opts.accept = function (item) {
+            if (item.typename !== "TextFrame") return false;
+            return !kindFilter || kindFilter[getTextFrameKindKey(item)] === true;
+        };
+        /* 種類で外したテキストは中をたどらない（accept が false でも子は無い） / Text frames have no children to walk */
+        return collectSelectionItems(source, opts);
+    }
+
+    /**
+     * 選択からパスを集める（グループの中を含む）
+     * @param {*} source - doc.selection など
+     * @param {Object} [options] - collectSelectionItems と同じ設定に加えて次を受ける
+     * @param {string} [options.compoundPaths] - 複合パスの扱い。"children"（中のパス、既定）/ "whole"（複合パスごと）/ "skip"（外す）
+     * @returns {Array} PathItem（"whole" のときは CompoundPathItem も）の配列
+     */
+    function collectSelectionPathItems(source, options) {
+        var opts = {};
+        var sourceOptions = options || {};
+        for (var key in sourceOptions) {
+            if (sourceOptions.hasOwnProperty(key)) opts[key] = sourceOptions[key];
+        }
+        var compoundMode = opts.compoundPaths || "children";
+        opts.enterCompoundPaths = (compoundMode === "children");
+        opts.accept = function (item) {
+            if (item.typename === "PathItem") return true;
+            return compoundMode === "whole" && item.typename === "CompoundPathItem";
+        };
+        return collectSelectionItems(source, opts);
+    }
+
+    /**
+     * クリッピングマスク（クリップグループの型）か判定する
+     * パスは clipping、複合パスは中の先頭パスの clipping、テキストは clipping が無いので「クリップグループの先頭」で見る
+     * @param {PageItem} item - 判定するオブジェクト
+     * @returns {boolean} マスクなら true
+     */
+    function isClipMaskItem(item) {
+        try {
+            if (item.typename === "PathItem") return item.clipping === true;
+            if (item.typename === "CompoundPathItem") {
+                return item.pathItems.length > 0 && item.pathItems[0].clipping === true;
+            }
+            if (item.typename === "TextFrame") {
+                var parentGroup = item.parent;
+                return parentGroup.typename === "GroupItem" && parentGroup.clipped === true &&
+                    parentGroup.pageItems.length > 0 && parentGroup.pageItems[0] === item;
+            }
+        } catch (e) { /* 読めない種類はマスクではない / unreadable kinds are not masks */ }
+        return false;
+    }
+
+    /**
+     * クリップグループの型（マスク）を返す
+     * フラグで探し、見つからなければ先頭（pageItems[0]）を返す（型は常に最前面。テキストの型はフラグを持たない）
+     * @param {GroupItem} groupItem - 対象のグループ
+     * @returns {PageItem|null} マスク（クリップグループでなければ null）
+     */
+    function getClipMaskItem(groupItem) {
+        try {
+            if (!groupItem || groupItem.typename !== "GroupItem" || groupItem.clipped !== true) return null;
+            var groupChildren = groupItem.pageItems;
+            if (groupChildren.length === 0) return null;
+            for (var i = 0; i < groupChildren.length; i++) {
+                var childType = groupChildren[i].typename;
+                if ((childType === "PathItem" || childType === "CompoundPathItem") && isClipMaskItem(groupChildren[i])) {
+                    return groupChildren[i];
+                }
+            }
+            return groupChildren[0];
+        } catch (e) {
+            return null;
+        }
+    }
+
+    /**
+     * グループの中（入れ子を含む）にクリップグループがあるか判定する
+     * @param {GroupItem} groupItem - 対象のグループ
+     * @returns {boolean} あれば true
+     */
+    function hasClippedDescendant(groupItem) {
+        try {
+            var groupChildren = groupItem.pageItems;
+            for (var i = 0; i < groupChildren.length; i++) {
+                if (groupChildren[i].typename !== "GroupItem") continue;
+                if (groupChildren[i].clipped === true || hasClippedDescendant(groupChildren[i])) return true;
+            }
+        } catch (e) { /* 中を読めない / cannot read the children */ }
+        return false;
+    }
+
+    /**
+     * 環境設定の［プレビュー境界を使用］を読む
+     * @returns {boolean} オンなら true（読めなければ false）
+     */
+    function readUsePreviewBoundsPreference() {
+        try {
+            return app.preferences.getBooleanPreference("includeStrokeInBounds");
+        } catch (e) {
+            return false;
+        }
+    }
+
+    /**
+     * 見た目どおりの境界を返す。クリップグループはマスクの境界、
+     * 中にクリップグループを含むグループは子の境界を合わせたもの（隠れた部分を含めない）
+     * @param {PageItem} item - 対象のオブジェクト
+     * @param {boolean} [usePreviewBounds] - true で visibleBounds、false で geometricBounds（省略時は環境設定に従う）
+     * @returns {number[]|null} [左, 上, 右, 下] の新しい配列（測れなければ null）
+     */
+    function getClipAwareBounds(item, usePreviewBounds) {
+        var usePreview = (usePreviewBounds === undefined || usePreviewBounds === null) ?
+            readUsePreviewBoundsPreference() : (usePreviewBounds === true);
+        try {
+            var measuredItem = item;
+            if (item.typename === "GroupItem") {
+                var maskItem = getClipMaskItem(item);
+                if (maskItem) {
+                    measuredItem = maskItem;
+                } else if (hasClippedDescendant(item)) {
+                    /* グループ自体の効果（影など）の広がりは含まれなくなる
+                       This leaves out the reach of effects applied to the group itself (drop shadows etc.) */
+                    var childBounds = getClipAwareUnionBounds(filterMeasurableChildren(item.pageItems), usePreview);
+                    if (childBounds) return childBounds;
+                }
+            }
+            var bounds = usePreview ? measuredItem.visibleBounds : measuredItem.geometricBounds;
+            return [bounds[0], bounds[1], bounds[2], bounds[3]];
+        } catch (e) {
+            return null;
+        }
+    }
+
+    /**
+     * 境界の計算に入れる子だけを残す（非表示とガイドを外す）
+     * @param {*} childList - 子のコレクション
+     * @returns {Array} 残した子
+     */
+    function filterMeasurableChildren(childList) {
+        var childItems = normalizeSelectionItems(childList);
+        var measurable = [];
+        for (var i = 0; i < childItems.length; i++) {
+            try {
+                if (childItems[i].hidden === true || childItems[i].guides === true) continue;
+            } catch (e) { /* 読めなければ残す / keep when unreadable */ }
+            measurable.push(childItems[i]);
+        }
+        return measurable;
+    }
+
+    /**
+     * 複数のオブジェクトを囲む外接範囲を返す（クリップグループはマスクで測る）
+     * @param {*} items - オブジェクトの配列・コレクション・選択
+     * @param {boolean} [usePreviewBounds] - true で visibleBounds、false で geometricBounds（省略時は環境設定に従う）
+     * @returns {number[]|null} [左, 上, 右, 下]（測れるものが無ければ null）
+     */
+    function getClipAwareUnionBounds(items, usePreviewBounds) {
+        var usePreview = (usePreviewBounds === undefined || usePreviewBounds === null) ?
+            readUsePreviewBoundsPreference() : (usePreviewBounds === true);
+        var itemList = normalizeSelectionItems(items);
+        var unionBounds = null;
+        for (var i = 0; i < itemList.length; i++) {
+            var itemBounds = getClipAwareBounds(itemList[i], usePreview);
+            if (!itemBounds) continue;
+            if (!unionBounds) {
+                unionBounds = itemBounds;
+                continue;
+            }
+            if (itemBounds[0] < unionBounds[0]) unionBounds[0] = itemBounds[0];
+            if (itemBounds[1] > unionBounds[1]) unionBounds[1] = itemBounds[1];
+            if (itemBounds[2] > unionBounds[2]) unionBounds[2] = itemBounds[2];
+            if (itemBounds[3] < unionBounds[3]) unionBounds[3] = itemBounds[3];
+        }
+        return unionBounds;
+    }
+
+    /**
+     * 2つの座標を許容値つきで比べる
+     * @param {number} valueA - 座標A（pt）
+     * @param {number} valueB - 座標B（pt）
+     * @param {number} [tolerance] - 許容値（pt、既定は SELECTION_ITEMS_TOLERANCE）
+     * @returns {boolean} 差が許容値以下なら true
+     */
+    function isNearlySameCoordinate(valueA, valueB, tolerance) {
+        var limit = (typeof tolerance === "number") ? tolerance : SELECTION_ITEMS_TOLERANCE;
+        return Math.abs(valueA - valueB) <= limit;
+    }
+
+    /**
+     * 2つの境界を許容値つきで比べる
+     * @param {number[]} boundsA - [左, 上, 右, 下]
+     * @param {number[]} boundsB - [左, 上, 右, 下]
+     * @param {number} [tolerance] - 許容値（pt、既定は SELECTION_ITEMS_TOLERANCE）
+     * @returns {boolean} 4辺とも許容値以内なら true
+     */
+    function areBoundsNearlyEqual(boundsA, boundsB, tolerance) {
+        if (!boundsA || !boundsB) return false;
+        for (var i = 0; i < 4; i++) {
+            if (!isNearlySameCoordinate(boundsA[i], boundsB[i], tolerance)) return false;
+        }
+        return true;
+    }
+
+    // 選択の収集と境界（再利用パーツ）ここまで / End of the reusable selection items and bounds
 
     // =========================================
     // レイアウト計算の補助 / Layout helpers
@@ -3508,27 +4504,14 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     /**
      * レイアウト計算に使う外接矩形を返す。
      * すでにグループになっているものは中身を分解せず「グループ＝1つのオブジェクト」として扱う。
-     * クリップグループはクリップパスの geometricBounds（＝可視領域）を優先し、
-     * それ以外は pageItem.geometricBounds を使う
+     * クリップグループはマスク（パス・複合パス・テキスト）の geometricBounds（＝見えている範囲）、
+     * 中にクリップグループを含むグループは、隠れた部分を除いた子の範囲を合わせたものを使う
      * @param {PageItem} pageItem - 対象のオブジェクト
      * @returns {number[]} [left, top, right, bottom]
      */
     function getLayoutBounds(pageItem) {
-        if (pageItem.typename === 'GroupItem' && pageItem.clipped) {
-            // GroupItem の中から clipping パスを探す / look for the clipping path
-            for (var i = 0; i < pageItem.pathItems.length; i++) {
-                if (pageItem.pathItems[i].clipping) return pageItem.pathItems[i].geometricBounds;
-            }
-            // CompoundPath が clipping のケース / compound path used as the mask
-            for (var j = 0; j < pageItem.compoundPathItems.length; j++) {
-                var compoundPath = pageItem.compoundPathItems[j];
-                if (compoundPath.pathItems.length > 0 && compoundPath.pathItems[0].clipping) {
-                    return compoundPath.pathItems[0].geometricBounds;
-                }
-            }
-            // テキストのマスクなどクリップパスが見つからないときはグループの外接矩形 / e.g. a text mask: fall back to the group's bounds
-        }
-        return pageItem.geometricBounds;
+        /* 測れないときはオブジェクトの geometricBounds / fall back to the item's own bounds */
+        return getClipAwareBounds(pageItem, false) || pageItem.geometricBounds;
     }
 
     /**
@@ -3567,8 +4550,31 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         for (var i = 0; i < positionSnapshot.length; i++) {
             var snapshotEntry = positionSnapshot[i];
             var currentBounds = getLayoutBounds(snapshotEntry.item);
-            snapshotEntry.item.translate(snapshotEntry.left - currentBounds[0], snapshotEntry.top - currentBounds[1]);
+            var deltaX = snapshotEntry.left - currentBounds[0];
+            var deltaY = snapshotEntry.top - currentBounds[1];
+            /* 動かさないものは translate しない（取り消しの履歴を増やさない）/ skip items already in place so no history step is added */
+            if (Math.abs(deltaX) < SELECTION_ITEMS_TOLERANCE && Math.abs(deltaY) < SELECTION_ITEMS_TOLERANCE) continue;
+            snapshotEntry.item.translate(deltaX, deltaY);
         }
+    }
+
+    /**
+     * オブジェクトが控えた位置にあるかを返す（許容値 SELECTION_ITEMS_TOLERANCE）
+     * @param {Array<Object>} positionSnapshot - item / left / top を持つ位置情報の配列
+     * @returns {boolean} すべて控えた位置にあれば true（参照が切れて測れないときは false）
+     */
+    function arePositionsAt(positionSnapshot) {
+        for (var i = 0; i < positionSnapshot.length; i++) {
+            var snapshotEntry = positionSnapshot[i];
+            var currentBounds;
+            try {
+                currentBounds = getLayoutBounds(snapshotEntry.item);
+            } catch (e) {
+                return false;
+            }
+            if (!isNearlySameCoordinate(currentBounds[0], snapshotEntry.left) || !isNearlySameCoordinate(currentBounds[1], snapshotEntry.top)) return false;
+        }
+        return true;
     }
 
     /**
@@ -3704,16 +4710,35 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     }
 
     /**
-     * 選択の並びから左右間隔の初期値を測る（1列目の右端から2列目の左端まで）
-     * @param {PageItem[]} selectedItems - 対象のオブジェクト（2つ以上）
-     * @returns {number} 左右間隔（pt）。列が1つしかないときや負の値は 0
+     * 隣り合うまとまり（列・行）のあいだの間隔の中央値を返す（重なって負になる間隔は 0）
+     * @param {Array<Object>} clusters - clusterByOverlap() の戻り値（始まりの順）
+     * @returns {number|null} 間隔の中央値（pt）。まとまりが1つしかなければ null
      */
-    function measureInitialGapX(selectedItems) {
-        var colClusters = clusterByOverlap(collectBoundsList(selectedItems), "x");
-        if (colClusters.length < 2) return 0;
-        // ダイアログ初期値では負の値を使わない / no negative value in the dialog
-        var initialGapX = colClusters[1].start - colClusters[0].end;
-        return (initialGapX < 0) ? 0 : initialGapX;
+    function getMedianClusterGap(clusters) {
+        if (clusters.length < 2) return null;
+        /* 件数が少ないので、比較関数つきの sort() を使わず挿入で並べる / small list: insertion sort instead of sort(comparator) */
+        var sortedGaps = [];
+        for (var i = 1; i < clusters.length; i++) {
+            var gap = Math.max(0, clusters[i].start - clusters[i - 1].end);
+            var insertAt = sortedGaps.length;
+            while (insertAt > 0 && sortedGaps[insertAt - 1] > gap) insertAt--;
+            sortedGaps.splice(insertAt, 0, gap);
+        }
+        return sortedGaps[Math.floor(sortedGaps.length / 2)];
+    }
+
+    /**
+     * 今の並びから左右・上下の間隔を測る（列どうし・行どうしの間隔の中央値）。
+     * 列（行）が1つしかないときは、もう一方の向きの間隔を使う
+     * @param {Array<Object>} boundsList - {item, bounds} の配列
+     * @returns {{x: number, y: number}} 左右・上下の間隔（pt。測れなければ 0）
+     */
+    function measureGaps(boundsList) {
+        var gapX = getMedianClusterGap(clusterByOverlap(boundsList, "x"));
+        var gapY = getMedianClusterGap(clusterByOverlap(boundsList, "y"));
+        if (gapX === null) gapX = gapY;
+        if (gapY === null) gapY = gapX;
+        return { x: gapX || 0, y: gapY || 0 };
     }
 
     /**
@@ -3871,16 +4896,14 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             newX += (colWidths[colIndex] - itemWidth) * alignRatio[0];
             newY -= (rowHeights[rowIndex] - itemHeight) * alignRatio[1];
 
-            // レンガ状：奇数行を半ピッチずらす / Brick: shift odd rows by half pitch
+            // レンガ：奇数行を半ピッチずらす / Brick: shift odd rows by half pitch
             if (isBrick && halfPitch !== 0 && (rowIndex % 2 === 1)) {
                 newX += halfPitch;
             }
 
             currentEntry.item.translate(newX - currentEntry.bounds[0], newY - currentEntry.bounds[1]);
         }
-
-        // 再描画 / redraw
-        app.redraw();
+        /* 描き直しはプレビュー1回につき1度、呼び出し側でまとめて行う / the caller redraws once per preview */
     }
 
     // =========================================
@@ -3913,17 +4936,17 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
      * 歯抜けを許容したままグリッドを転置（行⇄列）する。
      * いちばん大きいオブジェクトが入る升目に、左上をそろえて並べ直す（間隔はあとで適用する）
      * @param {PageItem[]} selectedItems - 対象のオブジェクト
-     * @returns {void}
+     * @returns {boolean} 入れ替えたら（全体が1セルで入れ替えるものが無いときも）true。同じセルに複数入るときはアラートを出して false
      */
     function transposeGridWithHoles(selectedItems) {
         var boundsList = collectBoundsList(selectedItems);
         var colClusters = clusterByOverlap(boundsList, "x");
         var rowClusters = clusterByOverlap(boundsList, "y");
         // ほぼ重なり等で1セル扱いになったケース / everything collapsed into one cell
-        if (colClusters.length === 1 && rowClusters.length === 1) return;
+        if (colClusters.length === 1 && rowClusters.length === 1) return true;
         assignClusterIndex(colClusters, "colIndex");
         assignClusterIndex(rowClusters, "rowIndex");
-        if (alertCellConflict(boundsList)) return;
+        if (alertCellConflict(boundsList)) return false;
 
         /* 升目は隣と接しないよう 1pt 足す（接すると取り直すときに隣の行・列とまとまる）
            add 1pt so neighbouring cells never touch and merge when the layout is measured again */
@@ -3939,8 +4962,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             var targetTop = originTop - cellEntry.colIndex * pitchY;
             cellEntry.item.translate(targetLeft - cellEntry.bounds[0], targetTop - cellEntry.bounds[1]);
         }
-
-        app.redraw();
+        return true;
     }
 
     // =========================================
@@ -3958,25 +4980,27 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             return;
         }
         var doc = app.activeDocument;
-        if (!doc.selection || doc.selection.length === 0) {
+
+        // 選択を拾う（文字ツールで文字を選択しているときは1個として数える）/ collect selection; a Type-tool text selection counts as one
+        var selectedItems = normalizeSelectionItems(doc.selection);
+        if (selectedItems.length === 0) {
             alert(getLabel('alert.noSelection'));
             return;
-        }
-
-        // 選択を拾う / collect selection
-        var selectedItems = [];
-        for (var i = 0; i < doc.selection.length; i++) {
-            selectedItems.push(doc.selection[i]);
         }
         if (selectedItems.length < 2) {
             alert(getLabel('alert.needTwo'));
             return;
         }
 
-        var initialGapX = measureInitialGapX(selectedItems);
+        var selectionBounds = collectBoundsList(selectedItems);
+        var dialogContext = {
+            selectedItems: selectedItems,
+            measuredGaps: measureGaps(selectionBounds),
+            maxItemExtent: Math.max(getMaxExtent(selectionBounds, true), getMaxExtent(selectionBounds, false))
+        };
 
-        // プレビューの基準位置と、ダイアログ開始時点の位置（キャンセルで必ずここへ戻す）
-        // Preview baseline, and the snapshot Cancel always returns to
+        // プレビューの基準位置と、ダイアログ開始時点の位置（プレビュー・キャンセルのたびにここへ戻す）
+        // Preview baseline, and the snapshot every preview and Cancel return to
         var baselinePositions = snapshotPositions(selectedItems);
         var initialPositions = clonePositions(baselinePositions);
 
@@ -3993,20 +5017,24 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
 
         // ダイアログ表示 / show dialog
         showGridSpacingDialog({
-            /* 間隔を適用（通常／レンガ状／ハニカム）/ apply spacing (normal / brick / honeycomb) */
+            /* 間隔を適用（通常／レンガ／ハニカム）/ apply spacing (normal / brick / honeycomb) */
             applySpacing: function (gapX, gapY, isBrick, rowStepFactor) {
                 applyGridLayout(layoutInfo, baselinePositions, gapX, gapY, isBrick, rowStepFactor);
             },
-            /* 行列入れ替え / swap rows and columns */
+            /* 行列入れ替え（入れ替えられなければ false）/ swap rows and columns (false when it cannot) */
             transpose: function () {
-                transposeGridWithHoles(selectedItems);
+                return transposeGridWithHoles(selectedItems);
             },
-            /* キャンセル時に戻す（ダイアログ開始時点）/ restore initial positions on Cancel */
+            /* ダイアログ開始時点へ戻す / restore the initial positions */
             restoreInitialPositions: function () {
                 restorePositions(initialPositions);
             },
+            /* ダイアログ開始時点の位置にあるか / whether the objects are at their initial positions */
+            isAtInitialPositions: function () {
+                return arePositionsAt(initialPositions);
+            },
             resetBaselineToCurrent: resetBaselineToCurrent
-        }, initialGapX);
+        }, dialogContext);
     }
 
     // 実行 / run
