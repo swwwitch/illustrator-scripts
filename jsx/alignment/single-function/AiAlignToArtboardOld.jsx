@@ -9,11 +9,11 @@ Meta-Default-language=ja
 Name=アートボードを対象に整列する常駐パレット
 Author=Masahiro Takano (@swwwitch)
 Target-App=Illustrator
-Version=1.0.5
+Version=1.0.6
 Release-Date=2026-08-23
 Tags=alignment,整列
 X-com.swwwitch-Script-Name=AiAlignToArtboardOld
-X-com.swwwitch-Updated=2026-12-02
+X-com.swwwitch-Updated=2026-12-03
 X-com.swwwitch-Source-URL=https://github.com/swwwitch/illustrator-scripts/blob/master/jsx/alignment/single-function/AiAlignToArtboardOld.jsx
 Description-BEGIN
 [ja]
@@ -69,10 +69,10 @@ var SCRIPT_META = readScriptMeta();
 /* SCRIPTMETA の写し。helpers/sync-scriptmeta.py が SCRIPTMETA から書く（手で直さない）
    A copy of SCRIPTMETA written by helpers/sync-scriptmeta.py; do not edit by hand */
 var SCRIPT_META_COPY = {
-    "Version": "1.0.5",
+    "Version": "1.0.6",
     "Name": "アートボードを対象に整列する常駐パレット",
     "X-com.swwwitch-Script-Name": "AiAlignToArtboardOld",
-    "X-com.swwwitch-Updated": "2026-12-02",
+    "X-com.swwwitch-Updated": "2026-12-03",
     "X-com.swwwitch-Source-URL": "https://github.com/swwwitch/illustrator-scripts/blob/master/jsx/alignment/single-function/AiAlignToArtboardOld.jsx"
 };
 
@@ -1734,8 +1734,9 @@ function openVersionInfoUrl(targetUrl) {
         /* 環境設定の現在値をチェックボックスに入れてから表示する（表示後だと目の前で切り替わる）
            Load the preferences before showing, so the checkboxes do not flip in front of the user */
         loadBoundsPreferences();
-        win.layout.layout(true);
+        /* フッターは layout の前に足す（後だと場所が無く表示されない） / Add the footer before layout, or it has no room and does not show */
         addVersionFooter(win);
+        win.layout.layout(true);
         win.show();
         refreshPaletteState();
     }

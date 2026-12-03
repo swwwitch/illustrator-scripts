@@ -10,11 +10,11 @@ Name=エリア内文字ツールキット
 Name[en]=Area type toolkit
 Author=Masahiro Takano (@swwwitch)
 Target-App=Illustrator
-Version=1.7.3
+Version=1.7.4
 Release-Date=2026-03-03
 Tags=text,テキスト
 X-com.swwwitch-Script-Name=AreaTypeToolkit
-X-com.swwwitch-Updated=2026-12-02
+X-com.swwwitch-Updated=2026-12-03
 X-com.swwwitch-README-JA=https://github.com/swwwitch/illustrator-scripts/blob/master/readme-ja/AreaTypeToolkit.md
 X-com.swwwitch-README-EN=https://github.com/swwwitch/illustrator-scripts/blob/master/readme-en/AreaTypeToolkit.md
 X-com.swwwitch-Article-URL=https://note.com/dtp_tranist/n/nfd6cc5e13654
@@ -72,10 +72,10 @@ var SCRIPT_META = readScriptMeta();
 /* SCRIPTMETA の写し。helpers/sync-scriptmeta.py が SCRIPTMETA から書く（手で直さない）
    A copy of SCRIPTMETA written by helpers/sync-scriptmeta.py; do not edit by hand */
 var SCRIPT_META_COPY = {
-    "Version": "1.7.3",
+    "Version": "1.7.4",
     "Name": "エリア内文字ツールキット",
     "X-com.swwwitch-Script-Name": "AreaTypeToolkit",
-    "X-com.swwwitch-Updated": "2026-12-02",
+    "X-com.swwwitch-Updated": "2026-12-03",
     "X-com.swwwitch-README-JA": "https://github.com/swwwitch/illustrator-scripts/blob/master/readme-ja/AreaTypeToolkit.md",
     "X-com.swwwitch-README-EN": "https://github.com/swwwitch/illustrator-scripts/blob/master/readme-en/AreaTypeToolkit.md",
     "X-com.swwwitch-Article-URL": "https://note.com/dtp_tranist/n/nfd6cc5e13654",
@@ -6399,11 +6399,12 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
 
         /* ［文字あふれ解消］［枠にフィット］だけ、高さを4px詰めて小ぶりにする
            Make the two font-fit buttons a little shorter (4px off the height) */
+        /* フッターは layout の前に足す（後だと場所が無く表示されない） / Add the footer before layout, or it has no room and does not show */
+        addVersionFooter(dialogControls.window);
         dialogControls.window.layout.layout(true);
         trimButtonHeight(dialogControls.btnShrinkToFit, 4);
         trimButtonHeight(dialogControls.btnFitFontSize, 4);
 
-        addVersionFooter(dialogControls.window);
         prepareDialogWindow(dialogControls.window, SCRIPT_NAME);
         dialogControls.window.show();
     }

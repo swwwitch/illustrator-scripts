@@ -10,11 +10,11 @@ Name=選択全体の外接矩形をひとつの長方形に
 Name[en]=Merge the selection's bounds into one rectangle
 Author=Masahiro Takano (@swwwitch)
 Target-App=Illustrator
-Version=1.4.11
+Version=1.4.12
 Release-Date=2026-03-08
 Tags=shape,シェイプ
 X-com.swwwitch-Script-Name=BoundsToRectangle
-X-com.swwwitch-Updated=2026-12-02
+X-com.swwwitch-Updated=2026-12-03
 X-com.swwwitch-README-JA=https://github.com/swwwitch/illustrator-scripts/blob/master/readme-ja/BoundsToRectangle.md
 X-com.swwwitch-README-EN=https://github.com/swwwitch/illustrator-scripts/blob/master/readme-en/BoundsToRectangle.md
 X-com.swwwitch-Article-URL=https://note.com/dtp_tranist/n/nd4afdd8315f0
@@ -76,10 +76,10 @@ var SCRIPT_META = readScriptMeta();
 /* SCRIPTMETA の写し。helpers/sync-scriptmeta.py が SCRIPTMETA から書く（手で直さない）
    A copy of SCRIPTMETA written by helpers/sync-scriptmeta.py; do not edit by hand */
 var SCRIPT_META_COPY = {
-    "Version": "1.4.11",
+    "Version": "1.4.12",
     "Name": "選択全体の外接矩形をひとつの長方形に",
     "X-com.swwwitch-Script-Name": "BoundsToRectangle",
-    "X-com.swwwitch-Updated": "2026-12-02",
+    "X-com.swwwitch-Updated": "2026-12-03",
     "X-com.swwwitch-README-JA": "https://github.com/swwwitch/illustrator-scripts/blob/master/readme-ja/BoundsToRectangle.md",
     "X-com.swwwitch-README-EN": "https://github.com/swwwitch/illustrator-scripts/blob/master/readme-en/BoundsToRectangle.md",
     "X-com.swwwitch-Article-URL": "https://note.com/dtp_tranist/n/nd4afdd8315f0",
@@ -2256,10 +2256,11 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         }
         addKeyShortcuts(dialog, sourceShortcutMap);
 
+        /* フッターは layout の前に足す（後だと場所が無く表示されない） / Add the footer before layout, or it has no room and does not show */
+        addVersionFooter(dialog);
         dialog.layout.layout(true);
         refreshPreview();
 
-        addVersionFooter(dialog);
         prepareDialogWindow(dialog, SCRIPT_NAME);
         var dialogResult = dialog.show();
         if (dialogResult !== 1) return null;

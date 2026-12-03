@@ -10,11 +10,11 @@ Name=パスファインダー
 Name[en]=Pathfinder operations from a palette
 Author=Masahiro Takano (@swwwitch)
 Target-App=Illustrator
-Version=1.1.10
+Version=1.1.11
 Release-Date=2026-07-10
 Tags=effect,効果
 X-com.swwwitch-Script-Name=AiSmartPathfinderPalette
-X-com.swwwitch-Updated=2026-12-02
+X-com.swwwitch-Updated=2026-12-03
 X-com.swwwitch-README-JA=https://github.com/swwwitch/illustrator-scripts/blob/master/readme-ja/AiSmartPathfinderPalette.md
 X-com.swwwitch-README-EN=https://github.com/swwwitch/illustrator-scripts/blob/master/readme-en/AiSmartPathfinderPalette.md
 X-com.swwwitch-Article-URL=https://note.com/dtp_tranist/n/n6909b836221a
@@ -74,10 +74,10 @@ var SCRIPT_META = readScriptMeta();
 /* SCRIPTMETA の写し。helpers/sync-scriptmeta.py が SCRIPTMETA から書く（手で直さない）
    A copy of SCRIPTMETA written by helpers/sync-scriptmeta.py; do not edit by hand */
 var SCRIPT_META_COPY = {
-    "Version": "1.1.10",
+    "Version": "1.1.11",
     "Name": "パスファインダー",
     "X-com.swwwitch-Script-Name": "AiSmartPathfinderPalette",
-    "X-com.swwwitch-Updated": "2026-12-02",
+    "X-com.swwwitch-Updated": "2026-12-03",
     "X-com.swwwitch-README-JA": "https://github.com/swwwitch/illustrator-scripts/blob/master/readme-ja/AiSmartPathfinderPalette.md",
     "X-com.swwwitch-README-EN": "https://github.com/swwwitch/illustrator-scripts/blob/master/readme-en/AiSmartPathfinderPalette.md",
     "X-com.swwwitch-Article-URL": "https://note.com/dtp_tranist/n/n6909b836221a",
@@ -3682,6 +3682,8 @@ function showPalette() {
 
     /* レイアウトを確定させてから全プッシュボタンの高さのみ -2 で詰める（アイコンボタンは対象外）
      * finalize layout, then trim only the height of every push button by 2px (icon buttons excluded) */
+    /* フッターは layout の前に足す（後だと場所が無く表示されない） / Add the footer before layout, or it has no room and does not show */
+    addVersionFooter(paletteWindow);
     paletteWindow.layout.layout(true);
     /* 長い文言でパレットが広がらないよう、確定した幅で頭打ちにする（以降は truncate で省略）
      * cap the status width at its laid-out size so long messages cannot widen the palette */
@@ -3697,7 +3699,6 @@ function showPalette() {
         trimButtonHeight(trimTargetButtons[trimIndex], 2);
     }
 
-    addVersionFooter(paletteWindow);
     paletteWindow.show();
 }
 

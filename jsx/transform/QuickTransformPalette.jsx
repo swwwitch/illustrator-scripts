@@ -10,11 +10,11 @@ Name=移動・複製・反転・回転を即時実行するパレット
 Name[en]=Move, duplicate, flip and rotate from a palette
 Author=Masahiro Takano (@swwwitch)
 Target-App=Illustrator
-Version=1.4.9
+Version=1.4.10
 Release-Date=2026-07-03
 Tags=transform,変形
 X-com.swwwitch-Script-Name=QuickTransformPalette
-X-com.swwwitch-Updated=2026-12-02
+X-com.swwwitch-Updated=2026-12-03
 X-com.swwwitch-README-JA=https://github.com/swwwitch/illustrator-scripts/blob/master/readme-ja/QuickTransformPalette.md
 X-com.swwwitch-README-EN=https://github.com/swwwitch/illustrator-scripts/blob/master/readme-en/QuickTransformPalette.md
 X-com.swwwitch-Article-URL=https://note.com/dtp_tranist/n/n277bd0865986
@@ -74,10 +74,10 @@ var SCRIPT_META = readScriptMeta();
 /* SCRIPTMETA の写し。helpers/sync-scriptmeta.py が SCRIPTMETA から書く（手で直さない）
    A copy of SCRIPTMETA written by helpers/sync-scriptmeta.py; do not edit by hand */
 var SCRIPT_META_COPY = {
-    "Version": "1.4.9",
+    "Version": "1.4.10",
     "Name": "移動・複製・反転・回転を即時実行するパレット",
     "X-com.swwwitch-Script-Name": "QuickTransformPalette",
-    "X-com.swwwitch-Updated": "2026-12-02",
+    "X-com.swwwitch-Updated": "2026-12-03",
     "X-com.swwwitch-README-JA": "https://github.com/swwwitch/illustrator-scripts/blob/master/readme-ja/QuickTransformPalette.md",
     "X-com.swwwitch-README-EN": "https://github.com/swwwitch/illustrator-scripts/blob/master/readme-en/QuickTransformPalette.md",
     "X-com.swwwitch-Article-URL": "https://note.com/dtp_tranist/n/n277bd0865986",
@@ -3128,8 +3128,9 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
 
     		/* 常駐参照：GC 回避と二重起動の検出を兼ねる / Persistent reference: avoids GC and detects a second launch */
     		$.global.__quickTransformPalette = win;
-    		win.layout.layout(true);
+    		/* フッターは layout の前に足す（後だと場所が無く表示されない） / Add the footer before layout, or it has no room and does not show */
     		addVersionFooter(win);
+    		win.layout.layout(true);
     		win.show();
     	}
 

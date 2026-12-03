@@ -10,11 +10,11 @@ Name=テキスト内の日付・曜日・数値を一括で増減
 Name[en]=Duplicate text while incrementing dates and numbers
 Author=Masahiro Takano (@swwwitch)
 Target-App=Illustrator
-Version=1.2.10
+Version=1.2.11
 Release-Date=2025-11-18
 Tags=numbering,連番
 X-com.swwwitch-Script-Name=IncrementDatesAndNumbers
-X-com.swwwitch-Updated=2026-12-02
+X-com.swwwitch-Updated=2026-12-03
 X-com.swwwitch-README-JA=https://github.com/swwwitch/illustrator-scripts/blob/master/readme-ja/IncrementDatesAndNumbers.md
 X-com.swwwitch-README-EN=https://github.com/swwwitch/illustrator-scripts/blob/master/readme-en/IncrementDatesAndNumbers.md
 X-com.swwwitch-Source-URL=https://github.com/swwwitch/illustrator-scripts/blob/master/jsx/increment/IncrementDatesAndNumbers.jsx
@@ -71,10 +71,10 @@ var SCRIPT_META = readScriptMeta();
 /* SCRIPTMETA の写し。helpers/sync-scriptmeta.py が SCRIPTMETA から書く（手で直さない）
    A copy of SCRIPTMETA written by helpers/sync-scriptmeta.py; do not edit by hand */
 var SCRIPT_META_COPY = {
-    "Version": "1.2.10",
+    "Version": "1.2.11",
     "Name": "テキスト内の日付・曜日・数値を一括で増減",
     "X-com.swwwitch-Script-Name": "IncrementDatesAndNumbers",
-    "X-com.swwwitch-Updated": "2026-12-02",
+    "X-com.swwwitch-Updated": "2026-12-03",
     "X-com.swwwitch-README-JA": "https://github.com/swwwitch/illustrator-scripts/blob/master/readme-ja/IncrementDatesAndNumbers.md",
     "X-com.swwwitch-README-EN": "https://github.com/swwwitch/illustrator-scripts/blob/master/readme-en/IncrementDatesAndNumbers.md",
     "X-com.swwwitch-Source-URL": "https://github.com/swwwitch/illustrator-scripts/blob/master/jsx/increment/IncrementDatesAndNumbers.jsx"
@@ -2734,8 +2734,9 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             updateResultPreview();
         };
 
-        incrementDialog.layout.layout(true);
+        /* フッターは layout の前に足す（後だと場所が無く表示されない） / Add the footer before layout, or it has no room and does not show */
         addVersionFooter(incrementDialog);
+        incrementDialog.layout.layout(true);
         prepareDialogWindow(incrementDialog, SCRIPT_NAME);
         incrementDialog.show();
     }

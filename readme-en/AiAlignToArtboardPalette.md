@@ -118,6 +118,8 @@ Arrow buttons:
 
 ### Changelog
 
+- v1.5.4 (2026-12-03) Redrawing the guides no longer removes the guides drawn on other artboards (with Per Artboard off, only the guides on the current artboard are replaced)
+- v1.5.3 (2026-12-03) Fixed the script name and version not showing at the bottom left
 - v1.5.2 (2026-12-02) The version, the README and other links, and the name used for saved settings now keep working even when the SCRIPTMETA block at the top is removed for redistribution (shared part updated)
 - v1.5.1 (2026-11-22) Removed the version from the window title; the script name and version now show at the bottom left (click for About This Script)
 - v1.5.0 (2026-10-13) Option-clicking one of the eight direction buttons now centres the selection inside the margin first, then steps it in that direction

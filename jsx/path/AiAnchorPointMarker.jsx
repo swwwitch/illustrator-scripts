@@ -10,11 +10,11 @@ Name=アンカーポイントにマーカーを配置
 Name[en]=Place markers on anchor points
 Author=Masahiro Takano (@swwwitch)
 Target-App=Illustrator
-Version=1.1.11
+Version=1.1.12
 Release-Date=2026-07-05
 Tags=path,パス
 X-com.swwwitch-Script-Name=AiAnchorPointMarker
-X-com.swwwitch-Updated=2026-12-02
+X-com.swwwitch-Updated=2026-12-03
 X-com.swwwitch-README-JA=https://github.com/swwwitch/illustrator-scripts/blob/master/readme-ja/AiAnchorPointMarker.md
 X-com.swwwitch-README-EN=https://github.com/swwwitch/illustrator-scripts/blob/master/readme-en/AiAnchorPointMarker.md
 X-com.swwwitch-Article-URL=https://note.com/dtp_tranist/n/n757f8802dc4b
@@ -74,10 +74,10 @@ var SCRIPT_META = readScriptMeta();
 /* SCRIPTMETA の写し。helpers/sync-scriptmeta.py が SCRIPTMETA から書く（手で直さない）
    A copy of SCRIPTMETA written by helpers/sync-scriptmeta.py; do not edit by hand */
 var SCRIPT_META_COPY = {
-    "Version": "1.1.11",
+    "Version": "1.1.12",
     "Name": "アンカーポイントにマーカーを配置",
     "X-com.swwwitch-Script-Name": "AiAnchorPointMarker",
-    "X-com.swwwitch-Updated": "2026-12-02",
+    "X-com.swwwitch-Updated": "2026-12-03",
     "X-com.swwwitch-README-JA": "https://github.com/swwwitch/illustrator-scripts/blob/master/readme-ja/AiAnchorPointMarker.md",
     "X-com.swwwitch-README-EN": "https://github.com/swwwitch/illustrator-scripts/blob/master/readme-en/AiAnchorPointMarker.md",
     "X-com.swwwitch-Article-URL": "https://note.com/dtp_tranist/n/n757f8802dc4b",
@@ -2252,11 +2252,12 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         };
 
         // レイアウト確定後、選択ボタンを通常ボタンより -2 に詰める / After layout, trim the choose button by 2px
+        /* フッターは layout の前に足す（後だと場所が無く表示されない） / Add the footer before layout, or it has no room and does not show */
+        addVersionFooter(dialogWindow);
         dialogWindow.layout.layout(true);
         trimButtonHeight(chooseColorButton, 2);
 
         alignRightOnlyButtonRow(buttonRow);
-        addVersionFooter(dialogWindow);
         prepareDialogWindow(dialogWindow, SCRIPT_NAME);
         dialogWindow.show();
         return dialogResult;

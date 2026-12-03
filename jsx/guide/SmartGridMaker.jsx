@@ -10,11 +10,11 @@ Name=囲み罫とグリッドを一括生成
 Name[en]=Generate a border and grid in one pass
 Author=Masahiro Takano (@swwwitch)
 Target-App=Illustrator
-Version=1.7.11
+Version=1.7.12
 Release-Date=2026-02-24
 Tags=guide,ガイド
 X-com.swwwitch-Script-Name=SmartGridMaker
-X-com.swwwitch-Updated=2026-12-02
+X-com.swwwitch-Updated=2026-12-03
 X-com.swwwitch-README-JA=https://github.com/swwwitch/illustrator-scripts/blob/master/readme-ja/SmartGridMaker.md
 X-com.swwwitch-README-EN=https://github.com/swwwitch/illustrator-scripts/blob/master/readme-en/SmartGridMaker.md
 X-com.swwwitch-Article-URL=https://note.com/dtp_tranist/n/n2b01f896c423
@@ -74,10 +74,10 @@ var SCRIPT_META = readScriptMeta();
 /* SCRIPTMETA の写し。helpers/sync-scriptmeta.py が SCRIPTMETA から書く（手で直さない）
    A copy of SCRIPTMETA written by helpers/sync-scriptmeta.py; do not edit by hand */
 var SCRIPT_META_COPY = {
-    "Version": "1.7.11",
+    "Version": "1.7.12",
     "Name": "囲み罫とグリッドを一括生成",
     "X-com.swwwitch-Script-Name": "SmartGridMaker",
-    "X-com.swwwitch-Updated": "2026-12-02",
+    "X-com.swwwitch-Updated": "2026-12-03",
     "X-com.swwwitch-README-JA": "https://github.com/swwwitch/illustrator-scripts/blob/master/readme-ja/SmartGridMaker.md",
     "X-com.swwwitch-README-EN": "https://github.com/swwwitch/illustrator-scripts/blob/master/readme-en/SmartGridMaker.md",
     "X-com.swwwitch-Article-URL": "https://note.com/dtp_tranist/n/n2b01f896c423",
@@ -6139,6 +6139,8 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         restoreDialogState();
 
         // レイアウト確定（tabbedpanel の内容が潰れるのを防ぐ）
+        /* フッターは layout の前に足す（後だと場所が無く表示されない） / Add the footer before layout, or it has no room and does not show */
+        addVersionFooter(dialog);
         dialog.layout.layout(true);
         dialog.layout.resize();
 
@@ -6148,7 +6150,6 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         else collectOptions();
 
         alignRightOnlyButtonRow(buttonRow);
-        addVersionFooter(dialog);
         prepareDialogWindow(dialog, SCRIPT_NAME);
         var dialogResult = dialog.show();
         saveDialogState();

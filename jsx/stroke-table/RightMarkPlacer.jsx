@@ -10,11 +10,11 @@ Name=隣り合うオブジェクトのアキの中央に記号を配置
 Name[en]=Place a mark in the gap between neighbouring objects
 Author=Masahiro Takano (@swwwitch)
 Target-App=Illustrator
-Version=1.7.3
+Version=1.7.4
 Release-Date=2026-03-28
 Tags=stroke,線,table,表
 X-com.swwwitch-Script-Name=RightMarkPlacer
-X-com.swwwitch-Updated=2026-12-02
+X-com.swwwitch-Updated=2026-12-03
 X-com.swwwitch-README-JA=https://github.com/swwwitch/illustrator-scripts/blob/master/readme-ja/RightMarkPlacer.md
 X-com.swwwitch-README-EN=https://github.com/swwwitch/illustrator-scripts/blob/master/readme-en/RightMarkPlacer.md
 X-com.swwwitch-Article-URL=https://note.com/dtp_tranist/n/nebac730ec187
@@ -74,10 +74,10 @@ var SCRIPT_META = readScriptMeta();
 /* SCRIPTMETA の写し。helpers/sync-scriptmeta.py が SCRIPTMETA から書く（手で直さない）
    A copy of SCRIPTMETA written by helpers/sync-scriptmeta.py; do not edit by hand */
 var SCRIPT_META_COPY = {
-    "Version": "1.7.3",
+    "Version": "1.7.4",
     "Name": "隣り合うオブジェクトのアキの中央に記号を配置",
     "X-com.swwwitch-Script-Name": "RightMarkPlacer",
-    "X-com.swwwitch-Updated": "2026-12-02",
+    "X-com.swwwitch-Updated": "2026-12-03",
     "X-com.swwwitch-README-JA": "https://github.com/swwwitch/illustrator-scripts/blob/master/readme-ja/RightMarkPlacer.md",
     "X-com.swwwitch-README-EN": "https://github.com/swwwitch/illustrator-scripts/blob/master/readme-en/RightMarkPlacer.md",
     "X-com.swwwitch-Article-URL": "https://note.com/dtp_tranist/n/nebac730ec187",
@@ -4678,6 +4678,8 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         applyWhiteEdgeEnabledStates(dialogControls);
 
         /* 表示前にレイアウトを確定して描画欠けを防ぐ / Settle the layout before showing to avoid partial rendering */
+        /* フッターは layout の前に足す（後だと場所が無く表示されない） / Add the footer before layout, or it has no room and does not show */
+        addVersionFooter(markDialog);
         markDialog.layout.layout(true);
         markDialog.layout.resize();
 
@@ -4692,7 +4694,6 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             removePreview();
             logScriptError(getLabel("log.initialPreview"), previewError);
         }
-        addVersionFooter(markDialog);
         if (markDialog.show() !== 1) {
             FitViewToItems.restoreView(initialViewState, activeDoc);
             app.redraw();

@@ -10,11 +10,11 @@ Name=選択オブジェクトの回転を水平（0°）に補正
 Name[en]=Reset the rotation of the selection to 0 degrees
 Author=Masahiro Takano (@swwwitch)
 Target-App=Illustrator
-Version=1.4.12
+Version=1.4.13
 Release-Date=2025-08-15
 Tags=transform,変形
 X-com.swwwitch-Script-Name=ResetRotation
-X-com.swwwitch-Updated=2026-12-02
+X-com.swwwitch-Updated=2026-12-03
 X-com.swwwitch-README-JA=https://github.com/swwwitch/illustrator-scripts/blob/master/readme-ja/ResetRotation.md
 X-com.swwwitch-README-EN=https://github.com/swwwitch/illustrator-scripts/blob/master/readme-en/ResetRotation.md
 X-com.swwwitch-Source-URL=https://github.com/swwwitch/illustrator-scripts/blob/master/jsx/transform/ResetRotation.jsx
@@ -71,10 +71,10 @@ var SCRIPT_META = readScriptMeta();
 /* SCRIPTMETA の写し。helpers/sync-scriptmeta.py が SCRIPTMETA から書く（手で直さない）
    A copy of SCRIPTMETA written by helpers/sync-scriptmeta.py; do not edit by hand */
 var SCRIPT_META_COPY = {
-    "Version": "1.4.12",
+    "Version": "1.4.13",
     "Name": "選択オブジェクトの回転を水平（0°）に補正",
     "X-com.swwwitch-Script-Name": "ResetRotation",
-    "X-com.swwwitch-Updated": "2026-12-02",
+    "X-com.swwwitch-Updated": "2026-12-03",
     "X-com.swwwitch-README-JA": "https://github.com/swwwitch/illustrator-scripts/blob/master/readme-ja/ResetRotation.md",
     "X-com.swwwitch-README-EN": "https://github.com/swwwitch/illustrator-scripts/blob/master/readme-en/ResetRotation.md",
     "X-com.swwwitch-Source-URL": "https://github.com/swwwitch/illustrator-scripts/blob/master/jsx/transform/ResetRotation.jsx"
@@ -1962,8 +1962,9 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         var btnOK = buttonRow.rightGroup.add("button", undefined, getLabel("button.ok"), { name: "ok" });
         alignRightOnlyButtonRow(buttonRow);
 
-        dlg.layout.layout(true);
+        /* フッターは layout の前に足す（後だと場所が無く表示されない） / Add the footer before layout, or it has no room and does not show */
         addVersionFooter(dlg);
+        dlg.layout.layout(true);
         prepareDialogWindow(dlg, SCRIPT_NAME);
         if (dlg.show() !== 1) return null;
 

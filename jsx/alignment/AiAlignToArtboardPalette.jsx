@@ -10,11 +10,11 @@ Name=ガイドやアートボードのエッジに整列
 Name[en]=Align to guides or artboard edges
 Author=Masahiro Takano (@swwwitch)
 Target-App=Illustrator
-Version=1.5.2
+Version=1.5.4
 Release-Date=2026-08-23
 Tags=alignment,整列
 X-com.swwwitch-Script-Name=AiAlignToArtboardPalette
-X-com.swwwitch-Updated=2026-12-02
+X-com.swwwitch-Updated=2026-12-03
 X-com.swwwitch-README-JA=https://github.com/swwwitch/illustrator-scripts/blob/master/readme-ja/AiAlignToArtboardPalette.md
 X-com.swwwitch-README-EN=https://github.com/swwwitch/illustrator-scripts/blob/master/readme-en/AiAlignToArtboardPalette.md
 X-com.swwwitch-Article-URL=https://note.com/dtp_tranist/n/n42952a7adcb6
@@ -76,10 +76,10 @@ var SCRIPT_META = readScriptMeta();
 /* SCRIPTMETA の写し。helpers/sync-scriptmeta.py が SCRIPTMETA から書く（手で直さない）
    A copy of SCRIPTMETA written by helpers/sync-scriptmeta.py; do not edit by hand */
 var SCRIPT_META_COPY = {
-    "Version": "1.5.2",
+    "Version": "1.5.4",
     "Name": "ガイドやアートボードのエッジに整列",
     "X-com.swwwitch-Script-Name": "AiAlignToArtboardPalette",
-    "X-com.swwwitch-Updated": "2026-12-02",
+    "X-com.swwwitch-Updated": "2026-12-03",
     "X-com.swwwitch-README-JA": "https://github.com/swwwitch/illustrator-scripts/blob/master/readme-ja/AiAlignToArtboardPalette.md",
     "X-com.swwwitch-README-EN": "https://github.com/swwwitch/illustrator-scripts/blob/master/readme-en/AiAlignToArtboardPalette.md",
     "X-com.swwwitch-Article-URL": "https://note.com/dtp_tranist/n/n42952a7adcb6",
@@ -4651,9 +4651,11 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             /* 環境設定の現在値をチェックボックスに入れてから表示する（表示後だと目の前で切り替わる）
                Load the preferences before showing, so the checkboxes do not flip in front of the user */
             loadBoundsPreferences();
+            /* フッターは layout の前に足す（後だとウィンドウの大きさが決まっていて場所が無く、表示されない）
+               Add the footer before layout: added afterwards it has no room and does not show */
+            addVersionFooter(alignPalette); /* 左下にスクリプト名とバージョン / script name and version at the bottom left */
             alignPalette.layout.layout(true);
             restoreWindowLocation(alignPalette);
-            addVersionFooter(alignPalette); /* 左下にスクリプト名とバージョン / script name and version at the bottom left */
             alignPalette.show();
             refreshPaletteState();
             /* 引き継いだ設定でガイドを描き直す（前回残したガイドと入力欄の値をそろえる）
@@ -5029,9 +5031,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         }
 
         function btDrawMarginGuide(doc, workerOptions) {
-            var guideLayer, previousLayerState, artboardIndexes, artboardRect, marginArea, frameAreas, divideLines, i;
-            btRemoveGuidesByName(doc, workerOptions.guideName, workerOptions.guideLayerName);
-            btRemoveGuidesByName(doc, workerOptions.divideName, workerOptions.guideLayerName);
+            var guideLayer, previousLayerState, artboardIndexes, artboardRects, artboardRect, marginArea, frameAreas, divideLines, i;
             if (doc.artboards.length === 0) { return; }
             /* ［アートボードごと］がONなら、すべてのアートボードに描く。OFFなら作業中のアートボードだけ */
             artboardIndexes = [];
@@ -5040,6 +5040,12 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             } else {
                 artboardIndexes.push(doc.artboards.getActiveArtboardIndex());
             }
+            /* 消すのは引き直すアートボードの中のガイドだけ（ほかのアートボードに引いたガイドは残す）
+               Remove only the guides on the artboards being redrawn; guides on the other artboards stay */
+            artboardRects = [];
+            for (i = 0; i < artboardIndexes.length; i++) { artboardRects.push(doc.artboards[artboardIndexes[i]].artboardRect); }
+            btRemoveGuidesByName(doc, workerOptions.guideName, workerOptions.guideLayerName, artboardRects);
+            btRemoveGuidesByName(doc, workerOptions.divideName, workerOptions.guideLayerName, artboardRects);
             frameAreas = [];
             divideLines = [];
             for (i = 0; i < artboardIndexes.length; i++) {
@@ -5196,7 +5202,8 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             } catch (restoreLayerError) {}
         }
 
-        function btRemoveGuidesByName(doc, guideName, layerName) {
+        /* artboardRects：このアートボードのどれかに中心があるガイドだけを消す / remove only guides whose centre lies on one of these artboards */
+        function btRemoveGuidesByName(doc, guideName, layerName, artboardRects) {
             var guideLayer, previousLayerState, layerPaths, i, pathItem;
             try {
                 guideLayer = doc.layers.getByName(layerName);
@@ -5209,6 +5216,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
                 for (i = layerPaths.length - 1; i >= 0; i--) {
                     pathItem = layerPaths[i];
                     if (pathItem.name !== guideName) { continue; }
+                    if (!btIsCenterOnArtboards(pathItem, artboardRects)) { continue; }
                     try {
                         pathItem.locked = false;
                         pathItem.hidden = false;
@@ -5218,6 +5226,24 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             } finally {
                 btRestoreLayer(guideLayer, previousLayerState);
             }
+        }
+
+        /* 線の中心で判定する（分割のガイドは伸張でアートボードの外へ出るが、中心はアートボードの内側か辺の上にある）
+           Judge by the centre: division guides reach outside by the extension, but their centre stays on the artboard or its edge */
+        function btIsCenterOnArtboards(pathItem, artboardRects) {
+            var bounds, centerX, centerY, rect, i;
+            try {
+                bounds = pathItem.geometricBounds;
+            } catch (boundsError) {
+                return false;
+            }
+            centerX = (bounds[0] + bounds[2]) / 2;
+            centerY = (bounds[1] + bounds[3]) / 2;
+            for (i = 0; i < artboardRects.length; i++) {
+                rect = artboardRects[i];
+                if (centerX >= rect[0] && centerX <= rect[2] && centerY <= rect[1] && centerY >= rect[3]) { return true; }
+            }
+            return false;
         }
 
         function btAlignMovedSelection(doc, workerOptions) {
@@ -5783,7 +5809,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             btMoveToEdgeOrGuide, btRestoreJustification, btEdgeDelta, btOutsetValue, btEdgeValue, btOppositeSide, btFindGuideSnapValue, btGuideEdgeValues, btIsInsideArtboard, btIsAhead,
             btUpdateMarginGuide, btDrawMarginGuide, btMarginArea, btAddGuideRectangle, btAddGuideLines,
             btDivideLines, btPushRowLines, btPushColumnLines, btPushArtboardEdgeLines, btMakeGuide,
-            btHasMargin, btGetGuideLayer, btUnlockLayer, btRestoreLayer, btRemoveGuidesByName,
+            btHasMargin, btGetGuideLayer, btUnlockLayer, btRestoreLayer, btRemoveGuidesByName, btIsCenterOnArtboards,
             btApplyGlyphCorrection, btAlignDelta, btAlignStops, btResolveStepMargin, btIsAtAlignTarget, btHasGlyphBoundsTarget,
             btUnionBounds, btGetMeasureBounds, btGetPlainBounds, btGetClipPathBounds, btFindClipPath,
             btGetOutlineBounds, btSafeRemove,

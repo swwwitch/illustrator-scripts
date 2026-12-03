@@ -1,5 +1,13 @@
 # Change Log
 
+## 20261203
+
+### 修正
+
+- [ガイドやアートボードのエッジに整列](readme-ja/AiAlignToArtboardPalette.md) v1.5.3：左下のスクリプト名とバージョンが表示されていなかったのを修正（フッターを layout の後に足していた）
+- [ガイドやアートボードのエッジに整列](readme-ja/AiAlignToArtboardPalette.md) v1.5.4：ガイドを引き直すとき、ほかのアートボードに引いたガイドまで消していたのを修正（［アートボードごと］がオフのときは、作業中のアートボードのガイドだけを張り替える）
+- アートボードを対象に整列する常駐パレット（AiAlignToArtboardOld） v1.0.6・[パスファインダー](readme-ja/AiSmartPathfinderPalette.md) v1.1.11・[囲み罫とグリッドを一括生成](readme-ja/SmartGridMaker.md) v1.7.12・[テキスト内の日付・曜日・数値を一括で増減](readme-ja/IncrementDatesAndNumbers.md) v1.2.11・[アンカーポイントにマーカーを配置](readme-ja/AiAnchorPointMarker.md) v1.1.12・[選択全体の外接矩形をひとつの長方形に](readme-ja/BoundsToRectangle.md) v1.4.12・[隣り合うオブジェクトのアキの中央に記号を配置](readme-ja/RightMarkPlacer.md) v1.7.4・[エリア内文字ツールキット](readme-ja/AreaTypeToolkit.md) v1.7.4・[移動・複製・反転・回転を即時実行するパレット](readme-ja/QuickTransformPalette.md) v1.4.10・[選択オブジェクトの回転を水平（0°）に補正](readme-ja/ResetRotation.md) v1.4.13：同じく、左下のスクリプト名とバージョンが表示されていなかったのを修正
+
 ## 20261202
 
 ### 調整
