@@ -64,6 +64,7 @@ The record is written into each object's **tag** (`PageItem.tags`, tag name `Loc
 
 ### Change log
 
+- v1.0.11 (2026-12-03) The script name and version now appear at the bottom left of the palette; click them to open About This Script (links to the README, source code and article, and Show in Finder)
 - v1.0.10 (2026-12-02) The version, the README and other links, and the name used for saved settings now keep working even when the SCRIPTMETA block at the top is removed for redistribution (shared part updated)
 - v1.0.9 (2026-10-10) Fixed the palette operating on another version's document when several Illustrator versions are running
 - v1.0.8 (2026-10-10) Option-click (Alt-click) on Unlock All now unlocks everything in the document, including objects not in the history

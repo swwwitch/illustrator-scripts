@@ -2,6 +2,10 @@
 
 ## 20261203
 
+### 調整
+
+- [ロックしたオブジェクトを履歴に残して戻す](readme-ja/LockHistoryPalette.md) v1.0.11：共通部品 VersionFooter（と UITheme）を入れて、パレットの左下にスクリプト名とバージョンを表示（クリックで［このスクリプトについて］）
+
 ### 修正
 
 - [ガイドやアートボードのエッジに整列](readme-ja/AiAlignToArtboardPalette.md) v1.5.3：左下のスクリプト名とバージョンが表示されていなかったのを修正（フッターを layout の後に足していた）
