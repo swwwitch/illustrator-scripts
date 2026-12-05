@@ -10,7 +10,7 @@ Name=行頭に箇条書き記号・連番を付ける
 Name[en]=Add Bullets and Numbers to Line Heads
 Author=Masahiro Takano (@swwwitch)
 Target-App=Illustrator
-Version=1.4.14
+Version=1.4.15
 Release-Date=2026-05-30
 Tags=text,テキスト
 X-com.swwwitch-Script-Name=AddBulletsAndNumbers
@@ -74,7 +74,7 @@ var SCRIPT_META = readScriptMeta();
 /* SCRIPTMETA の写し。helpers/sync-scriptmeta.py が SCRIPTMETA から書く（手で直さない）
    A copy of SCRIPTMETA written by helpers/sync-scriptmeta.py; do not edit by hand */
 var SCRIPT_META_COPY = {
-    "Version": "1.4.14",
+    "Version": "1.4.15",
     "Name": "行頭に箇条書き記号・連番を付ける",
     "X-com.swwwitch-Script-Name": "AddBulletsAndNumbers",
     "X-com.swwwitch-Updated": "2026-12-05",
@@ -128,6 +128,9 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         { mark: "◇", scale: 90 }
     ];
 
+    // リストの種類（ラジオの並び順）/ List types, in the order of their radios
+    var LIST_TYPE_IDS = ["bullet", "numbered", "none"];
+
     // 区切り文字の候補（空文字＝なし。コロンは全角「：」）/ Delimiter candidates (empty = none; colon is full-width "：")
     var DELIMITERS = ["", ".", "：", "|"];
 
@@ -135,15 +138,15 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     var TAB_STOP_RATIO_1 = 1.2;          // 箇条書き・丸数字の1つ目／本文（1ストップ）/ bullet & circled: 1st stop / body (single stop)
     var NUMBERED_TAB_STOP_RATIO_1 = 1.5; // 数字の1つ目（番号列）/ numbers 1st stop (number column)
     var ALPHA_TAB_STOP_RATIO_1 = 1.0;    // ABC の1つ目（マーカー列）/ ABC 1st stop (marker column)
-    var NUMBERED_TAB_STOP_RATIO_2 = 2.0; // 番号リストの2つ目（本文）/ numbered 2nd stop (text)
+    var NUMBERED_TAB_STOP_RATIO_2 = 2.0; // 番号付きリストの2つ目（本文）/ numbered 2nd stop (text)
 
     // 行揃えボタンの選択肢（左から並ぶ順）/ Justification buttons, in the order they appear
     var JUSTIFY_OPTIONS = [
-        { id: "left", labelKey: "justify.left" },
-        { id: "center", labelKey: "justify.center" },
-        { id: "right", labelKey: "justify.right" },
-        { id: "justifyLeft", labelKey: "justify.justifyLeft" },
-        { id: "justifyAll", labelKey: "justify.justifyAll" }
+        { id: "left", labelKey: "justifyButton.left" },
+        { id: "center", labelKey: "justifyButton.center" },
+        { id: "right", labelKey: "justifyButton.right" },
+        { id: "justifyLeft", labelKey: "justifyButton.justifyLeft" },
+        { id: "justifyAll", labelKey: "justifyButton.justifyAll" }
     ];
 
     // 和文フォント判定のキーワード（フォント数ぶん走査するため、呼び出しごとに作り直さない）
@@ -260,9 +263,9 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     var FONT_DROPDOWN_WIDTH = 170;           /* フォント・スタイルのポップアップの幅 / font family & style popup width */
     var SWATCH_SIZE = 20;                    /* カラースウォッチの一辺 / color swatch size */
     var JUSTIFY_BUTTON_SIZE = 26;            /* 行揃えボタンの一辺 / justification button size */
-    var PREVIEW_LIST_SIZE = [250, 350];      /* 行一覧の大きさ [幅,高さ]（高さは約20pxで1行） / preview list size (about 20px per row) */
-    var PREVIEW_LIST_NUMBER_COL = 40;        /* 行一覧の行番号カラム幅 / row-number column width */
-    var PREVIEW_LIST_FONT_SIZE = 14;         /* 行一覧の文字サイズ / preview list font size */
+    var LINE_LIST_SIZE = [250, 350];         /* 行一覧の大きさ [幅,高さ]（高さは約20pxで1行） / line list size (about 20px per row) */
+    var LINE_LIST_NUMBER_COLUMN_WIDTH = 40;  /* 行一覧の行番号カラム幅 / row-number column width */
+    var LINE_LIST_FONT_SIZE = 14;            /* 行一覧の文字サイズ / line list font size */
 
     /**
      * 縦積みカラムの共通レイアウトを設定する
@@ -1954,16 +1957,30 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
 
     var LABELS = {
         dialog: {
-            title: { ja: "箇条書き・番号リスト", en: "Add Bullets and Numbers" }
+            title: { ja: "箇条書き・番号付きリスト", en: "Add Bullets and Numbers" }
         },
         panel: {
             listType: { ja: "リストの種類", en: "List Type" },
             bulletStyle: { ja: "箇条書き記号", en: "Bullet Symbol" },
             numberStyle: { ja: "番号スタイル", en: "Number Style" },
+            delimiter: { ja: "区切り文字", en: "Delimiter" },
             position: { ja: "位置（タブストップ）", en: "Position (Tab Stops)" },
-            format: { ja: "マーカーの書式", en: "Marker Format" },
-            sortElements: { ja: "行の並べ替え", en: "Reorder Lines" },
+            markerFormat: { ja: "マーカーの書式", en: "Marker Format" },
+            reorderLines: { ja: "行の並べ替え", en: "Reorder Lines" },
             paragraph: { ja: "段落設定", en: "Paragraph Settings" }
+        },
+        radio: {
+            bullet: { ja: "箇条書き", en: "Bullets" },
+            numbered: { ja: "番号付きリスト", en: "Numbered List" },
+            none: { ja: "なし", en: "None" },
+            numberStyleNumber: { ja: "数字", en: "Numbers" },
+            circledWhite: { ja: "白丸数字", en: "Circled (white)" },
+            circledBlack: { ja: "黒丸数字", en: "Circled (black)" },
+            upperAlpha: { ja: "ABC", en: "ABC" },
+            delimiterNone: { ja: "なし", en: "None" },
+            tabAlignLeft: { ja: "左", en: "Left" },
+            tabAlignCenter: { ja: "中央", en: "Center" },
+            tabAlignRight: { ja: "右", en: "Right" }
         },
         checkbox: {
             jpOnly: { ja: "和文フォントのみ", en: "Japanese fonts only" },
@@ -1971,27 +1988,9 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             hanging: { ja: "折り返し位置を揃える（ハンギング）", en: "Align wrapped lines (hanging indent)" },
             resetPerFrame: { ja: "フレームごとにリセット", en: "Restart each frame" }
         },
-        delimiter: {
-            label: { ja: "区切り文字", en: "Delimiter" },
-            none: { ja: "なし", en: "None" }
-        },
-        header: {
+        listColumn: {
             number: { ja: "#", en: "#" },
             text: { ja: "テキスト", en: "Text" }
-        },
-        reorder: {
-            top: { ja: "先頭へ", en: "Top" },
-            up: { ja: "上へ", en: "Up" },
-            down: { ja: "下へ", en: "Down" },
-            bottom: { ja: "末尾へ", en: "Bottom" },
-            sortByName: { ja: "名前順", en: "By Name" },
-            sortByValue: { ja: "数値順", en: "By Number" },
-            sortByValueDesc: { ja: "数値順（逆）", en: "By Number ↓" }
-        },
-        numberStyle: {
-            number: { ja: "数字", en: "Numbers" },
-            circledWhite: { ja: "白丸数字", en: "Circled (white)" },
-            circledBlack: { ja: "黒丸数字", en: "Circled (black)" }
         },
         fieldLabel: {
             tabStop1: { ja: "マーカー", en: "Marker" },
@@ -2000,35 +1999,33 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             fontStyle: { ja: "スタイル", en: "Style" },
             scale: { ja: "比率", en: "Scale" },
             baselineShift: { ja: "ベースライン", en: "Baseline" },
+            markerColor: { ja: "記号／番号", en: "Marker/Number" },
+            delimiterColor: { ja: "区切り文字", en: "Delimiter" },
             leading: { ja: "行送り", en: "Leading" },
             spaceBefore: { ja: "段落前のアキ", en: "Space Before" },
             spaceAfter: { ja: "段落後のアキ", en: "Space After" },
             leftIndent: { ja: "インデント", en: "Indent" },
             justify: { ja: "行揃え", en: "Justification" },
-            markerColor: { ja: "記号／番号", en: "Marker/Number" },
             startNumber: { ja: "開始番号", en: "Start No." }
         },
-        radio: {
-            bullet: { ja: "箇条書き", en: "Bullets" },
-            numbered: { ja: "番号リスト", en: "Numbered List" },
-            none: { ja: "なし", en: "None" }
+        button: {
+            cancel: { ja: "キャンセル", en: "Cancel" },
+            showHidden: { ja: "制御文字を表示", en: "Show Hidden Characters" },
+            reset: { ja: "リセット", en: "Reset" },
+            moveTop: { ja: "先頭へ", en: "Top" },
+            moveUp: { ja: "上へ", en: "Up" },
+            moveDown: { ja: "下へ", en: "Down" },
+            moveBottom: { ja: "末尾へ", en: "Bottom" },
+            sortByName: { ja: "名前順", en: "By Name" },
+            sortByValue: { ja: "数値順", en: "By Number" },
+            sortByValueDesc: { ja: "数値順（逆）", en: "By Number ↓" }
         },
-        justify: {
+        justifyButton: {
             left: { ja: "左揃え", en: "Left" },
             center: { ja: "中央揃え", en: "Center" },
             right: { ja: "右揃え", en: "Right" },
             justifyLeft: { ja: "均等配置（最終行左揃え）", en: "Justify (last line left)" },
             justifyAll: { ja: "両端揃え", en: "Justify all" }
-        },
-        tabAlign: {
-            left: { ja: "左", en: "Left" },
-            center: { ja: "中央", en: "Center" },
-            right: { ja: "右", en: "Right" }
-        },
-        button: {
-            cancel: { ja: "キャンセル", en: "Cancel" },
-            showHidden: { ja: "制御文字を表示", en: "Show Hidden Characters" },
-            reset: { ja: "リセット", en: "Reset" }
         },
         tooltip: {
             stepUp: {
@@ -2053,13 +2050,17 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
                 ja: "①〜⑳の範囲外は素の数字になります。",
                 en: "Numbers outside 1-20 fall back to plain digits."
             },
+            upperAlpha: {
+                ja: "A〜Z の範囲外（27番目以降）は素の数字になります。",
+                en: "Items past Z (the 27th and later) fall back to plain digits."
+            },
             tabStop1: {
-                ja: "箇条書き記号・丸数字では本文開始位置、数字／ABCでは番号を置く位置です。",
-                en: "For bullets and circled numbers, this is where the body starts; for numbers / ABC, this is where the marker is placed."
+                ja: "数字／ABC の番号を置く位置です。揃え方は下の［左］［中央］［右］で選びます。箇条書き・丸数字では使いません。",
+                en: "Where the number is placed for number / ABC lists; choose its alignment below. Not used for bullets or circled numbers."
             },
             tabStop2: {
-                ja: "本文の開始位置です。数字／ABC の番号リストで使用します。",
-                en: "Where the body text starts. Used for number / ABC lists."
+                ja: "本文の開始位置です（「なし」以外のすべての種類で使います）。「折り返し位置を揃える」がオンのときはインデントと同じ値になります。",
+                en: "Where the body text starts (used by every type except None). While wrapped lines are aligned, it follows the indent."
             },
             tabAlign: {
                 ja: "数字／ABC のマーカー位置での揃え方です。箇条書きと丸数字では使用しません。",
@@ -2136,21 +2137,28 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             resetPerFrame: {
                 ja: "複数フレーム選択時、フレームごとに開始番号から振り直します",
                 en: "With multiple frames selected, restart from the start number in each frame"
+            },
+            lineList: {
+                ja: "マーカーを除いた本文の一覧です。行を選んで下のボタンで並べ替えます（shift／command＋クリックで複数選択）。キャンセルすると元の並びに戻ります。",
+                en: "The body text without markers. Select lines and reorder them with the buttons below (Shift/Command-click for several). Cancel restores the original order."
+            },
+            sortByName: {
+                ja: "すべての行を本文の文字順に並べ替えます",
+                en: "Sort every line by its body text"
+            },
+            sortByValue: {
+                ja: "本文に含まれる最初の数値の小さい順に並べ替えます。数値のない行は末尾へ移ります。",
+                en: "Sort by the first number in each line, smallest first. Lines without a number go to the end."
+            },
+            sortByValueDesc: {
+                ja: "本文に含まれる最初の数値の大きい順に並べ替えます。数値のない行は末尾へ移ります。",
+                en: "Sort by the first number in each line, largest first. Lines without a number go to the end."
             }
         },
         alert: {
-            noDoc: {
-                ja: "ドキュメントが開かれていません。",
-                en: "No document open."
-            },
-            noSelection: {
-                ja: "テキストオブジェクトを選択してください。",
-                en: "Please select text objects."
-            },
-            noTextFrame: {
-                ja: "テキストフレームを選択してください。",
-                en: "Please select text frames."
-            },
+            noDoc: { ja: "ドキュメントが開かれていません。", en: "No document open." },
+            noSelection: { ja: "テキストオブジェクトを選択してください。", en: "Please select text objects." },
+            noTextFrame: { ja: "テキストフレームを選択してください。", en: "Please select text frames." },
             circledLimit: {
                 ja: "丸数字は20までです。21番目以降は素の数字になります。",
                 en: "Circled numbers support up to 20; the 21st and later become plain numbers."
@@ -2757,13 +2765,13 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     // =========================================
 
     /**
-     * 選択の中で最初に見つかったテキストフレームを返す
-     * @param {Array<TextFrame>} selection - 対象のテキストフレーム配列
+     * テキストフレームの配列から最初のテキストフレームを返す
+     * @param {Array<TextFrame>} textFrames - 対象のテキストフレーム配列
      * @returns {TextFrame|null} 先頭のテキストフレーム（なければ null）
      */
-    function firstTextFrame(selection) {
-        for (var i = 0; i < selection.length; i++) {
-            if (selection[i].typename === "TextFrame") return selection[i];
+    function firstTextFrame(textFrames) {
+        for (var i = 0; i < textFrames.length; i++) {
+            if (textFrames[i].typename === "TextFrame") return textFrames[i];
         }
         return null;
     }
@@ -3243,6 +3251,35 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     var BULLET_MARKER_PATTERN = /^[\t 　]*(?:[・･·•◦●○◎□■◆◇✓]|-(?=[\t 　])|\d+\.(?!\d))[\t 　]*/;
 
     // =========================================
+    // 控えを取る属性 / Attributes kept in the snapshot
+    // =========================================
+
+    /* 段落の書式。戻す順に並べる（行送りの代入は自動行送りを解除するため、autoLeading は行送りの後）
+       Paragraph format, in restore order (assigning leading turns auto-leading off, so autoLeading comes after it) */
+    var PARAGRAPH_FORMAT_ATTRIBUTES = [
+        { group: "characterAttributes", name: "leading" },
+        { group: "paragraphAttributes", name: "autoLeadingAmount" },
+        { group: "characterAttributes", name: "autoLeading" },
+        { group: "paragraphAttributes", name: "justification" },
+        { group: "paragraphAttributes", name: "spaceBefore" },
+        { group: "paragraphAttributes", name: "spaceAfter" },
+        { group: "paragraphAttributes", name: "leftIndent" },
+        { group: "paragraphAttributes", name: "firstLineIndent" }
+    ];
+
+    /* 1文字ずつ控える文字属性 / Character attributes kept per character */
+    var CHARACTER_SNAPSHOT_ATTRIBUTES = ["textFont", "size", "horizontalScale", "verticalScale", "baselineShift", "tracking", "fillColor"];
+
+    /* 段落の書式（paragraphFormat のキー → 段落属性）。null の項目は変更しない
+       Paragraph format keys mapped to paragraph attributes; null entries are left unchanged */
+    var PARAGRAPH_FORMAT_SETTERS = [
+        { key: "spaceBeforePt", name: "spaceBefore" },
+        { key: "spaceAfterPt", name: "spaceAfter" },
+        { key: "leftIndentPt", name: "leftIndent" },
+        { key: "firstLineIndentPt", name: "firstLineIndent" }
+    ];
+
+    // =========================================
     // メイン処理 / Main
     // =========================================
 
@@ -3254,10 +3291,11 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
      */
     function main() {
         if (app.documents.length === 0) { alert(getLabel('alert.noDoc')); return; }
-        if (app.selection.length === 0) { alert(getLabel('alert.noSelection')); return; }
+        var currentSelection = app.activeDocument.selection;
+        if (currentSelection.length === 0) { alert(getLabel('alert.noSelection')); return; }
 
         // 選択（グループ内含む）からテキストフレームを収集 / Gather text frames from the selection (groups included)
-        var targetSelection = collectSelectionTextFrames(app.selection, { textRangeToFrame: false });
+        var targetSelection = collectSelectionTextFrames(currentSelection, { textRangeToFrame: false });
         if (targetSelection.length === 0) {
             alert(getLabel('alert.noTextFrame'));
             return;
@@ -3266,10 +3304,8 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         // 複数選択時は「上から下、同じ高さなら左から右」に並べ替えて連番が見た目順になるように
         // For multiple frames, order top→bottom (then left→right) so numbering matches visual order
         targetSelection = sortByStringKeys(targetSelection, function (frame) {
-            var frameTop = 0, frameLeft = 0;
-            try { frameTop = frame.top; frameLeft = frame.left; } catch (e) { }
             // Illustrator は上ほど top が大きいので、符号を反転して昇順に並べる / higher = larger top, so negate it for ascending order
-            return numberSortKey(-frameTop) + SORT_KEY_SEPARATOR + numberSortKey(frameLeft);
+            return numberSortKey(-frame.top) + SORT_KEY_SEPARATOR + numberSortKey(frame.left);
         });
 
         // Illustrator の箇条書き・番号付きリストは本文の記号にしてから扱う（現在の状態の推定と、記号の付け替えのため）
@@ -3316,7 +3352,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             if (!backupFrame) continue;
             // 本文が変わらなければリストではなかったので、控えは要らない / unchanged text means there was no list, so drop the backup
             if (textFrame.contents === contentsBefore) {
-                try { backupFrame.remove(); } catch (eRemove) { }
+                backupFrame.remove();
             } else {
                 backups.push({ frame: textFrame, backup: backupFrame });
             }
@@ -3350,10 +3386,10 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
      * @returns {void}
      */
     function restoreListStyleBackups(backups) {
+        // 途中のエラーのあとにも呼ばれるため、1件の失敗で残りを止めない / also runs after an error, so one failure must not stop the rest
         for (var i = 0; i < backups.length; i++) {
-            var wasSelected = false;
-            try { wasSelected = backups[i].frame.selected; } catch (eSelected) { }
             try {
+                var wasSelected = backups[i].frame.selected;
                 backups[i].backup.hidden = false;
                 backups[i].frame.remove();
                 if (wasSelected) backups[i].backup.selected = true;
@@ -3368,7 +3404,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
      */
     function discardListStyleBackups(backups) {
         for (var i = 0; i < backups.length; i++) {
-            try { backups[i].backup.remove(); } catch (e) { }
+            backups[i].backup.remove();
         }
     }
 
@@ -3383,27 +3419,20 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
      * @returns {CMYKColor|RGBColor} 生成した黒
      */
     function makeDocumentBlack() {
-        try {
-            if (app.documents.length && app.activeDocument.documentColorSpace === DocumentColorSpace.CMYK) {
-                var cmykBlack = new CMYKColor(); cmykBlack.cyan = 0; cmykBlack.magenta = 0; cmykBlack.yellow = 0; cmykBlack.black = 100; return cmykBlack;
-            }
-        } catch (e) { }
-        var rgbBlack = new RGBColor(); rgbBlack.red = 0; rgbBlack.green = 0; rgbBlack.blue = 0; return rgbBlack;
+        if (app.documents.length && app.activeDocument.documentColorSpace === DocumentColorSpace.CMYK) {
+            return pickerStringToAiColor(formatCmykString(0, 0, 0, 100));
+        }
+        return pickerStringToAiColor("000000");
     }
 
     /**
      * 先頭テキストフレームの塗り色を取得する（取得できなければ黒）
-     * @param {Array<TextFrame>} selection - 対象のテキストフレーム配列
+     * @param {Array<TextFrame>} textFrames - 対象のテキストフレーム配列
      * @returns {CMYKColor|RGBColor|GrayColor} 基準となる塗り色
      */
-    function getBaseFillColor(selection) {
-        var frame = firstTextFrame(selection);
-        if (frame) {
-            try {
-                var fillColor = frame.textRange.characterAttributes.fillColor;
-                if (fillColor && fillColor.typename && fillColor.typename !== "NoColor") return fillColor;
-            } catch (e) { }
-        }
+    function getBaseFillColor(textFrames) {
+        var fillColor = readFirstFrameAttribute(textFrames, "characterAttributes", "fillColor");
+        if (fillColor && fillColor.typename && fillColor.typename !== "NoColor") return fillColor;
         return makeDocumentBlack();
     }
 
@@ -3490,14 +3519,12 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     /**
      * Illustratorのカラーをカラー文字列へ変換する
      * @param {CMYKColor|RGBColor|GrayColor} aiColor - 変換元のカラー
-     * @returns {string} "RRGGBB" または "cmyk:C,M,Y,K" 形式の文字列（変換できなければ黒）
+     * @returns {string} "RRGGBB" または "cmyk:C,M,Y,K" 形式の文字列（それ以外の種類は黒）
      */
     function aiColorToPickerString(aiColor) {
-        try {
-            if (aiColor.typename === "RGBColor") return rgbToHex(aiColor.red, aiColor.green, aiColor.blue);
-            if (aiColor.typename === "CMYKColor") return formatCmykString(aiColor.cyan, aiColor.magenta, aiColor.yellow, aiColor.black);
-            if (aiColor.typename === "GrayColor") return formatCmykString(0, 0, 0, aiColor.gray);
-        } catch (e) { }
+        if (aiColor.typename === "RGBColor") return rgbToHex(aiColor.red, aiColor.green, aiColor.blue);
+        if (aiColor.typename === "CMYKColor") return formatCmykString(aiColor.cyan, aiColor.magenta, aiColor.yellow, aiColor.black);
+        if (aiColor.typename === "GrayColor") return formatCmykString(0, 0, 0, aiColor.gray);
         return "000000";
     }
 
@@ -3525,11 +3552,9 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
      * @returns {{r: number, g: number, b: number}} RGBの各成分（0〜255）
      */
     function aiColorToDisplayRgb(aiColor) {
-        try {
-            if (aiColor.typename === "RGBColor") return { r: aiColor.red, g: aiColor.green, b: aiColor.blue };
-            if (aiColor.typename === "CMYKColor") return cmykToRgbApprox(aiColor.cyan, aiColor.magenta, aiColor.yellow, aiColor.black);
-            if (aiColor.typename === "GrayColor") return cmykToRgbApprox(0, 0, 0, aiColor.gray);
-        } catch (e) { }
+        if (aiColor.typename === "RGBColor") return { r: aiColor.red, g: aiColor.green, b: aiColor.blue };
+        if (aiColor.typename === "CMYKColor") return cmykToRgbApprox(aiColor.cyan, aiColor.magenta, aiColor.yellow, aiColor.black);
+        if (aiColor.typename === "GrayColor") return cmykToRgbApprox(0, 0, 0, aiColor.gray);
         return { r: 255, g: 255, b: 255 };
     }
 
@@ -3573,30 +3598,19 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     }
 
     /**
-     * 自作描画のコントロールを描き直す（色の変更を画面へ反映）
-     * @param {Group} control - onDraw を持つコントロール
+     * onDraw で描くコントロールを描き直す（色や選択状態の変更を画面へ反映）
+     * @param {Group|Button} control - onDraw を持つコントロール
      * @returns {void}
      */
-    function redrawSwatch(control) {
-        try { control.hide(); control.show(); } catch (e) { }
+    function redrawCustomDrawnControl(control) {
+        control.hide();
+        control.show();
     }
 
     // =========================================
     // 行揃えボタンの描画 / Justification button icons
     // =========================================
     // UnifiedTypePalette.jsx の実装を流用 / Ported from UnifiedTypePalette.jsx
-
-    /**
-     * IllustratorのUIが明るいテーマかどうかを判定する
-     * @returns {boolean} 明るいテーマなら true
-     */
-    function isLightUI() {
-        try {
-            return app.preferences.getRealPreference("uiBrightness") > 0.5;
-        } catch (e) {
-            return false;
-        }
-    }
 
     /**
      * テーマと選択状態に応じたボタンの配色を返す
@@ -3640,10 +3654,10 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
      * @returns {number} 行の開始X座標
      */
     function getJustifyLineX(justifyId, buttonWidth, lineWidth) {
-        var margin = 5;
-        if (justifyId === "right") return buttonWidth - margin - lineWidth;
+        var iconMargin = 5;
+        if (justifyId === "right") return buttonWidth - iconMargin - lineWidth;
         if (justifyId === "center") return Math.round((buttonWidth - lineWidth) / 2);
-        return margin;
+        return iconMargin;
     }
 
     /**
@@ -3657,20 +3671,19 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         var graphics = button.graphics;
         var buttonWidth = button.size[0];
         var buttonHeight = button.size[1];
-        var colors = getJustifyColors(isLight, isActive);
+        var iconColors = getJustifyColors(isLight, isActive);
 
-        try {
+        // 描くたびにパスを作り直す（前のパスに足されると塗りが線画になる）/ Start a fresh path each time; appending to the previous one turns the fill into an outline
+        graphics.newPath();
+        graphics.rectPath(0, 0, buttonWidth, buttonHeight);
+        graphics.fillPath(graphics.newBrush(graphics.BrushType.SOLID_COLOR, iconColors.bg));
+        if (iconColors.border) {
+            graphics.newPath();
             graphics.rectPath(0, 0, buttonWidth, buttonHeight);
-            graphics.fillPath(graphics.newBrush(graphics.BrushType.SOLID_COLOR, colors.bg));
-            if (colors.border) {
-                graphics.rectPath(0, 0, buttonWidth, buttonHeight);
-                graphics.strokePath(graphics.newPen(graphics.PenType.SOLID_COLOR, colors.border, 1));
-            }
-        } catch (eFill) {
-            try { graphics.drawOSControl(); } catch (eOS) { }
+            graphics.strokePath(graphics.newPen(graphics.PenType.SOLID_COLOR, iconColors.border, 1));
         }
 
-        var pen = graphics.newPen(graphics.PenType.SOLID_COLOR, colors.line, 1.2);
+        var linePen = graphics.newPen(graphics.PenType.SOLID_COLOR, iconColors.line, 1.2);
         var rowYs = [7, 11, 15, 19];
         var lineWidths = getJustifyLineWidths(button.justifyId, 15, 10);
         for (var i = 0; i < rowYs.length; i++) {
@@ -3678,7 +3691,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             graphics.newPath();
             graphics.moveTo(lineStartX, rowYs[i]);
             graphics.lineTo(lineStartX + lineWidths[i], rowYs[i]);
-            graphics.strokePath(pen);
+            graphics.strokePath(linePen);
         }
     }
 
@@ -3698,15 +3711,12 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     /**
      * テキストの種類に応じた既定の行揃えIDを求める
      * ポイント文字は左揃え、エリア内文字は均等配置（最終行左揃え）
-     * @param {Array<TextFrame>} selection - 対象のテキストフレーム配列
+     * @param {Array<TextFrame>} textFrames - 対象のテキストフレーム配列
      * @returns {string} 行揃えのID
      */
-    function defaultJustifyId(selection) {
-        var frame = firstTextFrame(selection);
-        try {
-            if (frame && frame.kind === TextType.AREATEXT) return "justifyLeft";
-        } catch (e) { }
-        return "left";
+    function defaultJustifyId(textFrames) {
+        var frame = firstTextFrame(textFrames);
+        return (frame && getTextFrameKindKey(frame) === "area") ? "justifyLeft" : "left";
     }
 
     // =========================================
@@ -3732,8 +3742,8 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
      * @returns {{type: string, bulletIndex: number, numberStyle: string, delimiterIndex: number}} 推定した初期状態
      */
     function detectCurrentListState(frameSnapshots) {
-        var state = { type: "bullet", bulletIndex: 0, numberStyle: "number", delimiterIndex: 1 };
-        if (!frameSnapshots || frameSnapshots.length === 0) return state;
+        var detectedState = { type: "bullet", bulletIndex: 0, numberStyle: "number", delimiterIndex: 1 };
+        if (!frameSnapshots || frameSnapshots.length === 0) return detectedState;
 
         // 先頭フレームの最初の空でない行のマーカー / the marker of the first non-empty line in the first frame
         var firstSnapshot = frameSnapshots[0];
@@ -3744,31 +3754,461 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             markerText = line.substring(0, firstSnapshot.markerLengths[lineIndex]).replace(/[\t 　]/g, "");
             break;
         }
-        if (!markerText) return state; // マーカーなし・空のフレームは既定 / no marker → default
+        if (!markerText) return detectedState; // マーカーなし・空のフレームは既定 / no marker → default
 
         // 丸数字 / circled
-        if (/^[①-⑳]$/.test(markerText)) { state.type = "numbered"; state.numberStyle = "circledWhite"; state.delimiterIndex = 0; return state; }
-        if (/^(?:[❶-❿]|[⓫-⓴])$/.test(markerText)) { state.type = "numbered"; state.numberStyle = "circledBlack"; state.delimiterIndex = 0; return state; }
+        if (/^[①-⑳]$/.test(markerText)) { detectedState.type = "numbered"; detectedState.numberStyle = "circledWhite"; detectedState.delimiterIndex = 0; return detectedState; }
+        if (/^(?:[❶-❿]|[⓫-⓴])$/.test(markerText)) { detectedState.type = "numbered"; detectedState.numberStyle = "circledBlack"; detectedState.delimiterIndex = 0; return detectedState; }
 
         // 数字 / ABC（abc は廃止したので ABC として続きを編集する）/ number / ABC (lowercase was dropped; continue as ABC)
         var numberedMatch = markerText.match(/^([A-Za-z]|\d+)([.:：|]?)$/);
         if (numberedMatch) {
-            state.type = "numbered";
-            state.numberStyle = /^\d+$/.test(numberedMatch[1]) ? "number" : "upperAlpha";
-            state.delimiterIndex = findDelimiterIndex(numberedMatch[2]);
-            return state;
+            detectedState.type = "numbered";
+            detectedState.numberStyle = /^\d+$/.test(numberedMatch[1]) ? "number" : "upperAlpha";
+            detectedState.delimiterIndex = findDelimiterIndex(numberedMatch[2]);
+            return detectedState;
         }
 
         // 箇条書き記号 / bullet glyph
         for (var i = 0; i < BULLET_SYMBOLS.length; i++) {
             if (markerText === BULLET_SYMBOLS[i].mark) {
-                state.type = "bullet";
-                state.bulletIndex = i;
-                return state;
+                detectedState.type = "bullet";
+                detectedState.bulletIndex = i;
+                return detectedState;
             }
         }
 
-        return state; // 未検出は既定（箇条書き・先頭記号）/ undetected → default (bullet, first glyph)
+        return detectedState; // 未検出は既定（箇条書き・先頭記号）/ undetected → default (bullet, first glyph)
+    }
+
+    // =========================================
+    // ダイアログの部品 / Dialog parts
+    // =========================================
+    // パネルごとに組み立てて部品を返す（動きの配線は showDialog() が行う）
+    // Each builder lays out one panel and returns its controls; showDialog() wires up the behavior
+
+    /**
+     * ポイント値を単位の値へ換算し、小数第1位で丸める
+     * @param {number} valuePt - ポイント値
+     * @param {{pointsPerUnit: number}} unit - getUnitInfo() の戻り値
+     * @returns {number} 単位の値
+     */
+    function roundedUnitValue(valuePt, unit) {
+        return Math.round(ptToUnit(valuePt, unit) * 10) / 10;
+    }
+
+    /**
+     * ラジオボタンの配列から、選択されているものの位置を返す
+     * @param {Array<RadioButton>} radios - 対象のラジオボタン
+     * @returns {number} 選択位置（未選択なら0）
+     */
+    function selectedIndexOf(radios) {
+        for (var i = 0; i < radios.length; i++) {
+            if (radios[i].value) return i;
+        }
+        return 0;
+    }
+
+    /**
+     * ラジオボタンの配列から、指定位置だけを選択状態にする
+     * @param {Array<RadioButton>} radios - 対象のラジオボタン
+     * @param {number} index - 選択する位置
+     * @returns {void}
+     */
+    function selectRadioAt(radios, index) {
+        if (index == null || index < 0 || index >= radios.length) return;
+        for (var i = 0; i < radios.length; i++) radios[i].value = (i === index);
+    }
+
+    /**
+     * 配列の中で値が最初に現れる位置を返す（ExtendScript の Array には indexOf が無い）
+     * @param {Array} candidates - 対象の配列
+     * @param {*} value - 探す値
+     * @returns {number} 位置（無ければ -1）
+     */
+    function indexInArray(candidates, value) {
+        for (var i = 0; i < candidates.length; i++) {
+            if (candidates[i] === value) return i;
+        }
+        return -1;
+    }
+
+    /**
+     * ラジオボタンの配列のうち、指定したものだけを選択状態にする（別々のグループにあるラジオの排他用）
+     * @param {Array<RadioButton>} radios - 対象のラジオボタン
+     * @param {RadioButton} selectedRadio - 選択状態にするラジオボタン
+     * @returns {void}
+     */
+    function selectOnlyRadio(radios, selectedRadio) {
+        for (var i = 0; i < radios.length; i++) radios[i].value = (radios[i] === selectedRadio);
+    }
+
+    /**
+     * 本文中の最初の数値を取り出す（小数・マイナス可）
+     * @param {string} text - 対象の本文
+     * @returns {number|null} 見つかった数値（なければ null）
+     */
+    function extractFirstNumber(text) {
+        var numberMatch = String(text).match(/-?\d+(?:\.\d+)?/);
+        return numberMatch ? parseFloat(numberMatch[0]) : null;
+    }
+
+    /**
+     * リストの種類パネルを追加する（ラジオは横並びで中央）
+     * @param {Group} parent - 追加先
+     * @returns {{panel: Panel, bulletRadio: RadioButton, numberedRadio: RadioButton, noneRadio: RadioButton}} 部品
+     */
+    function addListTypePanel(parent) {
+        var listTypePanel = addPanel(parent, getLabel('panel.listType'), DENSE_SPACING);
+        var listTypeRow = listTypePanel.add("group");
+        setupRow(listTypeRow, "center", COLUMN_SPACING);
+        var bulletRadio = listTypeRow.add("radiobutton", undefined, getLabel('radio.bullet'));
+        var numberedRadio = listTypeRow.add("radiobutton", undefined, getLabel('radio.numbered'));
+        var noneRadio = listTypeRow.add("radiobutton", undefined, getLabel('radio.none'));
+        bulletRadio.value = true;
+        return { panel: listTypePanel, bulletRadio: bulletRadio, numberedRadio: numberedRadio, noneRadio: noneRadio };
+    }
+
+    /**
+     * 箇条書き記号パネルを追加する（記号の候補をラジオで縦に並べる）
+     * @param {Group} parent - 追加先
+     * @returns {{panel: Panel, radios: RadioButton[]}} 部品（radios は BULLET_SYMBOLS の順）
+     */
+    function addBulletStylePanel(parent) {
+        var bulletStylePanel = addPanel(parent, getLabel('panel.bulletStyle'), DENSE_SPACING);
+        var bulletRadios = [];
+        for (var symbolIndex = 0; symbolIndex < BULLET_SYMBOLS.length; symbolIndex++) {
+            bulletRadios.push(bulletStylePanel.add("radiobutton", undefined, BULLET_SYMBOLS[symbolIndex].mark));
+        }
+        bulletRadios[0].value = true;
+        return { panel: bulletStylePanel, radios: bulletRadios };
+    }
+
+    /**
+     * 番号スタイルパネルを追加する（数字＋ゼロ埋め、丸数字、ABC、開始番号、フレームごとにリセット）
+     * 「数字」は別の行にあるので、番号スタイルのラジオの排他は呼び出し側で管理する
+     * @param {Group} parent - 追加先
+     * @returns {object} 部品（numberRadio / zeroPadCheckbox / circledWhiteRadio / circledBlackRadio / upperAlphaRadio / startNumberInput / resetPerFrameCheckbox）
+     */
+    function addNumberStylePanel(parent) {
+        var numberStylePanel = addPanel(parent, getLabel('panel.numberStyle'), DENSE_SPACING);
+        numberStylePanel.alignChildren = ["left", "top"];
+
+        // 「数字」とゼロ埋めを横並び（ゼロ埋めは数字スタイルのみ有効）/ "Numbers" + zero padding in a row (zero pad only for the numbers style)
+        var numberStyleNumberRow = numberStylePanel.add("group");
+        setupRow(numberStyleNumberRow, "left", DENSE_SPACING);
+        var numberRadio = numberStyleNumberRow.add("radiobutton", undefined, getLabel('radio.numberStyleNumber'));
+        var zeroPadCheckbox = numberStyleNumberRow.add("checkbox", undefined, getLabel('checkbox.zeroPad'));
+
+        var circledWhiteRadio = numberStylePanel.add("radiobutton", undefined, getLabel('radio.circledWhite'));
+        var circledBlackRadio = numberStylePanel.add("radiobutton", undefined, getLabel('radio.circledBlack'));
+        var upperAlphaRadio = numberStylePanel.add("radiobutton", undefined, getLabel('radio.upperAlpha'));
+        numberRadio.value = true;
+
+        // 開始番号 / Start number
+        var startNumberRow = numberStylePanel.add("group");
+        setupRow(startNumberRow, "left", DENSE_SPACING);
+        startNumberRow.add("statictext", undefined, labelText('fieldLabel.startNumber'));
+        var startNumberInput = addSteppedInput(startNumberRow, String(START_NUMBER), true);
+        startNumberInput.characters = 3;
+
+        // フレームごとにリセット（複数フレーム時、各フレームで開始番号から振り直す）/ Restart numbering at each frame (multi-frame)
+        var resetPerFrameCheckbox = numberStylePanel.add("checkbox", undefined, getLabel('checkbox.resetPerFrame'));
+
+        return {
+            panel: numberStylePanel,
+            numberRadio: numberRadio,
+            zeroPadCheckbox: zeroPadCheckbox,
+            circledWhiteRadio: circledWhiteRadio,
+            circledBlackRadio: circledBlackRadio,
+            upperAlphaRadio: upperAlphaRadio,
+            startNumberInput: startNumberInput,
+            resetPerFrameCheckbox: resetPerFrameCheckbox
+        };
+    }
+
+    /**
+     * 区切り文字パネルを追加する（DELIMITERS をラジオで横に並べる。既定は「.」）
+     * @param {Group} parent - 追加先
+     * @returns {{panel: Panel, radios: RadioButton[]}} 部品（radios は DELIMITERS の順）
+     */
+    function addDelimiterPanel(parent) {
+        var delimiterPanel = addPanel(parent, getLabel('panel.delimiter'), DENSE_SPACING);
+        delimiterPanel.alignChildren = ["left", "top"];
+        var delimiterRow = delimiterPanel.add("group");
+        setupRow(delimiterRow, "left", DENSE_SPACING);
+        var delimiterRadios = [];
+        for (var delimiterIndex = 0; delimiterIndex < DELIMITERS.length; delimiterIndex++) {
+            var delimiterLabel = (DELIMITERS[delimiterIndex] === "") ? getLabel('radio.delimiterNone') : DELIMITERS[delimiterIndex];
+            delimiterRadios.push(delimiterRow.add("radiobutton", undefined, delimiterLabel));
+        }
+        delimiterRadios[1].value = true; // 既定は「.」 / default "."
+        return { panel: delimiterPanel, radios: delimiterRadios };
+    }
+
+    /**
+     * 位置（タブストップ）パネルを追加する。縦1列で、マーカー位置と揃え方の下に本文位置
+     * @param {Group} parent - 追加先
+     * @param {string} tabStop1Text - マーカー位置の初期値
+     * @param {string} tabStop2Text - 本文位置の初期値
+     * @param {string} unitLabel - 単位の表示
+     * @returns {object} 部品（tabStop1Field / tabAlignRow / alignLeftRadio / alignCenterRadio / alignRightRadio / tabStop2Field）
+     */
+    function addPositionPanel(parent, tabStop1Text, tabStop2Text, unitLabel) {
+        var positionPanel = addPanel(parent, getLabel('panel.position'), COLUMN_SPACING);
+        var tabStopColumn = positionPanel.add("group");
+        setupColumn(tabStopColumn, DENSE_SPACING);
+        tabStopColumn.alignChildren = ["left", "top"];
+        tabStopColumn.alignment = ["left", "top"];
+
+        // 1つ目のタブストップ（数字／ABC の番号の位置）/ 1st tab stop (number column for number / ABC)
+        var tabStop1Field = addFieldRow(tabStopColumn, labelText('fieldLabel.tabStop1'), tabStop1Text, POSITION_LABEL_WIDTH, unitLabel);
+
+        // 1つ目のタブストップの揃え種類（左／中央／右）/ Alignment type of the 1st tab stop (left/center/right)
+        var tabAlignRow = tabStopColumn.add("group");
+        setupRow(tabAlignRow, "left", DENSE_SPACING);
+        tabAlignRow.margins = [POSITION_LABEL_WIDTH + PANEL_SPACING, 0, 0, 0]; // 入力欄の列にそろえる / line up with the input column
+        var alignLeftRadio = tabAlignRow.add("radiobutton", undefined, getLabel('radio.tabAlignLeft'));
+        var alignCenterRadio = tabAlignRow.add("radiobutton", undefined, getLabel('radio.tabAlignCenter'));
+        var alignRightRadio = tabAlignRow.add("radiobutton", undefined, getLabel('radio.tabAlignRight'));
+        alignRightRadio.value = true; // 既定は右揃え（番号付きリストの番号位置）/ default right (number column for numbered)
+
+        // 2つ目のタブストップ（本文の位置）/ 2nd tab stop (text column)
+        var tabStop2Field = addFieldRow(tabStopColumn, labelText('fieldLabel.tabStop2'), tabStop2Text, POSITION_LABEL_WIDTH, unitLabel);
+        tabStop2Field.row.margins = [0, 5, 0, 0]; // 揃え種類との間に上マージン / top margin from the alignment radios
+
+        return {
+            panel: positionPanel,
+            tabStop1Field: tabStop1Field,
+            tabAlignRow: tabAlignRow,
+            alignLeftRadio: alignLeftRadio,
+            alignCenterRadio: alignCenterRadio,
+            alignRightRadio: alignRightRadio,
+            tabStop2Field: tabStop2Field
+        };
+    }
+
+    /**
+     * 並べ替えボタンを1つ追加する
+     * @param {Group} parent - 追加先の行グループ
+     * @param {string} labelString - ボタンのラベル
+     * @param {number} width - ボタンの幅
+     * @returns {Button} 追加したボタン
+     */
+    function addReorderButton(parent, labelString, width) {
+        var reorderButton = parent.add("button", undefined, labelString);
+        reorderButton.preferredSize = [width, REORDER_BUTTON_HEIGHT];
+        return reorderButton;
+    }
+
+    /**
+     * 行の並べ替えパネルを追加する（左=行番号・右=マーカーを除いた本文の一覧と、並べ替えのボタン）
+     * @param {Group} parent - 追加先
+     * @returns {object} 部品（lineList と各ボタン）
+     */
+    function addReorderPanel(parent) {
+        // 並べ替えボタンを一覧の直下に置くため間隔は0 / spacing 0 so the reorder buttons sit flush under the list
+        var reorderPanel = addPanel(parent, getLabel('panel.reorderLines'), 0);
+
+        // 列幅の合計を一覧の幅に合わせて2列目を端まで使う。複数行を選んで一括移動できる
+        // Column widths sum to the list width so column 2 fills to the edge; several rows can be moved together
+        var lineList = reorderPanel.add("listbox", undefined, [], {
+            numberOfColumns: 2,
+            showHeaders: true,
+            multiselect: true,
+            columnTitles: [getLabel('listColumn.number'), getLabel('listColumn.text')],
+            columnWidths: [LINE_LIST_NUMBER_COLUMN_WIDTH, LINE_LIST_SIZE[0] - LINE_LIST_NUMBER_COLUMN_WIDTH]
+        });
+        lineList.preferredSize = LINE_LIST_SIZE;
+        // 一覧の文字サイズを大きめに / enlarge the list font
+        var lineListFont = lineList.graphics.font;
+        lineList.graphics.font = ScriptUI.newFont(lineListFont.name, lineListFont.style, LINE_LIST_FONT_SIZE);
+
+        /* 並べ替え行（先頭へ/上へ/下へ/末尾へ）/ Reorder row (top/up/down/bottom) */
+        var moveButtonRow = reorderPanel.add("group");
+        setupRow(moveButtonRow, "fill", 4);
+        moveButtonRow.margins = [0, 10, 0, 0]; // 一覧との間に上マージン / top margin from the list
+
+        var moveTopButton = addReorderButton(moveButtonRow, getLabel('button.moveTop'), 52);
+        var moveUpButton = addReorderButton(moveButtonRow, getLabel('button.moveUp'), 46);
+        var moveDownButton = addReorderButton(moveButtonRow, getLabel('button.moveDown'), 46);
+        var moveBottomButton = addReorderButton(moveButtonRow, getLabel('button.moveBottom'), 52);
+
+        // 名前順・数値順は次の行に / "By name" / "By number" go on the next row
+        var sortButtonRow = reorderPanel.add("group");
+        setupRow(sortButtonRow, "fill", 4);
+        sortButtonRow.margins = [0, 5, 0, 0]; // 上にマージン / top margin
+
+        return {
+            panel: reorderPanel,
+            lineList: lineList,
+            moveTopButton: moveTopButton,
+            moveUpButton: moveUpButton,
+            moveDownButton: moveDownButton,
+            moveBottomButton: moveBottomButton,
+            sortByNameButton: addReorderButton(sortButtonRow, getLabel('button.sortByName'), 70),
+            sortByValueButton: addReorderButton(sortButtonRow, getLabel('button.sortByValue'), 70),
+            sortByValueDescButton: addReorderButton(sortButtonRow, getLabel('button.sortByValueDesc'), 100)
+        };
+    }
+
+    /**
+     * ラベル＋カラースウォッチのひと組を行へ追加する（スウォッチのクリックで Illustrator 標準のカラーピッカー）
+     * @param {Group} row - 追加先の行
+     * @param {string} labelString - ラベル文字列
+     * @param {CMYKColor|RGBColor|GrayColor} initColor - 初期カラー
+     * @param {number|undefined} labelWidth - ラベルの幅（指定すると右揃え。undefined は内容にフィット）
+     * @param {function(): void} onColorChange - 色が変わったときの処理
+     * @returns {{label: StaticText, swatch: Group}} 生成した部品
+     */
+    function addColorField(row, labelString, initColor, labelWidth, onColorChange) {
+        var colorFieldGroup = row.add("group");
+        setupRow(colorFieldGroup, "left", DENSE_SPACING);
+        var colorLabel = addFieldLabel(colorFieldGroup, labelString, labelWidth);
+        var colorSwatch = createColorSwatch(colorFieldGroup, initColor, SWATCH_SIZE);
+        colorSwatch.addEventListener("click", function () {
+            /* OK なら選んだ色（ドキュメントのカラーモードの型）、キャンセルなら渡した色が返る
+               OK returns the picked color in the document's color model, Cancel returns the given color */
+            var pickedColor = app.showColorPicker(markerColorSwatch._aiColor);
+            if (aiColorToPickerString(pickedColor) === aiColorToPickerString(markerColorSwatch._aiColor)) return;
+            markerColorSwatch._aiColor = pickedColor;
+            redrawCustomDrawnControl(markerColorSwatch);
+            onColorChange();
+        });
+        return { label: colorLabel, swatch: colorSwatch };
+    }
+
+    /**
+     * マーカーの書式パネルを追加する（フォント・スタイル・和文フォントのみ・比率・ベースライン・カラー）
+     * @param {Group} parent - 追加先
+     * @param {Array<TextFrame>} textFrames - 対象のテキストフレーム（初期値の元）
+     * @param {string} unitLabel - ベースラインの単位の表示
+     * @param {function(): void} onColorChange - カラーが変わったときの処理
+     * @returns {object} 部品（fontLabel / fontFamilyDropdown / fontStyleLabel / fontStyleDropdown / jpOnlyCheckbox / scaleField / baselineField / markerColorField / delimiterColorField）
+     */
+    function addMarkerFormatPanel(parent, textFrames, unitLabel, onColorChange) {
+        var markerFormatPanel = addPanel(parent, getLabel('panel.markerFormat'), DENSE_SPACING);
+
+        // フォントファミリー・スタイル（ポップアップ）/ Font family and style (popups)
+        var fontRow = markerFormatPanel.add("group");
+        setupRow(fontRow);
+        var fontLabel = addFieldLabel(fontRow, labelText('fieldLabel.font'), FIELD_LABEL_WIDTH);
+        var fontFamilyDropdown = fontRow.add("dropdownlist", undefined, []);
+        fontFamilyDropdown.preferredSize.width = FONT_DROPDOWN_WIDTH;
+
+        var fontStyleRow = markerFormatPanel.add("group");
+        setupRow(fontStyleRow);
+        var fontStyleLabel = addFieldLabel(fontStyleRow, labelText('fieldLabel.fontStyle'), FIELD_LABEL_WIDTH);
+        var fontStyleDropdown = fontStyleRow.add("dropdownlist", undefined, []);
+        fontStyleDropdown.preferredSize.width = FONT_DROPDOWN_WIDTH;
+
+        // 和文フォントのみ / Japanese fonts only
+        var jpOnlyRow = markerFormatPanel.add("group");
+        setupRow(jpOnlyRow);
+        jpOnlyRow.add("statictext", undefined, "").preferredSize.width = FIELD_LABEL_WIDTH; // ラベル列に合わせるスペーサー / spacer to align with the label column
+        var jpOnlyCheckbox = jpOnlyRow.add("checkbox", undefined, getLabel('checkbox.jpOnly'));
+
+        var baseFontName = getBaseFontName(textFrames);
+        populateFontFamilyDropdown(fontFamilyDropdown, baseFontName, jpOnlyCheckbox.value);
+        populateFontStyleDropdown(fontStyleDropdown, fontFamilyDropdown.selection, baseFontName);
+
+        // 比率（水平・垂直を同率で適用, %）とベースラインシフト / Scale (applied equally to H and V, %) and baseline shift
+        var scaleField = addFieldRow(markerFormatPanel, labelText('fieldLabel.scale'), "120", FIELD_LABEL_WIDTH, "%");
+        var baselineField = addFieldRow(markerFormatPanel, labelText('fieldLabel.baselineShift'), "0", FIELD_LABEL_WIDTH, unitLabel);
+
+        // 記号・番号と区切り文字のカラーを横並びに。先頭のラベルは比率・ベースラインとラベル列をそろえる
+        // Marker/number and delimiter colors side by side; the first label shares the label column with scale and baseline
+        var baseFillColor = getBaseFillColor(textFrames);
+        var colorRow = markerFormatPanel.add("group");
+        setupRow(colorRow, "left", COLUMN_SPACING);
+        var markerColorField = addColorField(colorRow, labelText('fieldLabel.markerColor'), baseFillColor, FIELD_LABEL_WIDTH, onColorChange);
+        var delimiterColorField = addColorField(colorRow, labelText('fieldLabel.delimiterColor'), baseFillColor, undefined, onColorChange);
+
+        return {
+            panel: markerFormatPanel,
+            fontLabel: fontLabel,
+            fontFamilyDropdown: fontFamilyDropdown,
+            fontStyleLabel: fontStyleLabel,
+            fontStyleDropdown: fontStyleDropdown,
+            jpOnlyCheckbox: jpOnlyCheckbox,
+            scaleField: scaleField,
+            baselineField: baselineField,
+            markerColorField: markerColorField,
+            delimiterColorField: delimiterColorField
+        };
+    }
+
+    /**
+     * 段落設定パネルを追加する（行送り・段落前後のアキ・行揃え・折り返し位置・インデント）
+     * 行送り・段落前後のアキの初期値は選択テキストの現在値（開いただけで既存の値を上書きしないように）
+     * @param {Group} parent - 追加先
+     * @param {Array<TextFrame>} textFrames - 対象のテキストフレーム（初期値の元）
+     * @param {{label: string, pointsPerUnit: number}} textUnit - 文字の単位
+     * @returns {object} 部品（leadingField / spaceBeforeField / spaceAfterField / justifyRow / justifyLabel / justifyButtons / justifyState / hangingCheckbox / leftIndentField）
+     */
+    function addParagraphPanel(parent, textFrames, textUnit) {
+        var paragraphPanel = addPanel(parent, getLabel('panel.paragraph'), DENSE_SPACING);
+
+        /**
+         * 選択テキストの現在値を入力欄の文字列にする（読めなければ空欄＝変更しない）
+         * @param {string} attributeGroup - "characterAttributes" または "paragraphAttributes"
+         * @param {string} attributeName - 属性名
+         * @returns {string} 入力欄の初期値
+         */
+        function currentValueText(attributeGroup, attributeName) {
+            var valuePt = readFirstFrameNumber(textFrames, attributeGroup, attributeName);
+            return (valuePt != null) ? String(roundedUnitValue(valuePt, textUnit)) : "";
+        }
+
+        var leadingField = addFieldRow(paragraphPanel, labelText('fieldLabel.leading'), currentValueText("characterAttributes", "leading"), PARAGRAPH_LABEL_WIDTH, textUnit.label);
+        var spaceBeforeField = addFieldRow(paragraphPanel, labelText('fieldLabel.spaceBefore'), currentValueText("paragraphAttributes", "spaceBefore"), PARAGRAPH_LABEL_WIDTH, textUnit.label);
+        var spaceAfterField = addFieldRow(paragraphPanel, labelText('fieldLabel.spaceAfter'), currentValueText("paragraphAttributes", "spaceAfter"), PARAGRAPH_LABEL_WIDTH, textUnit.label);
+
+        // 行揃え（アイコンボタン）。既定はテキストの種類から決める / Justification (icon buttons); the default comes from the text kind
+        var justifyRow = paragraphPanel.add("group");
+        setupRow(justifyRow, "left", DENSE_SPACING);
+        var justifyLabel = addFieldLabel(justifyRow, labelText('fieldLabel.justify'), PARAGRAPH_LABEL_WIDTH);
+        var justifyButtonRow = justifyRow.add("group");
+        setupRow(justifyButtonRow, "left", 2);
+
+        // 選択中のIDとUIの明暗を共有する（onDraw のクロージャから参照）/ Shared active id + theme, read by the onDraw closures
+        var justifyState = { activeId: defaultJustifyId(textFrames), isLight: !isDarkUI() };
+        var justifyButtons = [];
+        for (var justifyIndex = 0; justifyIndex < JUSTIFY_OPTIONS.length; justifyIndex++) {
+            var justifyButton = justifyButtonRow.add("button", undefined, "");
+            justifyButton.justifyId = JUSTIFY_OPTIONS[justifyIndex].id;
+            justifyButton.helpTip = getLabel(JUSTIFY_OPTIONS[justifyIndex].labelKey);
+            justifyButton.preferredSize = [JUSTIFY_BUTTON_SIZE, JUSTIFY_BUTTON_SIZE];
+            justifyButton.minimumSize = [JUSTIFY_BUTTON_SIZE, JUSTIFY_BUTTON_SIZE];
+            justifyButton.maximumSize = [JUSTIFY_BUTTON_SIZE, JUSTIFY_BUTTON_SIZE];
+            justifyButton.onDraw = function () { drawJustifyIcon(this, this.justifyId === justifyState.activeId, justifyState.isLight); };
+            justifyButtons.push(justifyButton);
+        }
+
+        // ハンギング対応（チェック時のみ左/1行目インデントを適用）。チェックボックスは他のラベルと同じ左位置に
+        // Hanging indent (left/first-line indents apply only when checked); the checkbox sits at the label column
+        var hangingRow = paragraphPanel.add("group");
+        setupRow(hangingRow, "left", DENSE_SPACING);
+        hangingRow.margins = [0, 12, 0, 0]; // 上に余白 / top margin
+        var hangingCheckbox = hangingRow.add("checkbox", undefined, getLabel('checkbox.hanging'));
+        hangingCheckbox.value = true; // 折り返し位置をそろえた状態を既定にする / aligned wrapped lines by default
+
+        // 左インデント（1行目インデントはUIを持たず、内部で左インデントの正負を反転して適用）
+        // Left indent (first-line indent has no UI; it's the negated left indent, computed internally)
+        var leftIndentField = addFieldRow(paragraphPanel, labelText('fieldLabel.leftIndent'), "0", PARAGRAPH_LABEL_WIDTH, textUnit.label);
+
+        return {
+            panel: paragraphPanel,
+            leadingField: leadingField,
+            spaceBeforeField: spaceBeforeField,
+            spaceAfterField: spaceAfterField,
+            justifyRow: justifyRow,
+            justifyLabel: justifyLabel,
+            justifyButtons: justifyButtons,
+            justifyState: justifyState,
+            hangingCheckbox: hangingCheckbox,
+            leftIndentField: leftIndentField
+        };
     }
 
     // =========================================
@@ -3816,20 +4256,15 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
          * @returns {number} 表示単位での値
          */
         function toRoundedTextUnit(valuePt) {
-            return Math.round(ptToUnit(valuePt, textUnit) * 10) / 10;
+            return roundedUnitValue(valuePt, textUnit);
         }
 
         /**
-         * 選択中の箇条書き記号の定義を取得する（初期化中でラジオ未生成なら先頭の記号）
+         * 選択中の箇条書き記号の定義を取得する
          * @returns {{mark: string, scale: number, bodyRatio: number}} BULLET_SYMBOLS の要素
          */
         function selectedBulletSymbol() {
-            if (typeof bulletRadios !== "undefined" && bulletRadios) {
-                for (var symbolIndex = 0; symbolIndex < bulletRadios.length; symbolIndex++) {
-                    if (bulletRadios[symbolIndex].value) return BULLET_SYMBOLS[symbolIndex];
-                }
-            }
-            return BULLET_SYMBOLS[0];
+            return BULLET_SYMBOLS[selectedIndexOf(bulletRadios)];
         }
 
         /**
@@ -3856,13 +4291,10 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             return { stop1Pt: baseFontSize * TAB_STOP_RATIO_1, stop2Pt: baseFontSize * TAB_STOP_RATIO_1 };
         }
 
-        // 初期は箇条書き / Initial type is bullet
-        var initialStops = defaultStopsForType("bullet");
-
         var dialog = new Window('dialog', getLabel('dialog.title'));
         setupWindow(dialog);
 
-        /* 上段: 2カラム（左: 設定 / 右: テキストプレビュー）/ Top: two columns (left: settings / right: text preview) */
+        /* 上段: 2カラム（左: 設定 / 右: 行の並べ替え）/ Top: two columns (left: settings / right: reorder lines) */
         var topRow = dialog.add("group");
         topRow.orientation = "row";
         topRow.alignChildren = ["fill", "fill"];
@@ -3872,17 +4304,11 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         var topLeftCol = topRow.add("group");
         setupColumn(topLeftCol);
 
-        /* リストの種類パネル（ラジオは横並び）/ List type panel (radios in a row) */
-        var typePanel = addPanel(topLeftCol, getLabel('panel.listType'), DENSE_SPACING);
-
-        // ラジオを横並びにし、パネル内で左右中央へ / Radios in a row, centered horizontally within the panel
-        var typeRow = typePanel.add("group");
-        setupRow(typeRow, "center", COLUMN_SPACING);
-
-        var rbBullet = typeRow.add("radiobutton", undefined, getLabel('radio.bullet'));
-        var rbNumbered = typeRow.add("radiobutton", undefined, getLabel('radio.numbered'));
-        var rbNone = typeRow.add("radiobutton", undefined, getLabel('radio.none'));
-        rbBullet.value = true;
+        var listTypeUI = addListTypePanel(topLeftCol);
+        var rbBullet = listTypeUI.bulletRadio;
+        var rbNumbered = listTypeUI.numberedRadio;
+        var rbNone = listTypeUI.noneRadio;
+        var listTypeRadios = [rbBullet, rbNumbered, rbNone]; // LIST_TYPE_IDS と同じ順 / same order as LIST_TYPE_IDS
 
         /* 記号／番号の種類／区切り文字の3カラム / Symbol / number style / delimiter (three columns) */
         var markerStyleRow = topLeftCol.add("group");
@@ -3890,162 +4316,63 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         markerStyleRow.alignChildren = ["fill", "top"];
         markerStyleRow.spacing = COLUMN_SPACING;
 
-        /* 箇条書き記号パネル（箇条書きのみ有効）/ Bullet symbol panel (bullet only) */
-        var bulletStylePanel = addPanel(markerStyleRow, getLabel('panel.bulletStyle'), DENSE_SPACING);
-
-        // 記号候補をラジオで列挙 / List the symbol candidates as radios
-        var bulletRadios = [];
-        for (var symbolIndex = 0; symbolIndex < BULLET_SYMBOLS.length; symbolIndex++) {
-            bulletRadios.push(bulletStylePanel.add("radiobutton", undefined, BULLET_SYMBOLS[symbolIndex].mark));
-        }
-        bulletRadios[0].value = true;
+        var bulletStyleUI = addBulletStylePanel(markerStyleRow);
+        var bulletStylePanel = bulletStyleUI.panel;
+        var bulletRadios = bulletStyleUI.radios;
 
         /* 番号スタイル＋区切り文字を縦に並べるカラム / Column stacking number style + delimiter vertically */
         var numberStyleColumn = markerStyleRow.add("group");
         setupColumn(numberStyleColumn, DENSE_SPACING);
 
-        /* 番号スタイルパネル（番号リストのみ有効）/ Number style panel (numbered only) */
-        var numberStylePanel = addPanel(numberStyleColumn, getLabel('panel.numberStyle'), DENSE_SPACING);
-        numberStylePanel.alignChildren = ["left", "top"];
-
-        // 「数字」とゼロ埋めを横並び（ゼロ埋めは数字スタイルのみ有効）/ "Numbers" + zero padding in a row (zero pad only for the numbers style)
-        var numberStyleNumberRow = numberStylePanel.add("group");
-        setupRow(numberStyleNumberRow, "left", DENSE_SPACING);
-        var rbStyleNumber = numberStyleNumberRow.add("radiobutton", undefined, getLabel('numberStyle.number'));
-        var chkZeroPad = numberStyleNumberRow.add("checkbox", undefined, getLabel('checkbox.zeroPad'));
-
-        var rbStyleCircledWhite = numberStylePanel.add("radiobutton", undefined, getLabel('numberStyle.circledWhite'));
-        var rbStyleCircledBlack = numberStylePanel.add("radiobutton", undefined, getLabel('numberStyle.circledBlack'));
-        // アルファベット大文字（ラベルはそのまま表示）/ Uppercase alphabet (self-explanatory label)
-        var rbStyleUpperAlpha = numberStylePanel.add("radiobutton", undefined, "ABC");
-        rbStyleNumber.value = true;
+        var numberStyleUI = addNumberStylePanel(numberStyleColumn);
+        var numberStylePanel = numberStyleUI.panel;
+        var rbStyleNumber = numberStyleUI.numberRadio;
+        var chkZeroPad = numberStyleUI.zeroPadCheckbox;
+        var rbStyleCircledWhite = numberStyleUI.circledWhiteRadio;
+        var rbStyleCircledBlack = numberStyleUI.circledBlackRadio;
+        var rbStyleUpperAlpha = numberStyleUI.upperAlphaRadio;
+        var inputStartNumber = numberStyleUI.startNumberInput;
+        var chkResetPerFrame = numberStyleUI.resetPerFrameCheckbox;
 
         // 「数字」を別グループ（行）へ移したため、ラジオの排他は手動で管理 / "Numbers" is in its own row, so manage radio exclusivity manually
         var numberStyleRadios = [rbStyleNumber, rbStyleCircledWhite, rbStyleCircledBlack, rbStyleUpperAlpha];
         var numberStyleIds = ["number", "circledWhite", "circledBlack", "upperAlpha"]; // 上の並びと対応 / matches the order above
 
-        /**
-         * 番号スタイルのラジオを排他選択にする
-         * @param {RadioButton} selected - 選択状態にするラジオボタン
-         * @returns {void}
-         */
-        function selectNumberStyleExclusive(selected) {
-            for (var nsi = 0; nsi < numberStyleRadios.length; nsi++) {
-                numberStyleRadios[nsi].value = (numberStyleRadios[nsi] === selected);
-            }
-        }
+        var delimiterUI = addDelimiterPanel(numberStyleColumn);
+        var delimiterPanel = delimiterUI.panel;
+        var delimiterRadios = delimiterUI.radios;
 
-        // 開始番号 / Start number
-        var startNumberRow = numberStylePanel.add("group");
-        setupRow(startNumberRow, "left", DENSE_SPACING);
-        startNumberRow.add("statictext", undefined, labelText('fieldLabel.startNumber'));
-        var inputStartNumber = addSteppedInput(startNumberRow, String(START_NUMBER), true);
-        inputStartNumber.characters = 3;
-
-        // フレームごとにリセット（複数フレーム時、各フレームで開始番号から振り直す）/ Restart numbering at each frame (multi-frame)
-        var chkResetPerFrame = numberStylePanel.add("checkbox", undefined, getLabel('checkbox.resetPerFrame'));
-
-        /* 区切り文字パネル（番号リストのみ有効・縦並び）番号スタイルの下に配置 / Delimiter panel (numbered only); placed under the number style panel */
-        var delimiterPanel = addPanel(numberStyleColumn, getLabel('delimiter.label'), DENSE_SPACING);
-        delimiterPanel.alignChildren = ["left", "top"];
-
-        // 区切り文字（なし/./：/|）は横並び / Delimiter radios in a row
-        var delimiterRow = delimiterPanel.add("group");
-        setupRow(delimiterRow, "left", DENSE_SPACING);
-        var delimiterRadios = [];
-        for (var delimIndex = 0; delimIndex < DELIMITERS.length; delimIndex++) {
-            var delimLabel = (DELIMITERS[delimIndex] === "") ? getLabel('delimiter.none') : DELIMITERS[delimIndex];
-            delimiterRadios.push(delimiterRow.add("radiobutton", undefined, delimLabel));
-        }
-        delimiterRadios[1].value = true; // 既定は「.」 / default "."
-
-        /* 位置調整パネル / Position panel */
-        var positionPanel = addPanel(topLeftCol, getLabel('panel.position'), COLUMN_SPACING);
-
-        // 縦1列: マーカー（＋揃え種類）の下に本文 / One column: the body position sits below the marker (and its alignment)
-        var tabStopColumn = positionPanel.add("group");
-        setupColumn(tabStopColumn, DENSE_SPACING);
-        tabStopColumn.alignChildren = ["left", "top"];
-        tabStopColumn.alignment = ["left", "top"];
-
-        // 1つ目のtabストップ（数字／箇条書きの位置）/ 1st tab stop (number / bullet)
-        var tabStop1UI = addFieldRow(tabStopColumn, labelText('fieldLabel.tabStop1'), String(toRoundedTextUnit(initialStops.stop1Pt)), POSITION_LABEL_WIDTH, textUnit.label);
-        var tabStopRow1 = tabStop1UI.row;
-        var tabStopLabel1 = tabStop1UI.label;
-        var inputTabStop1 = tabStop1UI.input;
-
-        // 1つ目のタブストップの揃え種類（左／中央／右）/ Alignment type of the 1st tab stop (left/center/right)
-        var tabAlignRow = tabStopColumn.add("group");
-        setupRow(tabAlignRow, "left", DENSE_SPACING);
-        tabAlignRow.margins = [POSITION_LABEL_WIDTH + PANEL_SPACING, 0, 0, 0]; // 入力欄の列にそろえる / line up with the input column
-        var rbAlignLeft = tabAlignRow.add("radiobutton", undefined, getLabel('tabAlign.left'));
-        var rbAlignCenter = tabAlignRow.add("radiobutton", undefined, getLabel('tabAlign.center'));
-        var rbAlignRight = tabAlignRow.add("radiobutton", undefined, getLabel('tabAlign.right'));
-        rbAlignRight.value = true; // 既定は右揃え（番号リストの番号位置）/ default right (number column for numbered)
+        // 初期は箇条書きの既定値（記号のラジオを作ったあとに求める）/ Initial stops are the bullet defaults (computed once the glyph radios exist)
+        var initialStops = defaultStopsForType("bullet");
+        var positionUI = addPositionPanel(topLeftCol, String(toRoundedTextUnit(initialStops.stop1Pt)), String(toRoundedTextUnit(initialStops.stop2Pt)), textUnit.label);
+        var positionPanel = positionUI.panel;
+        var tabStopRow1 = positionUI.tabStop1Field.row;
+        var tabStopLabel1 = positionUI.tabStop1Field.label;
+        var inputTabStop1 = positionUI.tabStop1Field.input;
+        var tabAlignRow = positionUI.tabAlignRow;
+        var rbAlignLeft = positionUI.alignLeftRadio;
+        var rbAlignCenter = positionUI.alignCenterRadio;
+        var rbAlignRight = positionUI.alignRightRadio;
         var tabAlignRadios = [rbAlignLeft, rbAlignCenter, rbAlignRight];
         var tabAlignIds = ["left", "center", "right"]; // 上の並びと対応 / matches the order above
-
-        // 2つ目のtabストップ（本文の位置）/ 2nd tab stop (text column)
-        var tabStop2UI = addFieldRow(tabStopColumn, labelText('fieldLabel.tabStop2'), String(toRoundedTextUnit(initialStops.stop2Pt)), POSITION_LABEL_WIDTH, textUnit.label);
-        tabStop2UI.row.margins = [0, 5, 0, 0]; // 揃え種類との間に上マージン / top margin from the alignment radios
-        var tabStopRow2 = tabStop2UI.row;
-        var tabStopLabel2 = tabStop2UI.label;
-        var inputTabStop2 = tabStop2UI.input;
+        var tabStopRow2 = positionUI.tabStop2Field.row;
+        var tabStopLabel2 = positionUI.tabStop2Field.label;
+        var inputTabStop2 = positionUI.tabStop2Field.input;
 
         /* 上段右カラム: 行の並べ替え / Top-right column: reorder lines */
         var topRightCol = topRow.add("group");
         setupColumn(topRightCol, 0);
         topRightCol.margins = 0;
 
-        /* 行の並べ替えパネル（一覧＋並べ替え操作をまとめる）/ Reorder-lines wrapper panel (list + reorder controls) */
-        // 並べ替えボタンを listbox の直下に置くため間隔は0 / spacing 0 so the reorder buttons sit flush under the listbox
-        var reorderPanel = addPanel(topRightCol, getLabel('panel.sortElements'), 0);
-
-        // 左=行番号 / 右=本文（マーカーは含めない）/ Left = row number, Right = body text (markers excluded)
-        // 列幅の合計をリストボックス幅に合わせて2列目を端まで使う / column widths sum to the listbox width so column 2 fills to the edge
-        var previewList = reorderPanel.add("listbox", undefined, [], {
-            numberOfColumns: 2,
-            showHeaders: true,
-            multiselect: true, // 複数行を選択して一括移動できるように / allow selecting multiple rows to move them together
-            columnTitles: [getLabel('header.number'), getLabel('header.text')],
-            columnWidths: [PREVIEW_LIST_NUMBER_COL, PREVIEW_LIST_SIZE[0] - PREVIEW_LIST_NUMBER_COL]
-        });
-        previewList.preferredSize = PREVIEW_LIST_SIZE;
-        // リストの文字サイズを大きめに / enlarge the list font
-        var previewListFont = previewList.graphics.font;
-        previewList.graphics.font = ScriptUI.newFont(previewListFont.name, previewListFont.style, PREVIEW_LIST_FONT_SIZE);
-
-        /**
-         * 並べ替えボタンを1つ追加する
-         * @param {Group} parent - 追加先の行グループ
-         * @param {string} labelString - ボタンのラベル
-         * @param {number} width - ボタンの幅
-         * @returns {Button} 追加したボタン
-         */
-        function addReorderButton(parent, labelString, width) {
-            var button = parent.add("button", undefined, labelString);
-            button.preferredSize = [width, REORDER_BUTTON_HEIGHT];
-            return button;
-        }
-
-        /* 並べ替え行（先頭へ/上へ/下へ/末尾へ）/ Reorder row (top/up/down/bottom) */
-        var reorderRow = reorderPanel.add("group");
-        setupRow(reorderRow, "fill", 4);
-        reorderRow.margins = [0, 10, 0, 0]; // listbox との間に上マージン / top margin from the listbox
-
-        var btnMoveTop = addReorderButton(reorderRow, getLabel('reorder.top'), 52);
-        var btnMoveUp = addReorderButton(reorderRow, getLabel('reorder.up'), 46);
-        var btnMoveDown = addReorderButton(reorderRow, getLabel('reorder.down'), 46);
-        var btnMoveBottom = addReorderButton(reorderRow, getLabel('reorder.bottom'), 52);
-
-        // 名前順・数値順は次の行に / "By name" / "By number" go on the next row
-        var sortButtonRow = reorderPanel.add("group");
-        setupRow(sortButtonRow, "fill", 4);
-        sortButtonRow.margins = [0, 5, 0, 0]; // 上にマージン / top margin
-
-        var btnSortByName = addReorderButton(sortButtonRow, getLabel('reorder.sortByName'), 70);
-        var btnSortByValue = addReorderButton(sortButtonRow, getLabel('reorder.sortByValue'), 70);
-        var btnSortByValueDesc = addReorderButton(sortButtonRow, getLabel('reorder.sortByValueDesc'), 100);
+        var reorderUI = addReorderPanel(topRightCol);
+        var lineListBox = reorderUI.lineList;
+        var btnMoveTop = reorderUI.moveTopButton;
+        var btnMoveUp = reorderUI.moveUpButton;
+        var btnMoveDown = reorderUI.moveDownButton;
+        var btnMoveBottom = reorderUI.moveBottomButton;
+        var btnSortByName = reorderUI.sortByNameButton;
+        var btnSortByValue = reorderUI.sortByValueButton;
+        var btnSortByValueDesc = reorderUI.sortByValueDescButton;
 
         /* ===== 2行目: 左=記号や番号の書式 / 右=段落の書式 / Row 2: left = symbol/number format, right = paragraph format ===== */
         var bottomRow = dialog.add("group");
@@ -4057,145 +4384,41 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         var bottomLeftCol = bottomRow.add("group");
         setupColumn(bottomLeftCol);
 
-        /* マーカーの書式パネル / Marker format panel */
-        var formatPanel = addPanel(bottomLeftCol, getLabel('panel.format'), DENSE_SPACING);
-
-        // フォントファミリー（ポップアップ）/ Font family (popup)
-        var baseFontName = getBaseFontName(targetSelection);
-        var fontRow = formatPanel.add("group");
-        setupRow(fontRow);
-        var fontLabel = addFieldLabel(fontRow, labelText('fieldLabel.font'), FIELD_LABEL_WIDTH);
-        var fontFamilyDropdown = fontRow.add("dropdownlist", undefined, []);
-        fontFamilyDropdown.preferredSize.width = FONT_DROPDOWN_WIDTH;
-
-        // フォントスタイル（ポップアップ）/ Font style (popup)
-        var fontStyleRow = formatPanel.add("group");
-        setupRow(fontStyleRow);
-        var fontStyleLabel = addFieldLabel(fontStyleRow, labelText('fieldLabel.fontStyle'), FIELD_LABEL_WIDTH);
-        var fontStyleDropdown = fontStyleRow.add("dropdownlist", undefined, []);
-        fontStyleDropdown.preferredSize.width = FONT_DROPDOWN_WIDTH;
-
-        // 和文フォントのみ / Japanese fonts only
-        var jpOnlyRow = formatPanel.add("group");
-        setupRow(jpOnlyRow);
-        jpOnlyRow.add("statictext", undefined, "").preferredSize.width = FIELD_LABEL_WIDTH; // ラベル列に合わせるスペーサー / spacer to align with the label column
-        var chkJPOnly = jpOnlyRow.add("checkbox", undefined, getLabel('checkbox.jpOnly'));
-
-        populateFontFamilyDropdown(fontFamilyDropdown, baseFontName, chkJPOnly.value);
-        populateFontStyleDropdown(fontStyleDropdown, fontFamilyDropdown.selection, baseFontName);
-
-        // 比率（水平・垂直を同率で適用, %）。初期は箇条書きの記号に合わせた比率 / Scale (applied equally to H and V, %), initialized for the default bullet glyph
-        var scaleUI = addFieldRow(formatPanel, labelText('fieldLabel.scale'), "120", FIELD_LABEL_WIDTH, "%");
-        var scaleLabel = scaleUI.label;
-        var inputScale = scaleUI.input;
-
-        // ベースラインシフト / Baseline shift
-        var baselineUI = addFieldRow(formatPanel, labelText('fieldLabel.baselineShift'), "0", FIELD_LABEL_WIDTH, textUnit.label);
-        var baselineLabel = baselineUI.label;
-        var inputBaseline = baselineUI.input;
-
-        // カラー（■をクリックでカラーピッカー）。記号／番号と区切り文字を別々に指定し、ベースラインの下に並べる
-        // Color (click a swatch to open the picker). Marker/number and delimiter are set separately, below the baseline shift
-        var baseFillColor = getBaseFillColor(targetSelection);
-
-        /**
-         * ラベル＋カラースウォッチのひと組を行へ追加する（スウォッチのクリックでピッカー→プレビュー）
-         * @param {Group} row - 追加先の行
-         * @param {string} labelString - ラベル文字列
-         * @param {CMYKColor|RGBColor|GrayColor} initColor - 初期カラー
-         * @param {number} [labelWidth] - ラベルの幅（指定すると右揃え。省略時は内容にフィット）
-         * @returns {{label: StaticText, swatch: Group}} 生成した部品
-         */
-        function addColorField(row, labelString, initColor, labelWidth) {
-            var colorFieldGroup = row.add("group");
-            setupRow(colorFieldGroup, "left", DENSE_SPACING);
-            var label = addFieldLabel(colorFieldGroup, labelString, labelWidth);
-            var swatch = createColorSwatch(colorFieldGroup, initColor, SWATCH_SIZE);
-            swatch.addEventListener("click", function () {
-                /* Illustrator 標準のカラーピッカー。OK なら選んだ色（ドキュメントのカラーモードの型）、キャンセルなら渡した色が返る
-                   Standard color picker: OK returns the picked color in the document's color model, Cancel returns the given color */
-                var pickedColor = app.showColorPicker(swatch._aiColor);
-                if (aiColorToPickerString(pickedColor) === aiColorToPickerString(swatch._aiColor)) return;
-                swatch._aiColor = pickedColor;
-                redrawSwatch(swatch);
-                updatePreview();
-            });
-            return { label: label, swatch: swatch };
-        }
-
-        // 記号・番号と区切り文字のカラーを横並びに。先頭のラベルは比率・ベースラインとラベル列をそろえる
-        // Marker/number and delimiter colors side by side; the first label shares the label column with scale and baseline
-        var colorRow = formatPanel.add("group");
-        setupRow(colorRow, "left", COLUMN_SPACING);
-        var markerColorUI = addColorField(colorRow, labelText('fieldLabel.markerColor'), baseFillColor, FIELD_LABEL_WIDTH);
-        var delimiterColorUI = addColorField(colorRow, labelText('delimiter.label'), baseFillColor);
-        var colorSwatch = markerColorUI.swatch;             // 記号／番号のカラー / marker-number color
+        // カラーを変えたらプレビューする / preview after a color change
+        var markerFormatUI = addMarkerFormatPanel(bottomLeftCol, targetSelection, textUnit.label, function () { updatePreview(); });
+        var markerFormatPanel = markerFormatUI.panel;
+        var fontLabel = markerFormatUI.fontLabel;
+        var fontFamilyDropdown = markerFormatUI.fontFamilyDropdown;
+        var fontStyleLabel = markerFormatUI.fontStyleLabel;
+        var fontStyleDropdown = markerFormatUI.fontStyleDropdown;
+        var chkJPOnly = markerFormatUI.jpOnlyCheckbox;
+        var scaleLabel = markerFormatUI.scaleField.label;
+        var inputScale = markerFormatUI.scaleField.input;
+        var baselineLabel = markerFormatUI.baselineField.label;
+        var inputBaseline = markerFormatUI.baselineField.input;
+        var markerColorUI = markerFormatUI.markerColorField;
+        var delimiterColorUI = markerFormatUI.delimiterColorField;
+        var markerColorSwatch = markerColorUI.swatch;       // 記号／番号のカラー / marker-number color
         var delimiterColorSwatch = delimiterColorUI.swatch; // 区切り文字のカラー / delimiter color
 
         /* 下段右カラム / Bottom-right column */
         var bottomRightCol = bottomRow.add("group");
         setupColumn(bottomRightCol);
 
-        /* 段落設定パネル / Paragraph settings panel */
-        var paragraphPanel = addPanel(bottomRightCol, getLabel('panel.paragraph'), DENSE_SPACING);
-
-        // 行送り（初期値は選択テキストの現在値）/ Leading (initialized to the selection's current value)
-        var baseLeadingPt = getBaseLeading(targetSelection);
-        var leadingDefaultText = (baseLeadingPt != null) ? String(toRoundedTextUnit(baseLeadingPt)) : "";
-        var leadingUI = addFieldRow(paragraphPanel, labelText('fieldLabel.leading'), leadingDefaultText, PARAGRAPH_LABEL_WIDTH, textUnit.label);
-        var leadingLabel = leadingUI.label;
-        var inputLeading = leadingUI.input;
-
-        // 段落前後のアキ（初期値は選択テキストの現在値。開いただけで既存の値を上書きしないように）
-        // Space before/after (initialized to the selection's current values, so opening the dialog does not overwrite them)
-        var baseSpaceBeforePt = getBaseParagraphSpacing(targetSelection, "spaceBefore");
-        var baseSpaceAfterPt = getBaseParagraphSpacing(targetSelection, "spaceAfter");
-
-        // 段落前のアキ / Space before
-        var spaceBeforeUI = addFieldRow(paragraphPanel, labelText('fieldLabel.spaceBefore'), (baseSpaceBeforePt != null) ? String(toRoundedTextUnit(baseSpaceBeforePt)) : "", PARAGRAPH_LABEL_WIDTH, textUnit.label);
-        var spaceBeforeLabel = spaceBeforeUI.label;
-        var inputSpaceBefore = spaceBeforeUI.input;
-
-        // 段落後のアキ / Space after
-        var spaceAfterUI = addFieldRow(paragraphPanel, labelText('fieldLabel.spaceAfter'), (baseSpaceAfterPt != null) ? String(toRoundedTextUnit(baseSpaceAfterPt)) : "", PARAGRAPH_LABEL_WIDTH, textUnit.label);
-        var spaceAfterLabel = spaceAfterUI.label;
-        var inputSpaceAfter = spaceAfterUI.input;
-
-        // 行揃え（アイコンボタン）。既定はテキストの種類から決める / Justification (icon buttons); the default comes from the text kind
-        var justifyRow = paragraphPanel.add("group");
-        setupRow(justifyRow, "left", DENSE_SPACING);
-        var justifyLabel = addFieldLabel(justifyRow, labelText('fieldLabel.justify'), PARAGRAPH_LABEL_WIDTH);
-
-        var justifyButtonRow = justifyRow.add("group");
-        setupRow(justifyButtonRow, "left", 2);
-
-        // 選択中のIDとUIの明暗を共有する（onDraw のクロージャから参照）/ Shared active id + theme, read by the onDraw closures
-        var justifyState = { activeId: defaultJustifyId(targetSelection), isLight: isLightUI() };
-        var justifyButtons = [];
-        for (var justifyIndex = 0; justifyIndex < JUSTIFY_OPTIONS.length; justifyIndex++) {
-            var justifyButton = justifyButtonRow.add("button", undefined, "");
-            justifyButton.justifyId = JUSTIFY_OPTIONS[justifyIndex].id;
-            justifyButton.helpTip = getLabel(JUSTIFY_OPTIONS[justifyIndex].labelKey);
-            justifyButton.preferredSize = [JUSTIFY_BUTTON_SIZE, JUSTIFY_BUTTON_SIZE];
-            justifyButton.minimumSize = [JUSTIFY_BUTTON_SIZE, JUSTIFY_BUTTON_SIZE];
-            justifyButton.maximumSize = [JUSTIFY_BUTTON_SIZE, JUSTIFY_BUTTON_SIZE];
-            justifyButton.onDraw = function () { drawJustifyIcon(this, this.justifyId === justifyState.activeId, justifyState.isLight); };
-            justifyButtons.push(justifyButton);
-        }
-
-        // ハンギング対応（チェック時のみ左/1行目インデントを適用）/ Hanging indent (apply left/first-line indent only when checked)
-        // チェックボックスは他のラベルと同じ左位置に / checkbox aligned at the label column like the other rows
-        var hangingRow = paragraphPanel.add("group");
-        setupRow(hangingRow, "left", DENSE_SPACING);
-        hangingRow.margins = [0, 12, 0, 0]; // 上に余白 / top margin
-        var chkHanging = hangingRow.add("checkbox", undefined, getLabel('checkbox.hanging'));
-        chkHanging.value = true; // 折り返し位置をそろえた状態を既定にする / aligned wrapped lines by default
-
-        // 左インデント（1行目インデントはUIを持たず、内部で左インデントの正負を反転して適用）
-        // Left indent (first-line indent has no UI; it's the negated left indent, computed internally)
-        var leftIndentUI = addFieldRow(paragraphPanel, labelText('fieldLabel.leftIndent'), "0", PARAGRAPH_LABEL_WIDTH, textUnit.label);
-        var leftIndentLabel = leftIndentUI.label;
-        var inputLeftIndent = leftIndentUI.input;
+        var paragraphUI = addParagraphPanel(bottomRightCol, targetSelection, textUnit);
+        var leadingLabel = paragraphUI.leadingField.label;
+        var inputLeading = paragraphUI.leadingField.input;
+        var spaceBeforeLabel = paragraphUI.spaceBeforeField.label;
+        var inputSpaceBefore = paragraphUI.spaceBeforeField.input;
+        var spaceAfterLabel = paragraphUI.spaceAfterField.label;
+        var inputSpaceAfter = paragraphUI.spaceAfterField.input;
+        var justifyRow = paragraphUI.justifyRow;
+        var justifyLabel = paragraphUI.justifyLabel;
+        var justifyButtons = paragraphUI.justifyButtons;
+        var justifyState = paragraphUI.justifyState;
+        var chkHanging = paragraphUI.hangingCheckbox;
+        var leftIndentLabel = paragraphUI.leftIndentField.label;
+        var inputLeftIndent = paragraphUI.leftIndentField.input;
 
         /* ボタンエリア（左: 制御文字表示 / 中央: spacer / 右: Cancel → OK）/ Button area (left: show hidden / center: spacer / right: Cancel → OK) */
         var buttonRow = addButtonRow(dialog);
@@ -4217,36 +4440,11 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         btnReset.onClick = function () { resetAllValues(); };
 
         /**
-         * ラジオボタンの配列から、選択されているものの位置を返す
-         * @param {Array<RadioButton>} radios - 対象のラジオボタン
-         * @returns {number} 選択位置（未選択なら0）
-         */
-        function selectedIndexOf(radios) {
-            for (var i = 0; i < radios.length; i++) {
-                if (radios[i].value) return i;
-            }
-            return 0;
-        }
-
-        /**
-         * ラジオボタンの配列から、指定位置だけを選択状態にする
-         * @param {Array<RadioButton>} radios - 対象のラジオボタン
-         * @param {number} index - 選択する位置
-         * @returns {void}
-         */
-        function selectRadioAt(radios, index) {
-            if (index == null || index < 0 || index >= radios.length) return;
-            for (var i = 0; i < radios.length; i++) radios[i].value = (i === index);
-        }
-
-        /**
          * 現在選択されているリストの種類を取得する
          * @returns {string} "bullet" / "numbered" / "none"
          */
-        function currentType() {
-            if (rbNumbered.value) return "numbered";
-            if (rbNone.value) return "none";
-            return "bullet";
+        function currentListType() {
+            return LIST_TYPE_IDS[selectedIndexOf(listTypeRadios)];
         }
 
         /**
@@ -4272,7 +4470,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
          * 現在選択されている番号スタイルを取得する
          * @returns {string} "number" / "circledWhite" / "circledBlack" / "upperAlpha"
          */
-        function currentStyle() {
+        function currentNumberStyle() {
             return numberStyleIds[selectedIndexOf(numberStyleRadios)];
         }
 
@@ -4310,7 +4508,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
          * マーカーの書式（フォント・比率・ベースラインシフト・カラー）を取得する
          * @returns {{fontName: string, horizontalScale: number, verticalScale: number, baselineShiftPt: number, fillColor: object, delimiterFillColor: object}} 書式
          */
-        function currentFormat() {
+        function currentMarkerFormat() {
             var fontName = getSelectedFontName(fontFamilyDropdown, fontStyleDropdown);
 
             var scale = readPercent(inputScale); // 水平・垂直に同率で適用 / applied equally to H and V
@@ -4323,7 +4521,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
                 horizontalScale: scale,
                 verticalScale: scale,
                 baselineShiftPt: unitToPt(baselineShift, textUnit),
-                fillColor: colorSwatch._aiColor,          // 記号／番号の塗り色 / marker-number fill color
+                fillColor: markerColorSwatch._aiColor,          // 記号／番号の塗り色 / marker-number fill color
                 delimiterFillColor: delimiterColorSwatch._aiColor // 区切り文字の塗り色 / delimiter fill color
             };
         }
@@ -4373,7 +4571,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
 
         /**
          * 「折り返し位置を揃える」の既定インデントを入力欄へ入れる
-         * 箇条書きは文字サイズ、番号リストは文字サイズの150%
+         * 箇条書きは文字サイズ、番号付きリストは文字サイズの150%
          * @returns {void}
          */
         function applyDefaultHangingIndent() {
@@ -4391,41 +4589,27 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         }
 
         /**
-         * タブストップ入力欄の値を表示単位で取得する
-         * @param {EditText} input - 対象の入力欄
-         * @param {number} fallbackPt - 不正値のときに使う既定値（pt）
-         * @returns {number} 表示単位での値
+         * タブストップ入力欄の値をポイントで取得する（不正値・負値は種類ごとの既定値）
+         * @param {EditText} input - 対象の入力欄（inputTabStop1 / inputTabStop2）
+         * @param {string} stopKey - 既定値のキー（"stop1Pt" / "stop2Pt"）
+         * @returns {number} 位置（pt）
          */
-        function readTabStop(input, fallbackPt) {
+        function currentTabStopPt(input, stopKey) {
             var value = parseFloat(input.text);
-            return (isNaN(value) || value < 0) ? toRoundedTextUnit(fallbackPt) : value;
+            if (isNaN(value) || value < 0) value = toRoundedTextUnit(defaultStopsForType(currentTabStopType())[stopKey]);
+            return unitToPt(value, textUnit);
         }
 
         /**
          * タブストップ既定値を決めるための種類を取得する（丸数字は1ストップ、ABC はマーカー×1.0）
          * @returns {string} "bullet" / "none" / "circled" / "alpha" / "numbered"
          */
-        function currentStopType() {
+        function currentTabStopType() {
             if (rbBullet.value) return "bullet";
             if (rbNone.value) return "none";
             if (rbStyleCircledWhite.value || rbStyleCircledBlack.value) return "circled";
             if (rbStyleUpperAlpha.value) return "alpha";
             return "numbered";
-        }
-
-        /**
-         * マーカー位置のタブストップをポイントで取得する
-         * @returns {number} マーカー位置（pt）
-         */
-        function currentTabStop1Pt() {
-            return unitToPt(readTabStop(inputTabStop1, defaultStopsForType(currentStopType()).stop1Pt), textUnit);
-        }
-        /**
-         * 本文位置のタブストップをポイントで取得する
-         * @returns {number} 本文位置（pt）
-         */
-        function currentTabStop2Pt() {
-            return unitToPt(readTabStop(inputTabStop2, defaultStopsForType(currentStopType()).stop2Pt), textUnit);
         }
 
         /**
@@ -4445,9 +4629,18 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
          */
         function applyTypeDefaults() {
             if (rbNone.value) return; // 「なし」では位置調整は未使用 / Position is unused for "none"
-            var stops = defaultStopsForType(currentStopType());
+            var stops = defaultStopsForType(currentTabStopType());
             inputTabStop1.text = String(toRoundedTextUnit(stops.stop1Pt));
             inputTabStop2.text = String(toRoundedTextUnit(stops.stop2Pt));
+        }
+
+        /**
+         * 比率をリストの種類の既定へ戻す（番号付きリストは100、箇条書きは選んだ記号の比率、「なし」は変えない）
+         * @returns {void}
+         */
+        function applyDefaultScale() {
+            if (rbNumbered.value) inputScale.text = "100";
+            else if (rbBullet.value) inputScale.text = String(selectedBulletSymbol().scale);
         }
 
         /**
@@ -4457,25 +4650,16 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
          */
         function applyDetectedState(detectedState) {
             // 種類 / type
-            rbBullet.value = (detectedState.type === "bullet");
-            rbNumbered.value = (detectedState.type === "numbered");
-            rbNone.value = (detectedState.type === "none");
-            // 箇条書き記号 / bullet glyph
-            for (var i = 0; i < bulletRadios.length; i++) bulletRadios[i].value = (i === detectedState.bulletIndex);
-            // 番号スタイル / number style
-            rbStyleNumber.value = (detectedState.numberStyle === "number");
-            rbStyleCircledWhite.value = (detectedState.numberStyle === "circledWhite");
-            rbStyleCircledBlack.value = (detectedState.numberStyle === "circledBlack");
-            rbStyleUpperAlpha.value = (detectedState.numberStyle === "upperAlpha");
-            // 区切り文字 / delimiter
-            for (var i = 0; i < delimiterRadios.length; i++) delimiterRadios[i].value = (i === detectedState.delimiterIndex);
-            // 比率 / scale
-            if (detectedState.type === "bullet") inputScale.text = String(BULLET_SYMBOLS[detectedState.bulletIndex].scale);
-            else if (detectedState.type === "numbered") inputScale.text = "100";
-            // 1つ目タブストップの揃え / 1st-stop alignment
-            if (detectedState.type === "numbered" && detectedState.numberStyle === "upperAlpha") rbAlignCenter.value = true;
-            else if (detectedState.type === "numbered" && detectedState.numberStyle === "number") rbAlignRight.value = true;
-            else rbAlignLeft.value = true; // 箇条書き・丸数字 / bullet & circled
+            selectRadioAt(listTypeRadios, indexInArray(LIST_TYPE_IDS, detectedState.type));
+            selectRadioAt(bulletRadios, detectedState.bulletIndex);
+            selectRadioAt(numberStyleRadios, indexInArray(numberStyleIds, detectedState.numberStyle));
+            selectRadioAt(delimiterRadios, detectedState.delimiterIndex);
+            applyDefaultScale();
+            // 1つ目タブストップの揃え: ABC=中央・数字=右・それ以外（箇条書き・丸数字）=左 / 1st-stop alignment: ABC center, number right, otherwise left
+            var isNumbered = (detectedState.type === "numbered");
+            if (isNumbered && detectedState.numberStyle === "upperAlpha") selectRadioAt(tabAlignRadios, 1);
+            else if (isNumbered && detectedState.numberStyle === "number") selectRadioAt(tabAlignRadios, 2);
+            else selectRadioAt(tabAlignRadios, 0);
             // 種類に応じたタブストップ既定値 / type-based default tab stops
             applyTypeDefaults();
         }
@@ -4486,7 +4670,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
          */
         function collectSessionState() {
             return {
-                listType: currentType(),
+                listType: currentListType(),
                 bulletIndex: selectedIndexOf(bulletRadios),
                 numberStyleIndex: selectedIndexOf(numberStyleRadios),
                 delimiterIndex: selectedIndexOf(delimiterRadios),
@@ -4501,7 +4685,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
                 scale: inputScale.text,
                 baselineShift: inputBaseline.text,
                 // カラーは文字列で持つ（ドキュメントが変わってもそのまま復元できる）/ keep colors as strings so they survive a document change
-                markerColor: aiColorToPickerString(colorSwatch._aiColor),
+                markerColor: aiColorToPickerString(markerColorSwatch._aiColor),
                 delimiterColor: aiColorToPickerString(delimiterColorSwatch._aiColor),
                 leading: inputLeading.text,
                 spaceBefore: inputSpaceBefore.text,
@@ -4514,48 +4698,46 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
 
         /**
          * 保存しておいた設定をダイアログへ反映する（同じセッションの2回目以降）
-         * @param {object} state - loadSessionState() が返した設定
+         * @param {object} savedState - loadSessionState() が返した設定
          * @returns {void}
          */
-        function applySessionState(state) {
-            if (!state || !state.listType) return; // 初回は推定した状態のまま / first run keeps the detected state
+        function applySessionState(savedState) {
+            if (!savedState || !savedState.listType) return; // 初回は推定した状態のまま / first run keeps the detected savedState
 
             restoringSession = true;
-            rbBullet.value = (state.listType === "bullet");
-            rbNumbered.value = (state.listType === "numbered");
-            rbNone.value = (state.listType === "none");
-            selectRadioAt(bulletRadios, state.bulletIndex);
-            selectRadioAt(numberStyleRadios, state.numberStyleIndex);
-            selectRadioAt(delimiterRadios, state.delimiterIndex);
-            selectRadioAt(tabAlignRadios, state.tabAlignIndex);
+            selectRadioAt(listTypeRadios, indexInArray(LIST_TYPE_IDS, savedState.listType));
+            selectRadioAt(bulletRadios, savedState.bulletIndex);
+            selectRadioAt(numberStyleRadios, savedState.numberStyleIndex);
+            selectRadioAt(delimiterRadios, savedState.delimiterIndex);
+            selectRadioAt(tabAlignRadios, savedState.tabAlignIndex);
 
-            if (state.startNumber != null) inputStartNumber.text = state.startNumber;
-            if (state.zeroPad != null) chkZeroPad.value = state.zeroPad;
-            if (state.resetPerFrame != null) chkResetPerFrame.value = state.resetPerFrame;
-            if (state.tabStop1 != null) inputTabStop1.text = state.tabStop1;
-            if (state.tabStop2 != null) inputTabStop2.text = state.tabStop2;
-            if (state.scale != null) inputScale.text = state.scale;
-            if (state.baselineShift != null) inputBaseline.text = state.baselineShift;
-            if (state.leading != null) inputLeading.text = state.leading;
-            if (state.spaceBefore != null) inputSpaceBefore.text = state.spaceBefore;
-            if (state.spaceAfter != null) inputSpaceAfter.text = state.spaceAfter;
-            if (state.hanging != null) chkHanging.value = state.hanging;
-            if (state.leftIndent != null) inputLeftIndent.text = state.leftIndent;
-            if (state.justifyId) selectJustify(state.justifyId);
+            if (savedState.startNumber != null) inputStartNumber.text = savedState.startNumber;
+            if (savedState.zeroPad != null) chkZeroPad.value = savedState.zeroPad;
+            if (savedState.resetPerFrame != null) chkResetPerFrame.value = savedState.resetPerFrame;
+            if (savedState.tabStop1 != null) inputTabStop1.text = savedState.tabStop1;
+            if (savedState.tabStop2 != null) inputTabStop2.text = savedState.tabStop2;
+            if (savedState.scale != null) inputScale.text = savedState.scale;
+            if (savedState.baselineShift != null) inputBaseline.text = savedState.baselineShift;
+            if (savedState.leading != null) inputLeading.text = savedState.leading;
+            if (savedState.spaceBefore != null) inputSpaceBefore.text = savedState.spaceBefore;
+            if (savedState.spaceAfter != null) inputSpaceAfter.text = savedState.spaceAfter;
+            if (savedState.hanging != null) chkHanging.value = savedState.hanging;
+            if (savedState.leftIndent != null) inputLeftIndent.text = savedState.leftIndent;
+            if (savedState.justifyId) selectJustify(savedState.justifyId);
 
             // フォントは一覧を作り直してから選択し直す
             // ファミリーの選択で onChange が走りスタイルが初期化されるため、スタイルの復元は必ずそのあとに行う
             // Rebuild the dropdowns, then reselect: choosing a family fires onChange and resets the style,
             // so the style has to be restored afterwards
-            if (state.japaneseOnly != null) chkJPOnly.value = state.japaneseOnly;
-            if (state.fontName) {
-                populateFontFamilyDropdown(fontFamilyDropdown, state.fontName, chkJPOnly.value);
-                populateFontStyleDropdown(fontStyleDropdown, fontFamilyDropdown.selection, state.fontName);
+            if (savedState.japaneseOnly != null) chkJPOnly.value = savedState.japaneseOnly;
+            if (savedState.fontName) {
+                populateFontFamilyDropdown(fontFamilyDropdown, savedState.fontName, chkJPOnly.value);
+                populateFontStyleDropdown(fontStyleDropdown, fontFamilyDropdown.selection, savedState.fontName);
             }
 
             // カラーは表示前なので _aiColor を差し替えるだけでよい / the dialog is not shown yet, so swapping _aiColor is enough
-            if (state.markerColor) colorSwatch._aiColor = pickerStringToAiColor(state.markerColor);
-            if (state.delimiterColor) delimiterColorSwatch._aiColor = pickerStringToAiColor(state.delimiterColor);
+            if (savedState.markerColor) markerColorSwatch._aiColor = pickerStringToAiColor(savedState.markerColor);
+            if (savedState.delimiterColor) delimiterColorSwatch._aiColor = pickerStringToAiColor(savedState.delimiterColor);
 
             restoringSession = false;
         }
@@ -4564,21 +4746,21 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
          * 行一覧を更新する（左=行番号、右=マーカーを除いた本文）
          * @returns {void}
          */
-        function refreshList() {
+        function refreshLineList() {
             // removeAll で選択も消えるため、先に選択行を退避して再構築後に復元
             // removeAll() drops the selection too, so capture it first and restore after rebuilding
             // （並べ替え時は applyReorder が後から正しい選択で上書きするので競合しない / on reorder, applyReorder overrides this afterward)
-            var previousSelection = selectedRowIndices();
+            var previousSelection = selectedLineIndices();
 
-            previewList.removeAll();
+            lineListBox.removeAll();
             var bodyEntries = getFlatBodyEntries(frameSnapshots);
             for (var k = 0; k < bodyEntries.length; k++) {
-                var row = previewList.add("item", String(k + 1)); // 左カラム: 連番 / Left column: sequential number
-                row.subItems[0].text = bodyEntries[k].text;        // 右カラム: 本文 / Right column: body text
+                var lineItem = lineListBox.add("item", String(k + 1)); // 左カラム: 連番 / Left column: sequential number
+                lineItem.subItems[0].text = bodyEntries[k].text;        // 右カラム: 本文 / Right column: body text
             }
 
             // 退避した選択を復元（行数が減っている場合は範囲内のみ）/ Restore selection (only indices still in range)
-            selectRows(previousSelection);
+            selectLines(previousSelection);
             updateMoveButtonEnabled();
         }
 
@@ -4586,14 +4768,14 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
          * 選択中の行インデックスを昇順の配列で取得する（複数選択対応）
          * @returns {number[]} 選択行のインデックス（未選択は空配列）
          */
-        function selectedRowIndices() {
-            var selection = previewList.selection;
+        function selectedLineIndices() {
+            var selection = lineListBox.selection;
             if (!selection) return [];
             // multiselect では配列、単一選択でも item が返るため両対応 / multiselect returns an array; a single item is also handled
-            var items = (selection instanceof Array) ? selection : [selection];
+            var selectedItems = (selection instanceof Array) ? selection : [selection];
             var indices = [];
-            for (var i = 0; i < items.length; i++) {
-                if (items[i]) indices.push(items[i].index);
+            for (var i = 0; i < selectedItems.length; i++) {
+                if (selectedItems[i]) indices.push(selectedItems[i].index);
             }
             return sortByStringKeys(indices, function (rowIndex) { return zeroPadNumber(rowIndex, 10); });
         }
@@ -4603,13 +4785,13 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
          * @param {number[]} indices - 選択したい行のインデックス
          * @returns {void}
          */
-        function selectRows(indices) {
+        function selectLines(indices) {
             if (!indices || !indices.length) return;
             var valid = [];
             for (var i = 0; i < indices.length; i++) {
-                if (indices[i] >= 0 && indices[i] < previewList.items.length) valid.push(indices[i]);
+                if (indices[i] >= 0 && indices[i] < lineListBox.items.length) valid.push(indices[i]);
             }
-            if (valid.length) previewList.selection = valid; // 配列で複数選択を復元 / restore multi-selection via an array
+            if (valid.length) lineListBox.selection = valid; // 配列で複数選択を復元 / restore multi-selection via an array
         }
 
         /**
@@ -4620,7 +4802,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         function selectJustify(justifyId) {
             justifyState.activeId = justifyId;
             for (var i = 0; i < justifyButtons.length; i++) {
-                try { justifyButtons[i].notify("onDraw"); } catch (e) { }
+                redrawCustomDrawnControl(justifyButtons[i]);
             }
         }
 
@@ -4629,7 +4811,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
          * @returns {void}
          */
         function updateMoveButtonEnabled() {
-            var hasSelection = selectedRowIndices().length > 0;
+            var hasSelection = selectedLineIndices().length > 0;
             btnMoveTop.enabled = hasSelection;
             btnMoveUp.enabled = hasSelection;
             btnMoveDown.enabled = hasSelection;
@@ -4644,9 +4826,9 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
          */
         function applyReorder(flatEntries, newIndices) {
             writeFlatBodyEntries(frameSnapshots, flatEntries);
-            refreshList();   // 一覧の内容が変わるのは並べ替えのときだけ / the list contents change on reorder only
+            refreshLineList();   // 一覧の内容が変わるのは並べ替えのときだけ / the list contents change on reorder only
             updatePreview();
-            selectRows(newIndices);
+            selectLines(newIndices);
             updateMoveButtonEnabled();
         }
 
@@ -4655,8 +4837,8 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
          * @param {number} delta - -1 で上へ、+1 で下へ
          * @returns {void}
          */
-        function moveSelectedRows(delta) {
-            var indices = selectedRowIndices();
+        function moveSelectedLines(delta) {
+            var indices = selectedLineIndices();
             if (!indices.length) return;
             var flatEntries = getFlatBodyEntries(frameSnapshots);
             var rowCount = flatEntries.length;
@@ -4691,8 +4873,8 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
          * @param {string} position - "top" または "bottom"
          * @returns {void}
          */
-        function moveSelectedRowsTo(position) {
-            var indices = selectedRowIndices();
+        function moveSelectedLinesTo(position) {
+            var indices = selectedLineIndices();
             if (!indices.length) return;
             var flatEntries = getFlatBodyEntries(frameSnapshots);
             // 後ろから抜き出してインデックスのズレを防ぎ、元の順序で moved に並べる / splice from the end to avoid index drift; keep original order in `moved`
@@ -4714,19 +4896,9 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
          * 全行を名前順（昇順）に並べ替える
          * @returns {void}
          */
-        function sortRowsByName() {
+        function sortLinesByText() {
             var flatEntries = sortByStringKeys(getFlatBodyEntries(frameSnapshots), function (entry) { return entry.text; });
             applyReorder(flatEntries, []);
-        }
-
-        /**
-         * 本文中の最初の数値を取り出す（小数・マイナス可）
-         * @param {string} text - 対象の本文
-         * @returns {number|null} 見つかった数値（なければ null）
-         */
-        function extractFirstNumber(text) {
-            var match = String(text).match(/-?\d+(?:\.\d+)?/);
-            return match ? parseFloat(match[0]) : null;
         }
 
         /**
@@ -4734,7 +4906,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
          * @param {boolean} descending - true で降順
          * @returns {void}
          */
-        function sortRowsByValue(descending) {
+        function sortLinesByNumber(descending) {
             var flatEntries = sortByStringKeys(getFlatBodyEntries(frameSnapshots), function (entry) {
                 var entryValue = extractFirstNumber(entry.text);
                 if (entryValue === null) return "1"; // 数値なしは末尾へ（元の順のまま）/ no-number rows go last, in their original order
@@ -4754,11 +4926,11 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             positionPanel.enabled = !rbNone.value;
             tabAlignRow.enabled = twoStopNumbered;        // 揃え種類はマーカー位置に対応（箇条書き・丸数字は左固定）/ alignment applies to the marker column
             bulletStylePanel.enabled = rbBullet.value;    // 記号の種類は箇条書きのみ有効 / Bullet symbol only for bullet
-            numberStylePanel.enabled = rbNumbered.value;  // 番号の種類は番号リストのみ有効 / Number style only for numbered
-            delimiterPanel.enabled = rbNumbered.value;    // 区切り文字は番号リストのみ有効 / Delimiter only for numbered
+            numberStylePanel.enabled = rbNumbered.value;  // 番号の種類は番号付きリストのみ有効 / Number style only for numbered
+            delimiterPanel.enabled = rbNumbered.value;    // 区切り文字は番号付きリストのみ有効 / Delimiter only for numbered
             chkZeroPad.enabled = rbStyleNumber.value;     // ゼロ埋めは「数字」のみ有効 / Zero padding only for the numbers style
             chkResetPerFrame.enabled = targetSelection.length > 1; // フレームごとにリセットは複数選択時のみ / per-frame reset only when 2+ frames selected
-            formatPanel.enabled = !rbNone.value;          // 書式は「なし」では未使用 / Format unused for "none"
+            markerFormatPanel.enabled = !rbNone.value;         // 書式は「なし」では未使用 / Format unused for "none"
             justifyRow.enabled = !rbNone.value;           // 行揃えは「なし」では変更しない / justification is left alone for "none"
 
             // 区切り文字カラーは「数字／ABC かつ区切り文字あり」のときだけ有効 / Delimiter color only when number/ABC with a delimiter
@@ -4781,19 +4953,19 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
          */
         function currentApplyOptions() {
             return {
-                listType: currentType(),
-                tabStop1Pt: currentTabStop1Pt(),
-                tabStop2Pt: currentTabStop2Pt(),
+                listType: currentListType(),
+                tabStop1Pt: currentTabStopPt(inputTabStop1, "stop1Pt"),
+                tabStop2Pt: currentTabStopPt(inputTabStop2, "stop2Pt"),
                 tab1Alignment: currentTab1Alignment(),
                 bulletMark: currentBulletMark(),
-                numberStyle: currentStyle(),
+                numberStyle: currentNumberStyle(),
                 zeroPad: chkZeroPad.value,
                 startNumber: currentStartNumber(),
                 resetPerFrame: chkResetPerFrame.value,
                 delimiter: currentDelimiter(),
                 justifyId: justifyState.activeId,
                 frameSnapshots: frameSnapshots,
-                format: currentFormat(),
+                markerFormat: currentMarkerFormat(),
                 paragraphFormat: currentParagraphFormat()
             };
         }
@@ -4861,21 +5033,18 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             // 1回の操作で予約と即時更新が二重に走るため配線しない
             // Both typing and arrow keys only schedule. Wiring onChange to an immediate update
             // would make a single edit run the preview twice
-            input.onChanging = function () {
+            var schedulePreview = function () {
                 if (beforeUpdate) beforeUpdate();
                 requestPreview();
             };
-            var updateAfterStep = function () {
-                if (beforeUpdate) beforeUpdate();
-                requestPreview();
-            };
+            input.onChanging = schedulePreview;
             if (!allowNegative) input.stepOptions.min = 0;
             // ↑↓キーの押しっぱなし中はプレビューせず、離したときに1回だけ反映する
             // Hold the preview while an arrow key is down; update once on release
             input.stepOptions.onStep = function () {
-                if (!input.isArrowKeyDown) updateAfterStep();
+                if (!input.isArrowKeyDown) schedulePreview();
             };
-            input.onArrowKeyBurstEnd = updateAfterStep;
+            input.onArrowKeyBurstEnd = schedulePreview;
         }
 
         /**
@@ -4884,14 +5053,10 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
          */
         function onTypeChange() {
             applyTypeDefaults();
-            // 比率: 番号リストは100へ戻す / 箇条書きは選択中の記号の比率へ / Scale: reset to 100 for numbered; use the selected symbol's scale for bullet
-            if (rbNumbered.value) {
-                inputScale.text = "100";
-                rbAlignRight.value = true; // 番号は右揃えが既定 / numbered defaults to right
-            } else if (rbBullet.value) {
-                inputScale.text = String(selectedBulletSymbol().scale);
-                rbAlignLeft.value = true; // 箇条書きは左揃えが既定 / bullet defaults to left
-            }
+            applyDefaultScale();
+            // 揃えの既定: 番号付きリストは右・箇条書きは左 / alignment default: right for numbered, left for bullets
+            if (rbNumbered.value) selectRadioAt(tabAlignRadios, 2);
+            else if (rbBullet.value) selectRadioAt(tabAlignRadios, 0);
             updateEnabledStates();
             updatePreview();
         }
@@ -4901,17 +5066,12 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
          * @returns {void}
          */
         function onStyleChange() {
-            chkZeroPad.enabled = rbStyleNumber.value; // ゼロ埋めは「数字」のみ / zero padding only for the numbers style
             // 区切り文字: 白丸・黒丸数字は「なし」, それ以外（数字・ABC）は「.」/ Delimiter: "none" for circled (white/black), "." otherwise
-            var isCircled = rbStyleCircledWhite.value || rbStyleCircledBlack.value;
-            var autoDelimIndex = isCircled ? 0 : 1; // 0="none" / 1="."
-            delimiterRadios[autoDelimIndex].value = true;
-            // 揃え種類の既定: 数字=右 / ABC=中央（丸数字は左固定でディム）/ Alignment default: number=right, ABC=center (circled is fixed left & dimmed)
-            if (rbStyleUpperAlpha.value) {
-                rbAlignCenter.value = true;
-            } else if (rbStyleNumber.value) {
-                rbAlignRight.value = true;
-            }
+            var isCircled = isCircledStyle(currentNumberStyle());
+            selectRadioAt(delimiterRadios, isCircled ? 0 : 1);
+            // 揃え種類の既定: 数字=右 / ABC=中央（丸数字は使わないのでそのまま）/ Alignment default: number=right, ABC=center (unused for circled)
+            if (rbStyleUpperAlpha.value) selectRadioAt(tabAlignRadios, 1);
+            else if (rbStyleNumber.value) selectRadioAt(tabAlignRadios, 2);
             // タブストップ既定を種類に合わせて更新（数字/ABC=1.5/2.0、白丸・黒丸数字=1.2の1ストップ）/ Reset tab stops to the style's defaults (number/ABC = 1.5/2.0; circled = single ×1.2 stop)
             applyTypeDefaults();
             updateEnabledStates(); // 丸数字は2つ目タブストップ・揃え種類をディム / circled dims the 2nd stop & alignment
@@ -4927,7 +5087,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
          * @returns {void}
          */
         function onBulletChange() {
-            inputScale.text = String(selectedBulletSymbol().scale);
+            applyDefaultScale();
             applyTypeDefaults();   // 本文位置を記号の bodyRatio（•/-=0.8 など）で更新 / refresh body position with the glyph's bodyRatio (e.g. 0.8 for •/-)
             updateEnabledStates();
             updatePreview();
@@ -4943,10 +5103,10 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             inputStartNumber.text = String(START_NUMBER);              // 開始番号を1へ / start number back to 1
             // カラー（記号／番号・区切り文字とも基準色へ）/ color (marker-number & delimiter back to base)
             var resetColor = getBaseFillColor(targetSelection);
-            colorSwatch._aiColor = resetColor;
+            markerColorSwatch._aiColor = resetColor;
             delimiterColorSwatch._aiColor = resetColor;
-            redrawSwatch(colorSwatch);
-            redrawSwatch(delimiterColorSwatch);
+            redrawCustomDrawnControl(markerColorSwatch);
+            redrawCustomDrawnControl(delimiterColorSwatch);
             inputSpaceBefore.text = "0";                               // 段落前のアキ / space before
             inputSpaceAfter.text = "0";                                // 段落後のアキ / space after
             inputLeftIndent.text = "0";                                // 左インデント（1行目は内部で正負反転）/ left indent (first-line derived internally)
@@ -4968,7 +5128,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             // 番号スタイルのラジオ: クリックで排他選択してからスタイル変更処理 / number-style radios: enforce exclusivity, then handle the change
             for (var nsWireIndex = 0; nsWireIndex < numberStyleRadios.length; nsWireIndex++) {
                 numberStyleRadios[nsWireIndex].onClick = function () {
-                    selectNumberStyleExclusive(this);
+                    selectOnlyRadio(numberStyleRadios, this);
                     onStyleChange();
                 };
             }
@@ -4992,14 +5152,14 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             }
 
             /* 並べ替えボタン / Reorder buttons */
-            btnMoveTop.onClick = function () { moveSelectedRowsTo("top"); };
-            btnMoveUp.onClick = function () { moveSelectedRows(-1); };
-            btnMoveDown.onClick = function () { moveSelectedRows(1); };
-            btnMoveBottom.onClick = function () { moveSelectedRowsTo("bottom"); };
-            previewList.onChange = updateMoveButtonEnabled;
-            btnSortByName.onClick = sortRowsByName;
-            btnSortByValue.onClick = function () { sortRowsByValue(false); };
-            btnSortByValueDesc.onClick = function () { sortRowsByValue(true); };
+            btnMoveTop.onClick = function () { moveSelectedLinesTo("top"); };
+            btnMoveUp.onClick = function () { moveSelectedLines(-1); };
+            btnMoveDown.onClick = function () { moveSelectedLines(1); };
+            btnMoveBottom.onClick = function () { moveSelectedLinesTo("bottom"); };
+            lineListBox.onChange = updateMoveButtonEnabled;
+            btnSortByName.onClick = sortLinesByText;
+            btnSortByValue.onClick = function () { sortLinesByNumber(false); };
+            btnSortByValueDesc.onClick = function () { sortLinesByNumber(true); };
 
             fontFamilyDropdown.onChange = function () {
                 populateFontStyleDropdown(fontStyleDropdown, fontFamilyDropdown.selection, null);
@@ -5067,6 +5227,11 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             leftIndentLabel.helpTip = inputLeftIndent.helpTip = getLabel('tooltip.leftIndent');
             btnShowHidden.helpTip = getLabel('tooltip.showHidden');
             btnReset.helpTip = getLabel('tooltip.reset');
+            rbStyleUpperAlpha.helpTip = getLabel('tooltip.upperAlpha');
+            lineListBox.helpTip = getLabel('tooltip.lineList');
+            btnSortByName.helpTip = getLabel('tooltip.sortByName');
+            btnSortByValue.helpTip = getLabel('tooltip.sortByValue');
+            btnSortByValueDesc.helpTip = getLabel('tooltip.sortByValueDesc');
         }
 
         wireEventHandlers();
@@ -5117,7 +5282,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         // 初期プレビューは onShow から起動（同期実行だと undo トランザクションが閉じず履歴が残るため）
         // Kick off the first preview from onShow (a synchronous pre-show preview leaves the undo transaction open → history piles up)
         dialog.onShow = function () {
-            refreshList();
+            refreshLineList();
             updatePreview();
         };
         alignRightOnlyButtonRow(buttonRow);
@@ -5269,127 +5434,107 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     /**
      * 1フレーム分の本文にマーカーを付与した行配列を作る（連番カウンタは呼び出し側と共有）
      * @param {string[]} bodyLines - マーカーを外した本文の行（控えの bodyLines。書き換えない）
-     * @param {string} listType - "bullet" / "numbered" / "none"
-     * @param {object} options - 付与オプション（bulletMark / numberStyle / delimiter など）
+     * @param {object} applyOptions - 付与オプション（listType / bulletMark / numberStyle / delimiter など）
      * @param {{value: number}} numberCounter - 連番カウンタ
      * @param {number} padWidth - ゼロ埋めの桁数（0で無効）
      * @returns {string[]} マーカーを付与した行の配列
      */
-    function buildMarkedLines(bodyLines, listType, options, numberCounter, padWidth) {
-        var lines = [];
-        var bulletMark = options.bulletMark || BULLET_MARK;
-
+    function buildMarkedLines(bodyLines, applyOptions, numberCounter, padWidth) {
+        var markedLines = [];
+        var bulletMark = applyOptions.bulletMark || BULLET_MARK;
         for (var j = 0; j < bodyLines.length; j++) {
             // 既存のマーカーは控えを取ったときに外してある（ここで外し直すと本文の頭まで削れる）
             // Existing markers were removed once when the snapshot was taken; stripping again would eat into the body
             var line = bodyLines[j];
-
             // 空行（空白のみ含む）は常にスキップ：マーカーも番号も付けない / Always skip empty (whitespace-only) lines: no marker, no number
-            if (!/\S/.test(line)) {
-                lines[j] = line;
-                continue;
-            }
-
-            if (listType === "numbered") {
-                var markerText = formatMarkerText(numberCounter.value, options.numberStyle, padWidth, options.delimiter);
-                if (isCircledStyle(options.numberStyle)) {
-                    // 丸数字は箇条書きと同じ構造（丸数字 + tab + 本文, タブストップ1つ）/ Circled: bullet-like (glyph + tab + text, one tab stop)
-                    line = markerText + "\t" + line;
-                } else {
-                    // tab + 番号記号 + tab + 本文 / tab + number glyph + tab + text
-                    line = "\t" + markerText + "\t" + line;
+            if (/\S/.test(line)) {
+                if (applyOptions.listType === "numbered") {
+                    var markerText = formatMarkerText(numberCounter.value, applyOptions.numberStyle, padWidth, applyOptions.delimiter);
+                    // 丸数字は箇条書きと同じ「記号 + tab + 本文」、数字／ABC は「tab + 番号 + tab + 本文」
+                    // Circled numbers are bullet-like (glyph + tab + text); number/ABC are tab + number + tab + text
+                    line = isCircledStyle(applyOptions.numberStyle) ? (markerText + "\t" + line) : ("\t" + markerText + "\t" + line);
+                    numberCounter.value++;
+                } else if (applyOptions.listType === "bullet") {
+                    line = bulletMark + "\t" + line;
                 }
-                numberCounter.value++;
-            } else if (listType === "bullet") {
-                line = bulletMark + "\t" + line;
+                // 「なし」はマーカーを付けない（外すだけ）/ "none" adds nothing (markers are only removed)
             }
-            // listType === "none" は除去のみ / "none" only strips
-
-            lines[j] = line;
+            markedLines.push(line);
         }
-        return lines;
+        return markedLines;
     }
 
     /**
      * 各テキストフレームの行頭をいったん「なし」に戻したうえで、指定の種類のマーカーを付与する
-     * @param {Array<TextFrame>} selection - 対象のテキストフレーム配列
-     * @param {object} options - currentApplyOptions() が返す付与オプション
+     * @param {Array<TextFrame>} textFrames - 対象のテキストフレーム配列
+     * @param {object} applyOptions - currentApplyOptions() が返す付与オプション
      * @returns {void}
      */
-    function applyListMarkers(selection, options) {
-        var listType = options.listType;
-        var startNumber = (options.startNumber != null) ? options.startNumber : START_NUMBER;
+    function applyListMarkers(textFrames, applyOptions) {
+        var listType = applyOptions.listType;
+        var startNumber = (applyOptions.startNumber != null) ? applyOptions.startNumber : START_NUMBER;
         var numberCounter = { value: startNumber };
+        var padWidth = zeroPadWidthFor(applyOptions, startNumber);
 
-        // ゼロ埋めの桁数（数字スタイル時のみ。最大の番号の桁数に合わせる）/ Zero-pad width (numbers style only; based on the largest number)
-        // フレームごとにリセット時は最大フレームの件数で桁を決める / per-frame reset sizes padding by the biggest frame
-        var padWidth = 0;
-        if (listType === "numbered" && options.zeroPad && options.numberStyle === "number") {
-            var itemCount = options.resetPerFrame ? maxNumberedItemsPerFrame(options.frameSnapshots) : countNumberedItems(options.frameSnapshots);
-            var maxNumber = startNumber + itemCount - 1;
-            padWidth = String(maxNumber).length;
-        }
-
-        for (var i = 0; i < selection.length; i++) {
-            var targetFrame = selection[i];
-
-            // テキストフレームのみ対象 / TextFrame only
-            if (targetFrame.typename !== "TextFrame") {
-                continue;
-            }
+        for (var i = 0; i < textFrames.length; i++) {
+            var targetFrame = textFrames[i];
+            // マーカーは控えの本文から組み立てる（控えの無いフレームは扱わない）/ markers are built from the snapshot body
+            var frameSnapshot = findFrameSnapshot(applyOptions.frameSnapshots, targetFrame);
+            if (!frameSnapshot) continue;
 
             // フレームごとにリセット時は各フレームの先頭で開始番号へ戻す / restart at each frame when requested
-            if (options.resetPerFrame) numberCounter.value = startNumber;
+            if (applyOptions.resetPerFrame) numberCounter.value = startNumber;
 
-            // マーカーは控えの本文から組み立てる（ドキュメントを一度素に戻す必要がない）
             // 組み上がりが今の本文と同じなら書き戻さない。比率・行送り・タブストップだけを変えた場合は
             // 本文に一切触れないので、全文字の書式復元も走らない
-            // Build the marked text from the snapshot, so the document never has to be reset first.
-            // When the result matches the current text nothing is written, which means a change to
+            // When the result matches the current text nothing is written, so a change to
             // scale / leading / tab stops alone never touches the body or its character attributes
-            var frameSnapshot = findFrameSnapshot(options.frameSnapshots, targetFrame);
-            if (!frameSnapshot) continue; // 控えの無いフレームは扱わない / frames without a snapshot are left alone
-            var markedContents = buildMarkedLines(frameSnapshot.bodyLines, listType, options, numberCounter, padWidth).join("\r");
+            var markedContents = buildMarkedLines(frameSnapshot.bodyLines, applyOptions, numberCounter, padWidth).join("\r");
             if (targetFrame.contents !== markedContents) {
                 targetFrame.contents = markedContents;
-
                 // contents 再設定で失われた本文の文字属性を復元 / Restore body attributes lost by resetting contents
-                restoreBodyAttributes(targetFrame, frameSnapshot.bodyAttrsPerLine);
+                restoreTrailingAttributes(targetFrame, frameSnapshot.bodyAttrsPerLine);
             }
 
-            // 行頭マーカーの送り位置をtabストップで揃える / Align the marker via tab stops
-            setTabStops(targetFrame, tabStopSpecsFor(listType, options));
-
-            // 行頭マーカーに書式（フォント・サイズ・ベースラインシフト）を適用 / Apply marker format
-            applyMarkerFormat(targetFrame, listType, options.format, options.numberStyle, options.delimiter);
-
-            // 段落の書式（行送り・段落前後のアキ・インデント）を適用 / Apply paragraph format (leading, space before/after, indents)
-            applyParagraphFormat(targetFrame, options.paragraphFormat);
-
-            // 段落の行揃えを適用（「なし」では変更しない）/ Apply the paragraph justification (skipped for "none")
-            if (listType !== "none") applyJustification(targetFrame, options.justifyId);
+            setTabStops(targetFrame, tabStopSpecsFor(applyOptions));
+            applyMarkerFormat(targetFrame, applyOptions);
+            applyParagraphFormat(targetFrame, applyOptions.paragraphFormat);
+            // 行揃えは「なし」では変更しない / justification is left alone for "none"
+            if (listType !== "none") applyJustification(targetFrame, applyOptions.justifyId);
         }
+    }
+
+    /**
+     * ゼロ埋めの桁数を求める（数字スタイルでゼロ埋めのときだけ。最大の番号の桁数に合わせる）
+     * @param {object} applyOptions - currentApplyOptions() が返す付与オプション
+     * @param {number} startNumber - 開始番号
+     * @returns {number} 桁数（ゼロ埋めしないときは 0）
+     */
+    function zeroPadWidthFor(applyOptions, startNumber) {
+        if (applyOptions.listType !== "numbered" || !applyOptions.zeroPad || applyOptions.numberStyle !== "number") return 0;
+        // フレームごとにリセット時は最大フレームの件数で桁を決める / per-frame reset sizes padding by the biggest frame
+        var itemCount = applyOptions.resetPerFrame ? maxNumberedItemsPerFrame(applyOptions.frameSnapshots) : countNumberedItems(applyOptions.frameSnapshots);
+        return String(startNumber + itemCount - 1).length;
     }
 
     /**
      * 種類に応じたタブストップの指定内容を求める
      * 本文位置は「なし」以外の全種類で使い、マーカー位置は数字／ABC のときだけ加える
-     * @param {string} listType - "bullet" / "numbered" / "none"
-     * @param {object} options - currentApplyOptions() が返す付与オプション
+     * @param {object} applyOptions - currentApplyOptions() が返す付与オプション
      * @returns {Array<{position: number, alignment: TabStopAlignment}>} タブストップの指定
      */
-    function tabStopSpecsFor(listType, options) {
-        if (listType === "none") return []; // 「なし」はタブストップをすべて削除 / "none" clears all tab stops
+    function tabStopSpecsFor(applyOptions) {
+        if (applyOptions.listType === "none") return []; // 「なし」はタブストップをすべて削除 / "none" clears all tab stops
 
         // 本文位置は左揃え固定 / the body position is always left-aligned
-        var bodyStop = { position: options.tabStop2Pt, alignment: TabStopAlignment.Left };
-        if (listType !== "numbered" || isCircledStyle(options.numberStyle)) {
+        var bodyStop = { position: applyOptions.tabStop2Pt, alignment: TabStopAlignment.Left };
+        if (applyOptions.listType !== "numbered" || isCircledStyle(applyOptions.numberStyle)) {
             return [bodyStop]; // 箇条書き・丸数字は1ストップ / bullets and circled numbers use a single stop
         }
 
         // 数字/ABC はマーカー位置（指定の揃え）を加えた2ストップ / number/ABC add the marker column
-        var markerAlignment = options.tab1Alignment || TabStopAlignment.Right;
-        return [{ position: options.tabStop1Pt, alignment: markerAlignment }, bodyStop];
+        var markerAlignment = applyOptions.tab1Alignment || TabStopAlignment.Right;
+        return [{ position: applyOptions.tabStop1Pt, alignment: markerAlignment }, bodyStop];
     }
 
     /**
@@ -5400,22 +5545,12 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
      */
     function applyParagraphFormat(frame, paragraphFormat) {
         if (!paragraphFormat) return;
-        // 各設定は個別に try で囲む。1項目（例: 行送り）の例外で後続（段落前後のアキ・インデント）が
-        // 巻き込まれてスキップされるのを防ぐ / Guard each setter separately so a failure in one
-        // (e.g. leading) does not skip the rest (space before/after, indents)
         if (paragraphFormat.leadingPt != null) applyAutoLeading(frame, paragraphFormat.leadingPt);
-        if (paragraphFormat.spaceBeforePt != null) {
-            try { frame.textRange.paragraphAttributes.spaceBefore = paragraphFormat.spaceBeforePt; } catch (eSpaceBefore) { }
-        }
-        if (paragraphFormat.spaceAfterPt != null) {
-            try { frame.textRange.paragraphAttributes.spaceAfter = paragraphFormat.spaceAfterPt; } catch (eSpaceAfter) { }
-        }
-        // インデント（ハンギング対応OFFのときは null で渡され、変更しない）/ Indents (null when hanging is off → unchanged)
-        if (paragraphFormat.leftIndentPt != null) {
-            try { frame.textRange.paragraphAttributes.leftIndent = paragraphFormat.leftIndentPt; } catch (eLeftIndent) { }
-        }
-        if (paragraphFormat.firstLineIndentPt != null) {
-            try { frame.textRange.paragraphAttributes.firstLineIndent = paragraphFormat.firstLineIndentPt; } catch (eFirstIndent) { }
+        for (var i = 0; i < PARAGRAPH_FORMAT_SETTERS.length; i++) {
+            var formatValue = paragraphFormat[PARAGRAPH_FORMAT_SETTERS[i].key];
+            if (formatValue == null) continue;
+            /* 1項目の失敗で残りを飛ばさない / one failure must not skip the rest */
+            try { frame.textRange.paragraphAttributes[PARAGRAPH_FORMAT_SETTERS[i].name] = formatValue; } catch (e) { }
         }
     }
 
@@ -5438,20 +5573,18 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
      * @returns {void}
      */
     function applyAutoLeading(frame, leadingPt) {
-        try {
-            var paragraphs = frame.paragraphs;
-            for (var paragraphIndex = 0; paragraphIndex < paragraphs.length; paragraphIndex++) {
+        var paragraphs = frame.paragraphs;
+        for (var paragraphIndex = 0; paragraphIndex < paragraphs.length; paragraphIndex++) {
+            /* 段落の取り出しや混在した文字サイズの読み取りは失敗しうるので、その段落だけ飛ばす
+               Fetching a paragraph or reading a mixed size can fail; skip just that paragraph */
+            try {
                 var paragraph = paragraphs[paragraphIndex];
-                var fontSize = NaN;
-                try { fontSize = paragraph.characterAttributes.size; } catch (eSize) { }
-                if (isNaN(fontSize) || fontSize <= 0) continue; // 文字サイズが取れない段落は変更しない / leave paragraphs whose size is unreadable
-
-                try {
-                    paragraph.characterAttributes.autoLeading = true;
-                    paragraph.paragraphAttributes.autoLeadingAmount = (leadingPt / fontSize) * 100;
-                } catch (eLead) { }
-            }
-        } catch (e) { }
+                var fontSize = paragraph.characterAttributes.size;
+                if (isNaN(fontSize) || fontSize <= 0) continue;
+                paragraph.characterAttributes.autoLeading = true;
+                paragraph.paragraphAttributes.autoLeadingAmount = (leadingPt / fontSize) * 100;
+            } catch (e) { }
+        }
     }
 
     // =========================================
@@ -5464,11 +5597,9 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
      * @returns {number[]} フレームごとの行数
      */
     function getFrameLineCounts(frameSnapshots) {
-        var counts = [];
-        for (var i = 0; i < frameSnapshots.length; i++) {
-            counts.push(frameSnapshots[i].bodyLines.length);
-        }
-        return counts;
+        var lineCounts = [];
+        for (var i = 0; i < frameSnapshots.length; i++) lineCounts.push(frameSnapshots[i].bodyLines.length);
+        return lineCounts;
     }
 
     /**
@@ -5477,19 +5608,17 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
      * @returns {Array<{text: string, attrs: Array<object>}>} 行ごとの本文と文字属性
      */
     function getFlatBodyEntries(frameSnapshots) {
-        var flat = [];
+        var flatEntries = [];
         for (var i = 0; i < frameSnapshots.length; i++) {
-            var lines = frameSnapshots[i].bodyLines;
+            var bodyLines = frameSnapshots[i].bodyLines;
             var attrsPerLine = frameSnapshots[i].bodyAttrsPerLine || [];
-            for (var j = 0; j < lines.length; j++) {
-                flat.push({
-                    text: lines[j],
-                    attrs: attrsPerLine[j] || []
-                });
+            for (var j = 0; j < bodyLines.length; j++) {
+                flatEntries.push({ text: bodyLines[j], attrs: attrsPerLine[j] || [] });
             }
         }
-        return flat;
+        return flatEntries;
     }
+
     /**
      * フラット配列の本文と文字属性を、元のフレーム行数どおりに控えの作業領域（bodyLines）へ書き戻す（原本は変えない）
      * @param {Array<object>} frameSnapshots - captureFrameSnapshots() が返した控え
@@ -5497,20 +5626,19 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
      * @returns {void}
      */
     function writeFlatBodyEntries(frameSnapshots, flatEntries) {
-        var counts = getFrameLineCounts(frameSnapshots);
-        var index = 0;
+        var lineCounts = getFrameLineCounts(frameSnapshots);
+        var entryIndex = 0;
         for (var i = 0; i < frameSnapshots.length; i++) {
-            var lineCount = counts[i];
-            var lines = [];
+            var bodyLines = [];
             var attrsPerLine = [];
-            for (var j = 0; j < lineCount; j++) {
-                var entry = flatEntries[index + j];
-                lines.push(entry ? entry.text : "");
-                attrsPerLine.push(entry ? entry.attrs : []);
+            for (var j = 0; j < lineCounts[i]; j++) {
+                var flatEntry = flatEntries[entryIndex + j];
+                bodyLines.push(flatEntry ? flatEntry.text : "");
+                attrsPerLine.push(flatEntry ? flatEntry.attrs : []);
             }
-            frameSnapshots[i].bodyLines = lines;
+            frameSnapshots[i].bodyLines = bodyLines;
             frameSnapshots[i].bodyAttrsPerLine = attrsPerLine;
-            index += lineCount;
+            entryIndex += lineCounts[i];
         }
     }
 
@@ -5652,67 +5780,67 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     /**
      * 行頭マーカーの文字にフォント・比率・ベースラインシフト・カラーを適用する
      * @param {TextFrame} frame - 対象のテキストフレーム
-     * @param {string} listType - "bullet" / "numbered" / "none"
-     * @param {object} format - currentFormat() が返す書式
-     * @param {string} numberStyle - 番号スタイル
-     * @param {string} delimiter - 区切り文字（なしは空文字）
+     * @param {object} applyOptions - currentApplyOptions() が返す付与オプション（markerFormat / listType / numberStyle / delimiter）
      * @returns {void}
      */
-    function applyMarkerFormat(frame, listType, format, numberStyle, delimiter) {
-        if (!format || listType === "none") return;
+    function applyMarkerFormat(frame, applyOptions) {
+        var markerFormat = applyOptions.markerFormat;
+        var listType = applyOptions.listType;
+        if (!markerFormat || listType === "none") return;
 
         // 数字／ABC では番号の末尾に区切り文字が付く（その分だけ別カラーにできる）/ For number/ABC, the delimiter trails the number, so it can take a separate color
-        var delimiterText = delimiter || "";
-        var delimiterLen = (listType === "numbered" && !isCircledStyle(numberStyle)) ? delimiterText.length : 0;
+        var delimiterLength = (listType === "numbered" && !isCircledStyle(applyOptions.numberStyle)) ? (applyOptions.delimiter || "").length : 0;
+        var markerFont = null;
+        /* 一覧にないフォント名は例外になる / an unknown font name throws */
+        if (markerFormat.fontName) { try { markerFont = app.textFonts.getByName(markerFormat.fontName); } catch (eFont) { } }
 
-        var font = null;
-        if (format.fontName) {
-            try { font = app.textFonts.getByName(format.fontName); } catch (e) { }
-        }
+        var paragraphs = frame.paragraphs;
+        for (var paragraphIndex = 0; paragraphIndex < paragraphs.length; paragraphIndex++) {
+            /* 段落の取り出しは失敗しうるので、その段落だけ飛ばす / fetching a paragraph can fail; skip just that one */
+            var paragraph = null;
+            try { paragraph = paragraphs[paragraphIndex]; } catch (eParagraph) { }
+            if (!paragraph) continue;
+            var markerRange = markerRangeOf(paragraph.contents || "", listType, applyOptions.numberStyle);
+            if (!markerRange) continue; // マーカー未付与の行 / line without a marker
 
-        try {
-            var paragraphs = frame.paragraphs;
-            for (var paragraphIndex = 0; paragraphIndex < paragraphs.length; paragraphIndex++) {
-                var paragraph = paragraphs[paragraphIndex];
-                var paragraphText = paragraph.contents;
-                if (!paragraphText || paragraphText.length === 0) continue;
-
-                // マーカー文字の範囲を求める（マーカー未付与の行は null）/ Locate the marker range (null when the line has no marker)
-                var markerRange = markerRangeOf(paragraphText, listType, numberStyle);
-                if (!markerRange) continue;
-                var markerStart = markerRange.start, markerEnd = markerRange.end;
-
-                // 区切り文字部分の開始位置（マーカー範囲の末尾から delimiterLen 文字）/ Where the delimiter chars start (last delimiterLen chars of the marker range)
-                var delimiterStart = markerEnd - delimiterLen;
-                for (var charIndex = markerStart; charIndex < markerEnd; charIndex++) {
-                    if (charIndex >= paragraph.characters.length) break;
-                    var charAttr = paragraph.characters[charIndex].characterAttributes;
-                    if (font) { try { charAttr.textFont = font; } catch (eFont) { } }
-                    if (format.horizontalScale) { try { charAttr.horizontalScale = format.horizontalScale; } catch (eHScale) { } }
-                    if (format.verticalScale) { try { charAttr.verticalScale = format.verticalScale; } catch (eVScale) { } }
-                    try { charAttr.baselineShift = format.baselineShiftPt; } catch (eBaseline) { }
-                    // カラー: 区切り文字は専用色、それ以外（記号・番号）はマーカー色 / Color: delimiter chars use their own color, the rest use the marker color
-                    var isDelimiterChar = (delimiterLen > 0 && charIndex >= delimiterStart);
-                    var fillColorToUse = isDelimiterChar ? format.delimiterFillColor : format.fillColor;
-                    if (fillColorToUse) { try { charAttr.fillColor = fillColorToUse; } catch (eFill) { } }
-                }
+            var characters = paragraph.characters; // ループの外で1度だけ取る / resolve once per paragraph
+            var markerEnd = Math.min(markerRange.end, characters.length);
+            var delimiterStart = markerRange.end - delimiterLength; // 区切り文字はマーカー範囲の末尾 / the delimiter ends the marker range
+            for (var charIndex = markerRange.start; charIndex < markerEnd; charIndex++) {
+                var isDelimiterChar = (delimiterLength > 0 && charIndex >= delimiterStart);
+                applyMarkerCharFormat(characters[charIndex].characterAttributes, markerFormat, markerFont, isDelimiterChar);
             }
-        } catch (eOuter) { }
+        }
+    }
+
+    /**
+     * マーカーの1文字に書式を適用する
+     * @param {CharacterAttributes} characterAttr - 対象の文字属性
+     * @param {object} markerFormat - currentMarkerFormat() が返す書式
+     * @param {TextFont|null} markerFont - 適用するフォント（null なら変えない）
+     * @param {boolean} isDelimiterChar - 区切り文字なら true（区切り文字のカラーを使う）
+     * @returns {void}
+     */
+    function applyMarkerCharFormat(characterAttr, markerFormat, markerFont, isDelimiterChar) {
+        /* フォントは文字によって割り当てられないことがあるので、ほかの書式と分けて試す
+           A font can be refused for some characters, so try it apart from the other attributes */
+        if (markerFont) { try { characterAttr.textFont = markerFont; } catch (eFont) { } }
+        if (markerFormat.horizontalScale) characterAttr.horizontalScale = markerFormat.horizontalScale;
+        if (markerFormat.verticalScale) characterAttr.verticalScale = markerFormat.verticalScale;
+        characterAttr.baselineShift = markerFormat.baselineShiftPt;
+        // カラー: 区切り文字は専用色、それ以外（記号・番号）はマーカー色 / Color: delimiter chars use their own color, the rest use the marker color
+        var fillColor = isDelimiterChar ? markerFormat.delimiterFillColor : markerFormat.fillColor;
+        if (fillColor) characterAttr.fillColor = fillColor;
     }
 
     /**
      * 先頭テキストフレームのフォント名（Illustrator内部名）を取得する
-     * @param {Array<TextFrame>} selection - 対象のテキストフレーム配列
+     * @param {Array<TextFrame>} textFrames - 対象のテキストフレーム配列
      * @returns {string|null} フォント名（取得できなければ null）
      */
-    function getBaseFontName(selection) {
-        var frame = firstTextFrame(selection);
-        if (!frame) return null;
-        try {
-            var font = frame.textRange.characterAttributes.textFont;
-            if (font) return font.name;
-        } catch (e) { }
-        return null;
+    function getBaseFontName(textFrames) {
+        var textFont = readFirstFrameAttribute(textFrames, "characterAttributes", "textFont");
+        return textFont ? textFont.name : null;
     }
 
     /**
@@ -5725,17 +5853,17 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         var familyNames = [];
 
         for (var i = 0; i < app.textFonts.length; i++) {
-            var font = app.textFonts[i];
-            var familyName = font.family || font.name;
-            var styleName = font.style || font.name;
+            var textFont = app.textFonts[i];
+            var familyName = textFont.family || textFont.name;
+            var styleName = textFont.style || textFont.name;
 
-            if (japaneseOnly && !isJapaneseFont(font)) continue;
+            if (japaneseOnly && !isJapaneseFont(textFont)) continue;
 
             if (!familyMap[familyName]) {
                 familyMap[familyName] = [];
                 familyNames.push(familyName);
             }
-            familyMap[familyName].push({ name: font.name, family: familyName, style: styleName });
+            familyMap[familyName].push({ name: textFont.name, family: familyName, style: styleName });
         }
 
         // 比較関数なしの sort() で並べる（比較関数つきは遅い）/ plain sort() (a comparator is slow)
@@ -5762,53 +5890,53 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
 
     /**
      * フォントファミリーのドロップダウンを作り直す
-     * @param {DropDownList} dropdown - 対象のドロップダウン
+     * @param {DropDownList} familyDropdown - 対象のドロップダウン
      * @param {string} selectedFontName - 選択状態にしたいフォント名
      * @param {boolean} japaneseOnly - true なら和文フォントだけに絞り込む
      * @returns {void}
      */
-    function populateFontFamilyDropdown(dropdown, selectedFontName, japaneseOnly) {
-        dropdown.removeAll();
+    function populateFontFamilyDropdown(familyDropdown, selectedFontName, japaneseOnly) {
+        familyDropdown.removeAll();
 
-        var familyData = buildFontFamilyMap(japaneseOnly);
-        dropdown._fontFamilyMap = familyData.map;
+        var fontFamilies = buildFontFamilyMap(japaneseOnly);
+        familyDropdown._fontFamilyMap = fontFamilies.map;
 
         var selectedFont = findTextFontByName(selectedFontName);
         var selectedFamily = selectedFont ? (selectedFont.family || selectedFont.name) : null;
         var selectedIndex = 0;
 
-        for (var i = 0; i < familyData.names.length; i++) {
-            dropdown.add("item", familyData.names[i]);
-            if (selectedFamily && familyData.names[i] === selectedFamily) selectedIndex = i;
+        for (var i = 0; i < fontFamilies.names.length; i++) {
+            familyDropdown.add("item", fontFamilies.names[i]);
+            if (selectedFamily && fontFamilies.names[i] === selectedFamily) selectedIndex = i;
         }
 
-        if (dropdown.items.length > 0) dropdown.selection = Math.min(selectedIndex, dropdown.items.length - 1);
+        if (familyDropdown.items.length > 0) familyDropdown.selection = Math.min(selectedIndex, familyDropdown.items.length - 1);
     }
 
     /**
      * 選択中のファミリーに対応するスタイルのドロップダウンを作り直す
-     * @param {DropDownList} dropdown - 対象のドロップダウン
+     * @param {DropDownList} styleDropdown - 対象のドロップダウン
      * @param {ListItem} familySelection - ファミリードロップダウンの選択項目
      * @param {string} selectedFontName - 選択状態にしたいフォント名
      * @returns {void}
      */
-    function populateFontStyleDropdown(dropdown, familySelection, selectedFontName) {
-        dropdown.removeAll();
-        dropdown._fontStyleNames = [];
+    function populateFontStyleDropdown(styleDropdown, familySelection, selectedFontName) {
+        styleDropdown.removeAll();
+        styleDropdown._fontStyleNames = [];
 
         if (!familySelection || !familySelection.parent || !familySelection.parent._fontFamilyMap) return;
 
         var familyName = familySelection.text;
-        var styles = familySelection.parent._fontFamilyMap[familyName] || [];
+        var styleEntries = familySelection.parent._fontFamilyMap[familyName] || [];
         var selectedIndex = 0;
 
-        for (var i = 0; i < styles.length; i++) {
-            dropdown.add("item", styles[i].style || styles[i].name);
-            dropdown._fontStyleNames.push(styles[i].name);
-            if (selectedFontName && styles[i].name === selectedFontName) selectedIndex = i;
+        for (var i = 0; i < styleEntries.length; i++) {
+            styleDropdown.add("item", styleEntries[i].style || styleEntries[i].name);
+            styleDropdown._fontStyleNames.push(styleEntries[i].name);
+            if (selectedFontName && styleEntries[i].name === selectedFontName) selectedIndex = i;
         }
 
-        if (dropdown.items.length > 0) dropdown.selection = Math.min(selectedIndex, dropdown.items.length - 1);
+        if (styleDropdown.items.length > 0) styleDropdown.selection = Math.min(selectedIndex, styleDropdown.items.length - 1);
     }
 
     /**
@@ -5835,19 +5963,19 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
 
     /**
      * 和文フォントかどうかを判定する（AutoTouchType.jsx のロジックを流用）
-     * @param {TextFont} font - 対象のフォント
+     * @param {TextFont} textFont - 対象のフォント
      * @returns {boolean} 和文フォントなら true
      */
-    function isJapaneseFont(font) {
-        if (!font) return false;
+    function isJapaneseFont(textFont) {
+        if (!textFont) return false;
 
-        // メタデータが壊れたフォントでは識別子ごとに読み取りが失敗しうるため、個別に囲む
-        // A broken font can fail per identifier, so guard each read separately
+        // メタデータが壊れたフォントでは識別子ごとに読み取りが失敗しうるため、1つずつ読む
+        // A broken textFont can fail per identifier, so read them one at a time
+        var identifierNames = ["name", "family", "fullName", "postScriptName"];
         var identifiers = [];
-        try { identifiers.push(font.name ? String(font.name) : ""); } catch (eName) { }
-        try { identifiers.push(font.family ? String(font.family) : ""); } catch (eFamily) { }
-        try { identifiers.push(font.fullName ? String(font.fullName) : ""); } catch (eFull) { }
-        try { identifiers.push(font.postScriptName ? String(font.postScriptName) : ""); } catch (ePS) { }
+        for (var nameIndex = 0; nameIndex < identifierNames.length; nameIndex++) {
+            try { identifiers.push(String(textFont[identifierNames[nameIndex]] || "")); } catch (eIdentifier) { }
+        }
 
         // 明示的に除外（ラテン／意図しないゴシック系）/ Explicit exclusions (Latin / unintended Gothic variants)
         if (containsAnyKeyword(identifiers, JP_FONT_DENY_KEYWORDS)) return false;
@@ -5883,51 +6011,40 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
 
     /**
      * 先頭テキストフレームの文字サイズを取得する
-     * @param {Array<TextFrame>} selection - 対象のテキストフレーム配列
+     * @param {Array<TextFrame>} textFrames - 対象のテキストフレーム配列
      * @returns {number} 文字サイズ（pt、取得できなければ DEFAULT_FONT_SIZE）
      */
-    function getBaseFontSize(selection) {
-        var frame = firstTextFrame(selection);
-        if (frame) {
-            try {
-                var fontSize = frame.textRange.characterAttributes.size;
-                if (fontSize && !isNaN(fontSize)) return fontSize;
-            } catch (e) { }
-        }
-        return DEFAULT_FONT_SIZE;
+    function getBaseFontSize(textFrames) {
+        var fontSize = readFirstFrameNumber(textFrames, "characterAttributes", "size");
+        return fontSize ? fontSize : DEFAULT_FONT_SIZE;
     }
 
     /**
-     * 先頭テキストフレームの行送りを取得する
-     * @param {Array<TextFrame>} selection - 対象のテキストフレーム配列
-     * @returns {number|null} 行送り（pt、取得できなければ null）
+     * 先頭テキストフレームの文字・段落属性を読む
+     * @param {Array<TextFrame>} textFrames - 対象のテキストフレーム配列
+     * @param {string} attributeGroup - "characterAttributes" または "paragraphAttributes"
+     * @param {string} attributeName - 属性名（"size"、"spaceBefore" など）
+     * @returns {*} 値（フレームが無い・読めなければ null）
      */
-    function getBaseLeading(selection) {
-        var frame = firstTextFrame(selection);
-        if (frame) {
-            try {
-                var leading = frame.textRange.characterAttributes.leading;
-                if (leading != null && !isNaN(leading)) return leading;
-            } catch (e) { }
-        }
-        return null;
+    function readFirstFrameAttribute(textFrames, attributeGroup, attributeName) {
+        var frame = firstTextFrame(textFrames);
+        if (!frame) return null;
+        var attributeValue = null;
+        /* 値が混在した範囲は読むと例外になることがある / reading a mixed range can throw */
+        try { attributeValue = frame.textRange[attributeGroup][attributeName]; } catch (e) { }
+        return (attributeValue === undefined) ? null : attributeValue;
     }
 
     /**
-     * 先頭テキストフレームの段落前・段落後のアキを取得する
-     * @param {Array<TextFrame>} selection - 対象のテキストフレーム配列
-     * @param {string} attributeName - "spaceBefore" または "spaceAfter"
-     * @returns {number|null} アキ（pt、取得できなければ null）
+     * 先頭テキストフレームの数値の属性を読む（行送り・段落前後のアキなど）
+     * @param {Array<TextFrame>} textFrames - 対象のテキストフレーム配列
+     * @param {string} attributeGroup - "characterAttributes" または "paragraphAttributes"
+     * @param {string} attributeName - 属性名
+     * @returns {number|null} 値（pt、数値でなければ null）
      */
-    function getBaseParagraphSpacing(selection, attributeName) {
-        var frame = firstTextFrame(selection);
-        if (frame) {
-            try {
-                var spacing = frame.textRange.paragraphAttributes[attributeName];
-                if (spacing != null && !isNaN(spacing)) return spacing;
-            } catch (e) { }
-        }
-        return null;
+    function readFirstFrameNumber(textFrames, attributeGroup, attributeName) {
+        var attributeValue = readFirstFrameAttribute(textFrames, attributeGroup, attributeName);
+        return (typeof attributeValue === "number" && !isNaN(attributeValue)) ? attributeValue : null;
     }
 
     /**
@@ -5951,24 +6068,26 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
      * @returns {void}
      */
     function setTabStops(frame, tabSpecs) {
-        try {
-            // すべて削除 / Clear every tab stop first
-            frame.textRange.paragraphAttributes.tabStops = [];
-            var paragraphs = frame.paragraphs;
-            for (var p = 0; p < paragraphs.length; p++) {
-                try { paragraphs[p].paragraphAttributes.tabStops = []; } catch (eClear) { }
-            }
-            if (tabSpecs.length === 0) return;
+        frame.textRange.paragraphAttributes.tabStops = [];
+        var paragraphs = frame.paragraphs;
+        for (var i = 0; i < paragraphs.length; i++) {
+            /* 段落の取り出しは失敗しうるので、その段落だけ飛ばす / fetching a paragraph can fail; skip just that one */
+            try { paragraphs[i].paragraphAttributes.tabStops = []; } catch (eClear) { }
+        }
+        if (tabSpecs.length === 0) return;
+        frame.textRange.paragraphAttributes.tabStops = makeTabStops(tabSpecs);
+    }
 
-            // 位置順に並べる / Sort by position
-            var sortedSpecs = sortByStringKeys(tabSpecs, function (tabSpec) { return numberSortKey(tabSpec.position); });
-            var newTabs = [];
-            for (var i = 0; i < sortedSpecs.length; i++) {
-                newTabs.push(makeTabStop(sortedSpecs[i].position, sortedSpecs[i].alignment));
-            }
-
-            frame.textRange.paragraphAttributes.tabStops = newTabs;
-        } catch (e) { }
+    /**
+     * 位置と揃えの指定から、位置順の TabStopInfo の配列を作る
+     * @param {Array<{position: number, alignment: TabStopAlignment}>} tabSpecs - タブストップの指定
+     * @returns {TabStopInfo[]} 位置順のタブストップ
+     */
+    function makeTabStops(tabSpecs) {
+        var sortedSpecs = sortByStringKeys(tabSpecs, function (tabSpec) { return numberSortKey(tabSpec.position); });
+        var tabStops = [];
+        for (var i = 0; i < sortedSpecs.length; i++) tabStops.push(makeTabStop(sortedSpecs[i].position, sortedSpecs[i].alignment));
+        return tabStops;
     }
 
     // =========================================
@@ -5979,71 +6098,89 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
      * テキスト・タブストップ・段落書式・文字属性の現状を控える
      * 原本（originalContents・originalAttrsPerLine）はキャンセルで戻すためだけに使い、書き換えない。
      * 行頭マーカーはここで1回だけ外し、外した本文（bodyLines・bodyAttrsPerLine）を並べ替えとマーカーの付与に使う
-     * @param {Array<TextFrame>} selection - 対象のテキストフレーム配列
+     * @param {Array<TextFrame>} textFrames - 対象のテキストフレーム配列
      * @returns {Array<object>} フレームごとの控え
      */
-    function captureFrameSnapshots(selection) {
+    function captureFrameSnapshots(textFrames) {
         var frames = [];
         var linesPerFrame = [];
-        for (var frameIndex = 0; frameIndex < selection.length; frameIndex++) {
-            if (selection[frameIndex].typename !== "TextFrame") continue;
-            frames.push(selection[frameIndex]);
-            linesPerFrame.push(splitIntoLines(selection[frameIndex].contents));
+        for (var frameIndex = 0; frameIndex < textFrames.length; frameIndex++) {
+            if (textFrames[frameIndex].typename !== "TextFrame") continue;
+            frames.push(textFrames[frameIndex]);
+            linesPerFrame.push(splitIntoLines(textFrames[frameIndex].contents));
         }
         // マーカーの判定は選択全体の行の並びも見る（手打ちの ABC・丸数字の21番以降）/ marker detection looks at the whole selection
         var markerLengthsPerFrame = measureListMarkers(linesPerFrame);
 
         var frameSnapshots = [];
         for (var i = 0; i < frames.length; i++) {
-            var frame = frames[i];
-            var originalLines = linesPerFrame[i];
-            var markerLengths = markerLengthsPerFrame[i];
-            var bodyLines = [];
-            for (var lineIndex = 0; lineIndex < originalLines.length; lineIndex++) {
-                bodyLines.push(originalLines[lineIndex].substring(markerLengths[lineIndex]));
-            }
-
-            var entry = {
-                frame: frame,
-                originalContents: frame.contents,   // キャンセル用の原本 / original text, for Cancel
-                originalLines: originalLines,
-                markerLengths: markerLengths,
-                originalAttrsPerLine: null,         // 行ごと・全文字の属性（キャンセル用）/ per-line attributes of every character, for Cancel
-                bodyLines: bodyLines,               // マーカーを外した本文（並べ替えの作業領域）/ marker-free body, the reorder work area
-                bodyAttrsPerLine: null,             // 本文の文字の属性 / attributes of the body characters
-                tabStops: null,
-                paraFormat: null
-            };
-            try {
-                var existingTabs = frame.textRange.paragraphAttributes.tabStops;
-                entry.tabStops = [];
-                for (var tabIndex = 0; tabIndex < existingTabs.length; tabIndex++) {
-                    // 復元用に位置と揃えだけ控える / Keep position and alignment for restore
-                    entry.tabStops.push({ position: existingTabs[tabIndex].position, alignment: existingTabs[tabIndex].alignment });
-                }
-            } catch (e) { }
-            // 段落の書式（行送り・自動行送りとその値・揃え・段落前後のアキ・インデント）を退避 / Snapshot paragraph format (leading, auto-leading and its amount, justification, space before/after, indents)
-            // 混在した値の読み取りは項目ごとに失敗しうるため、1項目の失敗で他を落とさないよう個別に囲む
-            // Reading a mixed value can fail per item, so guard each one to keep the others
-            entry.paraFormat = {};
-            try { entry.paraFormat.leading = frame.textRange.characterAttributes.leading; } catch (eLead) { }
-            try { entry.paraFormat.autoLeading = frame.textRange.characterAttributes.autoLeading; } catch (eAuto) { }
-            try { entry.paraFormat.autoLeadingAmount = frame.textRange.paragraphAttributes.autoLeadingAmount; } catch (eAmount) { }
-            try { entry.paraFormat.justification = frame.textRange.paragraphAttributes.justification; } catch (eJustify) { }
-            try { entry.paraFormat.spaceBefore = frame.textRange.paragraphAttributes.spaceBefore; } catch (eSpaceBefore) { }
-            try { entry.paraFormat.spaceAfter = frame.textRange.paragraphAttributes.spaceAfter; } catch (eSpace) { }
-            try { entry.paraFormat.leftIndent = frame.textRange.paragraphAttributes.leftIndent; } catch (eLeft) { }
-            try { entry.paraFormat.firstLineIndent = frame.textRange.paragraphAttributes.firstLineIndent; } catch (eFirst) { }
-            // 文字属性を退避（全文字を1回だけ読み、本文の分はマーカーの文字数だけ先頭を除いて使う）
-            // Snapshot the character attributes once; the body uses them minus the marker characters
-            entry.originalAttrsPerLine = captureLineAttributes(frame);
-            entry.bodyAttrsPerLine = [];
-            for (var attrIndex = 0; attrIndex < entry.originalAttrsPerLine.length; attrIndex++) {
-                entry.bodyAttrsPerLine.push(entry.originalAttrsPerLine[attrIndex].slice(markerLengths[attrIndex] || 0));
-            }
-            frameSnapshots.push(entry);
+            frameSnapshots.push(captureFrameSnapshot(frames[i], linesPerFrame[i], markerLengthsPerFrame[i]));
         }
         return frameSnapshots;
+    }
+
+    /**
+     * 1フレームの控えを取る
+     * @param {TextFrame} frame - 対象のテキストフレーム
+     * @param {string[]} originalLines - フレームの行
+     * @param {number[]} markerLengths - 行ごとの行頭マーカーの文字数
+     * @returns {object} 控え
+     */
+    function captureFrameSnapshot(frame, originalLines, markerLengths) {
+        var bodyLines = [];
+        for (var lineIndex = 0; lineIndex < originalLines.length; lineIndex++) {
+            bodyLines.push(originalLines[lineIndex].substring(markerLengths[lineIndex]));
+        }
+        // 文字属性は全文字を1回だけ読み、本文の分はマーカーの文字数だけ先頭を除いて使う
+        // Character attributes are read once; the body uses them minus the marker characters
+        var originalAttrsPerLine = captureLineAttributes(frame);
+        var bodyAttrsPerLine = [];
+        for (var attrIndex = 0; attrIndex < originalAttrsPerLine.length; attrIndex++) {
+            bodyAttrsPerLine.push(originalAttrsPerLine[attrIndex].slice(markerLengths[attrIndex] || 0));
+        }
+        return {
+            frame: frame,
+            originalContents: frame.contents,          // キャンセル用の原本 / original text, for Cancel
+            originalLines: originalLines,
+            markerLengths: markerLengths,
+            originalAttrsPerLine: originalAttrsPerLine, // 行ごと・全文字の属性（キャンセル用）/ per-line attributes of every character, for Cancel
+            bodyLines: bodyLines,                      // マーカーを外した本文（並べ替えの作業領域）/ marker-free body, the reorder work area
+            bodyAttrsPerLine: bodyAttrsPerLine,        // 本文の文字の属性 / attributes of the body characters
+            tabStops: captureTabStops(frame),
+            paraFormat: captureParagraphFormat(frame)
+        };
+    }
+
+    /**
+     * フレームのタブストップを位置と揃えだけ控える
+     * @param {TextFrame} frame - 対象のテキストフレーム
+     * @returns {Array<{position: number, alignment: TabStopAlignment}>|null} タブストップ（読めなければ null）
+     */
+    function captureTabStops(frame) {
+        var existingTabs = null;
+        /* 段落ごとにタブが異なると読めないことがある / unreadable when paragraphs differ */
+        try { existingTabs = frame.textRange.paragraphAttributes.tabStops; } catch (e) { }
+        if (!existingTabs) return null;
+        var tabSpecs = [];
+        for (var i = 0; i < existingTabs.length; i++) {
+            tabSpecs.push({ position: existingTabs[i].position, alignment: existingTabs[i].alignment });
+        }
+        return tabSpecs;
+    }
+
+    /**
+     * 段落の書式（行送り・自動行送りとその値・揃え・段落前後のアキ・インデント）を控える
+     * @param {TextFrame} frame - 対象のテキストフレーム
+     * @returns {object} 属性名 → 値（読めなかった項目は持たない）
+     */
+    function captureParagraphFormat(frame) {
+        var paragraphFormat = {};
+        for (var i = 0; i < PARAGRAPH_FORMAT_ATTRIBUTES.length; i++) {
+            var formatAttribute = PARAGRAPH_FORMAT_ATTRIBUTES[i];
+            /* 混在した値は読むと例外になることがあるので、項目ごとに試す / a mixed value can throw, so try each item */
+            try { paragraphFormat[formatAttribute.name] = frame.textRange[formatAttribute.group][formatAttribute.name]; } catch (e) { }
+        }
+        return paragraphFormat;
     }
 
     /**
@@ -6053,17 +6190,13 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
      */
     function restoreFrameSnapshots(frameSnapshots) {
         for (var i = 0; i < frameSnapshots.length; i++) {
-            var entry = frameSnapshots[i];
-
+            var frameSnapshot = frameSnapshots[i];
             // contents の入れ直しは文字書式を初期化するため、変わっていなければ触らない
             // Reassigning contents resets the character formatting, so skip it when the text already matches
-            var contentsChanged = true;
-            try { contentsChanged = (entry.frame.contents !== entry.originalContents); } catch (eRead) { }
-            if (contentsChanged) {
-                try { entry.frame.contents = entry.originalContents; } catch (e) { }
-                // マーカーを含む全文字の属性を戻す / restore every character, markers included
-                restoreBodyAttributes(entry.frame, entry.originalAttrsPerLine);
-            }
+            if (frameSnapshot.frame.contents === frameSnapshot.originalContents) continue;
+            frameSnapshot.frame.contents = frameSnapshot.originalContents;
+            // マーカーを含む全文字の属性を戻す / restore every character, markers included
+            restoreTrailingAttributes(frameSnapshot.frame, frameSnapshot.originalAttrsPerLine);
         }
         restoreFrameFormats(frameSnapshots);
     }
@@ -6076,40 +6209,23 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
      */
     function restoreFrameFormats(frameSnapshots) {
         for (var i = 0; i < frameSnapshots.length; i++) {
-            var entry = frameSnapshots[i];
+            var frameSnapshot = frameSnapshots[i];
+            var textRange = frameSnapshot.frame.textRange;
+            if (frameSnapshot.tabStops !== null) textRange.paragraphAttributes.tabStops = makeTabStops(frameSnapshot.tabStops);
 
-            if (entry.tabStops !== null) {
-                try {
-                    var rebuiltTabs = [];
-                    for (var tabIndex = 0; tabIndex < entry.tabStops.length; tabIndex++) {
-                        var tab = new TabStopInfo();
-                        tab.alignment = entry.tabStops[tabIndex].alignment;
-                        tab.position = entry.tabStops[tabIndex].position;
-                        rebuiltTabs.push(tab);
-                    }
-                    entry.frame.textRange.paragraphAttributes.tabStops = rebuiltTabs;
-                } catch (e) { }
+            // 段落の書式を控えの順に戻す。キャンセル時の原状復帰が途中で止まらないよう、項目ごとに試す
+            // Restore in table order; try each item so one failure cannot abort the rest of the rollback
+            for (var attrIndex = 0; attrIndex < PARAGRAPH_FORMAT_ATTRIBUTES.length; attrIndex++) {
+                var formatAttribute = PARAGRAPH_FORMAT_ATTRIBUTES[attrIndex];
+                var savedValue = frameSnapshot.paraFormat[formatAttribute.name];
+                if (savedValue == null) continue;
+                try { textRange[formatAttribute.group][formatAttribute.name] = savedValue; } catch (e) { }
             }
-
-            // 段落の書式を復元 / Restore paragraph format
-            // キャンセル時の原状復帰が途中で止まらないよう、項目ごとに try を分ける
-            // Guard each item so a single failure cannot abort the rest of the rollback
-            if (!entry.paraFormat) continue;
-            // 行送りの代入は自動行送りを解除するため、autoLeading は最後に戻す
-            // Assigning leading turns auto-leading off, so restore autoLeading last
-            if (entry.paraFormat.leading != null) { try { entry.frame.textRange.characterAttributes.leading = entry.paraFormat.leading; } catch (eLead) { } }
-            if (entry.paraFormat.autoLeadingAmount != null) { try { entry.frame.textRange.paragraphAttributes.autoLeadingAmount = entry.paraFormat.autoLeadingAmount; } catch (eAmount) { } }
-            if (entry.paraFormat.autoLeading != null) { try { entry.frame.textRange.characterAttributes.autoLeading = entry.paraFormat.autoLeading; } catch (eAuto) { } }
-            if (entry.paraFormat.justification != null) { try { entry.frame.textRange.paragraphAttributes.justification = entry.paraFormat.justification; } catch (eJustify) { } }
-            if (entry.paraFormat.spaceBefore != null) { try { entry.frame.textRange.paragraphAttributes.spaceBefore = entry.paraFormat.spaceBefore; } catch (eSpaceBefore) { } }
-            if (entry.paraFormat.spaceAfter != null) { try { entry.frame.textRange.paragraphAttributes.spaceAfter = entry.paraFormat.spaceAfter; } catch (eSpace) { } }
-            if (entry.paraFormat.leftIndent != null) { try { entry.frame.textRange.paragraphAttributes.leftIndent = entry.paraFormat.leftIndent; } catch (eLeft) { } }
-            if (entry.paraFormat.firstLineIndent != null) { try { entry.frame.textRange.paragraphAttributes.firstLineIndent = entry.paraFormat.firstLineIndent; } catch (eFirst) { } }
         }
     }
 
     // =========================================
-    // 本文の文字属性の退避・復元 / Body character attributes snapshot & restore
+    // 文字属性の退避・復元 / Character attributes snapshot & restore
     // =========================================
     // contents の再設定でフレーム全体の文字書式が初期化されるため、文字の属性を退避し復元する
     // Setting .contents resets the frame's character formatting, so the character attributes are snapshotted and restored.
@@ -6120,64 +6236,45 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
      * @returns {object} 控えた属性
      */
     function snapshotCharAttributes(characterAttr) {
-        var snap = {};
-
+        var attributeSnapshot = {};
+        var attributeNames = CHARACTER_SNAPSHOT_ATTRIBUTES;
         // 文字数ぶん繰り返す処理なので、まずは1つの try でまとめて読む（速い経路）
         // This runs once per character, so read everything in a single try first (fast path)
         try {
-            snap.textFont = characterAttr.textFont;
-            snap.size = characterAttr.size;
-            snap.horizontalScale = characterAttr.horizontalScale;
-            snap.verticalScale = characterAttr.verticalScale;
-            snap.baselineShift = characterAttr.baselineShift;
-            snap.tracking = characterAttr.tracking;
-            snap.fillColor = characterAttr.fillColor;
-            return snap;
+            for (var i = 0; i < attributeNames.length; i++) attributeSnapshot[attributeNames[i]] = characterAttr[attributeNames[i]];
+            return attributeSnapshot;
         } catch (eBatch) { }
-
         // まとめて読めなかったときだけ属性ごとに読み直す（1つの失敗で控え全体を失わないように）
         // Fall back to one try per attribute so a single failure cannot discard the whole snapshot
-        try { snap.textFont = characterAttr.textFont; } catch (eFont) { }
-        try { snap.size = characterAttr.size; } catch (eSize) { }
-        try { snap.horizontalScale = characterAttr.horizontalScale; } catch (eHScale) { }
-        try { snap.verticalScale = characterAttr.verticalScale; } catch (eVScale) { }
-        try { snap.baselineShift = characterAttr.baselineShift; } catch (eBaseline) { }
-        try { snap.tracking = characterAttr.tracking; } catch (eTracking) { }
-        try { snap.fillColor = characterAttr.fillColor; } catch (eFill) { }
-        return snap;
+        for (var j = 0; j < attributeNames.length; j++) {
+            try { attributeSnapshot[attributeNames[j]] = characterAttr[attributeNames[j]]; } catch (eAttribute) { }
+        }
+        return attributeSnapshot;
     }
 
     /**
      * 控えた文字属性を1文字へ復元する
      * @param {CharacterAttributes} characterAttr - 復元先の文字属性
-     * @param {object} snapshot - snapshotCharAttributes() が返した控え
+     * @param {object} attributeSnapshot - snapshotCharAttributes() が返した控え
      * @returns {void}
      */
-    function restoreCharAttributes(characterAttr, snapshot) {
-        if (!snapshot) return;
-
+    function restoreCharAttributes(characterAttr, attributeSnapshot) {
+        if (!attributeSnapshot) return;
+        var attributeNames = CHARACTER_SNAPSHOT_ATTRIBUTES;
         // 文字数ぶん繰り返す処理なので、まずは1つの try でまとめて書く（速い経路）
         // This runs once per character, so write everything in a single try first (fast path)
         try {
-            if (snapshot.textFont) characterAttr.textFont = snapshot.textFont;
-            if (snapshot.size != null) characterAttr.size = snapshot.size;
-            if (snapshot.horizontalScale != null) characterAttr.horizontalScale = snapshot.horizontalScale;
-            if (snapshot.verticalScale != null) characterAttr.verticalScale = snapshot.verticalScale;
-            if (snapshot.baselineShift != null) characterAttr.baselineShift = snapshot.baselineShift;
-            if (snapshot.tracking != null) characterAttr.tracking = snapshot.tracking;
-            if (snapshot.fillColor) characterAttr.fillColor = snapshot.fillColor;
+            for (var i = 0; i < attributeNames.length; i++) {
+                if (attributeSnapshot[attributeNames[i]] != null) characterAttr[attributeNames[i]] = attributeSnapshot[attributeNames[i]];
+            }
             return;
         } catch (eBatch) { }
-
         // まとめて書けなかったときだけ属性ごとに書き直す（1つの失敗で残りを巻き込まないように）
         // Fall back to one try per attribute so a single failure cannot skip the rest
-        if (snapshot.textFont) { try { characterAttr.textFont = snapshot.textFont; } catch (eFont) { } }
-        if (snapshot.size != null) { try { characterAttr.size = snapshot.size; } catch (eSize) { } }
-        if (snapshot.horizontalScale != null) { try { characterAttr.horizontalScale = snapshot.horizontalScale; } catch (eHScale) { } }
-        if (snapshot.verticalScale != null) { try { characterAttr.verticalScale = snapshot.verticalScale; } catch (eVScale) { } }
-        if (snapshot.baselineShift != null) { try { characterAttr.baselineShift = snapshot.baselineShift; } catch (eBaseline) { } }
-        if (snapshot.tracking != null) { try { characterAttr.tracking = snapshot.tracking; } catch (eTracking) { } }
-        if (snapshot.fillColor) { try { characterAttr.fillColor = snapshot.fillColor; } catch (eFill) { } }
+        for (var j = 0; j < attributeNames.length; j++) {
+            if (attributeSnapshot[attributeNames[j]] == null) continue;
+            try { characterAttr[attributeNames[j]] = attributeSnapshot[attributeNames[j]]; } catch (eAttribute) { }
+        }
     }
 
     /**
@@ -6187,18 +6284,18 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
      */
     function captureLineAttributes(frame) {
         var attrsPerParagraph = [];
-        try {
-            var paragraphs = frame.paragraphs;
-            for (var paragraphIndex = 0; paragraphIndex < paragraphs.length; paragraphIndex++) {
-                var text = paragraphs[paragraphIndex].contents;
-                var paragraphAttrs = [];
-                var characters = paragraphs[paragraphIndex].characters; // ループの外で1度だけ取る / resolve once per paragraph
-                for (var k = 0; k < text.length; k++) {
-                    paragraphAttrs.push(snapshotCharAttributes(characters[k].characterAttributes));
-                }
-                attrsPerParagraph.push(paragraphAttrs);
-            }
-        } catch (e) { }
+        var paragraphs = frame.paragraphs;
+        for (var paragraphIndex = 0; paragraphIndex < paragraphs.length; paragraphIndex++) {
+            var paragraphAttrs = [];
+            /* 段落の取り出しは失敗しうるので、その段落は空の控えにする / fetching a paragraph can fail; keep an empty entry for it */
+            try {
+                var paragraph = paragraphs[paragraphIndex];
+                var characterCount = paragraph.contents.length;
+                var characters = paragraph.characters; // ループの外で1度だけ取る / resolve once per paragraph
+                for (var k = 0; k < characterCount; k++) paragraphAttrs.push(snapshotCharAttributes(characters[k].characterAttributes));
+            } catch (e) { }
+            attrsPerParagraph.push(paragraphAttrs);
+        }
         return attrsPerParagraph;
     }
 
@@ -6208,28 +6305,24 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
      * @param {Array<Array<object>>} attrsPerParagraph - 控えの bodyAttrsPerLine か originalAttrsPerLine
      * @returns {void}
      */
-    function restoreBodyAttributes(frame, attrsPerParagraph) {
+    function restoreTrailingAttributes(frame, attrsPerParagraph) {
         if (!attrsPerParagraph) return;
-        try {
-            var paragraphs = frame.paragraphs;
-            for (var paragraphIndex = 0; paragraphIndex < paragraphs.length && paragraphIndex < attrsPerParagraph.length; paragraphIndex++) {
-                var paragraphAttrs = attrsPerParagraph[paragraphIndex];
-                if (!paragraphAttrs || paragraphAttrs.length === 0) continue;
-
-                var text = paragraphs[paragraphIndex].contents;
-                var bodyStart = text.length - paragraphAttrs.length; // 本文は末尾 paragraphAttrs.length 文字 / body = last N characters
+        var paragraphs = frame.paragraphs;
+        for (var paragraphIndex = 0; paragraphIndex < paragraphs.length && paragraphIndex < attrsPerParagraph.length; paragraphIndex++) {
+            var paragraphAttrs = attrsPerParagraph[paragraphIndex];
+            if (!paragraphAttrs || paragraphAttrs.length === 0) continue;
+            /* 段落の取り出しは失敗しうるので、その段落だけ飛ばす / fetching a paragraph can fail; skip just that one */
+            try {
+                var paragraph = paragraphs[paragraphIndex];
+                var bodyStart = paragraph.contents.length - paragraphAttrs.length; // 本文は末尾 paragraphAttrs.length 文字 / body = last N characters
                 if (bodyStart < 0) continue;
-
-                // 文字コレクションはループの外で1度だけ取る / resolve the character collection once per paragraph
-                var characters = paragraphs[paragraphIndex].characters;
+                var characters = paragraph.characters; // ループの外で1度だけ取る / resolve once per paragraph
                 var characterCount = characters.length;
-                for (var k = 0; k < paragraphAttrs.length; k++) {
-                    var charIndex = bodyStart + k;
-                    if (charIndex >= characterCount) break;
-                    restoreCharAttributes(characters[charIndex].characterAttributes, paragraphAttrs[k]);
+                for (var k = 0; k < paragraphAttrs.length && bodyStart + k < characterCount; k++) {
+                    restoreCharAttributes(characters[bodyStart + k].characterAttributes, paragraphAttrs[k]);
                 }
-            }
-        } catch (e) { }
+            } catch (e) { }
+        }
     }
 
     /**
