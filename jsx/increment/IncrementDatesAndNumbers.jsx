@@ -10,11 +10,11 @@ Name=テキスト内の日付・曜日・数値を一括で増減
 Name[en]=Duplicate text while incrementing dates and numbers
 Author=Masahiro Takano (@swwwitch)
 Target-App=Illustrator
-Version=1.2.11
+Version=1.3.0
 Release-Date=2025-11-18
 Tags=numbering,連番
 X-com.swwwitch-Script-Name=IncrementDatesAndNumbers
-X-com.swwwitch-Updated=2026-12-03
+X-com.swwwitch-Updated=2026-12-05
 X-com.swwwitch-README-JA=https://github.com/swwwitch/illustrator-scripts/blob/master/readme-ja/IncrementDatesAndNumbers.md
 X-com.swwwitch-README-EN=https://github.com/swwwitch/illustrator-scripts/blob/master/readme-en/IncrementDatesAndNumbers.md
 X-com.swwwitch-Source-URL=https://github.com/swwwitch/illustrator-scripts/blob/master/jsx/increment/IncrementDatesAndNumbers.jsx
@@ -71,10 +71,10 @@ var SCRIPT_META = readScriptMeta();
 /* SCRIPTMETA の写し。helpers/sync-scriptmeta.py が SCRIPTMETA から書く（手で直さない）
    A copy of SCRIPTMETA written by helpers/sync-scriptmeta.py; do not edit by hand */
 var SCRIPT_META_COPY = {
-    "Version": "1.2.11",
+    "Version": "1.3.0",
     "Name": "テキスト内の日付・曜日・数値を一括で増減",
     "X-com.swwwitch-Script-Name": "IncrementDatesAndNumbers",
-    "X-com.swwwitch-Updated": "2026-12-03",
+    "X-com.swwwitch-Updated": "2026-12-05",
     "X-com.swwwitch-README-JA": "https://github.com/swwwitch/illustrator-scripts/blob/master/readme-ja/IncrementDatesAndNumbers.md",
     "X-com.swwwitch-README-EN": "https://github.com/swwwitch/illustrator-scripts/blob/master/readme-en/IncrementDatesAndNumbers.md",
     "X-com.swwwitch-Source-URL": "https://github.com/swwwitch/illustrator-scripts/blob/master/jsx/increment/IncrementDatesAndNumbers.jsx"
@@ -1676,7 +1676,14 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             modeNumber: { ja: "数字", en: "Number" },
             modeDate: { ja: "日付", en: "Date" }
         },
+        checkbox: {
+            preview: { ja: "プレビュー", en: "Preview" }
+        },
         tooltip: {
+            preview: {
+                ja: "選択中のテキストに結果を表示します。キャンセルすると元に戻します。",
+                en: "Shows the result on the selected text. Cancel restores the original."
+            },
             step: {
                 ja: "1回の増減で足す量です（整数）。負の値を入れると減らせます。",
                 en: "Amount added per step (whole numbers). Enter a negative value to count down."
@@ -2271,42 +2278,134 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     // =========================================
 
     /**
-     * テキストフレームの各行を増減する（グループ内も再帰）
+     * オブジェクトに含まれるテキストフレームを集める（グループ内も再帰）
      * @param {PageItem} pageItem - 対象のオブジェクト
+     * @param {TextFrame[]} textFrames - 見つけたテキストフレームを足す配列
      * @returns {void}
      */
-    function incrementTextInItem(pageItem) {
+    function collectTextFrames(pageItem, textFrames) {
         if (!pageItem) return;
         if (pageItem.typename === "TextFrame") {
-            var lines = pageItem.contents.split(LINE_BREAK);
-            for (var i = 0; i < lines.length; i++) {
-                lines[i] = incrementLine(lines[i]);
-            }
-            pageItem.contents = lines.join(LINE_BREAK);
+            textFrames.push(pageItem);
             return;
         }
         if (pageItem.typename === "GroupItem") {
             var childItems = pageItem.pageItems;
-            for (var j = 0; j < childItems.length; j++) {
-                incrementTextInItem(childItems[j]);
+            for (var i = 0; i < childItems.length; i++) {
+                collectTextFrames(childItems[i], textFrames);
             }
         }
     }
 
     /**
-     * 選択中のオブジェクトに増減を適用する
+     * 選択中のテキストフレームと、その元の中身を控える（プレビューと確定の両方で使う）
+     * @returns {{frame: TextFrame, originalContents: string}[]} 対象。選択が無い・文字を選択中なら空
+     */
+    function collectTextTargets() {
+        var textTargets = [];
+        if (app.documents.length === 0) return textTargets;
+        var selectedItems = app.activeDocument.selection;
+        /* 文字ツールで文字を選択中は TextRange が返る / a TextRange (type tool) is not a list of items */
+        if (!selectedItems || selectedItems.typename === "TextRange") return textTargets;
+        var textFrames = [];
+        for (var i = 0; i < selectedItems.length; i++) {
+            collectTextFrames(selectedItems[i], textFrames);
+        }
+        for (var j = 0; j < textFrames.length; j++) {
+            textTargets.push({ frame: textFrames[j], originalContents: textFrames[j].contents });
+        }
+        return textTargets;
+    }
+
+    /**
+     * テキストの各行を現在の設定で増減する
+     * @param {string} sourceContents - 元のテキスト（改行は CR）
+     * @returns {string} 増減後のテキスト
+     */
+    function incrementContents(sourceContents) {
+        var lines = sourceContents.split(LINE_BREAK);
+        for (var i = 0; i < lines.length; i++) {
+            lines[i] = incrementLine(lines[i]);
+        }
+        return lines.join(LINE_BREAK);
+    }
+
+    /**
+     * 控えた元の中身から増減した結果を、各テキストフレームに書き込む（確定）
+     * @param {{frame: TextFrame, originalContents: string}[]} textTargets - collectTextTargets() の結果
      * @returns {void}
      */
-    function incrementSelectedTexts() {
-        if (app.documents.length === 0) return;
-        var selectedItems = app.activeDocument.selection;
+    function applyIncrementToTargets(textTargets) {
         /* ロックされたテキストなどは contents の書き換えで例外になる / writing contents throws on locked text */
         try {
-            for (var i = 0; i < selectedItems.length; i++) {
-                incrementTextInItem(selectedItems[i]);
+            for (var i = 0; i < textTargets.length; i++) {
+                textTargets[i].frame.contents = incrementContents(textTargets[i].originalContents);
             }
         } catch (e) {
             alert(getLabel("alert.errorGeneric") + LINE_BREAK + e.message, getLabel("alert.errorTitle"));
+        }
+    }
+
+    // =========================================
+    // プレビュー / Preview
+    // =========================================
+
+    /**
+     * プレビューの結果か元の中身を、各テキストフレームに書き込む。書き込めないテキスト（ロックなど）は飛ばす
+     * @param {{frame: TextFrame, originalContents: string}[]} textTargets - collectTextTargets() の結果
+     * @param {boolean} isPreviewOn - 増減した結果を書くなら true、元の中身に戻すなら false
+     * @returns {boolean} 1つでも書き込めたら true（取り消しの履歴が増えたかの目安）
+     */
+    function writePreviewContents(textTargets, isPreviewOn) {
+        var hasWritten = false;
+        for (var i = 0; i < textTargets.length; i++) {
+            var textTarget = textTargets[i];
+            try {
+                textTarget.frame.contents = isPreviewOn ? incrementContents(textTarget.originalContents) : textTarget.originalContents;
+                hasWritten = true;
+            } catch (e) {
+                /* 書き込めないテキストはプレビューしない / skip text that cannot be written */
+            }
+        }
+        return hasWritten;
+    }
+
+    /**
+     * どのテキストフレームも元の中身のままかを返す
+     * @param {{frame: TextFrame, originalContents: string}[]} textTargets - collectTextTargets() の結果
+     * @returns {boolean} 元のままなら true。読めないときも true（取り消しを止める側に倒す）
+     */
+    function isAtOriginalContents(textTargets) {
+        try {
+            for (var i = 0; i < textTargets.length; i++) {
+                if (textTargets[i].frame.contents !== textTargets[i].originalContents) return false;
+            }
+        } catch (e) {
+            return true;
+        }
+        return true;
+    }
+
+    /**
+     * プレビューで増えた取り消しの履歴を取り消す（⌘Z 1回でスクリプトの実行前に戻れるように）。
+     * 書き込んでから描き直すたびに履歴が1段増えるので、描き直した回数までは確かめずに取り消し、
+     * その先は1回ごとに中身を確かめて、元の中身に戻ったら止める（それより前の作業は取り消さない）。
+     * 戻りきらなくても、呼び出し側が中身を書き戻すので結果は変わらない
+     * @param {{frame: TextFrame, originalContents: string}[]} textTargets - collectTextTargets() の結果
+     * @param {number} redrawCount - プレビューで描き直した回数
+     * @returns {void}
+     */
+    function undoPreviewHistory(textTargets, redrawCount) {
+        if (redrawCount === 0) return;
+        /* 中身を確かめながら取り消す分の上限（念のため）/ cap on the checked extra steps, just in case */
+        var maxSteps = redrawCount * 2 + 4;
+        for (var i = 0; i < maxSteps; i++) {
+            if (i >= redrawCount && isAtOriginalContents(textTargets)) return;
+            try {
+                app.undo();
+            } catch (e) {
+                return; /* 取り消せるものが無い / nothing left to undo */
+            }
         }
     }
 
@@ -2652,21 +2751,43 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         var previewFields = addPreviewRows(incrementDialog, originalSample);
         var stepInput;
         var targetRadios = null;
+        var previewCheckbox;
+
+        var textTargets = collectTextTargets();
+        var isPreviewReady = false;   /* ダイアログを開くまではドキュメントに書き込まない / no document writes until the dialog opens */
+        var isPreviewShown = false;   /* プレビューの結果が書き込まれたままか / whether the preview result is in the document */
+        var previewRedrawCount = 0;   /* プレビューで描き直した回数（取り消す履歴の段数）/ preview redraws, the history steps to undo */
 
         /**
-         * 現在の設定でオリジナルの1行を変換し、結果欄に出す
+         * ［プレビュー］の状態に合わせて、選択中のテキストに結果を書き込む／元に戻す
+         * @returns {void}
+         */
+        function updateDocumentPreview() {
+            if (!isPreviewReady) return;
+            var isPreviewOn = previewCheckbox.value;
+            if (!isPreviewOn && !isPreviewShown) return;
+            if (!writePreviewContents(textTargets, isPreviewOn)) return;
+            isPreviewShown = isPreviewOn;
+            /* 書き込んでから描き直すと履歴が1段増える / each redraw after a write adds one history step */
+            app.redraw();
+            previewRedrawCount++;
+        }
+
+        /**
+         * 現在の設定でオリジナルの1行を変換して結果欄に出し、選択中のテキストのプレビューも更新する
          * @returns {void}
          */
         function updateResultPreview() {
             if (!originalSample) {
                 previewFields.resultValueText.text = "";
                 previewFields.resultNumberText.text = "";
-                return;
+            } else {
+                var previewText = incrementLine(originalSample);
+                previewFields.resultValueText.text = previewText;
+                /* 年月日などを分割できるときは右側の数値を出さない / no extra number for split targets */
+                previewFields.resultNumberText.text = selectionSample.hasDateParts ? "" : computeResultNumber(originalSample, previewText);
             }
-            var previewText = incrementLine(originalSample);
-            previewFields.resultValueText.text = previewText;
-            /* 年月日などを分割できるときは右側の数値を出さない / no extra number for split targets */
-            previewFields.resultNumberText.text = selectionSample.hasDateParts ? "" : computeResultNumber(originalSample, previewText);
+            updateDocumentPreview();
         }
 
         /**
@@ -2710,6 +2831,11 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         }
 
         var buttonRow = addButtonRow(incrementDialog);
+        previewCheckbox = buttonRow.leftGroup.add("checkbox", undefined, getLabel("checkbox.preview"));
+        previewCheckbox.value = true;
+        previewCheckbox.helpTip = getLabel("tooltip.preview");
+        previewCheckbox.enabled = textTargets.length > 0;
+        previewCheckbox.onClick = updateDocumentPreview;
         var btnCancel = buttonRow.rightGroup.add("button", undefined, getLabel("button.cancel"), { name: "cancel" });
         var btnOK = buttonRow.rightGroup.add("button", undefined, getLabel("button.ok"), { name: "ok" });
 
@@ -2721,7 +2847,6 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             /* ラジオボタンの状態を最終的な増減対象に反映（増減値は維持） / sync the target, keeping the step */
             applyTargetFromRadios(false);
 
-            incrementSelectedTexts();
             incrementDialog.close(1);
         };
         btnCancel.onClick = function () {
@@ -2738,7 +2863,23 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         addVersionFooter(incrementDialog);
         incrementDialog.layout.layout(true);
         prepareDialogWindow(incrementDialog, SCRIPT_NAME);
-        incrementDialog.show();
+
+        /* 先に描き直して、実行前の未確定の変更をプレビューの履歴と分ける（あとで一緒に取り消さないように）。
+           プレビューは onShow の updateResultPreview() で書き込む
+           Redraw first so pending changes never share a history step with the preview; onShow draws the preview */
+        if (textTargets.length > 0) app.redraw();
+        isPreviewReady = true;
+        var dialogResult = incrementDialog.show();
+        isPreviewReady = false;
+
+        /* プレビューの履歴を取り消してから確定する（⌘Z 1回で実行前に戻れるように）/ drop the preview history first so one Undo reverts the script */
+        undoPreviewHistory(textTargets, previewRedrawCount);
+        if (dialogResult === 1) {
+            applyIncrementToTargets(textTargets);
+        } else if (!isAtOriginalContents(textTargets)) {
+            /* 取り消しで戻りきらなかったときの保険 / fallback when undo did not get all the way back */
+            writePreviewContents(textTargets, false);
+        }
     }
 
     // =========================================

@@ -20,6 +20,7 @@
 - **Target**: shown only for texts containing a year/month/day, using the actual values as radio labels (e.g. "2025", "11", "21"). Choose which part to shift (day by default); switching resets the step value to 1
 - **Type**: shown only for two-part dot patterns like "12.1", to choose between Number (default) and Date interpretation
 - The original and the result are previewed live at the top of the dialog (numeric cases also show the computed value)
+- **Preview**: while on, the result is shown on the selected text itself (on by default). Cancel restores the original; after OK, a single Undo returns to the state before the script ran
 - Supported string patterns
   - Japanese dates: 2025年11月21日, 2025年11月21日（金）, 11月21日㊎
   - Era-based dates: 令和7年3月21日（金）, etc. (the era name is updated when the shift crosses an era boundary)
@@ -35,7 +36,7 @@
 ### Workflow
 
 1. Analyze the first text frame in the selection to detect the pattern (year/month/day, two-part dot, etc.) and build the dialog accordingly
-2. Set the step value, target, and type — the result preview updates on every change
+2. Set the step value, target, and type — the result field, and the selected text when Preview is on, update on every change
 3. On OK, walk the selection and shift the date, weekday, time, or number line by line
 4. Write the updated strings back into the text frames
 
@@ -58,4 +59,5 @@
 - v1.2.9 (2026-11-20) Clicking the script name and version at the bottom left opens About This Script (copy the script name, open the README and other links, show in Finder; shared part updated)
 - v1.2.10 (2026-12-02) The version, the README and other links, and the name used for saved settings now keep working even when the SCRIPTMETA block at the top is removed for redistribution (shared part updated)
 - v1.2.11 (2026-12-03) Fixed the script name and version not showing at the bottom left
+- v1.3.0 (2026-12-05) Added Preview, which shows the result on the selected text while you set the amount and other options
 
