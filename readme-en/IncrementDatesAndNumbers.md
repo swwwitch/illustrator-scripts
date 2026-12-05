@@ -60,4 +60,5 @@
 - v1.2.10 (2026-12-02) The version, the README and other links, and the name used for saved settings now keep working even when the SCRIPTMETA block at the top is removed for redistribution (shared part updated)
 - v1.2.11 (2026-12-03) Fixed the script name and version not showing at the bottom left
 - v1.3.0 (2026-12-05) Added Preview, which shows the result on the selected text while you set the amount and other options
+- v1.3.1 (2026-12-05) Moved Preview to its own row above the buttons, making the dialog narrower
 

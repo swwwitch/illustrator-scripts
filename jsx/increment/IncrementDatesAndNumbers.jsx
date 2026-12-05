@@ -10,7 +10,7 @@ Name=テキスト内の日付・曜日・数値を一括で増減
 Name[en]=Duplicate text while incrementing dates and numbers
 Author=Masahiro Takano (@swwwitch)
 Target-App=Illustrator
-Version=1.3.0
+Version=1.3.1
 Release-Date=2025-11-18
 Tags=numbering,連番
 X-com.swwwitch-Script-Name=IncrementDatesAndNumbers
@@ -71,7 +71,7 @@ var SCRIPT_META = readScriptMeta();
 /* SCRIPTMETA の写し。helpers/sync-scriptmeta.py が SCRIPTMETA から書く（手で直さない）
    A copy of SCRIPTMETA written by helpers/sync-scriptmeta.py; do not edit by hand */
 var SCRIPT_META_COPY = {
-    "Version": "1.3.0",
+    "Version": "1.3.1",
     "Name": "テキスト内の日付・曜日・数値を一括で増減",
     "X-com.swwwitch-Script-Name": "IncrementDatesAndNumbers",
     "X-com.swwwitch-Updated": "2026-12-05",
@@ -2830,12 +2830,17 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             applyTargetFromRadios(false);
         }
 
-        var buttonRow = addButtonRow(incrementDialog);
-        previewCheckbox = buttonRow.leftGroup.add("checkbox", undefined, getLabel("checkbox.preview"));
+        /* ［プレビュー］はボタン行の上の行に置く（ボタン行に並べるとダイアログの幅が広がる）
+           Preview sits on its own row above the buttons, so it does not widen the dialog */
+        var previewRowGroup = incrementDialog.add("group");
+        setupRow(previewRowGroup);
+        previewCheckbox = previewRowGroup.add("checkbox", undefined, getLabel("checkbox.preview"));
         previewCheckbox.value = true;
         previewCheckbox.helpTip = getLabel("tooltip.preview");
         previewCheckbox.enabled = textTargets.length > 0;
         previewCheckbox.onClick = updateDocumentPreview;
+
+        var buttonRow = addButtonRow(incrementDialog);
         var btnCancel = buttonRow.rightGroup.add("button", undefined, getLabel("button.cancel"), { name: "cancel" });
         var btnOK = buttonRow.rightGroup.add("button", undefined, getLabel("button.ok"), { name: "ok" });
 
