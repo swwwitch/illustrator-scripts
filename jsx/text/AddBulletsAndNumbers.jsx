@@ -10,11 +10,11 @@ Name=行頭に箇条書き記号・連番を付ける
 Name[en]=Add Bullets and Numbers to Line Heads
 Author=Masahiro Takano (@swwwitch)
 Target-App=Illustrator
-Version=1.4.13
+Version=1.4.14
 Release-Date=2026-05-30
 Tags=text,テキスト
 X-com.swwwitch-Script-Name=AddBulletsAndNumbers
-X-com.swwwitch-Updated=2026-12-02
+X-com.swwwitch-Updated=2026-12-05
 X-com.swwwitch-README-JA=https://github.com/swwwitch/illustrator-scripts/blob/master/readme-ja/AddBulletsAndNumbers.md
 X-com.swwwitch-README-EN=https://github.com/swwwitch/illustrator-scripts/blob/master/readme-en/AddBulletsAndNumbers.md
 X-com.swwwitch-Article-URL=https://note.com/dtp_tranist/n/nd738e3258989
@@ -74,10 +74,10 @@ var SCRIPT_META = readScriptMeta();
 /* SCRIPTMETA の写し。helpers/sync-scriptmeta.py が SCRIPTMETA から書く（手で直さない）
    A copy of SCRIPTMETA written by helpers/sync-scriptmeta.py; do not edit by hand */
 var SCRIPT_META_COPY = {
-    "Version": "1.4.13",
+    "Version": "1.4.14",
     "Name": "行頭に箇条書き記号・連番を付ける",
     "X-com.swwwitch-Script-Name": "AddBulletsAndNumbers",
-    "X-com.swwwitch-Updated": "2026-12-02",
+    "X-com.swwwitch-Updated": "2026-12-05",
     "X-com.swwwitch-README-JA": "https://github.com/swwwitch/illustrator-scripts/blob/master/readme-ja/AddBulletsAndNumbers.md",
     "X-com.swwwitch-README-EN": "https://github.com/swwwitch/illustrator-scripts/blob/master/readme-en/AddBulletsAndNumbers.md",
     "X-com.swwwitch-Article-URL": "https://note.com/dtp_tranist/n/nd738e3258989",
@@ -3179,6 +3179,70 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     // 選択の収集と境界（再利用パーツ）ここまで / End of the reusable selection items and bounds
 
     // =========================================
+    // 並べ替えのキー / Sort keys
+    // =========================================
+    // 比較関数つきの sort() は ExtendScript で遅く、並びが狂うこともあるため、文字列のキーを作って引数なしの sort() で並べる
+    // Array.sort() with a comparator is slow in ExtendScript and can misorder, so build string keys and call sort() without one
+
+    /* キーの区切り（どの文字より前に並ぶ） / Key separator (sorts before every other character) */
+    var SORT_KEY_SEPARATOR = String.fromCharCode(1);
+
+    /**
+     * 文字列のキーで配列を並べ替えた新しい配列を返す（キーが同じものは元の順のまま）
+     * @param {Array} items - 並べ替える配列
+     * @param {function(*): string} getKey - 要素からキーを作る関数
+     * @returns {Array} 並べ替えた新しい配列
+     */
+    function sortByStringKeys(items, getKey) {
+        var keyedEntries = [];
+        for (var i = 0; i < items.length; i++) {
+            keyedEntries.push(String(getKey(items[i])) + SORT_KEY_SEPARATOR + zeroPadNumber(i, 10));
+        }
+        keyedEntries.sort();
+        var sortedItems = [];
+        for (var j = 0; j < keyedEntries.length; j++) {
+            var itemIndex = parseInt(keyedEntries[j].substring(keyedEntries[j].lastIndexOf(SORT_KEY_SEPARATOR) + 1), 10);
+            sortedItems.push(items[itemIndex]);
+        }
+        return sortedItems;
+    }
+
+    /**
+     * 数値を、文字列の並びが数値の昇順と同じになるキーにする（±4.9e10 の範囲、小数第3位まで）
+     * @param {number} value - 数値（降順にしたいときは符号を反転して渡す）
+     * @returns {string} 15桁にそろえたキー
+     */
+    function numberSortKey(value) {
+        var clampedValue = Math.max(-4.9e10, Math.min(4.9e10, Number(value) || 0));
+        // toFixed の有効桁（約15桁）に収まるよう、整数部11桁＋小数3桁にする / keep within toFixed's ~15 significant digits
+        var keyText = (5e10 + clampedValue).toFixed(3);
+        while (keyText.length < 15) keyText = "0" + keyText;
+        return keyText;
+    }
+
+    // =========================================
+    // 行頭マーカーのパターン / Line-head marker patterns
+    // =========================================
+    // main() より前に置く（var は呼び出しの時点で代入されている必要がある）/ placed before main() so the vars are assigned when it runs
+
+    /* このスクリプトが付けた番号（先頭タブ + 番号記号 + 区切り文字(任意) + タブ）/ our generated number (leading tab + glyph + optional delimiter + tab) */
+    var GENERATED_MARKER_PATTERN = /^\t(?:[①-⑳]|[❶-❿]|[⓫-⓴]|[A-Za-z]|[〇一二三四五六七八九十百千]+|\d+)[.:：|]?\t/;
+    /* 丸数字（先頭タブなし。丸数字は一意なので区切りなしでも対象）/ circled glyph (no leading tab; unambiguous, so no delimiter needed) */
+    var CIRCLED_MARKER_PATTERN = /^(?:[①-⑳]|[❶-❿]|[⓫-⓴])[\t 　]*/;
+    /* 丸数字の21番以降（素の数字 + タブ。⑳から続く番号のときだけ）/ circled numbering past 20 (plain number + tab; only when it continues from ⑳) */
+    var CIRCLED_OVERFLOW_MARKER_PATTERN = /^(\d+)\t/;
+    /* 手打ちの番号（数字 + 区切り + スペース/タブ）/ hand-typed number (digits + delimiter + space/tab) */
+    var HAND_TYPED_NUMBER_PATTERN = /^\d+[.:：|][\t 　]+/;
+    /* 手打ちの ABC（英字1字 + 区切り + スペース/タブ。A から続く連番のときだけ）/ hand-typed ABC (one letter + delimiter + space/tab; only in a run starting at A) */
+    var HAND_TYPED_LETTER_PATTERN = /^([A-Za-z])[.:：|][\t 　]+/;
+    /* 元テキストの箇条書き記号・「数字.」。中黒の異体字（・･·）も対象。行頭の空白・タブも含める
+       文字クラスは BULLET_SYMBOLS の記号をすべて含めること（記号を追加したらここにも追加）
+       「-」は直後がタブ/空白のときだけ（-5℃ / -10% を守る）、「数字.」は直後が数字でないときだけ（12.5 を守る）
+       Original bullets / "number."; middle-dot variants included, along with leading spaces/tabs.
+       The class must cover every BULLET_SYMBOLS glyph. "-" only before a tab/space; "number." only when no digit follows */
+    var BULLET_MARKER_PATTERN = /^[\t 　]*(?:[・･·•◦●○◎□■◆◇✓]|-(?=[\t 　])|\d+\.(?!\d))[\t 　]*/;
+
+    // =========================================
     // メイン処理 / Main
     // =========================================
 
@@ -3201,43 +3265,111 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
 
         // 複数選択時は「上から下、同じ高さなら左から右」に並べ替えて連番が見た目順になるように
         // For multiple frames, order top→bottom (then left→right) so numbering matches visual order
-        targetSelection.sort(function (a, b) {
-            // 片方の読み取り失敗でもう片方まで0にすると比較が非対称になるため、オブジェクトごとに囲む
-            // Guard each object separately: zeroing the other one too would make the comparator inconsistent
-            var aTop = 0, aLeft = 0, bTop = 0, bLeft = 0;
-            try { aTop = a.top; aLeft = a.left; } catch (eA) { }
-            try { bTop = b.top; bLeft = b.left; } catch (eB) { }
-            if (bTop !== aTop) return bTop - aTop; // Illustrator は上ほど top が大きい / higher = larger top
-            return aLeft - bLeft;
+        targetSelection = sortByStringKeys(targetSelection, function (frame) {
+            var frameTop = 0, frameLeft = 0;
+            try { frameTop = frame.top; frameLeft = frame.left; } catch (e) { }
+            // Illustrator は上ほど top が大きいので、符号を反転して昇順に並べる / higher = larger top, so negate it for ascending order
+            return numberSortKey(-frameTop) + SORT_KEY_SEPARATOR + numberSortKey(frameLeft);
         });
 
         // Illustrator の箇条書き・番号付きリストは本文の記号にしてから扱う（現在の状態の推定と、記号の付け替えのため）
         // Turn Illustrator bullet and numbered lists into text first, so the current state can be detected and the markers replaced
-        convertListStylesToText(targetSelection);
+        var listStyleBackups = convertListStylesToText(targetSelection);
 
-        showDialog(targetSelection);
+        // キャンセル（や途中のエラー）では、変換前の控えに差し替えて箇条書きを元に戻す
+        // On cancel (or an error), swap the pre-conversion backups back in so the list styles return
+        var committed = false;
+        try {
+            committed = showDialog(targetSelection);
+        } finally {
+            if (committed) {
+                discardListStyleBackups(listStyleBackups);
+            } else {
+                restoreListStyleBackups(listStyleBackups);
+            }
+            app.redraw();
+        }
     }
 
     /**
      * Illustrator の箇条書き・番号付きリストを［テキストに変換］で本文の記号にする（行頭が「•＋タブ」などになる）
      * listStyle はスクリプトから読めず「なし」も書けないので、フレームを1つずつ選択してメニューのコマンドを実行する。
-     * 終わったら元の選択に戻す
+     * 変換したフレームは、変換前の複製を非表示で控える（キャンセルで元に戻すため）。終わったら元の選択に戻す
      * @param {Array<TextFrame>} textFrames - 対象のテキストフレーム
-     * @returns {void}
+     * @returns {Array<{frame: TextFrame, backup: TextFrame}>} 変換したフレームと、その変換前の控え
      */
     function convertListStylesToText(textFrames) {
         var doc = app.activeDocument;
         var savedSelection = [];
+        var backups = [];
         for (var i = 0; i < doc.selection.length; i++) savedSelection.push(doc.selection[i]);
         for (var j = 0; j < textFrames.length; j++) {
+            var textFrame = textFrames[j];
             doc.selection = null;
-            textFrames[j].selected = true;
+            var backupFrame = duplicateAsHiddenBackup(textFrame);
+            var contentsBefore = textFrame.contents;
+            textFrame.selected = true;
             // 選択を変えた直後は古い選択のままコマンドが走ることがあるので、先に再描画する
             // Redraw first, as a command right after changing the selection may still see the old one
             app.redraw();
             app.executeMenuCommand("convert list style to text");
+            if (!backupFrame) continue;
+            // 本文が変わらなければリストではなかったので、控えは要らない / unchanged text means there was no list, so drop the backup
+            if (textFrame.contents === contentsBefore) {
+                try { backupFrame.remove(); } catch (eRemove) { }
+            } else {
+                backups.push({ frame: textFrame, backup: backupFrame });
+            }
         }
         doc.selection = savedSelection;
+        return backups;
+    }
+
+    /**
+     * テキストフレームを直後（背面）に複製して非表示にする。スレッドでつながったフレームは複製しない
+     * @param {TextFrame} textFrame - 対象のテキストフレーム
+     * @returns {TextFrame|null} 非表示の複製（作れなければ null）
+     */
+    function duplicateAsHiddenBackup(textFrame) {
+        var backupFrame = null;
+        try {
+            // スレッドの1枠だけを複製すると本文のつながりが変わるため控えない / a single frame of a thread cannot be duplicated on its own
+            if (textFrame.story.textFrames.length > 1) return null;
+            backupFrame = textFrame.duplicate(textFrame, ElementPlacement.PLACEAFTER);
+            backupFrame.hidden = true;
+        } catch (e) {
+            if (backupFrame) { try { backupFrame.remove(); } catch (eRemove) { } }
+            backupFrame = null;
+        }
+        return backupFrame;
+    }
+
+    /**
+     * 変換したフレームを消し、変換前の控えを表示して元に戻す（キャンセル時）
+     * @param {Array<{frame: TextFrame, backup: TextFrame}>} backups - convertListStylesToText() が返した控え
+     * @returns {void}
+     */
+    function restoreListStyleBackups(backups) {
+        for (var i = 0; i < backups.length; i++) {
+            var wasSelected = false;
+            try { wasSelected = backups[i].frame.selected; } catch (eSelected) { }
+            try {
+                backups[i].backup.hidden = false;
+                backups[i].frame.remove();
+                if (wasSelected) backups[i].backup.selected = true;
+            } catch (e) { }
+        }
+    }
+
+    /**
+     * 変換前の控えを削除する（OK で確定したとき）
+     * @param {Array<{frame: TextFrame, backup: TextFrame}>} backups - convertListStylesToText() が返した控え
+     * @returns {void}
+     */
+    function discardListStyleBackups(backups) {
+        for (var i = 0; i < backups.length; i++) {
+            try { backups[i].backup.remove(); } catch (e) { }
+        }
     }
 
     // =========================================
@@ -3582,21 +3714,6 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     // =========================================
 
     /**
-     * 選択先頭のテキストフレームから最初の非空行を取得する
-     * @param {Array<TextFrame>} selection - 対象のテキストフレーム配列
-     * @returns {string|null} 最初の非空行（見つからなければ null）
-     */
-    function firstNonEmptyLine(selection) {
-        var frame = firstTextFrame(selection);
-        if (!frame) return null;
-        var lines = splitIntoLines(frame.contents);
-        for (var i = 0; i < lines.length; i++) {
-            if (/\S/.test(lines[i])) return lines[i];
-        }
-        return null;
-    }
-
-    /**
      * 区切り文字の DELIMITERS 内でのインデックスを取得する
      * @param {string} delimiterChar - 区切り文字
      * @returns {number} インデックス（未一致は 0＝なし）
@@ -3610,42 +3727,44 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
 
     /**
      * 現在の行頭マーカーからダイアログの初期状態を推定する（このスクリプトが付与した形式を想定）
-     * @param {Array<TextFrame>} selection - 対象のテキストフレーム配列
+     * マーカーの範囲は控えを取ったときの判定（listMarkerLength）と同じものを使い、外す範囲と推定をそろえる
+     * @param {Array<object>} frameSnapshots - captureFrameSnapshots() が返した控え（先頭のフレームを見る）
      * @returns {{type: string, bulletIndex: number, numberStyle: string, delimiterIndex: number}} 推定した初期状態
      */
-    function detectCurrentListState(selection) {
+    function detectCurrentListState(frameSnapshots) {
         var state = { type: "bullet", bulletIndex: 0, numberStyle: "number", delimiterIndex: 1 };
-        var line = firstNonEmptyLine(selection);
-        if (line == null) return state;
+        if (!frameSnapshots || frameSnapshots.length === 0) return state;
 
-        // 丸数字（先頭タブなし／あり、区切りはタブまたはスペース）/ circled (with/without leading tab, separated by tab or space)
-        if (/^\t?[①-⑳][\t 　]/.test(line)) { state.type = "numbered"; state.numberStyle = "circledWhite"; state.delimiterIndex = 0; return state; }
-        if (/^\t?(?:[❶-❿]|[⓫-⓴])[\t 　]/.test(line)) { state.type = "numbered"; state.numberStyle = "circledBlack"; state.delimiterIndex = 0; return state; }
+        // 先頭フレームの最初の空でない行のマーカー / the marker of the first non-empty line in the first frame
+        var firstSnapshot = frameSnapshots[0];
+        var markerText = null;
+        for (var lineIndex = 0; lineIndex < firstSnapshot.originalLines.length; lineIndex++) {
+            var line = firstSnapshot.originalLines[lineIndex];
+            if (!/\S/.test(line)) continue;
+            markerText = line.substring(0, firstSnapshot.markerLengths[lineIndex]).replace(/[\t 　]/g, "");
+            break;
+        }
+        if (!markerText) return state; // マーカーなし・空のフレームは既定 / no marker → default
 
-        // 数字 / ABC（abc の行も ABC として推定）/ number / ABC (lowercase lines are detected as ABC)
-        // 先頭タブあり: 区切りは任意・タブまたはスペース / leading tab: delimiter optional, separated by tab or space
-        // 先頭タブなし（手打ち）: 区切り必須・スペース/タブ（本文の誤検出を抑える）/ no leading tab (hand-typed): delimiter required + space/tab (avoids false positives in body text)
-        var numberedMatch = line.match(/^\t([A-Z]+|[a-z]+|\d+)([.：:|]?)[\t 　]/) ||
-                            line.match(/^([A-Z]+|[a-z]+|\d+)([.：:|])[\t 　]/);
+        // 丸数字 / circled
+        if (/^[①-⑳]$/.test(markerText)) { state.type = "numbered"; state.numberStyle = "circledWhite"; state.delimiterIndex = 0; return state; }
+        if (/^(?:[❶-❿]|[⓫-⓴])$/.test(markerText)) { state.type = "numbered"; state.numberStyle = "circledBlack"; state.delimiterIndex = 0; return state; }
+
+        // 数字 / ABC（abc は廃止したので ABC として続きを編集する）/ number / ABC (lowercase was dropped; continue as ABC)
+        var numberedMatch = markerText.match(/^([A-Za-z]|\d+)([.:：|]?)$/);
         if (numberedMatch) {
-            var markerGlyph = numberedMatch[1];
-            if (/^\d+$/.test(markerGlyph)) state.numberStyle = "number";
-            else if (/^[A-Z]+$/.test(markerGlyph)) state.numberStyle = "upperAlpha";
-            else state.numberStyle = "upperAlpha"; // abc は廃止したので ABC として続きを編集する / lowercase was dropped; continue as ABC
             state.type = "numbered";
+            state.numberStyle = /^\d+$/.test(numberedMatch[1]) ? "number" : "upperAlpha";
             state.delimiterIndex = findDelimiterIndex(numberedMatch[2]);
             return state;
         }
 
-        // 箇条書き記号 + タブ / bullet glyph + tab
-        if (line.charAt(1) === "\t") {
-            var leadingGlyph = line.charAt(0);
-            for (var i = 0; i < BULLET_SYMBOLS.length; i++) {
-                if (leadingGlyph === BULLET_SYMBOLS[i].mark) {
-                    state.type = "bullet";
-                    state.bulletIndex = i;
-                    return state;
-                }
+        // 箇条書き記号 / bullet glyph
+        for (var i = 0; i < BULLET_SYMBOLS.length; i++) {
+            if (markerText === BULLET_SYMBOLS[i].mark) {
+                state.type = "bullet";
+                state.bulletIndex = i;
+                return state;
             }
         }
 
@@ -3659,10 +3778,11 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     /**
      * ダイアログを表示し、プレビューと確定適用を行う
      * @param {Array<TextFrame>} targetSelection - 対象のテキストフレーム配列（上→下、左→右の順）
-     * @returns {void}
+     * @returns {boolean} OK で確定したら true
      */
     function showDialog(targetSelection) {
-        // プレビュー前の状態を保存（キャンセル時に復元・並べ替えの作業領域）/ Snapshot the pre-preview state (restored on cancel; also the reorder work area)
+        // プレビュー前の状態を保存（キャンセル時の復元用の原本と、記号を外した本文＝並べ替えの作業領域を別々に持つ）
+        // Snapshot the pre-preview state (an untouched original for Cancel, plus the marker-free body used as the reorder work area)
         var frameSnapshots = captureFrameSnapshots(targetSelection);
 
         // リセット済みか（ハンギングOFFでもインデントを0として適用する）/ Whether Reset was pressed (apply zero indents even with hanging off)
@@ -4171,8 +4291,8 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
          */
         function largestNumberValue() {
             var count = chkResetPerFrame.value
-                ? maxNumberedItemsPerFrame(targetSelection)   // フレームごとにリセット時は最大フレームの件数 / per-frame: the biggest frame's count
-                : countNumberedItems(targetSelection);        // 継続時は総数 / continuous: total
+                ? maxNumberedItemsPerFrame(frameSnapshots)   // フレームごとにリセット時は最大フレームの件数 / per-frame: the biggest frame's count
+                : countNumberedItems(frameSnapshots);        // 継続時は総数 / continuous: total
             return currentStartNumber() + count - 1;
         }
 
@@ -4475,8 +4595,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             for (var i = 0; i < items.length; i++) {
                 if (items[i]) indices.push(items[i].index);
             }
-            indices.sort(function (a, b) { return a - b; });
-            return indices;
+            return sortByStringKeys(indices, function (rowIndex) { return zeroPadNumber(rowIndex, 10); });
         }
 
         /**
@@ -4596,8 +4715,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
          * @returns {void}
          */
         function sortRowsByName() {
-            var flatEntries = getFlatBodyEntries(frameSnapshots);
-            flatEntries.sort(function (a, b) { return (a.text < b.text) ? -1 : (a.text > b.text ? 1 : 0); });
+            var flatEntries = sortByStringKeys(getFlatBodyEntries(frameSnapshots), function (entry) { return entry.text; });
             applyReorder(flatEntries, []);
         }
 
@@ -4617,13 +4735,10 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
          * @returns {void}
          */
         function sortRowsByValue(descending) {
-            var flatEntries = getFlatBodyEntries(frameSnapshots);
-            flatEntries.sort(function (a, b) {
-                var aValue = extractFirstNumber(a.text), bValue = extractFirstNumber(b.text);
-                if (aValue === null && bValue === null) return 0;
-                if (aValue === null) return 1;   // 数値なしは末尾へ / push no-number rows to the end
-                if (bValue === null) return -1;
-                return descending ? (bValue - aValue) : (aValue - bValue);
+            var flatEntries = sortByStringKeys(getFlatBodyEntries(frameSnapshots), function (entry) {
+                var entryValue = extractFirstNumber(entry.text);
+                if (entryValue === null) return "1"; // 数値なしは末尾へ（元の順のまま）/ no-number rows go last, in their original order
+                return "0" + numberSortKey(descending ? -entryValue : entryValue);
             });
             applyReorder(flatEntries, []);
         }
@@ -4977,7 +5092,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             // OK・キャンセルのどちらでも、閉じた時点の設定を覚えておく / Remember the settings as they were, on OK and Cancel alike
             saveSessionState(collectSessionState());
             if (!committed) {
-                // 控えから原状へ戻す（本文の並びは控えに従う）/ Restore from the snapshot (the line order follows it)
+                // 控えの原本から原状へ戻す（並べ替えも取り消す）/ Restore the untouched original (undoing any reordering too)
                 restoreFrameSnapshots(frameSnapshots);
                 app.redraw();
             }
@@ -4985,7 +5100,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         };
 
         // 現在の状態から初期選択を復元（「現状の続き」として編集）/ Initialize from the current state so editing continues from it
-        applyDetectedState(detectCurrentListState(targetSelection));
+        applyDetectedState(detectCurrentListState(frameSnapshots));
 
         // 同じセッションで前回使った設定があれば、そちらで上書きする / Overwrite with the settings used earlier in this session
         var sessionState = loadSessionState();
@@ -5009,6 +5124,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         addVersionFooter(dialog);
         prepareDialogWindow(dialog, SCRIPT_NAME);
         dialog.show();
+        return committed;
     }
 
     // =========================================
@@ -5053,54 +5169,120 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     }
 
     /**
-     * 行頭の既存マーカー（箇条書き記号・各種番号）を除去する
-     * @param {string} line - 対象の1行
-     * @returns {string} マーカーを除去した行
+     * 選択全体の行を見て、手打ちの ABC をマーカーとして外してよいかを判定する
+     * 「Q. 質問」「A. 回答」のような本文と見分けられないため、A から1つずつ続くときだけマーカーと見なす（フレームの先頭では A からの振り直しも可）
+     * @param {Array<string[]>} linesPerFrame - フレームごとの行
+     * @returns {{handTypedLetters: boolean}} 外してよい種類
      */
-    function stripListMarker(line) {
-        // 生成済みマーカー（先頭タブ + 番号記号 + 区切り文字(任意) + タブ）を優先的に除去 / Strip our generated marker (leading tab + glyph + optional delimiter + tab)
-        var generatedMarkerPattern = /^\t(?:[①-⑳]|[❶-❿]|[⓫-⓴]|[A-Za-z]+|[〇一二三四五六七八九十百千]+|\d+)[.:：|]?\t/;
-        if (generatedMarkerPattern.test(line)) return line.replace(generatedMarkerPattern, "");
-
-        // 丸数字（先頭タブなしで「丸数字 + タブ/スペース」）を除去。丸数字は一意なので区切りなしでも対象 / Strip circled marker (no leading tab: circled glyph + tab/space). Circled glyphs are unambiguous, so no delimiter is required
-        var circledMarkerPattern = /^(?:[①-⑳]|[❶-❿]|[⓫-⓴])[\t 　]*/;
-        if (circledMarkerPattern.test(line)) return line.replace(circledMarkerPattern, "");
-
-        // 手打ちの番号リスト（先頭タブなし・「数字/ABC/abc + 区切り + スペース/タブ」）を除去
-        // 区切り文字を必須にして本文（例: "Apple is" / "Mr. Smith"）の誤除去を抑える。"12.5" は区切り直後が数字で [\t 　]+ に一致せず対象外
-        // Strip hand-typed lists (no leading tab: "number/ABC/abc + delimiter + space/tab"). A delimiter is required so body text is mostly preserved; "12.5" is excluded because a digit (not whitespace) follows the delimiter
-        var handTypedMarkerPattern = /^(?:[A-Za-z]+|\d+)[.:：|][\t 　]+/;
-        if (handTypedMarkerPattern.test(line)) return line.replace(handTypedMarkerPattern, "");
-
-        // 元テキストのマーカー（箇条書き記号 / 数字.）を除去。数字.の直後が数字の場合（例: 12.5）は対象外
-        // 中黒は異体字（・=U+30FB / ･=U+FF65 / ·=U+00B7）も対象。行頭の空白・タブも一緒に除去
-        // 文字クラスは BULLET_SYMBOLS の記号をすべて含めること（記号を追加したらここにも追加）
-        // 「-」だけは直後がタブ/空白のときのみ除去（本文の行頭ハイフン例: -5℃ / -10% を守る）
-        // Strip original markers (bullet symbols / number.); "number." followed by a digit (e.g. 12.5) is left intact.
-        // Middle-dot variants (・ U+30FB / ･ U+FF65 / · U+00B7) are included; leading whitespace/tab is removed too.
-        // The class must cover every BULLET_SYMBOLS glyph (add new glyphs here too).
-        // "-" is stripped only when immediately followed by a tab/space, so body text like "-5℃" / "-10%" is preserved.
-        return line.replace(/^[\t 　]*(?:[・･·•◦●○◎□■◆◇✓]|-(?=[\t 　])|\d+\.(?!\d))[\t 　]*/, "");
+    function getListMarkerContext(linesPerFrame) {
+        var letterCount = 0;
+        var previousCode = null;
+        var lettersInSequence = true;
+        for (var frameIndex = 0; frameIndex < linesPerFrame.length; frameIndex++) {
+            var isFrameStart = true;
+            var lines = linesPerFrame[frameIndex];
+            for (var lineIndex = 0; lineIndex < lines.length; lineIndex++) {
+                var line = lines[lineIndex];
+                if (circledMarkerValue(line) !== null || GENERATED_MARKER_PATTERN.test(line)) continue;
+                var letterMatch = line.match(HAND_TYPED_LETTER_PATTERN);
+                if (!letterMatch) continue;
+                var letterCode = letterMatch[1].charCodeAt(0);
+                var isLetterA = (letterCode === 65 || letterCode === 97);
+                var isNextLetter = (previousCode !== null && letterCode === previousCode + 1);
+                if (previousCode === null) {
+                    if (!isLetterA) lettersInSequence = false;
+                } else if (!isNextLetter && !(isFrameStart && isLetterA)) {
+                    lettersInSequence = false;
+                }
+                previousCode = letterCode;
+                isFrameStart = false;
+                letterCount++;
+            }
+        }
+        return { handTypedLetters: lettersInSequence && letterCount >= 2 };
     }
 
     /**
-     * 1フレーム分のテキストにマーカーを付与した行配列を作る（連番カウンタは呼び出し側と共有）
-     * @param {string} frameText - フレームのテキスト
+     * 行頭の丸数字の番号を返す
+     * @param {string} line - 対象の1行
+     * @returns {number|null} 1〜20（丸数字で始まらなければ null）
+     */
+    function circledMarkerValue(line) {
+        var circledMatch = line.match(/^\t?([①-⑳]|[❶-❿]|[⓫-⓴])/);
+        if (!circledMatch) return null;
+        var glyphCode = circledMatch[1].charCodeAt(0);
+        if (glyphCode >= 0x2460 && glyphCode <= 0x2473) return glyphCode - 0x2460 + 1; /* ①〜⑳ */
+        if (glyphCode >= 0x2776 && glyphCode <= 0x277F) return glyphCode - 0x2776 + 1; /* ❶〜❿ */
+        return glyphCode - 0x24EB + 11;                                                /* ⓫〜⓴ */
+    }
+
+    /**
+     * 行頭の既存マーカー（箇条書き記号・各種番号）の文字数を求める
+     * @param {string} line - 対象の1行
+     * @param {{handTypedLetters: boolean}} markerContext - getListMarkerContext() の結果
+     * @returns {number} マーカーの文字数（マーカーが無ければ 0）
+     */
+    function listMarkerLength(line, markerContext) {
+        var markerMatch = line.match(GENERATED_MARKER_PATTERN) || line.match(CIRCLED_MARKER_PATTERN);
+        if (markerMatch) return markerMatch[0].length;
+
+        markerMatch = line.match(HAND_TYPED_NUMBER_PATTERN);
+        if (!markerMatch && markerContext.handTypedLetters) markerMatch = line.match(HAND_TYPED_LETTER_PATTERN);
+        if (!markerMatch) markerMatch = line.match(BULLET_MARKER_PATTERN);
+        return markerMatch ? markerMatch[0].length : 0;
+    }
+
+    /**
+     * フレームごとの行について、行頭マーカーの文字数を求める
+     * 丸数字の21番以降（素の数字 + タブ）は、⑳から1つずつ続く行だけをマーカーと見なす（フレームをまたいでも続く。空行は挟んでよい）
+     * @param {Array<string[]>} linesPerFrame - フレームごとの行
+     * @returns {Array<number[]>} フレームごと・行ごとのマーカーの文字数
+     */
+    function measureListMarkers(linesPerFrame) {
+        var markerContext = getListMarkerContext(linesPerFrame);
+        var nextCircledValue = null; /* 丸数字の次に来るはずの番号 / the number expected after the last circled marker */
+        var lengthsPerFrame = [];
+        for (var frameIndex = 0; frameIndex < linesPerFrame.length; frameIndex++) {
+            var lengths = [];
+            for (var lineIndex = 0; lineIndex < linesPerFrame[frameIndex].length; lineIndex++) {
+                var line = linesPerFrame[frameIndex][lineIndex];
+                var markerLength = listMarkerLength(line, markerContext);
+                if (/\S/.test(line)) {
+                    var circledValue = circledMarkerValue(line);
+                    var overflowMatch = line.match(CIRCLED_OVERFLOW_MARKER_PATTERN);
+                    if (circledValue !== null) {
+                        nextCircledValue = circledValue + 1;
+                    } else if (overflowMatch && nextCircledValue > 20 && Number(overflowMatch[1]) === nextCircledValue) {
+                        markerLength = overflowMatch[0].length;
+                        nextCircledValue++;
+                    } else {
+                        nextCircledValue = null;
+                    }
+                }
+                lengths.push(markerLength);
+            }
+            lengthsPerFrame.push(lengths);
+        }
+        return lengthsPerFrame;
+    }
+
+    /**
+     * 1フレーム分の本文にマーカーを付与した行配列を作る（連番カウンタは呼び出し側と共有）
+     * @param {string[]} bodyLines - マーカーを外した本文の行（控えの bodyLines。書き換えない）
      * @param {string} listType - "bullet" / "numbered" / "none"
      * @param {object} options - 付与オプション（bulletMark / numberStyle / delimiter など）
      * @param {{value: number}} numberCounter - 連番カウンタ
      * @param {number} padWidth - ゼロ埋めの桁数（0で無効）
      * @returns {string[]} マーカーを付与した行の配列
      */
-    function buildMarkedLines(frameText, listType, options, numberCounter, padWidth) {
-        // 改行コードを統一 / Normalize line breaks
-        var lines = splitIntoLines(frameText);
-
+    function buildMarkedLines(bodyLines, listType, options, numberCounter, padWidth) {
+        var lines = [];
         var bulletMark = options.bulletMark || BULLET_MARK;
 
-        for (var j = 0; j < lines.length; j++) {
-            // 箇条書き↔番号リストの切り替えに備え、まず既存マーカーを除去（=「なし」を経由）/ Strip existing marker first so bullet↔numbered switches cleanly
-            var line = stripListMarker(lines[j]);
+        for (var j = 0; j < bodyLines.length; j++) {
+            // 既存のマーカーは控えを取ったときに外してある（ここで外し直すと本文の頭まで削れる）
+            // Existing markers were removed once when the snapshot was taken; stripping again would eat into the body
+            var line = bodyLines[j];
 
             // 空行（空白のみ含む）は常にスキップ：マーカーも番号も付けない / Always skip empty (whitespace-only) lines: no marker, no number
             if (!/\S/.test(line)) {
@@ -5143,7 +5325,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         // フレームごとにリセット時は最大フレームの件数で桁を決める / per-frame reset sizes padding by the biggest frame
         var padWidth = 0;
         if (listType === "numbered" && options.zeroPad && options.numberStyle === "number") {
-            var itemCount = options.resetPerFrame ? maxNumberedItemsPerFrame(selection) : countNumberedItems(selection);
+            var itemCount = options.resetPerFrame ? maxNumberedItemsPerFrame(options.frameSnapshots) : countNumberedItems(options.frameSnapshots);
             var maxNumber = startNumber + itemCount - 1;
             padWidth = String(maxNumber).length;
         }
@@ -5166,13 +5348,13 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             // When the result matches the current text nothing is written, which means a change to
             // scale / leading / tab stops alone never touches the body or its character attributes
             var frameSnapshot = findFrameSnapshot(options.frameSnapshots, targetFrame);
-            var sourceContents = frameSnapshot ? frameSnapshot.contents : targetFrame.contents;
-            var markedContents = buildMarkedLines(sourceContents, listType, options, numberCounter, padWidth).join("\r");
+            if (!frameSnapshot) continue; // 控えの無いフレームは扱わない / frames without a snapshot are left alone
+            var markedContents = buildMarkedLines(frameSnapshot.bodyLines, listType, options, numberCounter, padWidth).join("\r");
             if (targetFrame.contents !== markedContents) {
                 targetFrame.contents = markedContents;
 
                 // contents 再設定で失われた本文の文字属性を復元 / Restore body attributes lost by resetting contents
-                if (frameSnapshot) restoreBodyAttributes(targetFrame, frameSnapshot.bodyAttrsPerLine);
+                restoreBodyAttributes(targetFrame, frameSnapshot.bodyAttrsPerLine);
             }
 
             // 行頭マーカーの送り位置をtabストップで揃える / Align the marker via tab stops
@@ -5284,7 +5466,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     function getFrameLineCounts(frameSnapshots) {
         var counts = [];
         for (var i = 0; i < frameSnapshots.length; i++) {
-            counts.push(splitIntoLines(frameSnapshots[i].contents).length);
+            counts.push(frameSnapshots[i].bodyLines.length);
         }
         return counts;
     }
@@ -5297,11 +5479,11 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     function getFlatBodyEntries(frameSnapshots) {
         var flat = [];
         for (var i = 0; i < frameSnapshots.length; i++) {
-            var lines = splitIntoLines(frameSnapshots[i].contents);
+            var lines = frameSnapshots[i].bodyLines;
             var attrsPerLine = frameSnapshots[i].bodyAttrsPerLine || [];
             for (var j = 0; j < lines.length; j++) {
                 flat.push({
-                    text: stripListMarker(lines[j]),
+                    text: lines[j],
                     attrs: attrsPerLine[j] || []
                 });
             }
@@ -5309,7 +5491,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         return flat;
     }
     /**
-     * フラット配列の本文と文字属性を、元のフレーム行数どおりに控えへ書き戻す
+     * フラット配列の本文と文字属性を、元のフレーム行数どおりに控えの作業領域（bodyLines）へ書き戻す（原本は変えない）
      * @param {Array<object>} frameSnapshots - captureFrameSnapshots() が返した控え
      * @param {Array<{text: string, attrs: Array<object>}>} flatEntries - 書き戻す行データ
      * @returns {void}
@@ -5326,7 +5508,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
                 lines.push(entry ? entry.text : "");
                 attrsPerLine.push(entry ? entry.attrs : []);
             }
-            frameSnapshots[i].contents = lines.join("\r");
+            frameSnapshots[i].bodyLines = lines;
             frameSnapshots[i].bodyAttrsPerLine = attrsPerLine;
             index += lineCount;
         }
@@ -5373,41 +5555,37 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
 
     /**
      * 1フレームの番号付け対象行数を数える（空行は除外）
-     * @param {TextFrame} frame - 対象のテキストフレーム
+     * @param {object} frameSnapshot - captureFrameSnapshots() が返した控えの1件
      * @returns {number} 番号付け対象の行数
      */
-    function numberedItemsInFrame(frame) {
-        var lines = splitIntoLines(frame.contents);
+    function numberedItemsInFrame(frameSnapshot) {
         var count = 0;
-        for (var j = 0; j < lines.length; j++) {
-            if (/\S/.test(stripListMarker(lines[j]))) count++; // 空行はスキップ / skip empty lines
+        for (var j = 0; j < frameSnapshot.bodyLines.length; j++) {
+            if (/\S/.test(frameSnapshot.bodyLines[j])) count++; // 空行はスキップ / skip empty lines
         }
         return count;
     }
 
     /**
      * 選択全体の番号付け対象行数を数える（通し番号時の桁そろえ・件数チェック用）
-     * @param {Array<TextFrame>} selection - 対象のテキストフレーム配列
+     * @param {Array<object>} frameSnapshots - captureFrameSnapshots() が返した控え
      * @returns {number} 番号付け対象の総行数
      */
-    function countNumberedItems(selection) {
+    function countNumberedItems(frameSnapshots) {
         var total = 0;
-        for (var i = 0; i < selection.length; i++) {
-            if (selection[i].typename === "TextFrame") total += numberedItemsInFrame(selection[i]);
-        }
+        for (var i = 0; i < frameSnapshots.length; i++) total += numberedItemsInFrame(frameSnapshots[i]);
         return total;
     }
 
     /**
      * フレーム1つあたりの番号付け対象行数の最大値を求める（フレームごとにリセット時の桁そろえ用）
-     * @param {Array<TextFrame>} selection - 対象のテキストフレーム配列
+     * @param {Array<object>} frameSnapshots - captureFrameSnapshots() が返した控え
      * @returns {number} 最大の行数
      */
-    function maxNumberedItemsPerFrame(selection) {
+    function maxNumberedItemsPerFrame(frameSnapshots) {
         var maxCount = 0;
-        for (var i = 0; i < selection.length; i++) {
-            if (selection[i].typename !== "TextFrame") continue;
-            var count = numberedItemsInFrame(selection[i]);
+        for (var i = 0; i < frameSnapshots.length; i++) {
+            var count = numberedItemsInFrame(frameSnapshots[i]);
             if (count > maxCount) maxCount = count;
         }
         return maxCount;
@@ -5457,10 +5635,11 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
      */
     function markerRangeOf(paragraphText, listType, numberStyle) {
         if (listType === "bullet" || (listType === "numbered" && isCircledStyle(numberStyle))) {
-            // 記号1字（箇条書き／丸数字）。「記号 + タブ」でない行（空行など未付与）は対象外
-            // Single glyph (bullet / circled); lines that aren't "glyph + tab" have no marker
-            if (paragraphText.charAt(1) !== "\t") return null;
-            return { start: 0, end: 1 };
+            // 先頭から最初のタブまで（箇条書き記号・丸数字は1字、丸数字の21番以降は素の数字）。タブで始まる行・タブの無い行は対象外
+            // From the start up to the first tab (one glyph, or plain digits for circled numbering past 20); no marker when the line starts with a tab or has none
+            var markerTabIndex = paragraphText.indexOf("\t");
+            if (markerTabIndex < 1) return null;
+            return { start: 0, end: markerTabIndex };
         }
 
         // 数字/ABC: 先頭タブを飛ばし、次のタブまで / number/ABC: skip the leading tab, up to the next tab
@@ -5559,9 +5738,10 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             familyMap[familyName].push({ name: font.name, family: familyName, style: styleName });
         }
 
-        familyNames.sort(function (a, b) { return (a < b) ? -1 : (a > b ? 1 : 0); });
+        // 比較関数なしの sort() で並べる（比較関数つきは遅い）/ plain sort() (a comparator is slow)
+        familyNames.sort();
         for (var i = 0; i < familyNames.length; i++) {
-            familyMap[familyNames[i]].sort(function (a, b) { return (a.style < b.style) ? -1 : (a.style > b.style ? 1 : 0); });
+            familyMap[familyNames[i]] = sortByStringKeys(familyMap[familyNames[i]], function (styleEntry) { return styleEntry.style; });
         }
 
         return { names: familyNames, map: familyMap };
@@ -5780,13 +5960,12 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             }
             if (tabSpecs.length === 0) return;
 
+            // 位置順に並べる / Sort by position
+            var sortedSpecs = sortByStringKeys(tabSpecs, function (tabSpec) { return numberSortKey(tabSpec.position); });
             var newTabs = [];
-            for (var i = 0; i < tabSpecs.length; i++) {
-                newTabs.push(makeTabStop(tabSpecs[i].position, tabSpecs[i].alignment));
+            for (var i = 0; i < sortedSpecs.length; i++) {
+                newTabs.push(makeTabStop(sortedSpecs[i].position, sortedSpecs[i].alignment));
             }
-
-            // 位置順にソート / Sort by position
-            newTabs.sort(function (a, b) { return a.position - b.position; });
 
             frame.textRange.paragraphAttributes.tabStops = newTabs;
         } catch (e) { }
@@ -5797,17 +5976,44 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     // =========================================
 
     /**
-     * テキスト・タブストップ・段落書式・本文の文字属性の現状を控える
+     * テキスト・タブストップ・段落書式・文字属性の現状を控える
+     * 原本（originalContents・originalAttrsPerLine）はキャンセルで戻すためだけに使い、書き換えない。
+     * 行頭マーカーはここで1回だけ外し、外した本文（bodyLines・bodyAttrsPerLine）を並べ替えとマーカーの付与に使う
      * @param {Array<TextFrame>} selection - 対象のテキストフレーム配列
      * @returns {Array<object>} フレームごとの控え
      */
     function captureFrameSnapshots(selection) {
-        var frameSnapshots = [];
-        for (var i = 0; i < selection.length; i++) {
-            var frame = selection[i];
-            if (frame.typename !== "TextFrame") continue;
+        var frames = [];
+        var linesPerFrame = [];
+        for (var frameIndex = 0; frameIndex < selection.length; frameIndex++) {
+            if (selection[frameIndex].typename !== "TextFrame") continue;
+            frames.push(selection[frameIndex]);
+            linesPerFrame.push(splitIntoLines(selection[frameIndex].contents));
+        }
+        // マーカーの判定は選択全体の行の並びも見る（手打ちの ABC・丸数字の21番以降）/ marker detection looks at the whole selection
+        var markerLengthsPerFrame = measureListMarkers(linesPerFrame);
 
-            var entry = { frame: frame, contents: frame.contents, tabStops: null, bodyAttrsPerLine: null, paraFormat: null };
+        var frameSnapshots = [];
+        for (var i = 0; i < frames.length; i++) {
+            var frame = frames[i];
+            var originalLines = linesPerFrame[i];
+            var markerLengths = markerLengthsPerFrame[i];
+            var bodyLines = [];
+            for (var lineIndex = 0; lineIndex < originalLines.length; lineIndex++) {
+                bodyLines.push(originalLines[lineIndex].substring(markerLengths[lineIndex]));
+            }
+
+            var entry = {
+                frame: frame,
+                originalContents: frame.contents,   // キャンセル用の原本 / original text, for Cancel
+                originalLines: originalLines,
+                markerLengths: markerLengths,
+                originalAttrsPerLine: null,         // 行ごと・全文字の属性（キャンセル用）/ per-line attributes of every character, for Cancel
+                bodyLines: bodyLines,               // マーカーを外した本文（並べ替えの作業領域）/ marker-free body, the reorder work area
+                bodyAttrsPerLine: null,             // 本文の文字の属性 / attributes of the body characters
+                tabStops: null,
+                paraFormat: null
+            };
             try {
                 var existingTabs = frame.textRange.paragraphAttributes.tabStops;
                 entry.tabStops = [];
@@ -5828,15 +6034,20 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             try { entry.paraFormat.spaceAfter = frame.textRange.paragraphAttributes.spaceAfter; } catch (eSpace) { }
             try { entry.paraFormat.leftIndent = frame.textRange.paragraphAttributes.leftIndent; } catch (eLeft) { }
             try { entry.paraFormat.firstLineIndent = frame.textRange.paragraphAttributes.firstLineIndent; } catch (eFirst) { }
-            // 本文（マーカー以降）の文字属性を退避 / Snapshot the body character attributes (after the marker)
-            entry.bodyAttrsPerLine = captureBodyAttributes(frame);
+            // 文字属性を退避（全文字を1回だけ読み、本文の分はマーカーの文字数だけ先頭を除いて使う）
+            // Snapshot the character attributes once; the body uses them minus the marker characters
+            entry.originalAttrsPerLine = captureLineAttributes(frame);
+            entry.bodyAttrsPerLine = [];
+            for (var attrIndex = 0; attrIndex < entry.originalAttrsPerLine.length; attrIndex++) {
+                entry.bodyAttrsPerLine.push(entry.originalAttrsPerLine[attrIndex].slice(markerLengths[attrIndex] || 0));
+            }
             frameSnapshots.push(entry);
         }
         return frameSnapshots;
     }
 
     /**
-     * 控えておいた状態へ復元する
+     * 控えておいた原本の状態へ復元する（並べ替えも取り消す）
      * @param {Array<object>} frameSnapshots - captureFrameSnapshots() が返した控え
      * @returns {void}
      */
@@ -5847,10 +6058,11 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             // contents の入れ直しは文字書式を初期化するため、変わっていなければ触らない
             // Reassigning contents resets the character formatting, so skip it when the text already matches
             var contentsChanged = true;
-            try { contentsChanged = (entry.frame.contents !== entry.contents); } catch (eRead) { }
+            try { contentsChanged = (entry.frame.contents !== entry.originalContents); } catch (eRead) { }
             if (contentsChanged) {
-                try { entry.frame.contents = entry.contents; } catch (e) { }
-                restoreBodyAttributes(entry.frame, entry.bodyAttrsPerLine);
+                try { entry.frame.contents = entry.originalContents; } catch (e) { }
+                // マーカーを含む全文字の属性を戻す / restore every character, markers included
+                restoreBodyAttributes(entry.frame, entry.originalAttrsPerLine);
             }
         }
         restoreFrameFormats(frameSnapshots);
@@ -5899,8 +6111,8 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     // =========================================
     // 本文の文字属性の退避・復元 / Body character attributes snapshot & restore
     // =========================================
-    // contents の再設定でフレーム全体の文字書式が初期化されるため、本文（マーカー以降）の属性を退避し復元する
-    // Setting .contents resets the frame's character formatting, so the body (after the marker) is snapshotted and restored.
+    // contents の再設定でフレーム全体の文字書式が初期化されるため、文字の属性を退避し復元する
+    // Setting .contents resets the frame's character formatting, so the character attributes are snapshotted and restored.
 
     /**
      * 1文字分の主要な文字属性を控える
@@ -5969,20 +6181,19 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     }
 
     /**
-     * 各段落の本文（マーカー以降）の文字属性を控える
+     * 各段落の全文字の文字属性を控える
      * @param {TextFrame} frame - 対象のテキストフレーム
      * @returns {Array<Array<object>>} 段落ごと・文字ごとの属性
      */
-    function captureBodyAttributes(frame) {
+    function captureLineAttributes(frame) {
         var attrsPerParagraph = [];
         try {
             var paragraphs = frame.paragraphs;
             for (var paragraphIndex = 0; paragraphIndex < paragraphs.length; paragraphIndex++) {
                 var text = paragraphs[paragraphIndex].contents;
-                var markerLength = text.length - stripListMarker(text).length; // 既存マーカー長 / existing marker length
                 var paragraphAttrs = [];
                 var characters = paragraphs[paragraphIndex].characters; // ループの外で1度だけ取る / resolve once per paragraph
-                for (var k = markerLength; k < text.length; k++) {
+                for (var k = 0; k < text.length; k++) {
                     paragraphAttrs.push(snapshotCharAttributes(characters[k].characterAttributes));
                 }
                 attrsPerParagraph.push(paragraphAttrs);
@@ -5992,9 +6203,9 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     }
 
     /**
-     * 控えた本文の文字属性を、再構築後の本文へ復元する（本文の文字数は不変なので末尾から数えて対応づける）
+     * 控えた文字属性を、再構築後の段落の末尾の文字へ復元する（本文の文字数は不変なので末尾から数えて対応づける）
      * @param {TextFrame} frame - 対象のテキストフレーム
-     * @param {Array<Array<object>>} attrsPerParagraph - captureBodyAttributes() が返した控え
+     * @param {Array<Array<object>>} attrsPerParagraph - 控えの bodyAttrsPerLine か originalAttrsPerLine
      * @returns {void}
      */
     function restoreBodyAttributes(frame, attrsPerParagraph) {

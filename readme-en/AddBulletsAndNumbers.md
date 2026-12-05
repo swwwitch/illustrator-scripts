@@ -82,6 +82,7 @@ Bullet and numbered lists made with Illustrator's Bullets and Numbering are turn
 
 ### Update History
 
+- v1.4.14 (2026-12-05) Bug fixes: Cancel did not undo line reordering and dropped the line-head markers; each reorder ate into the start of the body ("Note:", "1." and the like); lines such as "Mr. Smith" or "Q. Question" lost their first word as if it were a marker (hand-typed ABC is now a marker only in a run starting at A); Cancel left Illustrator bullet and numbered lists converted to text; circled numbering past 20 doubled on the next run and was formatted on the first digit only. Faster sorting of the font list and other lists
 - v1.4.13 (2026-12-02) The version, the README and other links, and the name used for saved settings now keep working even when the SCRIPTMETA block at the top is removed for redistribution (shared part updated)
 - v1.4.12 (2026-11-20) Clicking the script name and version at the bottom left opens About This Script (copy the script name, open the README and other links, show in Finder; shared part updated)
 - v1.4.11 (2026-11-05) Moved the version from the title bar to the bottom left of the dialog, small and dimmed (shared part added)
