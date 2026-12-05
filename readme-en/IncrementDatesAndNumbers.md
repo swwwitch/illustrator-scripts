@@ -30,6 +30,7 @@
   - Standalone weekdays: 日–土, Sun–Sat, circled symbols ㊐–㊏
   - Standalone years: 2025
   - Generic numbers: 123, 1,234, 100.5 (decimals keep their precision and shift the last digit; thousands separators are preserved)
+  - Letters: A→B, Z→AA, AB→AC (stepped like spreadsheet column names; never below A). Only lines without digits: a whole line of one or two letters in either case, or a single uppercase letter standing alone in the text, as in "Plan A" or "A棟"
 - Processes multiple selected text frames and text inside groups; multi-line text is handled line by line
 - Automatic Japanese / English UI
 
@@ -61,4 +62,5 @@
 - v1.2.11 (2026-12-03) Fixed the script name and version not showing at the bottom left
 - v1.3.0 (2026-12-05) Added Preview, which shows the result on the selected text while you set the amount and other options
 - v1.3.1 (2026-12-05) Moved Preview to its own row above the buttons, making the dialog narrower
+- v1.4.0 (2026-12-05) Letters can now be stepped too (A→B, Z→AA)
 

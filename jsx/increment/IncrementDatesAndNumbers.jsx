@@ -10,7 +10,7 @@ Name=テキスト内の日付・曜日・数値を一括で増減
 Name[en]=Duplicate text while incrementing dates and numbers
 Author=Masahiro Takano (@swwwitch)
 Target-App=Illustrator
-Version=1.3.1
+Version=1.4.0
 Release-Date=2025-11-18
 Tags=numbering,連番
 X-com.swwwitch-Script-Name=IncrementDatesAndNumbers
@@ -71,7 +71,7 @@ var SCRIPT_META = readScriptMeta();
 /* SCRIPTMETA の写し。helpers/sync-scriptmeta.py が SCRIPTMETA から書く（手で直さない）
    A copy of SCRIPTMETA written by helpers/sync-scriptmeta.py; do not edit by hand */
 var SCRIPT_META_COPY = {
-    "Version": "1.3.1",
+    "Version": "1.4.0",
     "Name": "テキスト内の日付・曜日・数値を一括で増減",
     "X-com.swwwitch-Script-Name": "IncrementDatesAndNumbers",
     "X-com.swwwitch-Updated": "2026-12-05",
@@ -2225,6 +2225,44 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     }
 
     /**
+     * 英字のラベルを、表計算の列番号のように増減する（A→B、Z→AA、AB→AC。A より前には戻さない）。
+     * 行全体が英字1〜2字なら大文字・小文字とも、文中では前後に英数字の無い大文字1字（「Plan A」「A棟」）だけを対象にする
+     * @param {string} lineText - 対象のテキスト（数字を含まない）
+     * @param {number} stepInt - 増減する段数
+     * @returns {string|null} 置き換えたテキスト。該当しなければ null
+     */
+    function shiftLetterLabel(lineText, stepInt) {
+        var letterText;
+        var letterIndex;
+        var wholeMatch = lineText.match(/^(?:[A-Z]{1,2}|[a-z]{1,2})$/);
+        if (wholeMatch) {
+            letterText = wholeMatch[0];
+            letterIndex = 0;
+        } else {
+            /* 後読みが使えないので、直前の1字ごと取る / no lookbehind in ExtendScript, so capture the preceding character */
+            var standaloneMatch = lineText.match(/(^|[^A-Za-z0-9])([A-Z])(?![A-Za-z0-9])/);
+            if (!standaloneMatch) return null;
+            letterText = standaloneMatch[2];
+            letterIndex = standaloneMatch.index + standaloneMatch[1].length;
+        }
+
+        var baseCode = (letterText.charAt(0) >= "a") ? 97 : 65; /* "a" か "A" / lowercase or uppercase */
+        var columnNumber = 0;
+        for (var i = 0; i < letterText.length; i++) {
+            columnNumber = columnNumber * 26 + (letterText.charCodeAt(i) - baseCode + 1);
+        }
+        columnNumber = Math.max(1, columnNumber + stepInt);
+
+        var shiftedLetters = "";
+        while (columnNumber > 0) {
+            columnNumber -= 1;
+            shiftedLetters = String.fromCharCode(baseCode + columnNumber % 26) + shiftedLetters;
+            columnNumber = Math.floor(columnNumber / 26);
+        }
+        return lineText.substring(0, letterIndex) + shiftedLetters + lineText.substring(letterIndex + letterText.length);
+    }
+
+    /**
      * 最初に現れる数値（カンマ区切り・小数を含む）を増減する。小数は最下位の桁を1単位とする
      * @param {string} lineText - 対象のテキスト
      * @param {number} stepAmount - 増減量
@@ -2265,6 +2303,12 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             if (shiftedText === null) shiftedText = shiftDotNumbers(updatedText, stepInt);
             if (shiftedText === null) shiftedText = shiftTime(updatedText, stepInt);
             if (shiftedText !== null) return shiftedText;
+
+            /* 数字の無い行は英字（A→B）を送る / lines without digits step a letter label instead */
+            if (!/\d/.test(updatedText)) {
+                var shiftedLetterText = shiftLetterLabel(updatedText, stepInt);
+                if (shiftedLetterText !== null) return shiftedLetterText;
+            }
 
             return shiftFirstNumber(updatedText, stepValue);
         } catch (e) {
