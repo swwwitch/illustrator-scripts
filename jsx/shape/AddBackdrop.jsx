@@ -11,14 +11,14 @@ Name=テキストやオブジェクトの背面に図形を敷く
 Name[en]=Lay a shape behind text or objects
 Author=Masahiro Takano (@swwwitch)
 Target-App=Illustrator
-Version=2.2.0
+Version=2.2.1
 Release-Date=2025-12-23
 Tags=shape,シェイプ
 X-com.swwwitch-Script-Name=AddBackdrop
 X-com.swwwitch-Updated=2026-12-05
 X-com.swwwitch-README-JA=https://github.com/swwwitch/illustrator-scripts/blob/master/readme-ja/AddBackdrop.md
 X-com.swwwitch-README-EN=https://github.com/swwwitch/illustrator-scripts/blob/master/readme-en/AddBackdrop.md
-X-com.swwwitch-Article-URL=https://note.com/dtp_tranist/n/na8af4a7016ad
+X-com.swwwitch-Article-URL=https://note.com/dtp_tranist/n/nc380e26127e8
 X-com.swwwitch-Source-URL=https://github.com/swwwitch/illustrator-scripts/blob/master/jsx/shape/AddBackdrop.jsx
 Description-BEGIN
 [ja]
@@ -75,13 +75,13 @@ var SCRIPT_META = readScriptMeta();
 /* SCRIPTMETA の写し。helpers/sync-scriptmeta.py が SCRIPTMETA から書く（手で直さない）
    A copy of SCRIPTMETA written by helpers/sync-scriptmeta.py; do not edit by hand */
 var SCRIPT_META_COPY = {
-    "Version": "2.2.0",
+    "Version": "2.2.1",
     "Name": "テキストやオブジェクトの背面に図形を敷く",
     "X-com.swwwitch-Script-Name": "AddBackdrop",
     "X-com.swwwitch-Updated": "2026-12-05",
     "X-com.swwwitch-README-JA": "https://github.com/swwwitch/illustrator-scripts/blob/master/readme-ja/AddBackdrop.md",
     "X-com.swwwitch-README-EN": "https://github.com/swwwitch/illustrator-scripts/blob/master/readme-en/AddBackdrop.md",
-    "X-com.swwwitch-Article-URL": "https://note.com/dtp_tranist/n/na8af4a7016ad",
+    "X-com.swwwitch-Article-URL": "https://note.com/dtp_tranist/n/nc380e26127e8",
     "X-com.swwwitch-Source-URL": "https://github.com/swwwitch/illustrator-scripts/blob/master/jsx/shape/AddBackdrop.jsx"
 };
 
@@ -5384,7 +5384,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     /**
      * 仮想ボディで測った天地を返す（1行目の仮想ボディの上端〜最後の行の仮想ボディの下端）
      * - ポイント文字の複製で測る（エリア内文字は複製をポイント文字に変換する。行の位置は変わらない）
-     * - 上端：ポイント文字の境界の上端（1行目の仮想ボディの上端と同じ。2026-12-05 実測）
+     * - 上端：1行目のベースラインから、その行でいちばん上に出る仮想ボディの上端
      * - 下端：最後の行のベースラインから、その行でいちばん下に出る仮想ボディの下端
      * @param {TextFrame} textFrame - 対象のテキスト（横組み）
      * @returns {{top: number, bottom: number}|null} 上端と下端。縦組み・パス上文字・見える文字が無いときは null
@@ -5427,78 +5427,93 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     }
 
     /**
-     * ポイント文字の仮想ボディの天地を測る（この関数の中で文字を「H」に置き換える）
+     * ポイント文字の仮想ボディの天地を測る（この関数の中でベースラインシフトを外し、文字を「H」に置き換える）
+     * - 文字ごとの仮想ボディは、高さが 文字サイズ × 垂直比率。垂直比率は仮想ボディの中央を基準に伸び縮みする（字形も同じ。2026-12-05 実測）
+     * - 1行目の上端は1行目のベースラインから、最後の行の下端は最後の行のベースラインから、文字ごとの仮想ボディの端を測る
      * @param {TextFrame} pointFrame - 測るポイント文字の複製
      * @returns {{top: number, bottom: number}|null} 上端と下端。見える文字が無い・置き換えで行数が変わったときは null
      */
     function measurePointTextEmBounds(pointFrame) {
-        var emTop = pointFrame.geometricBounds[1];
         var firstBaseline = pointFrame.anchor[1];
-        var lastLineDrop = measureLastLineEmDrop(pointFrame);
-        if (lastLineDrop === null) return null;
+        var ratioCache = {};
+        var firstLineEdges = null;
+        var lastLineEdges = null;
+        for (var lineIndex = 0; lineIndex < pointFrame.lines.length; lineIndex++) {
+            var lineEdges = measureLineEmEdges(pointFrame, pointFrame.lines[lineIndex], ratioCache);
+            if (!lineEdges) continue;
+            if (!firstLineEdges) firstLineEdges = lineEdges;
+            lastLineEdges = lineEdges;
+        }
+        if (!firstLineEdges) return null;
 
-        /* 見える文字をすべて「H」にして、最後の行のベースラインを字形の下端で測る
-           Replace every visible character with "H" and take the last baseline from the outline bottom */
+        /* ベースラインシフトと垂直比率を外し、見える文字をすべて「H」にして、最後の行のベースラインを字形の下端で測る
+           Drop baseline shifts and vertical scales, replace every visible character with "H", and take the last baseline from the outline bottom */
         var lineCount = pointFrame.lines.length;
-        var replacedCount = 0;
+        pointFrame.textRange.characterAttributes.baselineShift = 0;
+        pointFrame.textRange.characterAttributes.verticalScale = 100;
         for (var i = 0; i < pointFrame.characters.length; i++) {
             var charRange = pointFrame.characters[i];
-            if (!isVisibleGlyphCode(charRange.contents.charCodeAt(0))) continue;
-            charRange.contents = "H";
-            replacedCount++;
+            if (isVisibleGlyphCode(charRange.contents.charCodeAt(0))) charRange.contents = "H";
         }
-        if (replacedCount === 0 || pointFrame.lines.length !== lineCount) return null;
+        if (pointFrame.lines.length !== lineCount) return null;
         /* 書き換えると枠ごと動くことがあるので、1行目のベースラインからの差で読む / Editing may move the frame; read the offset from the first baseline */
-        var baselineShift = pointFrame.anchor[1] - firstBaseline;
+        var frameMoveY = pointFrame.anchor[1] - firstBaseline;
         var replacedBounds = measureOutlinedBounds(pointFrame.duplicate());
         if (!replacedBounds) return null;
-        var lastBaseline = replacedBounds[3] - baselineShift;
-        return { top: emTop, bottom: lastBaseline - lastLineDrop };
+        var lastBaseline = replacedBounds[3] - frameMoveY;
+        return { top: firstBaseline + firstLineEdges.top, bottom: lastBaseline + lastLineEdges.bottom };
     }
 
     /**
-     * 見える文字のある最後の行で、仮想ボディの下端がベースラインからどれだけ下に出るかを返す（いちばん下に出る文字）
+     * 行の見える文字の仮想ボディの上端・下端を、ベースラインからの距離で返す（上端はいちばん上、下端はいちばん下）
      * @param {TextFrame} pointFrame - 測るポイント文字
-     * @returns {number|null} ベースラインから仮想ボディの下端までの距離（pt）。見える文字が無ければ null
+     * @param {TextRange} lineRange - 行
+     * @param {Object} ratioCache - フォントごとのアセントの比率の控え
+     * @returns {{top: number, bottom: number}|null} ベースラインを0とした上端と下端（pt、上が正）。見える文字が無ければ null
      */
-    function measureLastLineEmDrop(pointFrame) {
-        var dropCache = {};
-        for (var lineIndex = pointFrame.lines.length - 1; lineIndex >= 0; lineIndex--) {
-            var lineChars = pointFrame.lines[lineIndex].characters;
-            var maxDrop = null;
-            for (var i = 0; i < lineChars.length; i++) {
-                if (!isVisibleGlyphCode(lineChars[i].contents.charCodeAt(0))) continue;
-                var charDrop = measureEmDrop(pointFrame, lineChars[i].characterAttributes, dropCache);
-                if (maxDrop === null || charDrop > maxDrop) maxDrop = charDrop;
+    function measureLineEmEdges(pointFrame, lineRange, ratioCache) {
+        var lineChars = lineRange.characters;
+        var lineEdges = null;
+        for (var i = 0; i < lineChars.length; i++) {
+            if (!isVisibleGlyphCode(lineChars[i].contents.charCodeAt(0))) continue;
+            var charAttrs = lineChars[i].characterAttributes;
+            /* 仮想ボディの中央は垂直比率で動かない / The em box center stays put under vertical scaling */
+            var emCenter = charAttrs.baselineShift + charAttrs.size * (measureEmAscentRatio(pointFrame, charAttrs.textFont, ratioCache) - 0.5);
+            var emHalfHeight = charAttrs.size * charAttrs.verticalScale / 100 / 2;
+            var emTop = emCenter + emHalfHeight;
+            var emBottom = emCenter - emHalfHeight;
+            if (!lineEdges) {
+                lineEdges = { top: emTop, bottom: emBottom };
+                continue;
             }
-            if (maxDrop !== null) return maxDrop;
+            lineEdges.top = Math.max(lineEdges.top, emTop);
+            lineEdges.bottom = Math.min(lineEdges.bottom, emBottom);
         }
-        return null;
+        return lineEdges;
     }
 
     /**
-     * 書式（フォント・サイズ・垂直比率）の仮想ボディの下端が、ベースラインからどれだけ下に出るかを返す
-     * - 上端はポイント文字の境界の上端で測り、下端は上端から文字サイズ × 垂直比率
+     * フォントの仮想ボディのうち、ベースラインより上の比率を返す（小塚ゴシックなどは 0.88）
+     * - 垂直比率100%のポイント文字の境界の上端が、仮想ボディの上端と同じになることを使う（100%未満では合わないので100%で測る）
      * @param {TextFrame} pointFrame - 測るポイント文字（複製して使う）
-     * @param {CharacterAttributes} charAttrs - 文字の書式
-     * @param {Object} dropCache - 書式ごとの結果の控え
-     * @returns {number} ベースラインから仮想ボディの下端までの距離（pt）
+     * @param {TextFont} textFont - フォント
+     * @param {Object} ratioCache - フォントごとの結果の控え
+     * @returns {number} アセントの比率（仮想ボディの高さを1として）
      */
-    function measureEmDrop(pointFrame, charAttrs, dropCache) {
-        var emHeight = charAttrs.size * charAttrs.verticalScale / 100;
-        var cacheKey = charAttrs.textFont.name + "/" + charAttrs.size + "/" + charAttrs.verticalScale;
-        if (dropCache.hasOwnProperty(cacheKey)) return dropCache[cacheKey];
+    function measureEmAscentRatio(pointFrame, textFont, ratioCache) {
+        var cacheKey = textFont.name;
+        if (ratioCache.hasOwnProperty(cacheKey)) return ratioCache[cacheKey];
+        var probeSize = 100;
         var probeFrame = pointFrame.duplicate();
         probeFrame.contents = "H";
         var probeAttrs = probeFrame.textRange.characterAttributes;
-        probeAttrs.textFont = charAttrs.textFont;
-        probeAttrs.size = charAttrs.size;
-        probeAttrs.verticalScale = charAttrs.verticalScale;
+        probeAttrs.textFont = textFont;
+        probeAttrs.size = probeSize;
+        probeAttrs.verticalScale = 100;
         probeAttrs.baselineShift = 0;
-        var emAscent = probeFrame.geometricBounds[1] - probeFrame.anchor[1];
+        ratioCache[cacheKey] = (probeFrame.geometricBounds[1] - probeFrame.anchor[1]) / probeSize;
         safeRemove(probeFrame, 'probeFrame');
-        dropCache[cacheKey] = emHeight - emAscent;
-        return dropCache[cacheKey];
+        return ratioCache[cacheKey];
     }
 
     /**
@@ -5643,7 +5658,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
      * 1文字モードの基準の矩形を返す（左右はフレームの境界、天地は仮想ボディ。測れないときはフレームの境界。結果は控えて使い回す）
      * - エリア内文字のフレームの上端は文字の上端ではないので、仮想ボディで測る
      * @param {Object} targetContext - 対象の情報
-     * @returns {{left: number, top: number, right: number, bottom: number, w: number, h: number}} 矩形情報
+     * @returns {{left: number, top: number, right: number, bottom: number, w: number, h: number, isEmBox: boolean}} 矩形情報（isEmBox は天地を仮想ボディで測れたとき true）
      */
     function measureOneCharRect(targetContext) {
         var cachedRect = targetContext.textVisualRects.oneChar;
@@ -5651,8 +5666,10 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         var frameBounds = targetContext.textItem.geometricBounds;
         var emBounds = getEmBoxHeightBounds(targetContext.textItem);
         if (emBounds) frameBounds = [frameBounds[0], emBounds.top, frameBounds[2], emBounds.bottom];
-        targetContext.textVisualRects.oneChar = boundsToRect(frameBounds);
-        return targetContext.textVisualRects.oneChar;
+        var oneCharRect = boundsToRect(frameBounds);
+        oneCharRect.isEmBox = !!emBounds;
+        targetContext.textVisualRects.oneChar = oneCharRect;
+        return oneCharRect;
     }
 
     /**
@@ -5754,11 +5771,12 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         var diameter;
         var squareSide;
         if (isOneCharMode(dialogControls, targetContext)) {
-            /* 1文字モード：文字サイズを基準に、上端から文字サイズの半分を中心にする / Size from the font size */
+            /* 1文字モード：文字サイズを基準に、仮想ボディの中央を中心にする（測れないときは上端から文字サイズの半分）
+               Size from the font size; center on the em box, or half the font size below the top */
             var fontSize = readOneCharFontSize(targetContext, baseRect);
             diameter = fontSize * ONE_CHAR_DIAMETER_RATIO * scaleRatio;
             squareSide = diameter;
-            cy = baseRect.top - fontSize / 2;
+            if (!baseRect.isEmBox) cy = baseRect.top - fontSize / 2;
         } else {
             /* 正方形がすっぽり入る円の直径 / Diameter of the circle that encloses the square */
             diameter = Math.max(paddedW, paddedH) * Math.SQRT2 * scaleRatio;

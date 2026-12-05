@@ -103,10 +103,11 @@ The stepper buttons (∧∨) to the left of each number field work the same way 
 
 ### Article
 
-https://note.com/dtp_tranist/n/na8af4a7016ad
+https://note.com/dtp_tranist/n/nc380e26127e8
 
 ### Update History
 
+- v2.2.1 (2026-12-05) Fixed the Em Box height for characters with a vertical scale (the em box scales about its center). Changed the article URL
 - v2.2.0 (2026-12-05) Added Em Box to Text Height (the height runs from the top to the bottom of the em box; picked automatically for text without Latin letters). Single Character now centers the circle on the em box (it was off for area text, which used the top of the frame)
 - v2.1.1 (2026-12-02) The version, the README and other links, and the name used for saved settings now keep working even when the SCRIPTMETA block at the top is removed for redistribution (shared part updated)
 - v2.1.0 (2026-11-30) Added Match Sizes to the Ellipse panel (when making a circle for each of several texts with Apply to Each, every circle matches the largest one)
