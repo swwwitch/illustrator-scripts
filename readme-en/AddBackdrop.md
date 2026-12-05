@@ -12,7 +12,7 @@
 
 Lays a circle, superellipse or rectangle behind the selected text or objects. Rectangles can also be rounded, pill-shaped or square.
 
-Presets pick common looks, such as a stroke, a light fill or white text on a text-color fill, in one click. The text height can exclude or include descenders (the parts of g, y, … below the baseline), so text in the same style gets a shape of the same height whatever the letters.
+Presets pick common looks, such as a stroke, a light fill or white text on a text-color fill, in one click. The text height can exclude or include descenders (the parts of g, y, … below the baseline) or use the em box (the font size), so text in the same style gets a shape of the same height whatever the letters.
 
 <img alt="The Add Backdrop dialog" src="../png/ss-990-1102-144-20260923-190826.png" width="50%" />
 
@@ -23,7 +23,7 @@ Presets pick common looks, such as a stroke, a light fill or white text on a tex
 - Rectangles take margins, a square option, rounded corners and a pill shape
 - Fill, stroke or both, and color (text color with a tint / black / white / custom)
 - Groups the backdrop with the text, knocks the text out with Exclude, or turns the text white
-- The text height is either Exclude Descenders (baseline to cap height) or Include Descenders (descender to cap height), picked automatically from the selected text
+- The text height is Exclude Descenders (baseline to cap height), Include Descenders (descender to cap height) or Em Box (the font size), picked automatically from the selected text
 - With two or more texts selected, apply to each text or to them as a group (squares and ellipses can be matched in size)
 - Live preview while the dialog is open; OK commits everything as a single undo step
 - Settings are remembered until Illustrator quits
@@ -44,7 +44,8 @@ Presets pick common looks, such as a stroke, a light fill or white text on a tex
 
 - The width comes from the glyph outlines of the text, as if it were outlined.
 - The height is measured with Latin letters replaced: Exclude Descenders replaces them all with "H" (baseline to cap height); Include Descenders uses "H" and "y" (descender to cap height).
-- Vertical text, text without Latin letters, and area text that rewraps when replaced use the glyph outlines.
+- Em Box runs from the top of the first line's em box to the bottom of the last line's, so Japanese text and symbols also get the same height whatever the characters.
+- Vertical text, text without Latin letters (type on a path for Em Box), and area text that rewraps when replaced use the glyph outlines.
 
 **Replacing an existing backdrop**
 
@@ -64,8 +65,8 @@ When replacing, if the text is white and the backdrop is colored (made with Whit
 | Presets | The preset that matches the current values exactly gets a blue frame, and the column of the current shape (rectangle / rounded corners / pill / circle) a darker frame. Each button switches to a rectangle (a circle in the rightmost column) and sets fill or stroke, color, rounded corners / pill shape and White Text at once (Exclude is turned off; margins, stroke weight, offset and so on stay as they are). Four rows of four: from the top, stroke (text color) / 30% text-color fill / text-color fill with white text / text-color stroke with a 30% text-color fill; from the left, rectangle / rounded corners / pill / circle |
 | Multiple Texts | With two or more texts selected, choose Apply to Each or Apply as Group. A group backdrop goes behind the backmost text, and Group with Text groups all the texts |
 | Scale: Scale | Size of the shape relative to the base bounds, in percent. Defaults to 90%. The Scale panel appears only for circles and superellipses; for rectangles the whole panel is removed (scale 100%) |
-| Scale: Single Character | Makes a circle whose diameter is 1.5 times the font size. Turned on automatically for text with a single non-space character. Not used with Apply as Group |
-| Text Height | Exclude Descenders: the height runs from the baseline to the cap height. Include Descenders: from the descender to the cap height. Include Descenders is picked automatically when the selected text has g, j, p, q, y or the like, Exclude Descenders otherwise. Unavailable without text |
+| Scale: Single Character | Makes a circle whose diameter is 1.5 times the font size, centered on the em box. Turned on automatically for text with a single non-space character. Not used with Apply as Group |
+| Text Height | Exclude Descenders: the height runs from the baseline to the cap height. Include Descenders: from the descender to the cap height. Em Box: from the top to the bottom of the em box (the font size). Include Descenders is picked automatically when the selected text has g, j, p, q, y or the like, Exclude Descenders when it has other Latin letters only, and Em Box when it has no Latin letters. Unavailable without text |
 | Offset: X / Y | Nudges the shape, in ruler units |
 | Margin: Vertical / Horizontal | Space added above/below and left/right of the base bounds. Defaults to a quarter of the short side on first use. Not used for ellipses |
 | Margin: Link (link icon) | Uses the vertical value for the horizontal margin too |
@@ -106,6 +107,7 @@ https://note.com/dtp_tranist/n/na8af4a7016ad
 
 ### Update History
 
+- v2.2.0 (2026-12-05) Added Em Box to Text Height (the height runs from the top to the bottom of the em box; picked automatically for text without Latin letters). Single Character now centers the circle on the em box (it was off for area text, which used the top of the frame)
 - v2.1.1 (2026-12-02) The version, the README and other links, and the name used for saved settings now keep working even when the SCRIPTMETA block at the top is removed for redistribution (shared part updated)
 - v2.1.0 (2026-11-30) Added Match Sizes to the Ellipse panel (when making a circle for each of several texts with Apply to Each, every circle matches the largest one)
 - v2.0.4 (2026-11-30) Remaking a group of white text and a colored backdrop with White Text off (for example with a stroke preset) now turns the text back to the backdrop's color (it used to stay white and vanish)

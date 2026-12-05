@@ -11,11 +11,11 @@ Name=テキストやオブジェクトの背面に図形を敷く
 Name[en]=Lay a shape behind text or objects
 Author=Masahiro Takano (@swwwitch)
 Target-App=Illustrator
-Version=2.1.1
+Version=2.2.0
 Release-Date=2025-12-23
 Tags=shape,シェイプ
 X-com.swwwitch-Script-Name=AddBackdrop
-X-com.swwwitch-Updated=2026-12-02
+X-com.swwwitch-Updated=2026-12-05
 X-com.swwwitch-README-JA=https://github.com/swwwitch/illustrator-scripts/blob/master/readme-ja/AddBackdrop.md
 X-com.swwwitch-README-EN=https://github.com/swwwitch/illustrator-scripts/blob/master/readme-en/AddBackdrop.md
 X-com.swwwitch-Article-URL=https://note.com/dtp_tranist/n/na8af4a7016ad
@@ -75,10 +75,10 @@ var SCRIPT_META = readScriptMeta();
 /* SCRIPTMETA の写し。helpers/sync-scriptmeta.py が SCRIPTMETA から書く（手で直さない）
    A copy of SCRIPTMETA written by helpers/sync-scriptmeta.py; do not edit by hand */
 var SCRIPT_META_COPY = {
-    "Version": "2.1.1",
+    "Version": "2.2.0",
     "Name": "テキストやオブジェクトの背面に図形を敷く",
     "X-com.swwwitch-Script-Name": "AddBackdrop",
-    "X-com.swwwitch-Updated": "2026-12-02",
+    "X-com.swwwitch-Updated": "2026-12-05",
     "X-com.swwwitch-README-JA": "https://github.com/swwwitch/illustrator-scripts/blob/master/readme-ja/AddBackdrop.md",
     "X-com.swwwitch-README-EN": "https://github.com/swwwitch/illustrator-scripts/blob/master/readme-en/AddBackdrop.md",
     "X-com.swwwitch-Article-URL": "https://note.com/dtp_tranist/n/na8af4a7016ad",
@@ -1881,7 +1881,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         strokeOn: false,          /* 線（塗りと両方オンのときは文字の色） / stroke, in the text color when fill is also on */
         strokeWidth: '1',
         colorMode: 'black',       /* 'text' | 'black' | 'white' | 'custom' */
-        heightBasis: 'hhh',       /* 'hhh' | 'hyhy' */
+        heightBasis: 'hhh',       /* 'hhh' | 'hyhy' | 'em' */
         multiText: 'each',        /* 'each' | 'group' */
         customColor: '',          /* ［カスタム］の色（"CMYK:0,0,0,50" の形。空ならドキュメントに合わせたグレー） / Custom color, serialized */
         textTint: '100'           /* 文字の色の濃度（％） / tint of the text color, percent */
@@ -3077,6 +3077,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             custom:       { ja: "カスタム", en: "Custom" },
             hhh:          { ja: "ディセンダーを除く", en: "Exclude Descenders" },
             hyhy:         { ja: "ディセンダーを含む", en: "Include Descenders" },
+            em:           { ja: "仮想ボディ", en: "Em Box" },
             multiEach:    { ja: "それぞれに適用", en: "Apply to Each" },
             multiGroup:   { ja: "グループとして適用", en: "Apply as Group" }
         },
@@ -3135,6 +3136,10 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             hyhy: {
                 ja: "欧文を「H」と「y」に置き換えて測り、ディセンダーからキャップハイトまでを天地にします。",
                 en: "Measures with Latin letters replaced by \"H\" and \"y\"; the height runs from the descender to the cap height."
+            },
+            em: {
+                ja: "文字サイズの枠（仮想ボディ）の上端から下端までを天地にします。和文や記号でも、文字の中身によらず天地がそろいます。",
+                en: "The height runs from the top to the bottom of the em box (the font size). Heights match whatever the characters, including Japanese and symbols."
             },
             multiEach: {
                 ja: "選択したテキストごとに背景を作ります。",
@@ -4741,7 +4746,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     }
 
     /**
-     * テキストの天地パネル（ディセンダーを除く／含む）を追加する
+     * テキストの天地パネル（ディセンダーを除く／含む／仮想ボディ）を追加する
      * @param {Group} parentColumn - 追加先の列
      * @param {Object} dialogControls - コントロールの格納先
      * @returns {void}
@@ -4752,8 +4757,10 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         dialogControls.rbHeightHHH.helpTip = getLabel("tooltip.hhh");
         dialogControls.rbHeightHyHy = dialogControls.heightBasisPanel.add('radiobutton', undefined, getLabel("radio.hyhy"));
         dialogControls.rbHeightHyHy.helpTip = getLabel("tooltip.hyhy");
+        dialogControls.rbHeightEm = dialogControls.heightBasisPanel.add('radiobutton', undefined, getLabel("radio.em"));
+        dialogControls.rbHeightEm.helpTip = getLabel("tooltip.em");
         dialogControls.rbHeightHHH.value = true;
-        dialogControls.heightBasisRadios = { hhh: dialogControls.rbHeightHHH, hyhy: dialogControls.rbHeightHyHy };
+        dialogControls.heightBasisRadios = { hhh: dialogControls.rbHeightHHH, hyhy: dialogControls.rbHeightHyHy, em: dialogControls.rbHeightEm };
     }
 
     /**
@@ -5312,10 +5319,11 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     /**
      * テキストの見た目の境界を測る（結果は天地の基準ごとに控えて使い回す）
      * - 左右：字形の外形
-     * - 天地：欧文を置き換えて測った範囲（"hhh" はベースライン〜キャップハイト、"hyhy" はディセンダー〜キャップハイト）。
-     *   文字の中身（小文字・g や y の有無）によらず天地がそろう。縦組み・欧文の無いテキスト・置き換えで折り返しが変わるときは字形の外形
+     * - 天地：欧文を置き換えて測った範囲（"hhh" はベースライン〜キャップハイト、"hyhy" はディセンダー〜キャップハイト）か、
+     *   仮想ボディの範囲（"em"）。文字の中身（小文字・g や y の有無）によらず天地がそろう。
+     *   縦組み・欧文の無いテキスト（"em" はパス上文字）・置き換えで折り返しが変わるときは字形の外形
      * @param {Object} targetContext - 対象の情報
-     * @param {string} heightBasis - 天地の基準（"hhh" / "hyhy"）
+     * @param {string} heightBasis - 天地の基準（"hhh" / "hyhy" / "em"）
      * @returns {{left: number, top: number, right: number, bottom: number, w: number, h: number}} 矩形情報
      */
     function measureTextVisualBounds(targetContext, heightBasis) {
@@ -5329,8 +5337,8 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             /* 字形が無いときはフレームの境界 / Fall back to the frame bounds */
             visualRect = boundsToRect(textItem.geometricBounds);
         } else {
-            var verticalBounds = isVerticalText(textItem) ? null : getReplacedHeightBounds(textItem, heightBasis);
-            if (verticalBounds) glyphBounds = [glyphBounds[0], verticalBounds[1], glyphBounds[2], verticalBounds[3]];
+            var verticalBounds = measureHeightBasisBounds(textItem, heightBasis);
+            if (verticalBounds) glyphBounds = [glyphBounds[0], verticalBounds.top, glyphBounds[2], verticalBounds.bottom];
             visualRect = boundsToRect(glyphBounds);
         }
         targetContext.textVisualRects[heightBasis] = visualRect;
@@ -5340,7 +5348,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     /**
      * グループとして適用するとき：テキストごとの見た目の境界をまとめた範囲を返す（結果は天地の基準ごとに控える）
      * @param {Object} targetContext - buildTargetContexts() が作ったグループの対象（groupedTextContexts を持つ）
-     * @param {string} heightBasis - 天地の基準（"hhh" / "hyhy"）
+     * @param {string} heightBasis - 天地の基準（"hhh" / "hyhy" / "em"）
      * @returns {{left: number, top: number, right: number, bottom: number, w: number, h: number}} 矩形情報
      */
     function measureGroupedTextBounds(targetContext, heightBasis) {
@@ -5358,6 +5366,149 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         }
         targetContext.textVisualRects[heightBasis] = boundsToRect(unionBounds);
         return targetContext.textVisualRects[heightBasis];
+    }
+
+    /**
+     * 天地の基準で測った上端・下端を返す（縦組みは測らない）
+     * @param {TextFrame} textFrame - 対象のテキスト
+     * @param {string} heightBasis - 天地の基準（"hhh" / "hyhy" / "em"）
+     * @returns {{top: number, bottom: number}|null} 上端と下端。測れないときは null
+     */
+    function measureHeightBasisBounds(textFrame, heightBasis) {
+        if (isVerticalText(textFrame)) return null;
+        if (heightBasis === "em") return getEmBoxHeightBounds(textFrame);
+        var replacedBounds = getReplacedHeightBounds(textFrame, heightBasis);
+        return replacedBounds ? { top: replacedBounds[1], bottom: replacedBounds[3] } : null;
+    }
+
+    /**
+     * 仮想ボディで測った天地を返す（1行目の仮想ボディの上端〜最後の行の仮想ボディの下端）
+     * - ポイント文字の複製で測る（エリア内文字は複製をポイント文字に変換する。行の位置は変わらない）
+     * - 上端：ポイント文字の境界の上端（1行目の仮想ボディの上端と同じ。2026-12-05 実測）
+     * - 下端：最後の行のベースラインから、その行でいちばん下に出る仮想ボディの下端
+     * @param {TextFrame} textFrame - 対象のテキスト（横組み）
+     * @returns {{top: number, bottom: number}|null} 上端と下端。縦組み・パス上文字・見える文字が無いときは null
+     */
+    function getEmBoxHeightBounds(textFrame) {
+        if (isVerticalText(textFrame)) return null;
+        var pointFrame = duplicateAsPointText(textFrame);
+        if (!pointFrame) return null;
+        var emBounds = null;
+        /* 書式の読み書きは、混在した書式などで例外になることがある / Reading or writing attributes may throw, e.g. with mixed formatting */
+        try {
+            emBounds = measurePointTextEmBounds(pointFrame);
+        } catch (e) {
+            emBounds = null;
+        }
+        safeRemove(pointFrame, 'pointFrame');
+        return emBounds;
+    }
+
+    /**
+     * テキストのポイント文字の複製を返す（エリア内文字は複製を変換する）
+     * @param {TextFrame} textFrame - 対象のテキスト
+     * @returns {TextFrame|null} ポイント文字の複製。パス上文字や、変換できないときは null
+     */
+    function duplicateAsPointText(textFrame) {
+        if (textFrame.kind === TextType.POINTTEXT) return textFrame.duplicate();
+        if (textFrame.kind !== TextType.AREATEXT) return null;
+        var probeName = "__AddBackdropEmProbe__";
+        var duplicateFrame = textFrame.duplicate();
+        var container = duplicateFrame.parent;
+        duplicateFrame.name = probeName;
+        /* 変換すると複製の参照は別のオブジェクトを指すので触らない。名前は残るので、名前で探し直す
+           After the conversion the reference points elsewhere; find the new point text by its name instead */
+        try {
+            duplicateFrame.convertAreaObjectToPointObject();
+            return container.textFrames.getByName(probeName);
+        } catch (e) {
+            return null;
+        }
+    }
+
+    /**
+     * ポイント文字の仮想ボディの天地を測る（この関数の中で文字を「H」に置き換える）
+     * @param {TextFrame} pointFrame - 測るポイント文字の複製
+     * @returns {{top: number, bottom: number}|null} 上端と下端。見える文字が無い・置き換えで行数が変わったときは null
+     */
+    function measurePointTextEmBounds(pointFrame) {
+        var emTop = pointFrame.geometricBounds[1];
+        var firstBaseline = pointFrame.anchor[1];
+        var lastLineDrop = measureLastLineEmDrop(pointFrame);
+        if (lastLineDrop === null) return null;
+
+        /* 見える文字をすべて「H」にして、最後の行のベースラインを字形の下端で測る
+           Replace every visible character with "H" and take the last baseline from the outline bottom */
+        var lineCount = pointFrame.lines.length;
+        var replacedCount = 0;
+        for (var i = 0; i < pointFrame.characters.length; i++) {
+            var charRange = pointFrame.characters[i];
+            if (!isVisibleGlyphCode(charRange.contents.charCodeAt(0))) continue;
+            charRange.contents = "H";
+            replacedCount++;
+        }
+        if (replacedCount === 0 || pointFrame.lines.length !== lineCount) return null;
+        /* 書き換えると枠ごと動くことがあるので、1行目のベースラインからの差で読む / Editing may move the frame; read the offset from the first baseline */
+        var baselineShift = pointFrame.anchor[1] - firstBaseline;
+        var replacedBounds = measureOutlinedBounds(pointFrame.duplicate());
+        if (!replacedBounds) return null;
+        var lastBaseline = replacedBounds[3] - baselineShift;
+        return { top: emTop, bottom: lastBaseline - lastLineDrop };
+    }
+
+    /**
+     * 見える文字のある最後の行で、仮想ボディの下端がベースラインからどれだけ下に出るかを返す（いちばん下に出る文字）
+     * @param {TextFrame} pointFrame - 測るポイント文字
+     * @returns {number|null} ベースラインから仮想ボディの下端までの距離（pt）。見える文字が無ければ null
+     */
+    function measureLastLineEmDrop(pointFrame) {
+        var dropCache = {};
+        for (var lineIndex = pointFrame.lines.length - 1; lineIndex >= 0; lineIndex--) {
+            var lineChars = pointFrame.lines[lineIndex].characters;
+            var maxDrop = null;
+            for (var i = 0; i < lineChars.length; i++) {
+                if (!isVisibleGlyphCode(lineChars[i].contents.charCodeAt(0))) continue;
+                var charDrop = measureEmDrop(pointFrame, lineChars[i].characterAttributes, dropCache);
+                if (maxDrop === null || charDrop > maxDrop) maxDrop = charDrop;
+            }
+            if (maxDrop !== null) return maxDrop;
+        }
+        return null;
+    }
+
+    /**
+     * 書式（フォント・サイズ・垂直比率）の仮想ボディの下端が、ベースラインからどれだけ下に出るかを返す
+     * - 上端はポイント文字の境界の上端で測り、下端は上端から文字サイズ × 垂直比率
+     * @param {TextFrame} pointFrame - 測るポイント文字（複製して使う）
+     * @param {CharacterAttributes} charAttrs - 文字の書式
+     * @param {Object} dropCache - 書式ごとの結果の控え
+     * @returns {number} ベースラインから仮想ボディの下端までの距離（pt）
+     */
+    function measureEmDrop(pointFrame, charAttrs, dropCache) {
+        var emHeight = charAttrs.size * charAttrs.verticalScale / 100;
+        var cacheKey = charAttrs.textFont.name + "/" + charAttrs.size + "/" + charAttrs.verticalScale;
+        if (dropCache.hasOwnProperty(cacheKey)) return dropCache[cacheKey];
+        var probeFrame = pointFrame.duplicate();
+        probeFrame.contents = "H";
+        var probeAttrs = probeFrame.textRange.characterAttributes;
+        probeAttrs.textFont = charAttrs.textFont;
+        probeAttrs.size = charAttrs.size;
+        probeAttrs.verticalScale = charAttrs.verticalScale;
+        probeAttrs.baselineShift = 0;
+        var emAscent = probeFrame.geometricBounds[1] - probeFrame.anchor[1];
+        safeRemove(probeFrame, 'probeFrame');
+        dropCache[cacheKey] = emHeight - emAscent;
+        return dropCache[cacheKey];
+    }
+
+    /**
+     * 字形の見える文字か（空白・改行・制御文字は除く）
+     * @param {number} charCode - 文字コード
+     * @returns {boolean} 見える文字なら true
+     */
+    function isVisibleGlyphCode(charCode) {
+        if (charCode <= 0x20 || charCode === 0xA0 || charCode === 0x3000 || charCode === 0xFEFF) return false;
+        return !(charCode >= 0x2000 && charCode <= 0x200B) && charCode !== 0x2028 && charCode !== 0x2029;
     }
 
     /**
@@ -5476,7 +5627,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
 
     /**
      * 背面図形の基準にする矩形を返す
-     * - テキスト：見た目の境界（1文字モードではフレームの境界）
+     * - テキスト：見た目の境界（1文字モードではフレームの境界。天地は仮想ボディ）
      * - テキスト以外：選択全体の境界
      * @param {Object} dialogControls - コントロール
      * @param {Object} targetContext - 対象の情報
@@ -5484,8 +5635,24 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
      */
     function measureBaseRect(dialogControls, targetContext) {
         if (!targetContext.isTextMode) return measureSelectionRect(targetContext);
-        if (isOneCharMode(dialogControls, targetContext)) return boundsToRect(targetContext.textItem.geometricBounds);
+        if (isOneCharMode(dialogControls, targetContext)) return measureOneCharRect(targetContext);
         return measureTextVisualBounds(targetContext, getSelectedRadioKey(dialogControls.heightBasisRadios, 'hhh'));
+    }
+
+    /**
+     * 1文字モードの基準の矩形を返す（左右はフレームの境界、天地は仮想ボディ。測れないときはフレームの境界。結果は控えて使い回す）
+     * - エリア内文字のフレームの上端は文字の上端ではないので、仮想ボディで測る
+     * @param {Object} targetContext - 対象の情報
+     * @returns {{left: number, top: number, right: number, bottom: number, w: number, h: number}} 矩形情報
+     */
+    function measureOneCharRect(targetContext) {
+        var cachedRect = targetContext.textVisualRects.oneChar;
+        if (cachedRect) return cachedRect;
+        var frameBounds = targetContext.textItem.geometricBounds;
+        var emBounds = getEmBoxHeightBounds(targetContext.textItem);
+        if (emBounds) frameBounds = [frameBounds[0], emBounds.top, frameBounds[2], emBounds.bottom];
+        targetContext.textVisualRects.oneChar = boundsToRect(frameBounds);
+        return targetContext.textVisualRects.oneChar;
     }
 
     /**
@@ -6099,6 +6266,21 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     }
 
     /**
+     * 選んだテキストに、置き換えて天地を測る欧文が含まれるか
+     * @param {TextFrame[]} textItems - 対象のテキスト
+     * @returns {boolean} 含まれれば true
+     */
+    function hasCapHeightLetter(textItems) {
+        for (var i = 0; i < textItems.length; i++) {
+            var sourceText = String(textItems[i].contents || '');
+            for (var j = 0; j < sourceText.length; j++) {
+                if (isCapHeightTarget(sourceText.charCodeAt(j))) return true;
+            }
+        }
+        return false;
+    }
+
+    /**
      * 対象に合わせてダイアログの初期状態を調整する
      * @param {Object} dialogControls - コントロール
      * @param {Object} targetContext - 対象の情報
@@ -6129,8 +6311,12 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         dialogControls.multiTextPanel.enabled = targetContext.textItems.length >= 2;
         dialogControls.hasMultipleTexts = dialogControls.multiTextPanel.enabled;
         syncUniformSize(dialogControls);
-        /* ディセンダーのある文字があれば［ディセンダーを含む］、無ければ［ディセンダーを除く］ / Pick the height basis from the letters */
-        selectRadioKey(dialogControls.heightBasisRadios, hasDescenderLetter(targetContext.textItems) ? 'hyhy' : 'hhh', 'hhh');
+        /* 欧文が無ければ［仮想ボディ］、ディセンダーのある文字があれば［ディセンダーを含む］、無ければ［ディセンダーを除く］
+           Pick the height basis from the letters: Em Box without Latin letters */
+        var autoHeightBasis = 'em';
+        if (hasDescenderLetter(targetContext.textItems)) autoHeightBasis = 'hyhy';
+        else if (hasCapHeightLetter(targetContext.textItems)) autoHeightBasis = 'hhh';
+        selectRadioKey(dialogControls.heightBasisRadios, autoHeightBasis, 'hhh');
 
         /* 空白を除いて1文字だけなら「1文字」をON / Turn on single-character mode for a single visible character */
         if (String(targetContext.textItem.contents || '').replace(/\s+/g, '').length === 1) {
