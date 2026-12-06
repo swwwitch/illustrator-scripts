@@ -10,7 +10,7 @@ Name=行頭に箇条書き記号・連番を付ける
 Name[en]=Add Bullets and Numbers to Line Heads
 Author=Masahiro Takano (@swwwitch)
 Target-App=Illustrator
-Version=1.4.15
+Version=1.4.16
 Release-Date=2026-05-30
 Tags=text,テキスト
 X-com.swwwitch-Script-Name=AddBulletsAndNumbers
@@ -74,7 +74,7 @@ var SCRIPT_META = readScriptMeta();
 /* SCRIPTMETA の写し。helpers/sync-scriptmeta.py が SCRIPTMETA から書く（手で直さない）
    A copy of SCRIPTMETA written by helpers/sync-scriptmeta.py; do not edit by hand */
 var SCRIPT_META_COPY = {
-    "Version": "1.4.15",
+    "Version": "1.4.16",
     "Name": "行頭に箇条書き記号・連番を付ける",
     "X-com.swwwitch-Script-Name": "AddBulletsAndNumbers",
     "X-com.swwwitch-Updated": "2026-12-05",
@@ -4069,10 +4069,10 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         colorSwatch.addEventListener("click", function () {
             /* OK なら選んだ色（ドキュメントのカラーモードの型）、キャンセルなら渡した色が返る
                OK returns the picked color in the document's color model, Cancel returns the given color */
-            var pickedColor = app.showColorPicker(markerColorSwatch._aiColor);
-            if (aiColorToPickerString(pickedColor) === aiColorToPickerString(markerColorSwatch._aiColor)) return;
-            markerColorSwatch._aiColor = pickedColor;
-            redrawCustomDrawnControl(markerColorSwatch);
+            var pickedColor = app.showColorPicker(colorSwatch._aiColor);
+            if (aiColorToPickerString(pickedColor) === aiColorToPickerString(colorSwatch._aiColor)) return;
+            colorSwatch._aiColor = pickedColor;
+            redrawCustomDrawnControl(colorSwatch);
             onColorChange();
         });
         return { label: colorLabel, swatch: colorSwatch };
@@ -4702,7 +4702,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
          * @returns {void}
          */
         function applySessionState(savedState) {
-            if (!savedState || !savedState.listType) return; // 初回は推定した状態のまま / first run keeps the detected savedState
+            if (!savedState || !savedState.listType) return; // 初回は推定した状態のまま / first run keeps the detected state
 
             restoringSession = true;
             selectRadioAt(listTypeRadios, indexInArray(LIST_TYPE_IDS, savedState.listType));
@@ -4877,7 +4877,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             var indices = selectedLineIndices();
             if (!indices.length) return;
             var flatEntries = getFlatBodyEntries(frameSnapshots);
-            // 後ろから抜き出してインデックスのズレを防ぎ、元の順序で moved に並べる / splice from the end to avoid index drift; keep original order in `moved`
+            // 後ろから抜き出してインデックスのズレを防ぎ、元の順序で moved に並べる / splice from the end to avoid index drift; keep original order in movedEntries
             var movedEntries = [];
             for (var i = indices.length - 1; i >= 0; i--) {
                 movedEntries.unshift(flatEntries.splice(indices[i], 1)[0]);
@@ -5182,8 +5182,8 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
                 updatePreview();
             };
 
-            // 数値入力欄: 入力中とキー操作は遅延、確定時は即時にプレビュー
-            // Numeric fields: coalesce while typing and stepping, apply immediately on commit
+            // 数値入力欄: 入力中・∧∨・↑↓キーとも、プレビューは予約してまとめる（確定時の onChange は配線しない）
+            // Numeric fields: typing, steppers and arrow keys all schedule a coalesced preview (onChange is not wired)
             wirePreviewInput(inputStartNumber, false);
             wirePreviewInput(inputTabStop1, false);
             wirePreviewInput(inputTabStop2, false);
@@ -5970,7 +5970,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         if (!textFont) return false;
 
         // メタデータが壊れたフォントでは識別子ごとに読み取りが失敗しうるため、1つずつ読む
-        // A broken textFont can fail per identifier, so read them one at a time
+        // A broken font can fail per identifier, so read them one at a time
         var identifierNames = ["name", "family", "fullName", "postScriptName"];
         var identifiers = [];
         for (var nameIndex = 0; nameIndex < identifierNames.length; nameIndex++) {
@@ -6147,8 +6147,55 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             bodyLines: bodyLines,                      // マーカーを外した本文（並べ替えの作業領域）/ marker-free body, the reorder work area
             bodyAttrsPerLine: bodyAttrsPerLine,        // 本文の文字の属性 / attributes of the body characters
             tabStops: captureTabStops(frame),
+            paragraphTabStops: captureParagraphTabStops(frame), // 段落ごとのタブストップ（キャンセル用）/ per-paragraph tab stops, for Cancel
             paraFormat: captureParagraphFormat(frame)
         };
+    }
+
+    /**
+     * タブストップを位置と揃えだけの配列にする
+     * @param {TabStopInfo[]} tabStops - 読み取ったタブストップ
+     * @returns {Array<{position: number, alignment: TabStopAlignment}>} 位置と揃え
+     */
+    function toTabSpecs(tabStops) {
+        var tabSpecs = [];
+        for (var i = 0; i < tabStops.length; i++) {
+            tabSpecs.push({ position: tabStops[i].position, alignment: tabStops[i].alignment });
+        }
+        return tabSpecs;
+    }
+
+    /**
+     * 段落ごとのタブストップを控える（プレビューは段落ごとに消すため、キャンセルではこれで戻す）
+     * @param {TextFrame} frame - 対象のテキストフレーム
+     * @returns {Array<(Array<{position: number, alignment: TabStopAlignment}>|null)>} 段落ごとのタブストップ（読めなかった段落は null）
+     */
+    function captureParagraphTabStops(frame) {
+        var tabSpecsPerParagraph = [];
+        var paragraphs = frame.paragraphs;
+        for (var i = 0; i < paragraphs.length; i++) {
+            var paragraphTabs = null;
+            /* 段落の取り出しは失敗しうるので、その段落は控えない / fetching a paragraph can fail; keep nothing for it */
+            try { paragraphTabs = paragraphs[i].paragraphAttributes.tabStops; } catch (e) { }
+            tabSpecsPerParagraph.push(paragraphTabs ? toTabSpecs(paragraphTabs) : null);
+        }
+        return tabSpecsPerParagraph;
+    }
+
+    /**
+     * 控えた段落ごとのタブストップを戻す（本文を原本へ戻したあと、段落の並びが同じときに呼ぶ）
+     * @param {TextFrame} frame - 対象のテキストフレーム
+     * @param {Array<(Array<{position: number, alignment: TabStopAlignment}>|null)>} tabSpecsPerParagraph - captureParagraphTabStops() の結果
+     * @returns {void}
+     */
+    function restoreParagraphTabStops(frame, tabSpecsPerParagraph) {
+        if (!tabSpecsPerParagraph) return;
+        var paragraphs = frame.paragraphs;
+        for (var i = 0; i < paragraphs.length && i < tabSpecsPerParagraph.length; i++) {
+            if (!tabSpecsPerParagraph[i]) continue;
+            /* キャンセル時の原状復帰が途中で止まらないよう、段落ごとに試す / try each paragraph so the rollback cannot stop halfway */
+            try { paragraphs[i].paragraphAttributes.tabStops = makeTabStops(tabSpecsPerParagraph[i]); } catch (e) { }
+        }
     }
 
     /**
@@ -6160,12 +6207,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         var existingTabs = null;
         /* 段落ごとにタブが異なると読めないことがある / unreadable when paragraphs differ */
         try { existingTabs = frame.textRange.paragraphAttributes.tabStops; } catch (e) { }
-        if (!existingTabs) return null;
-        var tabSpecs = [];
-        for (var i = 0; i < existingTabs.length; i++) {
-            tabSpecs.push({ position: existingTabs[i].position, alignment: existingTabs[i].alignment });
-        }
-        return tabSpecs;
+        return existingTabs ? toTabSpecs(existingTabs) : null;
     }
 
     /**
@@ -6199,6 +6241,11 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             restoreTrailingAttributes(frameSnapshot.frame, frameSnapshot.originalAttrsPerLine);
         }
         restoreFrameFormats(frameSnapshots);
+        // フレーム全体の値では段落ごとに異なるタブストップを戻せないので、段落ごとに戻し直す
+        // A frame-wide value cannot bring back tab stops that differ per paragraph, so restore them paragraph by paragraph
+        for (var j = 0; j < frameSnapshots.length; j++) {
+            restoreParagraphTabStops(frameSnapshots[j].frame, frameSnapshots[j].paragraphTabStops);
+        }
     }
 
     /**
