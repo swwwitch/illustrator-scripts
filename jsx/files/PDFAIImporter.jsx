@@ -10,11 +10,11 @@ Name=PDF/AIをページ範囲で読み込んで配置
 Name[en]=Import a page range from a PDF/AI file
 Author=Masahiro Takano (@swwwitch)
 Target-App=Illustrator
-Version=1.4.3
+Version=1.4.4
 Release-Date=2026-04-13
 Tags=file,ファイル
 X-com.swwwitch-Script-Name=PDFAIImporter
-X-com.swwwitch-Updated=2026-12-02
+X-com.swwwitch-Updated=2026-12-07
 X-com.swwwitch-README-JA=https://github.com/swwwitch/illustrator-scripts/blob/master/readme-ja/PDFAIImporter.md
 X-com.swwwitch-README-EN=https://github.com/swwwitch/illustrator-scripts/blob/master/readme-en/PDFAIImporter.md
 X-com.swwwitch-Article-URL=https://note.com/dtp_tranist/n/n42595650216f
@@ -74,10 +74,10 @@ var SCRIPT_META = readScriptMeta();
 /* SCRIPTMETA の写し。helpers/sync-scriptmeta.py が SCRIPTMETA から書く（手で直さない）
    A copy of SCRIPTMETA written by helpers/sync-scriptmeta.py; do not edit by hand */
 var SCRIPT_META_COPY = {
-    "Version": "1.4.3",
+    "Version": "1.4.4",
     "Name": "PDF/AIをページ範囲で読み込んで配置",
     "X-com.swwwitch-Script-Name": "PDFAIImporter",
-    "X-com.swwwitch-Updated": "2026-12-02",
+    "X-com.swwwitch-Updated": "2026-12-07",
     "X-com.swwwitch-README-JA": "https://github.com/swwwitch/illustrator-scripts/blob/master/readme-ja/PDFAIImporter.md",
     "X-com.swwwitch-README-EN": "https://github.com/swwwitch/illustrator-scripts/blob/master/readme-en/PDFAIImporter.md",
     "X-com.swwwitch-Article-URL": "https://note.com/dtp_tranist/n/n42595650216f",
@@ -107,11 +107,11 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     // ユーザー設定 / User settings
     // =========================================
 
-    // アートボードごと配置時のデフォルト間隔（pt）/ Default gap for per-artboard placement (pt)
+    /* アートボードごと配置時のデフォルト間隔（pt）/ Default gap for per-artboard placement (pt) */
     var DEFAULT_ARTBOARD_GAP = 100;
 
-    // 自動列のときの最大行幅（in）。これを超えると次行へ折り返す / Max row width for Auto columns (in); wraps beyond this
-    var MAX_AUTO_ROW_WIDTH_IN = 220 / 2; // 110 in = 7920 pt
+    /* 自動列のときの最大行幅（in）。これを超えると次行へ折り返す / Max row width for Auto columns (in); wraps beyond this */
+    var MAX_AUTO_ROW_WIDTH_IN = 220 / 2; /* 110 in = 7920 pt */
 
     /* 見開きと判定する横長比（幅 > 高さ × この値） / Aspect ratio that marks a page as a spread (width > height x this) */
     var SPREAD_ASPECT_RATIO = 1.2;
@@ -314,8 +314,8 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
                 en: "Color mode of the new document. Defaults to that of the current document"
             },
             thumbnail: {
-                ja: "配置後の並びの縮小図です。ページの大きさは PDF から読みます（ページ情報が圧縮されたファイルでは表示しません。［アート］は目安）。見開きを分割したページは「3L」「3R」のように左右を付けて示します",
-                en: "Thumbnail of the placement layout. Page sizes are read from the PDF (not shown for files with compressed page data; approximate for Art). Split spreads are labeled with their side, such as 3L and 3R"
+                ja: "配置後の並びの縮小図です。ページの大きさは PDF から読みます（ページ情報が圧縮されたファイルでは表示しません）。見開きを分割したページは「3L」「3R」のように左右を付けて示します",
+                en: "Thumbnail of the placement layout. Page sizes are read from the PDF (not shown for files with compressed page data). Split spreads are labeled with their side, such as 3L and 3R"
             }
         },
         alert: {
@@ -343,16 +343,16 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
                 ja: "PDFまたはAIファイルを選択してください。",
                 en: "Please select a PDF or AI file."
             },
+            layerLocked: {
+                ja: "作業中のレイヤーがロックまたは非表示です。ロックを解除して表示するか、［配置先］を［新規ドキュメント］にしてください。",
+                en: "The active layer is locked or hidden. Unlock and show it, or set Destination to New document."
+            },
             someSkipped: {
                 ja: "一部のページを配置できなかったため、スキップしました。",
                 en: "Some pages could not be placed and were skipped."
             }
         }
     };
-
-    // =========================================
-    // 単位 / Unit
-    // =========================================
 
     // =========================================
     // 単位 / Units
@@ -2057,14 +2057,21 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     // バージョン表示（再利用パーツ）ここまで / End of the reusable version footer
 
     // ========================
-    // 配置処理ヘルパー
-    // - 配置前のページ番号指定
-    // - 配置サイズの計測
-    // - レイアウト計算
-    // - アートボードの作成 / 更新
-    // - 単ページの配置
-    // - 指定範囲が見える表示倍率への調整
+    // 配置処理ヘルパー / Placement helpers
+    // - 配置前のページ番号指定 / page number to import
+    // - 配置サイズの計測 / page size measurement
+    // - レイアウト計算 / layout
+    // - アートボードの作成 / 更新 / artboard creation and update
+    // - 単ページの配置 / placing a single page
+    // - 指定範囲が見える表示倍率への調整 / zooming to fit a range
     // ========================
+
+    /* PDF の取り込みページ番号の環境設定キー / Preference key of the PDF page number to import */
+    var PDF_PAGE_NUMBER_PREFERENCE_KEY = "plugin/PDFImport/PageNumber";
+
+    /* 控えた取り込みページ番号として信じる上限（未登録のキーは 110215453 のような無意味な値を返す）
+       Largest page number trusted as a saved value (an unregistered key returns a meaningless value such as 110215453) */
+    var PDF_PAGE_NUMBER_MAX = 100000;
 
     /**
      * PDF 取り込みページ番号を環境設定にセットする
@@ -2075,29 +2082,31 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         var n = parseInt(pageNum, 10);
         if (isNaN(n) || n < 1) n = 1;
         try {
-            app.preferences.setIntegerPreference("plugin/PDFImport/PageNumber", n);
+            app.preferences.setIntegerPreference(PDF_PAGE_NUMBER_PREFERENCE_KEY, n);
         } catch (e) { }
     }
 
     /**
-     * 取り込みページ番号を 1 に戻す
-     * @returns {void}
+     * 今の取り込みページ番号を控える（配置後に元へ戻すため）
+     * @returns {number} 取り込みページ番号。読めない・範囲外なら 1
      */
-    function placementResetImportPageNumber() {
+    function placementSnapshotImportPageNumber() {
         try {
-            app.preferences.setIntegerPreference("plugin/PDFImport/PageNumber", 1);
+            var pageNum = app.preferences.getIntegerPreference(PDF_PAGE_NUMBER_PREFERENCE_KEY);
+            if (pageNum >= 1 && pageNum <= PDF_PAGE_NUMBER_MAX) return pageNum;
         } catch (e) { }
+        return 1;
     }
 
     /**
      * 指定ページを一時配置してサイズを計測する
-     * @param {Document} targetDoc - 対象ドキュメント
+     * @param {Layer} measureLayer - 一時配置する先のレイヤー
      * @param {File} fileObj - 読み込み元ファイル
      * @param {number} pageNum - 計測するページ番号
      * @param {number} cropMode - トリミング指定（CropTo の値）
      * @returns {object} width と height を持つオブジェクト
      */
-    function placementMeasurePlacedPageSize(targetDoc, fileObj, pageNum, cropMode) {
+    function placementMeasurePlacedPageSize(measureLayer, fileObj, pageNum, cropMode) {
         if (isPdfLikeFile(fileObj)) {
             SC_setPdfCropPreference(cropMode);
         }
@@ -2105,7 +2114,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
 
         var measureItem = null;
         try {
-            measureItem = targetDoc.placedItems.add();
+            measureItem = measureLayer.placedItems.add();
             measureItem.file = fileObj;
             return {
                 width: measureItem.width,
@@ -2119,23 +2128,44 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     }
 
     /**
-     * 各ページを一度ずつ一時配置して、素のサイズを計測する
-     * @param {Document} targetDoc - 対象ドキュメント
+     * 各ページの素のサイズを求める。PDF から読めたページはその大きさを使い（配置したときの寸法と一致する）、
+     * 読めないページだけ一時配置して測る。一時配置は計測用の一時レイヤーに置くので、作業中のレイヤーがロック・非表示でも測れる
+     * @param {Document} targetDoc - 一時配置するドキュメント
      * @param {File} fileObj - 読み込み元ファイル
      * @param {Array} targetPages - 対象ページ番号の配列
      * @param {number} cropMode - トリミング指定（CropTo の値）
+     * @param {Object[]|null} pageInfos - readPdfPageBoxes() の戻り値
      * @returns {Array} 計測結果の配列。計測できなかったページは null
      */
-    function placementMeasurePages(targetDoc, fileObj, targetPages, cropMode) {
+    function placementMeasurePages(targetDoc, fileObj, targetPages, cropMode, pageInfos) {
         var measured = [];
-        for (var i = 0; i < targetPages.length; i++) {
-            var pageNum = parseInt(targetPages[i], 10);
-            if (isNaN(pageNum) || pageNum < 1) pageNum = 1;
-            try {
-                var size = placementMeasurePlacedPageSize(targetDoc, fileObj, pageNum, cropMode);
-                measured.push({ page: pageNum, width: size.width, height: size.height });
-            } catch (e) {
-                measured.push(null); // 計測できないページ / Page that cannot be measured
+        var measureLayer = null;
+        var previousActiveLayer = null;
+        try {
+            for (var i = 0; i < targetPages.length; i++) {
+                var pageNum = parseInt(targetPages[i], 10);
+                if (isNaN(pageNum) || pageNum < 1) pageNum = 1;
+                var pageInfo = pageInfos ? pageInfos[pageNum - 1] : null;
+                if (pageInfo) {
+                    var boxSize = getPdfPageSize(pageInfo, cropMode);
+                    measured.push({ page: pageNum, width: boxSize.width, height: boxSize.height });
+                    continue;
+                }
+                try {
+                    if (!measureLayer) {
+                        previousActiveLayer = targetDoc.activeLayer;
+                        measureLayer = targetDoc.layers.add();
+                    }
+                    var size = placementMeasurePlacedPageSize(measureLayer, fileObj, pageNum, cropMode);
+                    measured.push({ page: pageNum, width: size.width, height: size.height });
+                } catch (e) {
+                    measured.push(null); /* 計測できないページ / Page that cannot be measured */
+                }
+            }
+        } finally {
+            if (measureLayer) {
+                try { measureLayer.remove(); } catch (e) { }
+                try { targetDoc.activeLayer = previousActiveLayer; } catch (e) { }
             }
         }
         return measured;
@@ -2178,7 +2208,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         var nextX = 0;
         var topY = 0;
         var colCount = 0;
-        var rowMaxH = 0; // 現在の行で最も高いページの高さ / Tallest page height in the current row
+        var rowMaxH = 0; /* 現在の行で最も高いページの高さ / Tallest page height in the current row */
         var maxRight = 0;
         var minBottom = 0;
 
@@ -2192,8 +2222,8 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             var pageW = m.width * scaleFactor;
             var pageH = m.height * scaleFactor;
 
-            // 指定列数に達した、または行幅が上限を超えるとき次の行へ折り返す
-            // Wrap to the next row when the column count or the row width limit is reached
+            /* 指定列数に達した、または行幅が上限を超えるとき次の行へ折り返す
+               Wrap to the next row when the column count or the row width limit is reached */
             var wrapByCol = colsPerRow > 0 && colCount >= colsPerRow;
             var wrapByEdge = colsPerRow === 0 && nextX > 0 && nextX + pageW > unitToPt(MAX_AUTO_ROW_WIDTH_IN, UNITS[0]);
             if (wrapByCol || wrapByEdge) {
@@ -2214,6 +2244,18 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         }
 
         return { slots: slots, width: maxRight, height: -minBottom };
+    }
+
+    /**
+     * レイヤーにオブジェクトを置けるか（そのレイヤーと親のレイヤーがすべてロックされておらず、表示されているか）を返す
+     * @param {Layer} targetLayer - 対象のレイヤー
+     * @returns {boolean} 置けるなら true
+     */
+    function isLayerEditable(targetLayer) {
+        for (var layerNode = targetLayer; layerNode && layerNode.typename === "Layer"; layerNode = layerNode.parent) {
+            if (layerNode.locked || !layerNode.visible) return false;
+        }
+        return true;
     }
 
     /**
@@ -2255,8 +2297,8 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         if (typeof scalePct === "number" && scalePct !== 100) {
             item.resize(scalePct, scalePct);
         }
-        // resize() の基準点は position と無関係なため、スケール後に左上位置を確定させる
-        // resize() uses its own anchor, so set the top-left position after scaling
+        /* resize() の基準点は position と無関係なため、スケール後に左上位置を確定させる
+           resize() uses its own anchor, so set the top-left position after scaling */
         item.position = pos;
         return item;
     }
@@ -2405,7 +2447,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     }
 
     // =========================================
-    // ケイ処理ヘルパー
+    // ケイ処理ヘルパー / Stroke helpers
     // =========================================
 
     /**
@@ -2476,63 +2518,52 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     }
 
     // =========================================
-    // 配置時のトリミング設定
-    // 効くのは plugin/PDFImport/CropTo。値は 0=アート / 1=トリミング（CropBox）/ 2=仕上がり（TrimBox）/ 3=裁ち落とし / 4=メディア（実測）
+    // 配置時のトリミング設定 / Crop setting for placement
+    // 効くのは plugin/PDFImport/CropTo だけ。値は 0=アート（ArtBox）/ 1=トリミング（CropBox）/ 2=仕上がり（TrimBox）/ 3=裁ち落とし（BleedBox）/ 4=メディア（実測）
+    // Only plugin/PDFImport/CropTo takes effect: 0 Art / 1 Crop / 2 Trim / 3 Bleed / 4 Media (measured)
     // =========================================
 
-    // トリミングの初期選択。ドロップダウンの番号が CropTo の値と一致する（1 = トリミング / CropBox）。AI ファイルは常にこの値
-    // Default crop; the dropdown index equals the CropTo value (1 = Crop / CropBox). AI files always use it
+    /* トリミングの初期選択。ドロップダウンの番号が CropTo の値と一致する（1 = トリミング / CropBox）。AI ファイルは常にこの値
+       Default crop; the dropdown index equals the CropTo value (1 = Crop / CropBox). AI files always use it */
     var DEFAULT_CROP_MODE = 1;
 
-    // PDF 配置時の crop プリファレンスキー（環境差を吸収するため複数試行）/ Crop preference keys (multiple keys tried for version differences)
-    var PDF_CROP_PREFERENCE_KEYS = [
-        "plugin/PDFImport/CropToBox",
-        "plugin/PDFImport/CropTo",
-        "plugin/PDFImport/CropBox",
-        "plugin/PDFImport/CropToType"
-    ];
+    /* PDF 配置時のトリミングの環境設定キー / Preference key of the crop for placed PDFs */
+    var PDF_CROP_PREFERENCE_KEY = "plugin/PDFImport/CropTo";
+
+    /* 控えたトリミングの値として信じる上限（未登録のキーは無意味な値を返す）/ Largest CropTo value trusted as saved (an unregistered key returns a meaningless value) */
+    var PDF_CROP_VALUE_MAX = 7;
 
     /**
-     * crop 種別を複数キーに設定する（環境差を吸収）
-     * @param {number} cropVal - 設定する crop 種別
+     * 配置時のトリミングを環境設定にセットする
+     * @param {number} cropVal - CropTo の値
      * @returns {void}
      */
     function SC_setPdfCropPreference(cropVal) {
-        for (var i = 0; i < PDF_CROP_PREFERENCE_KEYS.length; i++) {
-            try {
-                app.preferences.setIntegerPreference(PDF_CROP_PREFERENCE_KEYS[i], cropVal);
-            } catch (e) { }
-        }
+        try {
+            app.preferences.setIntegerPreference(PDF_CROP_PREFERENCE_KEY, cropVal);
+        } catch (e) { }
     }
 
     /**
-     * 現在の crop プリファレンスを退避する
-     * @returns {object} キーと値を持つスナップショット
+     * 今のトリミングの環境設定を控える
+     * @returns {number|null} CropTo の値。読めない・範囲外なら null
      */
     function SC_snapshotPdfCropPreference() {
-        var snapshot = {};
-        for (var i = 0; i < PDF_CROP_PREFERENCE_KEYS.length; i++) {
-            try {
-                snapshot[PDF_CROP_PREFERENCE_KEYS[i]] = app.preferences.getIntegerPreference(PDF_CROP_PREFERENCE_KEYS[i]);
-            } catch (e) { }
-        }
-        return snapshot;
+        try {
+            var cropVal = app.preferences.getIntegerPreference(PDF_CROP_PREFERENCE_KEY);
+            if (cropVal >= 0 && cropVal <= PDF_CROP_VALUE_MAX) return cropVal;
+        } catch (e) { }
+        return null;
     }
 
     /**
-     * 退避した crop プリファレンスを復元する
-     * @param {object} snapshot - SC_snapshotPdfCropPreference() の戻り値
+     * 控えたトリミングの環境設定に戻す
+     * @param {number|null} snapshot - SC_snapshotPdfCropPreference() の戻り値（null なら戻さない）
      * @returns {void}
      */
     function SC_restorePdfCropPreference(snapshot) {
-        if (!snapshot) return;
-        for (var i = 0; i < PDF_CROP_PREFERENCE_KEYS.length; i++) {
-            var prefKey = PDF_CROP_PREFERENCE_KEYS[i];
-            if (snapshot[prefKey] === undefined) continue;
-            try {
-                app.preferences.setIntegerPreference(prefKey, snapshot[prefKey]);
-            } catch (e) { }
-        }
+        if (snapshot === null || snapshot === undefined) return;
+        SC_setPdfCropPreference(snapshot);
     }
 
     // =========================================
@@ -2754,24 +2785,32 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         return box;
     }
 
+    /* readPdfPageBoxes() の結果を、ファイルと更新日時ごとに1件だけ控える（ページ数・縮小図・配置で読み直さない）
+       Keeps the last readPdfPageBoxes() result per file and modification date, so the page count, thumbnail and placement share it */
+    var pdfPageBoxesCache = { key: null, pageInfos: null };
+
     /**
-     * 辞書の中の数値（/Rotate など）を読む
-     * @param {string} dictText - 辞書の本文
-     * @param {string} keyName - キー名
-     * @returns {number|null} 値。無ければ null
+     * PDF のページツリーをたどり、ページごとの矩形（メディア・トリミング・仕上がり・裁ち落とし・アート）を、ページ順に読む。
+     * 一時配置はせず、ファイルの文字列だけから読む。ページ情報が圧縮されている（オブジェクトストリーム）など読めないときは null。
+     * 同じファイル（更新日時も同じ）は2回目から控えた結果を返す
+     * @param {File} fileObj - 読み込み元ファイル（PDF か、PDF 互換の AI）
+     * @returns {Object[]|null} ページごとの { mediaBox, cropBox, trimBox, bleedBox, artBox }
      */
-    function readPdfNumber(dictText, keyName) {
-        var numberMatch = new RegExp("/" + keyName + "\\s+(-?[\\d.]+)").exec(dictText);
-        return numberMatch ? parseFloat(numberMatch[1]) : null;
+    function readPdfPageBoxes(fileObj) {
+        var cacheKey = fileObj.fsName + "|" + fileObj.modified;
+        if (pdfPageBoxesCache.key === cacheKey) return pdfPageBoxesCache.pageInfos;
+        var pageInfos = readPdfPageBoxesFromFile(fileObj);
+        pdfPageBoxesCache.key = cacheKey;
+        pdfPageBoxesCache.pageInfos = pageInfos;
+        return pageInfos;
     }
 
     /**
-     * PDF のページツリーをたどり、ページごとの矩形（メディア・トリミング・仕上がり・裁ち落とし・アート）と回転を、ページ順に読む。
-     * 一時配置はせず、ファイルの文字列だけから読む。ページ情報が圧縮されている（オブジェクトストリーム）など読めないときは null
+     * readPdfPageBoxes() の本体。ファイルを読んでページごとの矩形を求める
      * @param {File} fileObj - 読み込み元ファイル（PDF か、PDF 互換の AI）
-     * @returns {Object[]|null} ページごとの { mediaBox, cropBox, trimBox, bleedBox, artBox, rotate, userUnit }
+     * @returns {Object[]|null} ページごとの { mediaBox, cropBox, trimBox, bleedBox, artBox }。読めなければ null
      */
-    function readPdfPageBoxes(fileObj) {
+    function readPdfPageBoxesFromFile(fileObj) {
         var pdfObjects;
         try {
             pdfObjects = collectPdfObjects(fileObj);
@@ -2796,9 +2835,9 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         var visitedNodes = {};
 
         /**
-         * ページツリーの節を再帰的にたどる（MediaBox・CropBox・Rotate は親から引き継ぐ）
+         * ページツリーの節を再帰的にたどる（MediaBox・CropBox は親から引き継ぐ）
          * @param {string} nodeNumber - 節のオブジェクト番号
-         * @param {Object} inherited - 親から引き継ぐ { mediaBox, cropBox, rotate }
+         * @param {Object} inherited - 親から引き継ぐ { mediaBox, cropBox }
          * @param {number} depth - 深さ（壊れたファイルで止まらないための上限に使う）
          * @returns {boolean} たどれたら true
          */
@@ -2808,8 +2847,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             visitedNodes[nodeNumber] = true;
             var nodeInherited = {
                 mediaBox: readPdfBox(nodeText, "MediaBox", pdfObjects) || inherited.mediaBox,
-                cropBox: readPdfBox(nodeText, "CropBox", pdfObjects) || inherited.cropBox,
-                rotate: (readPdfNumber(nodeText, "Rotate") !== null) ? readPdfNumber(nodeText, "Rotate") : inherited.rotate
+                cropBox: readPdfBox(nodeText, "CropBox", pdfObjects) || inherited.cropBox
             };
             if (/\/Type\s*\/Pages\b/.test(nodeText)) {
                 var kidsMatch = /\/Kids\s*\[([^\]]*)\]/.exec(nodeText);
@@ -2827,20 +2865,19 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
                 cropBox: nodeInherited.cropBox || nodeInherited.mediaBox,
                 trimBox: readPdfBox(nodeText, "TrimBox", pdfObjects),
                 bleedBox: readPdfBox(nodeText, "BleedBox", pdfObjects),
-                artBox: readPdfBox(nodeText, "ArtBox", pdfObjects),
-                rotate: nodeInherited.rotate || 0,
-                userUnit: readPdfNumber(nodeText, "UserUnit") || 1
+                artBox: readPdfBox(nodeText, "ArtBox", pdfObjects)
             });
             return true;
         }
 
-        if (!walkPageTree(rootMatch[1], { mediaBox: null, cropBox: null, rotate: 0 }, 0)) return null;
+        if (!walkPageTree(rootMatch[1], { mediaBox: null, cropBox: null }, 0)) return null;
         return (pageInfos.length > 0) ? pageInfos : null;
     }
 
     /**
      * トリミングの指定に対応する矩形から、配置したときの幅と高さ（pt）を求める。
-     * 仕上がり・裁ち落とし・アートが無ければトリミングの矩形を使う。［アート］はアートの範囲を読めないので、アートボックス（無ければトリミング）で代える目安
+     * 仕上がり・裁ち落とし・アートの矩形が無ければトリミングの矩形を使う。
+     * Illustrator は配置するとき /Rotate と /UserUnit を見ないので、ここでも使わない（どれも配置した寸法と一致することを実測）
      * @param {Object} pageInfo - readPdfPageBoxes() の要素
      * @param {number} cropMode - トリミング指定（CropTo の値。0 アート / 1 トリミング / 2 仕上がり / 3 裁ち落とし / 4 メディア）
      * @returns {{width: number, height: number}} 幅と高さ（pt）
@@ -2851,12 +2888,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         if (cropMode === 2 && pageInfo.trimBox) box = pageInfo.trimBox;
         if (cropMode === 3 && pageInfo.bleedBox) box = pageInfo.bleedBox;
         if (cropMode === 4) box = pageInfo.mediaBox;
-        var boxWidth = Math.abs(box[2] - box[0]) * pageInfo.userUnit;
-        var boxHeight = Math.abs(box[3] - box[1]) * pageInfo.userUnit;
-        /* 90° / 270° 回転したページは幅と高さが入れ替わる / pages rotated by 90 or 270 degrees swap width and height */
-        var rotation = ((pageInfo.rotate % 360) + 360) % 360;
-        if (rotation === 90 || rotation === 270) return { width: boxHeight, height: boxWidth };
-        return { width: boxWidth, height: boxHeight };
+        return { width: Math.abs(box[2] - box[0]), height: Math.abs(box[3] - box[1]) };
     }
 
     /**
@@ -2923,11 +2955,10 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     }
 
     // ============================================================
-    // ページ数取得ヘルパー
-    // - リンクされた PDF/AI の総ページ数（最終ページ番号）を推定
-    // - ファイルが明示指定された場合は、一時配置して既存の選択ベースの
-    //   ページ数取得ロジックを再利用し、取得後すぐに削除
-    // - 現在の選択に対してリンク変更や内容変更は行わない
+    // ページ数取得ヘルパー / Page count helpers
+    // - 指定ファイル、または選択中の配置画像のリンク元の総ページ数を求める（配置はしない）
+    //   Count the pages of the chosen file or of the selected placed image's linked file (nothing is placed)
+    // - 現在の選択に対してリンク変更や内容変更は行わない / The current selection is not changed
     // ============================================================
 
     /**
@@ -2992,7 +3023,20 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     }
 
     /**
-     * PDF/AI ファイルから総ページ数を推定する
+     * PDF/AI ファイルの総ページ数を求める。ページツリーをたどって数え（readPdfPageBoxes()）、
+     * 読めない（ページ情報が圧縮されているなど）ときは、ファイルの文字列から推定する
+     * @param {File} file - 対象ファイル
+     * @returns {number|null} 総ページ数。求められなければ null
+     */
+    function getPdfPageCount(file) {
+        var pageInfos = readPdfPageBoxes(file);
+        if (pageInfos) return pageInfos.length;
+        var scannedCount = getPageLengthFromFile(file);
+        return (scannedCount > 0) ? scannedCount : null;
+    }
+
+    /**
+     * PDF/AI ファイルの文字列から総ページ数を推定する（getPdfPageCount() でページツリーを読めないときの代わり）
      * @param {File} file - 対象ファイル
      * @returns {number} 推定した総ページ数。取得できない場合は undefined
      */
@@ -3032,11 +3076,12 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
                     }
                 }
             }
-            // 宣言値を取得できたときは、数え上げた概算で上書きしない
-            // Keep the declared count; do not overwrite it with the scanned estimate
+            /* 宣言値を取得できたときは、数え上げた概算で上書きしない
+               Keep the declared count; do not overwrite it with the scanned estimate */
             if (!hasDeclaredCount && pageRefCount > 0) pageCount = pageRefCount;
         } catch (e) {
-            SC_alert(LABELS.alert.pageCountFail, e);
+            /* 読めなければ undefined を返し、知らせるのは呼び出し側（アラートを重ねない）
+               Return undefined; the caller shows the alert, so it is not shown twice */
         } finally {
             try { file.close(); } catch (err) { }
         }
@@ -3044,82 +3089,52 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     }
 
     /**
-     * 選択中の配置画像のリンク元から総ページ数を取得する
-     * @param {Array} selectionItems - 対象アイテムの配列
-     * @returns {number} 総ページ数。取得できない場合は null
+     * PDF/AI ファイルの総ページ数を求め、求められなければ知らせる
+     * @param {File} fileObj - 対象ファイル（PDF か AI）
+     * @returns {number|null} 総ページ数。求められなければ null
      */
-    function getLastPageFromSelection(selectionItems) {
-        var placed = pageCountFindFirstPlacedItem(selectionItems);
-        if (!placed) return null;
-
-        var f = placed.file;
-        if (!f) {
-            SC_alert(LABELS.alert.linkUnknown);
-            return null;
-        }
-
-        if (!isPdfLikeFile(f)) return null;
-
-        var last = getPageLengthFromFile(f);
-        if (!last || isNaN(Number(last)) || Number(last) <= 0) {
+    function getLastPageFromFile(fileObj) {
+        var last = getPdfPageCount(fileObj);
+        if (!last) {
             SC_alert(LABELS.alert.pageCountFail);
             return null;
         }
-
-        return Number(last);
+        return last;
     }
 
     /**
-     * 指定ファイル（または現在の選択）から総ページ数を取得する
+     * 指定ファイル（または選択中の配置画像のリンク元）の総ページ数を求め、読み込みファイルとして設定する。
+     * どちらも配置はしないので、作業中のレイヤーがロックされていても使える
      * @param {Document} targetDoc - 対象ドキュメント
      * @param {File} fileObjOrNull - 読み込み元ファイル。null なら選択から取得
-     * @param {function} setPathTextFn - ファイルパス表示を更新するコールバック
+     * @param {function} setPathTextFn - 読み込みファイルを設定するコールバック
      * @returns {number} 総ページ数。取得できない場合は null
      */
     function updatePageCountFromPlacedOrFile(targetDoc, fileObjOrNull, setPathTextFn) {
-        var placedTemp = null;
-
         try {
-            // ファイル指定時は一時配置して、既存の選択ベースのページ数取得ロジックを再利用
+            /* ファイル指定時 / A file was chosen */
             if (fileObjOrNull) {
                 if (!isPdfLikeFile(fileObjOrNull)) {
                     SC_alert(LABELS.alert.pickPdfAi);
                     return null;
                 }
-
-                try {
-                    placedTemp = targetDoc.placedItems.add();
-                    placedTemp.file = fileObjOrNull;
-
-                    // 一時配置物は、いったん表示中ビューの左上付近へ置く
-                    try {
-                        var vb = targetDoc.activeView && targetDoc.activeView.bounds ? targetDoc.activeView.bounds : null;
-                        if (vb && vb.length === 4) {
-                            placedTemp.position = [vb[0], vb[1]];
-                        }
-                    } catch (e) { }
-
-                    // 既存ロジックをそのまま使って総ページ数を取得
-                    var lastFromFile = getLastPageFromSelection([placedTemp]);
-                    if (setPathTextFn) setPathTextFn(fileObjOrNull);
-                    return lastFromFile;
-                } finally {
-                    if (placedTemp) {
-                        try { placedTemp.remove(); } catch (e) { }
-                    }
-                }
+                var lastFromFile = getLastPageFromFile(fileObjOrNull);
+                if (setPathTextFn) setPathTextFn(fileObjOrNull);
+                return lastFromFile;
             }
 
-            // ファイル未指定時は現在の選択から取得（PlacedItem が選択されている前提）
-            var last = getLastPageFromSelection(targetDoc.selection);
-
-            // 選択中の配置画像があれば、そのファイルパス表示も更新
-            try {
-                var placedSel = pageCountFindFirstPlacedItem(targetDoc.selection);
-                if (placedSel && placedSel.file && setPathTextFn) setPathTextFn(placedSel.file);
-            } catch (e) { }
-
-            return last;
+            /* ファイル未指定時は、選択中の配置画像のリンク元（PDF・AI のときだけ）/ Otherwise use the selected placed image's linked file, only a PDF or AI */
+            var placedSel = pageCountFindFirstPlacedItem(targetDoc.selection);
+            if (!placedSel) return null;
+            var linkedFile = placedSel.file;
+            if (!linkedFile) {
+                SC_alert(LABELS.alert.linkUnknown);
+                return null;
+            }
+            if (!isPdfLikeFile(linkedFile)) return null;
+            var lastFromLink = getLastPageFromFile(linkedFile);
+            if (setPathTextFn) setPathTextFn(linkedFile);
+            return lastFromLink;
         } catch (e) {
             SC_alert(LABELS.alert.pageCountFail, e);
             return null;
@@ -3187,24 +3202,22 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         }
 
         var doc = app.activeDocument;
-        // 現在の読み込み対象ファイル。未選択時は null。
+        /* 現在の読み込み対象ファイル。未選択時は null / Current source file; null when none is chosen */
         var sourceFile = null;
         var detectedRangeText = "";
         var customRangeText = "";
-        // 直前に［指定ページ］が選択されていたか / Whether custom range was the previous mode
+        /* 直前に［指定ページ］が選択されていたか / Whether custom range was the previous mode */
         var wasCustomRange = false;
-        // OK 押下時の配置指示。ダイアログを閉じてから実行する / Placement request, run after the dialog closes
+        /* OK 押下時の配置指示。ダイアログを閉じてから実行する / Placement request, run after the dialog closes */
         var placementRequest = null;
-        // 縮小図用に PDF から読んだページの大きさと、そのファイル・更新日時 / Page boxes read from the PDF for the thumbnail, and their file and modification date
-        var thumbnailPageInfos = null;
-        var thumbnailPageInfosKey = "";
+        /* 縮小図に描く配置結果 / Layout drawn in the thumbnail */
         var thumbnailLayout = null;
-        // 進捗表示用のパレット / Progress palette
+        /* 進捗表示用のパレット / Progress palette */
         var progressWin = null;
         var progressBar = null;
 
         // ------------------------
-        // UI構築
+        // UI構築 / Build the dialog
         // ------------------------
         var win = new Window("dialog", getLabel(LABELS.dialog.title));
         setupWindow(win);
@@ -3225,8 +3238,8 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         var sourcePanel = leftColumnGroup.add('panel', undefined, getLabel(LABELS.panel.source));
         setupPanel(sourcePanel, 6);
         var btnBrowse = sourcePanel.add('button', undefined, getLabel(LABELS.button.selectFile));
-        // パネルの alignChildren は fill なので、ボタンだけ自前の幅で左寄せにする
-        // The panel fills its children, so keep the button at its natural width
+        /* パネルの alignChildren は fill なので、ボタンだけ自前の幅で左寄せにする
+           The panel fills its children, so keep the button at its natural width */
         btnBrowse.alignment = ["left", "center"];
         btnBrowse.helpTip = getLabel(LABELS.tooltip.source);
         var stSourceName = sourcePanel.add('statictext', undefined, getLabel(LABELS.label.notSelected));
@@ -3239,14 +3252,14 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         var rbRangeAll = rangeModeGroup.add('radiobutton', undefined, getLabel(LABELS.radio.rangeAll));
         var rbRangeFirst = rangeModeGroup.add('radiobutton', undefined, getLabel(LABELS.radio.rangeFirst));
         var rbRangeCustom = rangeModeGroup.add('radiobutton', undefined, labelText(LABELS.radio.rangeCustom));
-        // 初期状態は「全ページ」を選択
+        /* 初期状態は「全ページ」を選択 / All Pages is selected at first */
         rbRangeAll.value = true;
 
         var rangeInputGroup = pagesPanel.add('group');
         setupGroup(rangeInputGroup, 'row');
         var etRange = rangeInputGroup.add('edittext', undefined, '');
         etRange.characters = 10;
-        // 初期選択は「全ページ」なので無効から始める / Starts disabled: the default mode is All Pages
+        /* 初期選択は「全ページ」なので無効から始める / Starts disabled: the default mode is All Pages */
         etRange.enabled = false;
         etRange.helpTip = getLabel(LABELS.tooltip.customRange);
 
@@ -3340,8 +3353,8 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         bindSteppedArrowKeys(etArtboardGap, gapStepper);
         var stGapUnit = gapGroup.add("statictext", undefined, getLabel(LABELS.label.gapUnit));
 
-        // 倍率は［アートボードを無視］のときだけ効く条件付き項目なので、レイアウトから分ける
-        // Scale only applies when ignoring artboards, so keep it out of the Layout panel
+        /* 倍率は［アートボードを無視］のときだけ効く条件付き項目なので、レイアウトから分ける
+           Scale only applies when ignoring artboards, so keep it out of the Layout panel */
         var optionPanel = rightColumnGroup.add("panel", undefined, getLabel(LABELS.panel.option));
         setupPanel(optionPanel, 6);
 
@@ -3416,13 +3429,13 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         }, true);
         thumbnailCanvas.helpTip = getLabel(LABELS.tooltip.thumbnail);
 
-        // === ボタンエリア（左スペーサー／右キャンセル・OK）/ Button area (spacer left, cancel+ok right)
+        /* ボタンエリア（左スペーサー／右キャンセル・OK）/ Button area (spacer left, cancel+ok right) */
         var buttonRow = addButtonRow(win);
         var btnCancel = buttonRow.rightGroup.add("button", undefined, getLabel(LABELS.button.cancel), { name: "cancel" });
         var btnOk = buttonRow.rightGroup.add("button", undefined, getLabel(LABELS.button.ok), { name: "ok" });
 
         // ------------------------
-        // UI状態の更新
+        // UI状態の更新 / UI state updates
         // ------------------------
 
         /**
@@ -3479,8 +3492,8 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
                 etRange.enabled = true;
                 etRange.text = customRangeText || detectedRangeText || '';
             } else {
-                // ［指定ページ］から離れるときだけ入力内容を退避する
-                // Keep the typed range only when leaving custom mode
+                /* ［指定ページ］から離れるときだけ入力内容を退避する
+                   Keep the typed range only when leaving custom mode */
                 if (wasCustomRange) customRangeText = etRange.text;
                 etRange.enabled = false;
                 etRange.text = '';
@@ -3559,7 +3572,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         }
 
         // ------------------------
-        // UI表示補助
+        // UI表示補助 / Display helpers
         // ------------------------
 
         /**
@@ -3637,7 +3650,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         }
 
         // ------------------------
-        // 配置オプション取得
+        // 配置オプション取得 / Placement options
         // ------------------------
 
         /**
@@ -3718,20 +3731,15 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         }
 
         /**
-         * 今の設定で縮小図を作り直して描き直す。ページの大きさは、ファイルが変わったときだけ PDF から読み直す
+         * 今の設定で縮小図を作り直して描き直す。ページの大きさは、ファイルが変わったときだけ PDF から読み直す（readPdfPageBoxes() が控える）
          * @returns {void}
          */
         function updateThumbnail() {
             if (!thumbnailCanvas) return;
             thumbnailLayout = null;
             if (sourceFile) {
-                var pageInfosKey = sourceFile.fsName + "|" + sourceFile.modified;
-                if (pageInfosKey !== thumbnailPageInfosKey) {
-                    thumbnailPageInfos = readPdfPageBoxes(sourceFile);
-                    thumbnailPageInfosKey = pageInfosKey;
-                }
                 var perArtboard = rbPerArtboard.value;
-                thumbnailLayout = buildPlacementThumbnail(getTargetPagesFromUI(), thumbnailPageInfos, getCropModeFromUI(), {
+                thumbnailLayout = buildPlacementThumbnail(getTargetPagesFromUI(), readPdfPageBoxes(sourceFile), getCropModeFromUI(), {
                     splitSpreads: cbSplitSpreads.value,
                     evenPageOnRight: rbEvenPageRight.value,
                     scaleFactor: perArtboard ? 1 : (getScaleFromUI() / 100),
@@ -3743,7 +3751,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         }
 
         // ------------------------
-        // 進捗表示
+        // 進捗表示 / Progress
         // ダイアログを閉じた後に使うため、独立したパレットで表示する
         // Shown in its own palette because the dialog is already closed
         // ------------------------
@@ -3793,7 +3801,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         }
 
         // ------------------------
-        // 実行処理
+        // 実行処理 / Placement
         // ------------------------
 
         /**
@@ -3820,9 +3828,10 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             var gap = getArtboardGap();
             var colsPerRow = getColsPerRow();
 
-            // crop 環境設定は計測で書き換わるため、計測より前に退避する
-            // Snapshot the crop preferences before measuring, which overwrites them
+            /* トリミングと取り込みページ番号の環境設定は計測・配置で書き換わるため、先に控えて最後に戻す
+               Save the crop and page number preferences first; measuring and placing overwrite them */
             var cropSnapshot = SC_snapshotPdfCropPreference();
+            var pageNumberSnapshot = placementSnapshotImportPageNumber();
             var targetDoc = doc;
             var abCount = 0;
             var skippedCount = 0;
@@ -3831,9 +3840,9 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             showProgress();
 
             try {
-                // 全ページを一度だけ計測し、レイアウト全体をカンバス中心へ揃える
-                // Measure every page once, then center the whole layout on the canvas
-                var measured = placementMeasurePages(doc, sourceFile, targetPages, cropMode);
+                /* 全ページの大きさを一度だけ求め（PDF から読めないページだけ一時配置で測る）、レイアウト全体をカンバス中心へ揃える
+                   Size every page once (temporarily placing only the pages the PDF does not describe), then center the layout on the canvas */
+                var measured = placementMeasurePages(doc, sourceFile, targetPages, cropMode, readPdfPageBoxes(sourceFile));
                 if (request.splitSpreads) measured = placementSplitSpreads(measured, request.evenPageOnRight);
                 var layout = placementBuildLayout(measured, scaleFactor, gap, colsPerRow);
                 if (request.placeInNewDoc) targetDoc = createOutputDocument(request.colorSpace, layout, doc);
@@ -3845,7 +3854,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
                 for (var i = 0; i < layout.slots.length; i++) {
                     var slot = layout.slots[i];
                     if (!slot) {
-                        skippedCount++; // 計測できなかったページ / Page that could not be measured
+                        skippedCount++; /* 計測できなかったページ / Page that could not be measured */
                     } else {
                         try {
                             var left = startX + slot.x;
@@ -3867,7 +3876,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
                             }
                             placedItems.push(item);
                         } catch (e) {
-                            skippedCount++; // 失敗ページはスキップして継続 / Skip the failed page and continue
+                            skippedCount++; /* 失敗ページはスキップして継続 / Skip the failed page and continue */
                         }
                     }
                     updateProgress(i + 1, layout.slots.length);
@@ -3876,7 +3885,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             } catch (e) {
                 SC_alert(LABELS.alert.placeError, e);
             } finally {
-                try { placementResetImportPageNumber(); } catch (e) { }
+                try { placementSetImportPageNumber(pageNumberSnapshot); } catch (e) { }
                 try { SC_restorePdfCropPreference(cropSnapshot); } catch (e) { }
                 hideProgress();
             }
@@ -3886,7 +3895,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             if (perArtboard) {
                 placementFitBoundsInView(targetDoc, placementGetArtboardsBounds(targetDoc));
             } else {
-                // 配置したオブジェクトを選択して表示を合わせる / Select the placed objects and fit the view
+                /* 配置したオブジェクトを選択して表示を合わせる / Select the placed objects and fit the view */
                 try { targetDoc.selection = null; } catch (e) { }
                 for (var j = 0; j < placedItems.length; j++) {
                     try { placedItems[j].selected = true; } catch (e) { }
@@ -3898,7 +3907,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         }
 
         // ------------------------
-        // UIイベント配線
+        // UIイベント配線 / Event handlers
         // ------------------------
 
         /**
@@ -3957,8 +3966,8 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
                 updateThumbnail();
             };
             etCols.onChange = function () {
-                // 0 以下や数値でない入力は自動扱いなので、確定時に表示も「自動」へ揃える
-                // Zero or non-numeric input means Auto; normalize the field text on commit
+                /* 0 以下や数値でない入力は自動扱いなので、確定時に表示も「自動」へ揃える
+                   Zero or non-numeric input means Auto; normalize the field text on commit */
                 var autoText = getLabel(LABELS.label.columnsAuto);
                 if (getColsPerRow() === 0 && etCols.text !== autoText) etCols.text = autoText;
                 updateRowsInfo();
@@ -4005,8 +4014,14 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
                     SC_alert(LABELS.alert.needFile);
                     return;
                 }
-                // 配置指示だけ控えて閉じる。実行は win.show() の後
-                // Record the request and close; the placement runs after win.show()
+                /* 現在のドキュメントへ配置するとき、作業中のレイヤーに置けなければ知らせて閉じない（配置先を変えられるように）
+                   When placing into the current document and the active layer cannot take items, say so and keep the dialog open */
+                if (!rbDestinationNew.value && !isLayerEditable(doc.activeLayer)) {
+                    SC_alert(LABELS.alert.layerLocked);
+                    return;
+                }
+                /* 配置指示だけ控えて閉じる。実行は win.show() の後
+                   Record the request and close; the placement runs after win.show() */
                 var perArtboard = rbPerArtboard.value;
                 placementRequest = {
                     pages: getTargetPagesFromUI(),
@@ -4024,7 +4039,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         }
 
         // ------------------------
-        // 初期状態反映
+        // 初期状態反映 / Initial state
         // ------------------------
 
         /**
@@ -4059,8 +4074,8 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         prepareDialogWindow(win, SCRIPT_NAME);
         if (win.show() !== 1 || !placementRequest) return;
 
-        // モーダル表示中は executeMenuCommand が無視されることがあり、閉じ処理も詰まりやすい
-        // Run after the dialog closes: executeMenuCommand can be ignored while a modal dialog is up
+        /* モーダル表示中は executeMenuCommand が無視されることがあり、閉じ処理も詰まりやすい
+           Run after the dialog closes: executeMenuCommand can be ignored while a modal dialog is up */
         placePages(placementRequest);
 
     }

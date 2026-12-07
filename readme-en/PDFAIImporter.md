@@ -29,7 +29,7 @@ It is meant for arranging multiple pages in a grid or building a contact-sheet s
 - Scale can be set when ignoring artboards
 - PDF crop box selection (Art / Crop / Trim / Bleed)
 - Landscape pages can be treated as spreads and split left and right; the even-page side is set from the PDF binding direction
-- The dialog shows a thumbnail of the placement layout. It redraws as you change the pages, placement method, columns, gap, scale, crop or spread splitting (each page's size is read from the PDF file; not shown for PDFs with compressed page data; approximate for Art)
+- The dialog shows a thumbnail of the placement layout. It redraws as you change the pages, placement method, columns, gap, scale, crop or spread splitting (each page's size is read from the PDF file; not shown for PDFs with compressed page data)
 - Destination: the current document or a new one (with its color mode)
 - Adds a stroke to the placed pages, with optional rounded corners
 - Centers the whole layout on the canvas
@@ -83,6 +83,7 @@ https://note.com/dtp_tranist/n/n42595650216f
 
 ### Changelog
 
+- v1.4.4 (2026-12-07) The total page count is now read from the PDF page tree, so it is found for more PDFs. Choosing a file no longer places it temporarily, so it works even when the active layer is locked. Page sizes before placement are also read from the PDF where possible (only the other pages are placed temporarily, on a temporary layer), which shortens placement. Only the crop preference that takes effect (CropTo) is changed, and the import page number is restored after placing. A selected placed image that is not a PDF or AI file is no longer taken as the source file. The page count alert no longer appears twice. When placing into the current document, OK now warns if the active layer is locked or hidden (the dialog stays open). The thumbnail tooltip no longer calls Art approximate (its sizes match the placed pages)
 - v1.4.3 (2026-12-02) The version, the README and other links, and the name used for saved settings now keep working even when the SCRIPTMETA block at the top is removed for redistribution (shared part updated)
 - v1.4.2 (2026-11-20) Clicking the script name and version at the bottom left opens About This Script (copy the script name, open the README and other links, show in Finder; shared part updated)
 - v1.4.1 (2026-11-15) The thumbnail now reads each page's boxes (crop, trim, bleed, media, rotation) from the PDF file instead of placing pages temporarily to measure them. Nothing is placed while the dialog is open, and PDFs with mixed page sizes are drawn page by page. The thumbnail is not shown for PDFs whose page data is compressed (object streams)
