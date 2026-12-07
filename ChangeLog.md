@@ -1,5 +1,11 @@
 # Change Log
 
+## 20261207
+
+### 新しいスクリプトを追加
+
+- AIアシスタントのスキルを一覧で確認（AiSkillManager）（v1.0.0）：Illustrator の AI アシスタントに保存したスキル（~/Library/Preferences/Adobe Illustrator/skills）を、バージョンと説明つきで一覧表示する。skills フォルダーを Dropbox などへ移し、元の場所にシンボリックリンクを作る・場所を変えることもできる（補助アプリ AiSkillsFolderMover.app を使う）
+
 ## 20261205
 
 ### 調整
