@@ -10,11 +10,11 @@ Name=選択したオブジェクトを幅や高さ、不透明度、カラーで
 Name[en]=Sort the selection from a dialog
 Author=Masahiro Takano (@swwwitch)
 Target-App=Illustrator
-Version=0.1.8
+Version=0.1.9
 Release-Date=2024-06-03
 Tags=sort,並べ替え
 X-com.swwwitch-Script-Name=SmartObjectSorter
-X-com.swwwitch-Updated=2026-12-02
+X-com.swwwitch-Updated=2026-12-07
 X-com.swwwitch-README-JA=https://github.com/swwwitch/illustrator-scripts/blob/master/readme-ja/SmartObjectSorter.md
 X-com.swwwitch-README-EN=https://github.com/swwwitch/illustrator-scripts/blob/master/readme-en/SmartObjectSorter.md
 X-com.swwwitch-Article-URL=https://note.com/dtp_tranist/n/n663264db75ff
@@ -74,10 +74,10 @@ var SCRIPT_META = readScriptMeta();
 /* SCRIPTMETA の写し。helpers/sync-scriptmeta.py が SCRIPTMETA から書く（手で直さない）
    A copy of SCRIPTMETA written by helpers/sync-scriptmeta.py; do not edit by hand */
 var SCRIPT_META_COPY = {
-    "Version": "0.1.8",
+    "Version": "0.1.9",
     "Name": "選択したオブジェクトを幅や高さ、不透明度、カラーでソート",
     "X-com.swwwitch-Script-Name": "SmartObjectSorter",
-    "X-com.swwwitch-Updated": "2026-12-02",
+    "X-com.swwwitch-Updated": "2026-12-07",
     "X-com.swwwitch-README-JA": "https://github.com/swwwitch/illustrator-scripts/blob/master/readme-ja/SmartObjectSorter.md",
     "X-com.swwwitch-README-EN": "https://github.com/swwwitch/illustrator-scripts/blob/master/readme-en/SmartObjectSorter.md",
     "X-com.swwwitch-Article-URL": "https://note.com/dtp_tranist/n/n663264db75ff",
@@ -1207,6 +1207,9 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         return 0;
     }
 
+    /* ［プレビュー境界］のオン・オフ（ダイアログのチェックボックスが書き換える）/ the Preview Bounds checkbox state, set by the dialog */
+    var useVisibleBoundsForAlign = false;
+
     /**
      * オブジェクトの左端・中央・右端（上端・中央・下端）を揃える
      * @param {PageItem[]} items - 対象オブジェクト
@@ -1217,9 +1220,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         if (!items || items.length === 0) return;
         var movesVertically = (alignType === "top" || alignType === "middle" || alignType === "bottom");
 
-        /* 注意: previewBoundsCheckbox はダイアログ内のローカル変数で、ここからは見えないため常に false
-           Note: previewBoundsCheckbox is local to the dialog, so this is always false here */
-        var usePreviewBounds = (typeof previewBoundsCheckbox !== "undefined" && previewBoundsCheckbox.value);
+        var usePreviewBounds = useVisibleBoundsForAlign;
 
         var itemBounds = [];
         var alignPositions = [];
@@ -1794,6 +1795,10 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
 
         var previewBoundsCheckbox = buttonRow.leftGroup.add("checkbox", undefined, getLabel("checkbox.previewBounds"));
         previewBoundsCheckbox.value = false;
+        useVisibleBoundsForAlign = false;
+        previewBoundsCheckbox.onClick = function () {
+            useVisibleBoundsForAlign = this.value;
+        };
 
         var btnCancel = buttonRow.rightGroup.add("button", undefined, getLabel("button.cancel"), { name: "cancel" });
         var btnOK = buttonRow.rightGroup.add("button", undefined, getLabel("button.ok"), { name: "ok" });

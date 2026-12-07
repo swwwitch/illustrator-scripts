@@ -10,11 +10,11 @@ Name=ブレンドの作成と調整
 Name[en]=Create and adjust a blend
 Author=Masahiro Takano (@swwwitch)
 Target-App=Illustrator
-Version=1.3.11
+Version=1.3.12
 Release-Date=2026-01-01
 Tags=blend,ブレンド
 X-com.swwwitch-Script-Name=BlendSp
-X-com.swwwitch-Updated=2026-12-02
+X-com.swwwitch-Updated=2026-12-07
 X-com.swwwitch-README-JA=https://github.com/swwwitch/illustrator-scripts/blob/master/readme-ja/BlendSp.md
 X-com.swwwitch-README-EN=https://github.com/swwwitch/illustrator-scripts/blob/master/readme-en/BlendSp.md
 X-com.swwwitch-Source-URL=https://github.com/swwwitch/illustrator-scripts/blob/master/jsx/blend/BlendSp.jsx
@@ -73,10 +73,10 @@ var SCRIPT_META = readScriptMeta();
 /* SCRIPTMETA の写し。helpers/sync-scriptmeta.py が SCRIPTMETA から書く（手で直さない）
    A copy of SCRIPTMETA written by helpers/sync-scriptmeta.py; do not edit by hand */
 var SCRIPT_META_COPY = {
-    "Version": "1.3.11",
+    "Version": "1.3.12",
     "Name": "ブレンドの作成と調整",
     "X-com.swwwitch-Script-Name": "BlendSp",
-    "X-com.swwwitch-Updated": "2026-12-02",
+    "X-com.swwwitch-Updated": "2026-12-07",
     "X-com.swwwitch-README-JA": "https://github.com/swwwitch/illustrator-scripts/blob/master/readme-ja/BlendSp.md",
     "X-com.swwwitch-README-EN": "https://github.com/swwwitch/illustrator-scripts/blob/master/readme-en/BlendSp.md",
     "X-com.swwwitch-Source-URL": "https://github.com/swwwitch/illustrator-scripts/blob/master/jsx/blend/BlendSp.jsx"
@@ -2597,10 +2597,11 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         function syncAdjustOptionDimming() {
             try {
                 if (!dimPen) {
-                    dimPen = blendDialog.graphics.newPen(PenType.SOLID_COLOR, [0.5, 0.5, 0.5, 1], 1);
+                    dimPen = blendDialog.graphics.newPen(blendDialog.graphics.PenType.SOLID_COLOR, [0.5, 0.5, 0.5, 1], 1);
                 }
                 if (!normalPen) {
-                    normalPen = blendDialog.graphics.newPen(PenType.SOLID_COLOR, [0, 0, 0, 1], 1);
+                    /* ダークUIでは明るい文字に戻す / light text on the dark UI */
+                    normalPen = blendDialog.graphics.newPen(blendDialog.graphics.PenType.SOLID_COLOR, isDarkUI() ? [0.85, 0.85, 0.85, 1] : [0, 0, 0, 1], 1);
                 }
 
                 var useDim = !!adjustRadios.none.value;

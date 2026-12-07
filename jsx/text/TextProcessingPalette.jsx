@@ -10,11 +10,11 @@ Name=テキスト処理
 Name[en]=Text Processing
 Author=Masahiro Takano (@swwwitch)
 Target-App=Illustrator
-Version=1.11.3
+Version=1.11.4
 Release-Date=2026-03-18
 Tags=text,テキスト
 X-com.swwwitch-Script-Name=TextProcessingPalette
-X-com.swwwitch-Updated=2026-12-02
+X-com.swwwitch-Updated=2026-12-07
 X-com.swwwitch-README-JA=https://github.com/swwwitch/illustrator-scripts/blob/master/readme-ja/TextProcessingPalette.md
 X-com.swwwitch-README-EN=https://github.com/swwwitch/illustrator-scripts/blob/master/readme-en/TextProcessingPalette.md
 X-com.swwwitch-Article-URL=https://note.com/dtp_tranist/n/nf6f34559ba46
@@ -74,10 +74,10 @@ var SCRIPT_META = readScriptMeta();
 /* SCRIPTMETA の写し。helpers/sync-scriptmeta.py が SCRIPTMETA から書く（手で直さない）
    A copy of SCRIPTMETA written by helpers/sync-scriptmeta.py; do not edit by hand */
 var SCRIPT_META_COPY = {
-    "Version": "1.11.3",
+    "Version": "1.11.4",
     "Name": "テキスト処理",
     "X-com.swwwitch-Script-Name": "TextProcessingPalette",
-    "X-com.swwwitch-Updated": "2026-12-02",
+    "X-com.swwwitch-Updated": "2026-12-07",
     "X-com.swwwitch-README-JA": "https://github.com/swwwitch/illustrator-scripts/blob/master/readme-ja/TextProcessingPalette.md",
     "X-com.swwwitch-README-EN": "https://github.com/swwwitch/illustrator-scripts/blob/master/readme-en/TextProcessingPalette.md",
     "X-com.swwwitch-Article-URL": "https://note.com/dtp_tranist/n/nf6f34559ba46",
@@ -3829,7 +3829,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             safeSet(charAttrs, "verticalScale", 100);
             safeSet(charAttrs, "rotation", 0);
             safeSet(charAttrs, "tracking", 0);
-            safeSet(charAttrs, "kerningMethod", KerningMethod.METRICS);
+            safeSet(charAttrs, "kerningMethod", AutoKernType.AUTO); /* メトリクス / Metrics */
             safeSet(charAttrs, "autoLeading", true);
         }
 

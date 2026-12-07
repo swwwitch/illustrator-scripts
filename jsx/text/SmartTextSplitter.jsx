@@ -10,11 +10,11 @@ Name=書式を保ったまま1文字ずつのテキストフレームに分割
 Name[en]=Split a text frame into one frame per character
 Author=Masahiro Takano (@swwwitch)
 Target-App=Illustrator
-Version=2.0.14
+Version=2.0.15
 Release-Date=2026-02-16
 Tags=text,テキスト
 X-com.swwwitch-Script-Name=SmartTextSplitter
-X-com.swwwitch-Updated=2026-12-02
+X-com.swwwitch-Updated=2026-12-07
 X-com.swwwitch-README-JA=https://github.com/swwwitch/illustrator-scripts/blob/master/readme-ja/SmartTextSplitter.md
 X-com.swwwitch-README-EN=https://github.com/swwwitch/illustrator-scripts/blob/master/readme-en/SmartTextSplitter.md
 X-com.swwwitch-Source-URL=https://github.com/swwwitch/illustrator-scripts/blob/master/jsx/text/SmartTextSplitter.jsx
@@ -71,10 +71,10 @@ var SCRIPT_META = readScriptMeta();
 /* SCRIPTMETA の写し。helpers/sync-scriptmeta.py が SCRIPTMETA から書く（手で直さない）
    A copy of SCRIPTMETA written by helpers/sync-scriptmeta.py; do not edit by hand */
 var SCRIPT_META_COPY = {
-    "Version": "2.0.14",
+    "Version": "2.0.15",
     "Name": "書式を保ったまま1文字ずつのテキストフレームに分割",
     "X-com.swwwitch-Script-Name": "SmartTextSplitter",
-    "X-com.swwwitch-Updated": "2026-12-02",
+    "X-com.swwwitch-Updated": "2026-12-07",
     "X-com.swwwitch-README-JA": "https://github.com/swwwitch/illustrator-scripts/blob/master/readme-ja/SmartTextSplitter.md",
     "X-com.swwwitch-README-EN": "https://github.com/swwwitch/illustrator-scripts/blob/master/readme-en/SmartTextSplitter.md",
     "X-com.swwwitch-Source-URL": "https://github.com/swwwitch/illustrator-scripts/blob/master/jsx/text/SmartTextSplitter.jsx"
@@ -1519,8 +1519,8 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         setAttributeSafely(targetAttributes, "tracking", 0);
 
         // カーニング/行送り
-        /* KerningMethod は環境によって定義されていないことがある / KerningMethod may be undefined */
-        try { targetAttributes.kerningMethod = KerningMethod.METRICS; } catch (e2) { }
+        /* メトリクスは AutoKernType.AUTO（KerningMethod は Illustrator に無い）/ Metrics is AutoKernType.AUTO; Illustrator has no KerningMethod */
+        try { targetAttributes.kerningMethod = AutoKernType.AUTO; } catch (e2) { }
         setAttributeSafely(targetAttributes, "autoLeading", true);
     }
 

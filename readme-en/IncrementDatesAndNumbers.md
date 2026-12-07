@@ -27,7 +27,7 @@
   - Slash / dot dates: 2025/11/21, 2025/11/21(Fri), 2025.11.21, 29.3.2, 29.3
   - 8-digit dates: 20251121
   - Times: 19:00 (the "year" target shifts hours, others shift minutes, with minute carry / borrow and 24-hour wrapping)
-  - Standalone weekdays: 日–土, Sun–Sat, circled symbols ㊐–㊏
+  - Standalone weekdays: 日–土 in brackets (such as "（月）") or alone on a line, and circled symbols ㊐–㊏ (Sun–Sat only after a date)
   - Standalone years: 2025
   - Generic numbers: 123, 1,234, 100.5 (decimals keep their precision and shift the last digit; thousands separators are preserved)
   - Letters: A→B, Z→AA, AB→AC (stepped like spreadsheet column names; never below A). Only lines without digits: a whole line of one or two letters in either case, or a single uppercase letter standing alone in the text, as in "Plan A" or "A棟"
@@ -63,4 +63,5 @@
 - v1.3.0 (2026-12-05) Added Preview, which shows the result on the selected text while you set the amount and other options
 - v1.3.1 (2026-12-05) Moved Preview to its own row above the buttons, making the dialog narrower
 - v1.4.0 (2026-12-05) Letters can now be stepped too (A→B, Z→AA)
+- v1.4.1 (2026-12-07) Fixed lines containing a weekday character (日, 月, 金, …) not being stepped at all because stepping the weekday failed. Weekday names are now stepped only when bracketed ("（月）") or when the line is just the weekday
 

@@ -43,3 +43,4 @@ Interprets the selection as a table grid and generates fills and rules, both hor
 - v1.3.7 (2026-10-04) Japanese labels now end with " :" (half-width space and colon) (shared part update)
 - v1.3.8 (2026-11-22) Removed the version from the window title; the script name and version now show at the bottom left (click for About This Script)
 - v1.3.9 (2026-12-02) The version, the README and other links, and the name used for saved settings now keep working even when the SCRIPTMETA block at the top is removed for redistribution (shared part updated)
+- v1.3.10 (2026-12-07) Fixed the wrong value used to bring the temporary calculation layer to the front

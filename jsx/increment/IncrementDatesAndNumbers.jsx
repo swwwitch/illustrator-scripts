@@ -10,11 +10,11 @@ Name=テキスト内の日付・曜日・数値を一括で増減
 Name[en]=Duplicate text while incrementing dates and numbers
 Author=Masahiro Takano (@swwwitch)
 Target-App=Illustrator
-Version=1.4.0
+Version=1.4.1
 Release-Date=2025-11-18
 Tags=numbering,連番
 X-com.swwwitch-Script-Name=IncrementDatesAndNumbers
-X-com.swwwitch-Updated=2026-12-05
+X-com.swwwitch-Updated=2026-12-07
 X-com.swwwitch-README-JA=https://github.com/swwwitch/illustrator-scripts/blob/master/readme-ja/IncrementDatesAndNumbers.md
 X-com.swwwitch-README-EN=https://github.com/swwwitch/illustrator-scripts/blob/master/readme-en/IncrementDatesAndNumbers.md
 X-com.swwwitch-Source-URL=https://github.com/swwwitch/illustrator-scripts/blob/master/jsx/increment/IncrementDatesAndNumbers.jsx
@@ -71,10 +71,10 @@ var SCRIPT_META = readScriptMeta();
 /* SCRIPTMETA の写し。helpers/sync-scriptmeta.py が SCRIPTMETA から書く（手で直さない）
    A copy of SCRIPTMETA written by helpers/sync-scriptmeta.py; do not edit by hand */
 var SCRIPT_META_COPY = {
-    "Version": "1.4.0",
+    "Version": "1.4.1",
     "Name": "テキスト内の日付・曜日・数値を一括で増減",
     "X-com.swwwitch-Script-Name": "IncrementDatesAndNumbers",
-    "X-com.swwwitch-Updated": "2026-12-05",
+    "X-com.swwwitch-Updated": "2026-12-07",
     "X-com.swwwitch-README-JA": "https://github.com/swwwitch/illustrator-scripts/blob/master/readme-ja/IncrementDatesAndNumbers.md",
     "X-com.swwwitch-README-EN": "https://github.com/swwwitch/illustrator-scripts/blob/master/readme-en/IncrementDatesAndNumbers.md",
     "X-com.swwwitch-Source-URL": "https://github.com/swwwitch/illustrator-scripts/blob/master/jsx/increment/IncrementDatesAndNumbers.jsx"
@@ -2081,6 +2081,19 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     ];
 
     /**
+     * 配列の中で値が最初に現れる位置を返す（ExtendScript の配列には indexOf が無い）
+     * @param {Array} values - 探す配列
+     * @param {*} target - 探す値
+     * @returns {number} 位置。無ければ -1
+     */
+    function findArrayIndex(values, target) {
+        for (var i = 0; i < values.length; i++) {
+            if (values[i] === target) return i;
+        }
+        return -1;
+    }
+
+    /**
      * 単独の曜日記号と曜日名を、増減の段数だけ送る
      * @param {string} lineText - 対象のテキスト
      * @param {number} stepInt - 増減する段数
@@ -2093,15 +2106,18 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         var updatedText = lineText;
         var symbolMatch = updatedText.match(/(㊐|㊊|㊋|㊌|㊍|㊎|㊏)/);
         if (symbolMatch) {
-            var symbolIndex = CIRCLED_WEEKDAYS.indexOf(symbolMatch[1]);
+            var symbolIndex = findArrayIndex(CIRCLED_WEEKDAYS, symbolMatch[1]);
             if (symbolIndex !== -1) {
                 updatedText = updatedText.replace(symbolMatch[1], CIRCLED_WEEKDAYS[(symbolIndex + weekdayShift) % 7]);
             }
         }
 
-        var weekdayMatch = updatedText.match(/([（([\[]?)(日|月|火|水|木|金|土)([）)\]]?)/);
+        /* 曜日名は、かっこで囲んだもの（「（月）」）か、行が曜日1字だけのときに限る。
+           「日本」「金額」「3日目」のような語の中の字は送らない
+           Only a bracketed weekday ("（月）") or a line that is just the weekday; leave words such as 日本 or 金額 alone */
+        var weekdayMatch = updatedText.match(/([（(［\[])(日|月|火|水|木|金|土)([）)］\]])/) || updatedText.match(/^()(日|月|火|水|木|金|土)()$/);
         if (weekdayMatch) {
-            var weekdayIndex = JAPANESE_WEEKDAYS.indexOf(weekdayMatch[2]);
+            var weekdayIndex = findArrayIndex(JAPANESE_WEEKDAYS, weekdayMatch[2]);
             if (weekdayIndex !== -1) {
                 updatedText = updatedText.replace(weekdayMatch[0], (weekdayMatch[1] || "") + JAPANESE_WEEKDAYS[(weekdayIndex + weekdayShift) % 7] + (weekdayMatch[3] || ""));
             }
@@ -2286,8 +2302,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
      * @returns {string} 増減後のテキスト（失敗したら元のまま）
      */
     function incrementLine(lineText) {
-        /* 途中で例外が出たら元の行を返す（ExtendScript の配列には indexOf が無いことがある）
-           Return the line untouched on any error (ExtendScript arrays may lack indexOf) */
+        /* 途中で例外が出たら元の行を返す / Return the line untouched on any error */
         try {
             var updatedText = trimText(lineText);
             var stepInt = toWholeStep(stepValue);

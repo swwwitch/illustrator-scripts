@@ -10,11 +10,11 @@ Name=選択を表として解釈して罫線と塗りを生成
 Name[en]=Read the selection as a table and generate fills and rules
 Author=Masahiro Takano (@swwwitch)
 Target-App=Illustrator
-Version=1.3.9
+Version=1.3.10
 Release-Date=2026-02-11
 Tags=stroke,線,table,表
 X-com.swwwitch-Script-Name=tabularize
-X-com.swwwitch-Updated=2026-12-02
+X-com.swwwitch-Updated=2026-12-07
 X-com.swwwitch-README-JA=https://github.com/swwwitch/illustrator-scripts/blob/master/readme-ja/tabularize.md
 X-com.swwwitch-README-EN=https://github.com/swwwitch/illustrator-scripts/blob/master/readme-en/tabularize.md
 X-com.swwwitch-Source-URL=https://github.com/swwwitch/illustrator-scripts/blob/master/jsx/stroke-table/tabularize.jsx
@@ -73,10 +73,10 @@ var SCRIPT_META = readScriptMeta();
 /* SCRIPTMETA の写し。helpers/sync-scriptmeta.py が SCRIPTMETA から書く（手で直さない）
    A copy of SCRIPTMETA written by helpers/sync-scriptmeta.py; do not edit by hand */
 var SCRIPT_META_COPY = {
-    "Version": "1.3.9",
+    "Version": "1.3.10",
     "Name": "選択を表として解釈して罫線と塗りを生成",
     "X-com.swwwitch-Script-Name": "tabularize",
-    "X-com.swwwitch-Updated": "2026-12-02",
+    "X-com.swwwitch-Updated": "2026-12-07",
     "X-com.swwwitch-README-JA": "https://github.com/swwwitch/illustrator-scripts/blob/master/readme-ja/tabularize.md",
     "X-com.swwwitch-README-EN": "https://github.com/swwwitch/illustrator-scripts/blob/master/readme-en/tabularize.md",
     "X-com.swwwitch-Source-URL": "https://github.com/swwwitch/illustrator-scripts/blob/master/jsx/stroke-table/tabularize.jsx"
@@ -3486,7 +3486,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             var calcLayerName = "__TabularizeCalc__";
             try { calcLayer = doc.layers.getByName(calcLayerName); }
             catch (e) { calcLayer = doc.layers.add(); calcLayer.name = calcLayerName; }
-            try { calcLayer.zOrder(ZOrderMethod.SENDTOFRONT); } catch (e) { }
+            try { calcLayer.zOrder(ZOrderMethod.BRINGTOFRONT); } catch (e) { }
             try {
                 calcLayer.visible = true;
             } catch (e) {}

@@ -10,11 +10,11 @@ Name=インストール済みフォントの見本を自動生成
 Name[en]=Generate a specimen sheet of installed fonts
 Author=Masahiro Takano (@swwwitch)
 Target-App=Illustrator
-Version=1.7.15
+Version=1.7.16
 Release-Date=2026-01-27
 Tags=font,フォント
 X-com.swwwitch-Script-Name=FontCatalogGenerator
-X-com.swwwitch-Updated=2026-12-02
+X-com.swwwitch-Updated=2026-12-07
 X-com.swwwitch-README-JA=https://github.com/swwwitch/illustrator-scripts/blob/master/readme-ja/FontCatalogGenerator.md
 X-com.swwwitch-README-EN=https://github.com/swwwitch/illustrator-scripts/blob/master/readme-en/FontCatalogGenerator.md
 X-com.swwwitch-Article-URL=https://note.com/studio_tofu/n/n7b0cf367ec88
@@ -74,10 +74,10 @@ var SCRIPT_META = readScriptMeta();
 /* SCRIPTMETA の写し。helpers/sync-scriptmeta.py が SCRIPTMETA から書く（手で直さない）
    A copy of SCRIPTMETA written by helpers/sync-scriptmeta.py; do not edit by hand */
 var SCRIPT_META_COPY = {
-    "Version": "1.7.15",
+    "Version": "1.7.16",
     "Name": "インストール済みフォントの見本を自動生成",
     "X-com.swwwitch-Script-Name": "FontCatalogGenerator",
-    "X-com.swwwitch-Updated": "2026-12-02",
+    "X-com.swwwitch-Updated": "2026-12-07",
     "X-com.swwwitch-README-JA": "https://github.com/swwwitch/illustrator-scripts/blob/master/readme-ja/FontCatalogGenerator.md",
     "X-com.swwwitch-README-EN": "https://github.com/swwwitch/illustrator-scripts/blob/master/readme-en/FontCatalogGenerator.md",
     "X-com.swwwitch-Article-URL": "https://note.com/studio_tofu/n/n7b0cf367ec88",
@@ -2030,6 +2030,75 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         var EXCLUDE_LIST_FILE = File("~/Library/Preferences/FontCatalogExcludeList.json");
 
         /**
+         * 文字列の配列を JSON の文字列にする（ExtendScript には JSON が無い）
+         * @param {Array<string>} list - 文字列の配列
+         * @returns {string} JSON の文字列
+         */
+        function stringifyStringArrayJson(list) {
+            var quotedItems = [];
+            for (var i = 0; i < list.length; i++) {
+                var escaped = String(list[i]).replace(/\\/g, "\\\\").replace(/"/g, '\\"')
+                    .replace(/\r/g, "\\r").replace(/\n/g, "\\n").replace(/\t/g, "\\t");
+                quotedItems.push('  "' + escaped + '"');
+            }
+            return "[\n" + quotedItems.join(",\n") + "\n]";
+        }
+
+        /**
+         * JSON の文字列の配列を読む（ExtendScript には JSON が無い）。文字列の配列でなければ null
+         * 正規表現の入れ子の量指定は ExtendScript で誤評価されるので、1文字ずつ読む
+         * @param {string} jsonText - ファイルの中身
+         * @returns {Array<string>|null} 文字列の配列
+         */
+        function parseStringArrayJson(jsonText) {
+            var text = String(jsonText);
+            var escapeMap = { "\"": "\"", "\\": "\\", "/": "/", "b": "\b", "f": "\f", "n": "\n", "r": "\r", "t": "\t" };
+            var position = 0;
+            var items = [];
+            function skipSpaces() {
+                while (position < text.length && /[\s\uFEFF]/.test(text.charAt(position))) position++;
+            }
+            skipSpaces();
+            if (text.charAt(position) !== "[") return null;
+            position++;
+            skipSpaces();
+            if (text.charAt(position) === "]") return items;
+            while (position < text.length) {
+                if (text.charAt(position) !== "\"") return null;
+                position++;
+                var itemText = "";
+                var isClosed = false;
+                while (position < text.length) {
+                    var ch = text.charAt(position++);
+                    if (ch === "\"") { isClosed = true; break; }
+                    if (ch !== "\\") { itemText += ch; continue; }
+                    var escapeChar = text.charAt(position++);
+                    if (escapeChar === "u") {
+                        var hexCode = text.substr(position, 4);
+                        if (!/^[0-9a-fA-F]{4}$/.test(hexCode)) return null;
+                        itemText += String.fromCharCode(parseInt(hexCode, 16));
+                        position += 4;
+                    } else if (escapeMap.hasOwnProperty(escapeChar)) {
+                        itemText += escapeMap[escapeChar];
+                    } else {
+                        return null;
+                    }
+                }
+                if (!isClosed) return null;
+                items.push(itemText);
+                skipSpaces();
+                var separator = text.charAt(position++);
+                if (separator === "]") {
+                    skipSpaces();
+                    return (position >= text.length) ? items : null;
+                }
+                if (separator !== ",") return null;
+                skipSpaces();
+            }
+            return null;
+        }
+
+        /**
          * 除外リストをファイルから読み込む
          * @param {Array<string>} defaultList - ファイルが無い、または読めない場合に使う既定のリスト
          * @returns {Array<string>} 読み込んだ除外キーワードの配列
@@ -2037,11 +2106,12 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         function loadExcludeList(defaultList) {
             try {
                 if (EXCLUDE_LIST_FILE.exists) {
+                    EXCLUDE_LIST_FILE.encoding = "UTF-8";
                     EXCLUDE_LIST_FILE.open("r");
                     var json = EXCLUDE_LIST_FILE.read();
                     EXCLUDE_LIST_FILE.close();
-                    var data = JSON.parse(json);
-                    if (data && data instanceof Array) {
+                    var data = parseStringArrayJson(json);
+                    if (data) {
                         return data;
                     }
                 }
@@ -2056,8 +2126,9 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
          */
         function saveExcludeList(list) {
             try {
+                EXCLUDE_LIST_FILE.encoding = "UTF-8";
                 EXCLUDE_LIST_FILE.open("w");
-                EXCLUDE_LIST_FILE.write(JSON.stringify(list, null, 2));
+                EXCLUDE_LIST_FILE.write(stringifyStringArrayJson(list));
                 EXCLUDE_LIST_FILE.close();
             } catch (e) {}
         }
