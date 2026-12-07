@@ -3370,7 +3370,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
          * @param {Group|Panel|Window} parentContainer - 追加先のコンテナ
          * @param {object} [rowOptions] - value: チェックの初期値（既定 false）／percent: 割合の初期値／lang: 表示言語／
          *     stepper: true で入力欄の左に∧∨を付け、↑↓キーでも増減（StepperButtons 部品の addStepper / bindSteppedArrowKeys /
-         *     redrawSteppersIn を使う。増減したら percentInput.onChange を呼ぶ）
+         *     redrawSteppersIn を使う。部品が無ければ∧∨は付けない。増減したら percentInput.onChange を呼ぶ）
          * @returns {{row: Group, checkbox: Checkbox, percentInput: EditText, getFillRatio: function, updateEnabled: function}} 作成したコントロール一式
          */
         function addControls(parentContainer, rowOptions) {
@@ -3391,7 +3391,8 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             var percentInput;
             var percentParent = fitViewRow;
             var stepperGroup = null;
-            if (rowOptions.stepper === true) {
+            /* StepperButtons の部品が無いスクリプトでは∧∨なしで作る / without the StepperButtons part, build the row without a stepper */
+            if (rowOptions.stepper === true && typeof addStepper === "function") {
                 /* ∧∨と入力欄は隙間0で突き合わせる / Butt the stepper against the field */
                 percentParent = fitViewRow.add("group");
                 percentParent.orientation = "row";

@@ -9,10 +9,10 @@ Name=アクションセットを.aiaとして書き出し
 Name[en]=Export action sets as .aia files
 Author=Masahiro Takano (@swwwitch)
 Target-App=Illustrator
-Version=1.0.4
+Version=1.0.5
 Tags=file,ファイル
 X-com.swwwitch-Script-Name=ExportActions
-X-com.swwwitch-Updated=2026-12-02
+X-com.swwwitch-Updated=2026-12-07
 X-com.swwwitch-README-JA=https://github.com/swwwitch/illustrator-scripts/blob/master/readme-ja/ExportActions.md
 X-com.swwwitch-README-EN=https://github.com/swwwitch/illustrator-scripts/blob/master/readme-en/ExportActions.md
 X-com.swwwitch-Source-URL=https://github.com/swwwitch/illustrator-scripts/blob/master/jsx/files/ExportActions.jsx
@@ -69,10 +69,10 @@ var SCRIPT_META = readScriptMeta();
 /* SCRIPTMETA の写し。helpers/sync-scriptmeta.py が SCRIPTMETA から書く（手で直さない）
    A copy of SCRIPTMETA written by helpers/sync-scriptmeta.py; do not edit by hand */
 var SCRIPT_META_COPY = {
-    "Version": "1.0.4",
+    "Version": "1.0.5",
     "Name": "アクションセットを.aiaとして書き出し",
     "X-com.swwwitch-Script-Name": "ExportActions",
-    "X-com.swwwitch-Updated": "2026-12-02",
+    "X-com.swwwitch-Updated": "2026-12-07",
     "X-com.swwwitch-README-JA": "https://github.com/swwwitch/illustrator-scripts/blob/master/readme-ja/ExportActions.md",
     "X-com.swwwitch-README-EN": "https://github.com/swwwitch/illustrator-scripts/blob/master/readme-en/ExportActions.md",
     "X-com.swwwitch-Source-URL": "https://github.com/swwwitch/illustrator-scripts/blob/master/jsx/files/ExportActions.jsx"
@@ -190,9 +190,9 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     /* 日英ラベル定義 / Japanese-English label definitions */
     var LABELS = {
         alert: {
-            noActionSetsApi: {
-                ja: "このバージョンのIllustratorでは actionSets にアクセスできません。スクリプトではアクションセット一覧を取得できない仕様です。",
-                en: "This version of Illustrator does not expose actionSets, so scripts cannot list the action sets."
+            prefsNotFound: {
+                ja: "Illustrator の環境設定ファイルが見つかりません。アクションセットは環境設定ファイルから読み出します。",
+                en: "The Illustrator preferences file was not found. The action sets are read from it."
             },
             noActionSets: { ja: "アクションセットが見つかりません。", en: "No action sets were found." }
         },
@@ -201,7 +201,11 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             folder:    { ja: "保存先: ", en: "Saved to: " },
             succeeded: { ja: "✅ 成功したアクションセット (%1件):", en: "✅ Exported action sets (%1):" },
             failed:    { ja: "❌ 失敗したアクションセット (%1件):", en: "❌ Failed action sets (%1):" },
-            errorNote: { ja: "（エラー: %1）", en: " (error: %1)" }
+            errorNote: { ja: "（エラー: %1）", en: " (error: %1)" },
+            savedNote: {
+                ja: "※ Illustrator を最後に終了した時点のアクションです。そのあとで作成・変更したアクションは、Illustrator を終了してから実行してください。",
+                en: "Note: these are the actions as of the last time Illustrator quit. For actions created or changed since then, quit Illustrator first."
+            }
         }
     };
 
@@ -251,7 +255,144 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             reportMessage += "\n" + getLabel("report.failed", [errorList.length]) + "\n";
             reportMessage += formatNameLines(errorList);
         }
+        reportMessage += "\n" + getLabel("report.savedNote");
         return reportMessage;
+    }
+
+    // =========================================
+    // 環境設定ファイルからの読み出し / Reading the preferences file
+    // =========================================
+    /* Illustrator のスクリプトにはアクションセットを列挙・保存する API が無い（app.actionSets は無い）。
+       アクションは終了時に環境設定ファイルの /Action { /SavedSets { /set-1 { … } } } に書かれ、
+       そのセットの中身（インデントを除いたもの）が .aia ファイルの書式と同じなので、それを書き出す
+       Illustrator scripting cannot list or save action sets. Illustrator writes them to the preferences file on quit
+       (/Action { /SavedSets { /set-N { … } } }), and each set's body, unindented, is the .aia file format */
+
+    /* 環境設定ファイルの名前（言語ごと）/ Preferences file names per language */
+    var PREFS_FILE_NAMES = ["Adobe Illustrator 環境設定", "Adobe Illustrator Prefs"];
+
+    /**
+     * 今の Illustrator の環境設定ファイルを探す
+     * @returns {File|null} 見つからなければ null
+     */
+    function findPreferencesFile() {
+        var majorVersion = parseInt(app.version, 10);
+        var settingsRoot = (File.fs === "Windows")
+            ? Folder(Folder.userData + "/Adobe")
+            : Folder("~/Library/Preferences");
+        var localeName = String(app.locale);
+        var subPath = (File.fs === "Windows") ? "/" + localeName + "/x64/" : "/" + localeName + "/";
+
+        /* 製品版のフォルダーを先に、無ければベータ版なども含め、同じメジャーバージョンでいちばん新しいもの
+           The release folder first; otherwise the newest folder of the same major version, betas included */
+        var settingsFolders = [Folder(settingsRoot + "/Adobe Illustrator " + majorVersion + " Settings")];
+        var otherFolders = settingsRoot.getFiles("Adobe Illustrator " + majorVersion + "*Settings");
+        for (var i = 0; i < otherFolders.length; i++) {
+            if (otherFolders[i] instanceof Folder) settingsFolders.push(otherFolders[i]);
+        }
+
+        var newestFile = null;
+        for (var f = 0; f < settingsFolders.length; f++) {
+            for (var n = 0; n < PREFS_FILE_NAMES.length; n++) {
+                var prefsFile = File(settingsFolders[f].fsName + subPath + PREFS_FILE_NAMES[n]);
+                if (!prefsFile.exists) continue;
+                if (f === 0) return prefsFile;
+                if (!newestFile || prefsFile.modified > newestFile.modified) newestFile = prefsFile;
+            }
+        }
+        return newestFile;
+    }
+
+    /**
+     * 行頭のタブの数を返す
+     * @param {string} line - 行
+     * @returns {number} タブの数
+     */
+    function countLeadingTabs(line) {
+        var tabCount = 0;
+        while (tabCount < line.length && line.charAt(tabCount) === "\t") tabCount++;
+        return tabCount;
+    }
+
+    /**
+     * 16進の UTF-8 バイト列を文字列にする
+     * @param {string} hexText - 16進の文字列
+     * @returns {string} 文字列。読めなければ空文字
+     */
+    function decodeHexUtf8(hexText) {
+        var percentText = "";
+        for (var i = 0; i + 1 < hexText.length; i += 2) percentText += "%" + hexText.substr(i, 2);
+        var decodedText = "";
+        try { decodedText = decodeURIComponent(percentText); } catch (e) { }
+        return decodedText;
+    }
+
+    /**
+     * 環境設定ファイルから、保存されたアクションセットを読み出す
+     * @param {File} prefsFile - 環境設定ファイル
+     * @returns {Array<{name: string, aiaText: string}>} セット名と .aia の中身
+     */
+    function readSavedActionSets(prefsFile) {
+        prefsFile.encoding = "BINARY";
+        if (!prefsFile.open("r")) return [];
+        var prefsText = prefsFile.read();
+        prefsFile.close();
+        var lines = prefsText.split(/\r\n|\r|\n/);
+
+        /* /Action { の中の /SavedSets { を探す / find /SavedSets { inside /Action { */
+        var savedSetsIndex = -1;
+        var savedSetsIndent = -1;
+        var isInAction = false;
+        for (var i = 0; i < lines.length; i++) {
+            var trimmedLine = lines[i].replace(/^\t+/, "");
+            if (trimmedLine === "/Action {") {
+                isInAction = true;
+            } else if (isInAction && trimmedLine === "/SavedSets {") {
+                savedSetsIndex = i;
+                savedSetsIndent = countLeadingTabs(lines[i]);
+                break;
+            }
+        }
+        if (savedSetsIndex < 0) return [];
+
+        var actionSetList = [];
+        var setIndent = savedSetsIndent + 1;
+        for (var j = savedSetsIndex + 1; j < lines.length; j++) {
+            var line = lines[j];
+            var indent = countLeadingTabs(line);
+            /* /SavedSets の閉じかっこで終わり / stop at the closing brace of /SavedSets */
+            if (indent <= savedSetsIndent && line.replace(/^\t+/, "") === "}") break;
+            if (indent !== setIndent || !/^\/set-\d+ \{$/.test(line.replace(/^\t+/, ""))) continue;
+
+            /* セットの中身を、セットの閉じかっこまで集める / collect the set's body up to its closing brace */
+            var bodyLines = [];
+            var setName = "";
+            var nameHex = null;
+            for (j = j + 1; j < lines.length; j++) {
+                var bodyLine = lines[j];
+                var bodyIndent = countLeadingTabs(bodyLine);
+                if (bodyIndent === setIndent && bodyLine.replace(/^\t+/, "") === "}") break;
+                var unindented = bodyLine.substring(Math.min(bodyIndent, setIndent + 1));
+                bodyLines.push(unindented);
+                /* セット直下の /name [ 長さ … ] は16進の UTF-8 / the set's own /name holds hex UTF-8 */
+                if (bodyIndent === setIndent + 1 && /^\/name \[/.test(unindented)) {
+                    nameHex = "";
+                } else if (nameHex !== null) {
+                    if (unindented === "]") {
+                        setName = decodeHexUtf8(nameHex);
+                        nameHex = null;
+                    } else {
+                        nameHex += unindented.replace(/\s+/g, "");
+                    }
+                }
+            }
+            if (bodyLines.length === 0) continue;
+            actionSetList.push({
+                name: setName || ("set-" + (actionSetList.length + 1)),
+                aiaText: bodyLines.join("\r") + "\r"
+            });
+        }
+        return actionSetList;
     }
 
     // =========================================
@@ -259,15 +400,16 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     // =========================================
 
     /**
-     * 登録されているアクションセットをデスクトップの書き出し先フォルダーへ書き出す
+     * 環境設定ファイルに保存されたアクションセットを、デスクトップの書き出し先フォルダーへ .aia として書き出す
      * @returns {void}
      */
     function main() {
-        var actionSets = app.actionSets;
-        if (!actionSets) {
-            alert(getLabel("alert.noActionSetsApi"));
+        var prefsFile = findPreferencesFile();
+        if (!prefsFile) {
+            alert(getLabel("alert.prefsNotFound"));
             return;
         }
+        var actionSets = readSavedActionSets(prefsFile);
         var actionCount = actionSets.length;
 
         if (actionCount === 0) {
@@ -291,7 +433,10 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
 
             /* 書き出しの失敗は一覧に記録して続行 / Record a failed save and move on */
             try {
-                actionSets[i].save(saveFile);
+                saveFile.encoding = "BINARY";
+                if (!saveFile.open("w")) throw new Error(saveFile.error || "cannot open");
+                saveFile.write(actionSets[i].aiaText);
+                saveFile.close();
                 exportedList.push(actionSetName);
             } catch (e) {
                 errorList.push(actionSetName + getLabel("report.errorNote", [e.message]));

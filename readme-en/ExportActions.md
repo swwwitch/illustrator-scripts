@@ -20,7 +20,8 @@
 
 ### Notes
 
-- Cannot run on Illustrator versions where `app.actionSets` is unavailable.
+- Illustrator scripting cannot export action sets, so the script reads the action sets saved in the Illustrator preferences file and writes them out.
+- Illustrator writes the actions to the preferences file when it quits. To export actions created or changed since the last quit, quit Illustrator once before running the script.
 - Characters that are illegal in filenames are replaced with `_`.
 
 ### Update History
@@ -28,3 +29,4 @@
 - v1.0.2 (2026-09-27) Alerts and the result report now switch between Japanese and English
 - v1.0.3 (2026-10-04) Japanese labels now end with " :" (half-width space and colon) (shared part update)
 - v1.0.4 (2026-12-02) The version, the README and other links, and the name used for saved settings now keep working even when the SCRIPTMETA block at the top is removed for redistribution (shared part updated)
+- v1.0.5 (2026-12-07) Fixed the script always stopping with a warning (Illustrator has no app.actionSets). It now reads the action sets saved in the preferences file and exports them

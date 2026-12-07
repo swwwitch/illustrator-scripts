@@ -10,11 +10,11 @@ Name=基準日から指定月数のカレンダーを作成
 Name[en]=Create calendars for a number of months from a base date
 Author=Masahiro Takano (@swwwitch)
 Target-App=Illustrator
-Version=1.4.10
+Version=1.4.11
 Release-Date=2026-02-15
 Tags=misc,その他
 X-com.swwwitch-Script-Name=SmartCalendarMaker
-X-com.swwwitch-Updated=2026-12-02
+X-com.swwwitch-Updated=2026-12-07
 X-com.swwwitch-README-JA=https://github.com/swwwitch/illustrator-scripts/blob/master/readme-ja/SmartCalendarMaker.md
 X-com.swwwitch-README-EN=https://github.com/swwwitch/illustrator-scripts/blob/master/readme-en/SmartCalendarMaker.md
 X-com.swwwitch-Article-URL=https://note.com/dtp_tranist/n/nc54c315c5dc3
@@ -74,10 +74,10 @@ var SCRIPT_META = readScriptMeta();
 /* SCRIPTMETA の写し。helpers/sync-scriptmeta.py が SCRIPTMETA から書く（手で直さない）
    A copy of SCRIPTMETA written by helpers/sync-scriptmeta.py; do not edit by hand */
 var SCRIPT_META_COPY = {
-    "Version": "1.4.10",
+    "Version": "1.4.11",
     "Name": "基準日から指定月数のカレンダーを作成",
     "X-com.swwwitch-Script-Name": "SmartCalendarMaker",
-    "X-com.swwwitch-Updated": "2026-12-02",
+    "X-com.swwwitch-Updated": "2026-12-07",
     "X-com.swwwitch-README-JA": "https://github.com/swwwitch/illustrator-scripts/blob/master/readme-ja/SmartCalendarMaker.md",
     "X-com.swwwitch-README-EN": "https://github.com/swwwitch/illustrator-scripts/blob/master/readme-en/SmartCalendarMaker.md",
     "X-com.swwwitch-Article-URL": "https://note.com/dtp_tranist/n/nc54c315c5dc3",
@@ -3759,39 +3759,61 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
 
         // ===== フォント一覧（キャッシュ対応）=====
         // 1) targetengine 上のメモリキャッシュ（Illustrator起動中だけ）
-        // 2) うまく効かない環境向けに app.putCustomOptions の簡易キャッシュも併用（必要なら自動再構築）
+        // 2) 再起動後のためにファイルへも保存（フォントの数が変わっていたら作り直す）
+        //    Illustrator には Photoshop 用の app.putCustomOptions・ActionDescriptor が無いので、ファイルを使う
         var __SCM_CACHE = ($.global.__SCM_CACHE = $.global.__SCM_CACHE || {});
         var fontNames = __SCM_CACHE.fontNames;
 
-        // app.putCustomOptions 用キー（将来変更するときはバージョンを変える）
-        var __FONT_CACHE_KEY = "SmartCalendarMaker_fontNames_v1";
+        /* フォント一覧のキャッシュファイル（1行目はフォントの数、2行目以降はフォント名）/ font list cache: line 1 is the font count, then one name per line */
+        var __FONT_CACHE_FILE = new File(Folder.userData + "/illustrator-scripts/SmartCalendarMaker_fontNames.txt");
 
-        /* カスタムオプションからフォント一覧キャッシュを読む / Load the cached font list from custom options */
-        function loadFontNamesFromCustomOptions() {
+        /* 今のフォントの数。読めなければ -1 / current number of fonts, -1 when unavailable */
+        function getInstalledFontCount() {
+            var fontCount = -1;
+            try { fontCount = app.textFonts.length; } catch (e) { }
+            return fontCount;
+        }
+
+        /* ファイルからフォント一覧キャッシュを読む（フォントの数が変わっていれば使わない）/ Load the cached font list; ignore it when the font count changed */
+        function loadFontNamesFromCacheFile() {
             try {
-                var desc = app.getCustomOptions(__FONT_CACHE_KEY);
-                if (!desc) return null;
-                var s = desc.getString(0);
-                if (!s) return null;
-                var arr = s.split("\n");
-                return (arr && arr.length) ? arr : null;
-            } catch (e) { }
+                if (!__FONT_CACHE_FILE.exists) return null;
+                __FONT_CACHE_FILE.encoding = "UTF-8";
+                if (!__FONT_CACHE_FILE.open("r")) return null;
+                var s = __FONT_CACHE_FILE.read();
+                __FONT_CACHE_FILE.close();
+                var lines = s.replace(/\r\n?/g, "\n").split("\n");
+                var savedCount = parseInt(lines.shift(), 10);
+                if (isNaN(savedCount) || savedCount !== getInstalledFontCount()) return null;
+                var arr = [];
+                for (var i = 0; i < lines.length; i++) {
+                    if (lines[i] !== "") arr.push(lines[i]);
+                }
+                return arr.length ? arr : null;
+            } catch (e) {
+                try { __FONT_CACHE_FILE.close(); } catch (e2) { }
+            }
             return null;
         }
 
-        /* フォント一覧をカスタムオプションへ保存 / Save the font list to custom options */
-        function saveFontNamesToCustomOptions(arr) {
+        /* フォント一覧をファイルへ保存 / Save the font list to the cache file */
+        function saveFontNamesToCacheFile(arr) {
             try {
-                var desc = new ActionDescriptor();
-                // key 0 の string として保存
-                desc.putString(0, arr.join("\n"));
-                app.putCustomOptions(__FONT_CACHE_KEY, desc);
-            } catch (e) { }
+                var cacheFolder = __FONT_CACHE_FILE.parent;
+                if (!cacheFolder.exists) cacheFolder.create();
+                __FONT_CACHE_FILE.encoding = "UTF-8";
+                __FONT_CACHE_FILE.lineFeed = "Unix";
+                if (!__FONT_CACHE_FILE.open("w")) return;
+                __FONT_CACHE_FILE.write(getInstalledFontCount() + "\n" + arr.join("\n"));
+                __FONT_CACHE_FILE.close();
+            } catch (e) {
+                try { __FONT_CACHE_FILE.close(); } catch (e2) { }
+            }
         }
 
-        // engine キャッシュが無い場合は custom options も見る
+        // engine キャッシュが無い場合はファイルも見る
         if (!fontNames || !fontNames.length) {
-            fontNames = loadFontNamesFromCustomOptions();
+            fontNames = loadFontNamesFromCacheFile();
             if (fontNames && fontNames.length) {
                 __SCM_CACHE.fontNames = fontNames;
             }
@@ -3844,7 +3866,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
 
             // キャッシュに保存（両方）
             __SCM_CACHE.fontNames = fontNames;
-            saveFontNamesToCustomOptions(fontNames);
+            saveFontNamesToCacheFile(fontNames);
 
             // 読み込み完了
             try {
