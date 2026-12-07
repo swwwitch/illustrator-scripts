@@ -10,7 +10,7 @@ Name=AIアシスタントのスキルの一覧と保存場所の変更
 Name[en]=List AI Assistant skills and change where they are stored
 Author=Masahiro Takano (@swwwitch)
 Target-App=Illustrator
-Version=1.0.0
+Version=1.1.0
 Release-Date=2026-12-07
 Tags=misc,その他
 X-com.swwwitch-Script-Name=AiSkillManager
@@ -20,9 +20,9 @@ X-com.swwwitch-README-EN=https://github.com/swwwitch/illustrator-scripts/blob/ma
 X-com.swwwitch-Source-URL=https://github.com/swwwitch/illustrator-scripts/blob/master/jsx/misc/AiSkillManager.jsx
 Description-BEGIN
 [ja]
-Illustrator の AI アシスタントに保存したスキル（~/Library/Preferences/Adobe Illustrator/skills の中のフォルダー）を、バージョンと説明つきでダイアログボックスに一覧表示します。skills フォルダーを Dropbox などへ移し、元の場所にシンボリックリンクを作ることもできます。
+Illustrator の AI アシスタントに保存したスキル（~/Library/Preferences/Adobe Illustrator/skills の中のフォルダー）を、バージョンと説明つきでダイアログボックスに一覧表示します。skills フォルダーを Dropbox などへ移して元の場所にシンボリックリンクを作る・既存の skills とマージする・リンクだけを作ることもできます。
 [en]
-Lists the skills saved for the Illustrator AI Assistant (the folders in ~/Library/Preferences/Adobe Illustrator/skills) in a dialog, with their versions and descriptions. It can also move the skills folder to Dropbox or elsewhere and leave a symbolic link in its place.
+Lists the skills saved for the Illustrator AI Assistant (the folders in ~/Library/Preferences/Adobe Illustrator/skills) in a dialog, with their versions and descriptions. It can also move the skills folder to Dropbox or elsewhere and leave a symbolic link in its place, merge it with an existing skills folder, or just make the link.
 Description-END
 SCRIPTMETA-END
 */
@@ -78,7 +78,7 @@ var SCRIPT_META = readScriptMeta();
 /* SCRIPTMETA の写し。helpers/sync-scriptmeta.py が SCRIPTMETA から書く（手で直さない）
    A copy of SCRIPTMETA written by helpers/sync-scriptmeta.py; do not edit by hand */
 var SCRIPT_META_COPY = {
-    "Version": "1.0.0",
+    "Version": "1.1.0",
     "Name": "AIアシスタントのスキルの一覧と保存場所の変更",
     "X-com.swwwitch-Script-Name": "AiSkillManager",
     "X-com.swwwitch-Updated": "2026-12-07",
@@ -1291,7 +1291,14 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     var LABELS = {
         dialog: {
             title: { ja: "AIアシスタントのスキル", en: "AI Assistant Skills" },
-            chooseDestination: { ja: "skills フォルダーの移動先を選んでください（この中に skills ができます）", en: "Choose where to move the skills folder (skills is created inside it)" }
+            chooseDestination: {
+                ja: "移動先を選んでください（skills フォルダーか、その親のフォルダー。skills があればマージします）",
+                en: "Choose where to move it (a skills folder or the folder that holds it; an existing skills folder is merged)"
+            },
+            chooseLinkTarget: {
+                ja: "リンク先の skills フォルダーを選んでください（Dropbox など。親のフォルダーを選ぶと、その中の skills）",
+                en: "Choose the skills folder to link to (Dropbox and so on; choosing its parent uses the skills inside it)"
+            }
         },
         panel: {
             skills: { ja: "スキル（{count}）", en: "Skills ({count})" },
@@ -1308,13 +1315,22 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         },
         status: {
             linked: { ja: "{path}（シンボリックリンク）", en: "{path} (symbolic link)" },
+            missing: { ja: "ありません", en: "Not found" },
+            brokenLink: { ja: "リンク切れ（{path}）", en: "Broken link ({path})" },
             noSkillFile: { ja: "（SKILL.md がありません）", en: "(No SKILL.md)" },
-            noSkills: { ja: "スキルはまだありません。", en: "No skills yet." }
+            noSkills: { ja: "スキルはまだありません。", en: "No skills yet." },
+            noFolder: {
+                ja: "skills フォルダーがありません。Dropbox などにある skills フォルダーを使うときは、「場所」の［リンクを作成...］で選んでください。",
+                en: "There is no skills folder. To use a skills folder in Dropbox or elsewhere, choose it with Create Link... next to Location."
+            },
+            skillCount: { ja: "スキル {count} 個", en: "{count} skills" },
+            newFolder: { ja: "新しく作ります", en: "will be created" }
         },
         button: {
             openFolder: { ja: "スキルのフォルダーを開く", en: "Open Skills Folder" },
             moveFolder: { ja: "フォルダーを移動...", en: "Move Folder..." },
-            changeLocation: { ja: "変更...", en: "Change..." }
+            changeLocation: { ja: "変更...", en: "Change..." },
+            createLink: { ja: "リンクを作成...", en: "Create Link..." }
         },
         tooltip: {
             openFolder: {
@@ -1322,21 +1338,22 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
                 en: "Opens ~/Library/Preferences/Adobe Illustrator/skills"
             },
             moveFolder: {
-                ja: "skills フォルダーを Dropbox などへ移動し、元の場所にシンボリックリンクを作ります",
-                en: "Moves the skills folder to Dropbox or elsewhere and leaves a symbolic link in its place"
+                ja: "skills フォルダーを Dropbox などへ移動し、元の場所にシンボリックリンクを作ります。移動先に skills があればマージします",
+                en: "Moves the skills folder to Dropbox or elsewhere and leaves a symbolic link in its place. An existing skills folder there is merged"
             },
             alreadyLinked: { ja: "skills フォルダーは移動済みです（シンボリックリンク）。場所を変えるときは［変更...］を使います", en: "The skills folder has already been moved (symbolic link). Use Change... to move it again" },
+            noFolderToMove: { ja: "skills フォルダーがありません。［リンクを作成...］を使います", en: "There is no skills folder. Use Create Link..." },
             changeLocation: {
-                ja: "リンク先の skills フォルダーを別の場所へ移し、シンボリックリンクの向き先を変えます",
-                en: "Moves the linked skills folder elsewhere and points the symbolic link to it"
+                ja: "リンク先の skills フォルダーを別の場所へ移し、シンボリックリンクの向き先を変えます。移動先に skills があればマージします",
+                en: "Moves the linked skills folder elsewhere and points the symbolic link to it. An existing skills folder there is merged"
+            },
+            createLink: {
+                ja: "Dropbox などにある skills フォルダーを選び、~/Library/Preferences/Adobe Illustrator/skills にシンボリックリンクを作ります（何も移しません）",
+                en: "Choose a skills folder in Dropbox or elsewhere and make a symbolic link to it at ~/Library/Preferences/Adobe Illustrator/skills (nothing is moved)"
             },
             notLinked: { ja: "skills フォルダーを移動したあとで使えます（［フォルダーを移動...］）", en: "Available after the skills folder is moved (Move Folder...)" }
         },
         alert: {
-            noFolder: {
-                ja: "スキルのフォルダーが見つかりません。\nIllustrator の AI アシスタントでスキルを保存すると作られます。\n\n{path}",
-                en: "The skills folder was not found.\nIt is created when you save a skill in the Illustrator AI Assistant.\n\n{path}"
-            },
             confirmMove: {
                 ja: "skills フォルダーを移動し、元の場所にシンボリックリンクを作ります。\n\n移動元 : {source}\n移動先 : {destination}\n\nAI アシスタントでスキルを編集中なら、先に閉じてください。",
                 en: "The skills folder will be moved and a symbolic link left in its place.\n\nFrom: {source}\nTo: {destination}\n\nIf you are editing a skill in the AI Assistant, close it first."
@@ -1345,26 +1362,46 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
                 ja: "skills フォルダーを移動し、シンボリックリンクの向き先を変えます。\n\n現在 : {source}\n変更後 : {destination}\n\nAI アシスタントでスキルを編集中なら、先に閉じてください。",
                 en: "The skills folder will be moved and the symbolic link pointed to the new place.\n\nNow: {source}\nNew: {destination}\n\nIf you are editing a skill in the AI Assistant, close it first."
             },
-            changed: {
-                ja: "skills フォルダーを移動し、シンボリックリンクの向き先を変えました。\n\n{destination}",
-                en: "The skills folder was moved and the symbolic link now points to it.\n\n{destination}"
+            confirmMerge: {
+                ja: "移動先に skills フォルダーがあります。2つをマージして、そこを指すシンボリックリンクにします。\n\n今の skills : {source}（{sourceCount}）\nマージ先 : {destination}（{destinationCount}）\n\n・マージ先に無いスキルは写します\n・同じ名前で中身が異なるスキルは、更新日が新しい方を残します\n・今の skills は丸ごと隣のフォルダーにバックアップします（何も消しません）\n\nAI アシスタントでスキルを編集中なら、先に閉じてください。",
+                en: "The destination already has a skills folder. The two will be merged and the symbolic link pointed to it.\n\nCurrent skills: {source} ({sourceCount})\nMerge into: {destination} ({destinationCount})\n\n- Skills missing there are copied\n- For the same name with different contents, the newer one is kept\n- The current skills folder is backed up whole next to it (nothing is deleted)\n\nIf you are editing a skill in the AI Assistant, close it first."
+            },
+            confirmLink: {
+                ja: "次のフォルダーを指すシンボリックリンクを作ります（何も移しません）。\n\n場所 : {source}\nリンク先 : {destination}（{destinationCount}）",
+                en: "A symbolic link to this folder will be made (nothing is moved).\n\nLocation: {source}\nLinks to: {destination} ({destinationCount})"
             },
             moved: {
                 ja: "skills フォルダーを移動し、元の場所にシンボリックリンクを作りました。\n\n{destination}",
                 en: "The skills folder was moved and a symbolic link left in its place.\n\n{destination}"
+            },
+            changed: {
+                ja: "skills フォルダーを移動し、シンボリックリンクの向き先を変えました。\n\n{destination}",
+                en: "The skills folder was moved and the symbolic link now points to it.\n\n{destination}"
+            },
+            merged: {
+                ja: "マージして、シンボリックリンクを作りました。\n\nマージ先 : {destination}\n写したスキル : {added}\n新しい方で置き換えたスキル : {replaced}\nマージ先の方が新しかったスキル : {kept}\n同じだったスキル : {same}\n\nバックアップ : {backup}",
+                en: "Merged, and the symbolic link was made.\n\nMerged into: {destination}\nCopied: {added}\nReplaced with the newer one: {replaced}\nKept (newer there): {kept}\nIdentical: {same}\n\nBackup: {backup}"
+            },
+            linked: {
+                ja: "シンボリックリンクを作りました。\n\n{destination}",
+                en: "The symbolic link was made.\n\n{destination}"
             },
             noHelper: {
                 ja: "補助アプリ {app} がありません。\nillustrator-scripts の helpers/AiSkillsFolderMover.applescript から、次のコマンドで作ってください。\n\nosacompile -o {app} helpers/AiSkillsFolderMover.applescript",
                 en: "The helper app {app} was not found.\nBuild it from helpers/AiSkillsFolderMover.applescript in illustrator-scripts:\n\nosacompile -o {app} helpers/AiSkillsFolderMover.applescript"
             },
             timedOut: { ja: "補助アプリから結果が返ってきませんでした。skills フォルダーの場所を Finder で確かめてください。", en: "The helper app did not report back. Check where the skills folder is in Finder." },
-            failed: { ja: "移動できませんでした。\n\n{reason}\n{detail}", en: "The folder could not be moved.\n\n{reason}\n{detail}" }
+            failed: { ja: "できませんでした。\n\n{reason}\n{detail}", en: "This could not be done.\n\n{reason}\n{detail}" }
         },
         moveError: {
             brokenLink: { ja: "シンボリックリンクの先にフォルダーがありません。", en: "The symbolic link points to a missing folder." },
+            alreadyLinked: { ja: "skills はすでにシンボリックリンクです。", en: "skills is already a symbolic link." },
+            sourceExists: { ja: "skills フォルダーがあるので、リンクは作りません。［フォルダーを移動...］を使ってください。", en: "A skills folder exists, so no link was made. Use Move Folder..." },
             noSource: { ja: "skills フォルダーが見つかりません。", en: "The skills folder was not found." },
             noDestination: { ja: "移動先のフォルダーが見つかりません。", en: "The destination folder was not found." },
-            insideSource: { ja: "skills フォルダーの中へは移動できません。", en: "The folder cannot be moved inside itself." },
+            noTarget: { ja: "リンク先のフォルダーが見つからず、作れませんでした。", en: "The folder to link to was not found and could not be created." },
+            sameFolder: { ja: "今の skills フォルダーと同じフォルダーです。", en: "That is the current skills folder." },
+            insideSource: { ja: "skills フォルダーの中（または外側）は選べません。", en: "A folder inside (or around) the skills folder cannot be used." },
             destinationExists: { ja: "移動先に同じ名前（skills）があります。上書きはしません。", en: "The destination already has an item named skills. Nothing is overwritten." },
             moveFailed: { ja: "移動に失敗しました。", en: "Moving failed." },
             linkFailed: { ja: "シンボリックリンクを作れなかったので、フォルダーを元に戻しました。", en: "The symbolic link could not be made, so the folder was moved back." }
@@ -1459,7 +1496,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
      * シンボリックリンク（エイリアス）ならリンク先のフォルダーを返す。
      * リンクのままでは getFiles() が空になり、親の getFiles() では File として返るため
      * @param {File|Folder} fileEntry - フォルダーかリンク
-     * @returns {Folder|null} 実際のフォルダー。フォルダーでなければ null
+     * @returns {Folder|null} 実際のフォルダー。フォルダーでない・無いときは null
      */
     function resolveFolder(fileEntry) {
         var resolvedEntry = fileEntry;
@@ -1467,6 +1504,8 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             resolvedEntry = fileEntry.resolve();
             if (!resolvedEntry) return null;
         }
+        /* リンク切れ（リンク先が無い）も null / A broken link also gives null */
+        if (!resolvedEntry.exists) return null;
         return (resolvedEntry instanceof Folder) ? resolvedEntry : null;
     }
 
@@ -1516,36 +1555,22 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     }
 
     // =========================================
-    // フォルダーの移動 / Moving the folder
+    // フォルダーの移動・マージ・リンク / Moving, merging and linking the folder
     // =========================================
 
     /**
-     * 補助アプリで skills フォルダーを移動先の中へ移し、元の場所にシンボリックリンクを作る。
-     * すでにリンクなら、リンク先のフォルダーを移してリンクの向き先を変える。結果は alert で知らせる
-     * @param {Folder} skillsFolder - スキルのフォルダー（シンボリックリンクでもよい）
-     * @returns {boolean} 移動できたら true
+     * 補助アプリに依頼して結果を待つ。補助アプリが無い・結果が来ないときは alert で知らせる
+     * @param {string} requestMode - "move" / "merge" / "link"
+     * @param {string} requestPath - 移動先の親フォルダー（move）か skills フォルダー（merge / link）の絶対パス
+     * @returns {string[]|null} 結果の行（1行目が "OK" か "ERROR:<コード>"）。依頼できなかったときは null
      */
-    function moveSkillsFolder(skillsFolder) {
-        var isLinked = skillsFolder.alias;
-        var currentFolder = resolveFolder(skillsFolder) || skillsFolder;
-        var helperApp = new Folder(MOVER_APP_PATH);
-        if (!helperApp.exists) {
-            alert(getLabel("alert.noHelper", { app: MOVER_APP_PATH }));
-            return false;
-        }
-        var destinationParent = Folder.selectDialog(getLabel("dialog.chooseDestination"));
-        if (!destinationParent) return false;
-        var destinationPath = destinationParent.fsName + "/skills";
-        var confirmLabel = isLinked ? "alert.confirmChange" : "alert.confirmMove";
-        if (!confirm(getLabel(confirmLabel, { source: displayPath(currentFolder.fsName), destination: displayPath(destinationPath) }), true)) return false;
-
+    function runSkillsHelper(requestMode, requestPath) {
         var resultFile = new File(MOVER_RESULT_PATH);
         if (resultFile.exists) resultFile.remove();
-        if (!writeTextFile(new File(MOVER_REQUEST_PATH), destinationParent.fsName) || !new File(MOVER_APP_PATH).execute()) {
+        if (!new Folder(MOVER_APP_PATH).exists || !writeTextFile(new File(MOVER_REQUEST_PATH), requestMode + "\n" + requestPath) || !new File(MOVER_APP_PATH).execute()) {
             alert(getLabel("alert.noHelper", { app: MOVER_APP_PATH }));
-            return false;
+            return null;
         }
-
         /* 結果のファイルができるまで待つ / Wait for the result file */
         var waitedMilliseconds = 0;
         while (!resultFile.exists && waitedMilliseconds < MOVER_TIMEOUT_MS) {
@@ -1555,20 +1580,125 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         var resultText = readTextFile(resultFile);
         if (resultText === null) {
             alert(getLabel("alert.timedOut"));
-            return false;
+            return null;
         }
         resultFile.remove();
+        return resultText.split(/\r\n|\r|\n/);
+    }
 
-        var resultLines = resultText.split("\n");
-        var resultDetail = resultLines.slice(1).join("\n");
-        if (resultLines[0] === "OK") {
-            alert(getLabel(isLinked ? "alert.changed" : "alert.moved", { destination: displayPath(resultDetail) }));
-            return true;
-        }
+    /**
+     * 補助アプリのエラーを alert で知らせる
+     * @param {string[]} resultLines - runSkillsHelper() の戻り値
+     * @returns {void}
+     */
+    function alertHelperError(resultLines) {
         var errorCode = resultLines[0].replace(/^ERROR:/, "");
         var errorReason = LABELS.moveError[errorCode] ? getLabel(LABELS.moveError[errorCode]) : getLabel("moveError.moveFailed");
-        alert(getLabel("alert.failed", { reason: errorReason, detail: displayPath(resultDetail) }));
-        return false;
+        alert(getLabel("alert.failed", { reason: errorReason, detail: displayPath(resultLines.slice(1).join("\n")) }));
+    }
+
+    /**
+     * フォルダーを選ばせ、使う skills フォルダーを返す（名前が skills ならそのもの、そうでなければその中の skills）
+     * @param {string} promptLabel - 選ぶときの案内の LABELS のパス
+     * @returns {Folder|null} skills フォルダー（まだ無いこともある）。選ばなければ null
+     */
+    function chooseSkillsTarget(promptLabel) {
+        var chosenFolder = Folder.selectDialog(getLabel(promptLabel));
+        if (!chosenFolder) return null;
+        if (decodeURI(chosenFolder.name) === "skills") return chosenFolder;
+        return new Folder(chosenFolder.fsName + "/skills");
+    }
+
+    /**
+     * フォルダーにあるスキルの数を「スキル N 個」の形で返す
+     * @param {Folder} targetFolder - skills フォルダー
+     * @returns {string} 表示用の文字列（フォルダーが無ければ「新しく作ります」）
+     */
+    function skillCountText(targetFolder) {
+        if (!targetFolder.exists) return getLabel("status.newFolder");
+        return getLabel("status.skillCount", { count: loadSkills(targetFolder).length });
+    }
+
+    /**
+     * skills フォルダー（リンクならリンク先）を移す。移動先に skills があればマージする。
+     * どちらも元の場所にシンボリックリンクを作る（向き先を変える）。結果は alert で知らせる
+     * @param {Folder} skillsFolder - スキルのフォルダー（シンボリックリンクでもよい）
+     * @returns {boolean} 移動・マージできたら true
+     */
+    function relocateSkillsFolder(skillsFolder) {
+        var isLinked = skillsFolder.alias;
+        var currentFolder = resolveFolder(skillsFolder) || skillsFolder;
+        if (!new Folder(MOVER_APP_PATH).exists) {
+            alert(getLabel("alert.noHelper", { app: MOVER_APP_PATH }));
+            return false;
+        }
+        var targetFolder = chooseSkillsTarget("dialog.chooseDestination");
+        if (!targetFolder) return false;
+        var resultLines;
+        if (targetFolder.exists) {
+            /* 移動先に skills がある：マージ / The destination already has skills: merge */
+            var mergeMessage = getLabel("alert.confirmMerge", {
+                source: displayPath(currentFolder.fsName),
+                sourceCount: skillCountText(currentFolder),
+                destination: displayPath(targetFolder.fsName),
+                destinationCount: skillCountText(targetFolder)
+            });
+            if (!confirm(mergeMessage, true)) return false;
+            resultLines = runSkillsHelper("merge", targetFolder.fsName);
+            if (!resultLines) return false;
+            if (resultLines[0] !== "OK") {
+                alertHelperError(resultLines);
+                return false;
+            }
+            var mergeCounts = (resultLines[3] || "").split(" ");
+            alert(getLabel("alert.merged", {
+                destination: displayPath(resultLines[1]),
+                backup: displayPath(resultLines[2] || ""),
+                added: mergeCounts[0] || 0,
+                replaced: mergeCounts[1] || 0,
+                kept: mergeCounts[2] || 0,
+                same: mergeCounts[3] || 0
+            }));
+            return true;
+        }
+        var confirmLabel = isLinked ? "alert.confirmChange" : "alert.confirmMove";
+        if (!confirm(getLabel(confirmLabel, { source: displayPath(currentFolder.fsName), destination: displayPath(targetFolder.fsName) }), true)) return false;
+        resultLines = runSkillsHelper("move", targetFolder.parent.fsName);
+        if (!resultLines) return false;
+        if (resultLines[0] !== "OK") {
+            alertHelperError(resultLines);
+            return false;
+        }
+        alert(getLabel(isLinked ? "alert.changed" : "alert.moved", { destination: displayPath(resultLines[1]) }));
+        return true;
+    }
+
+    /**
+     * skills フォルダーが無い（リンク切れも含む）とき、選んだ skills フォルダーを指すシンボリックリンクだけを作る
+     * @param {Folder} skillsFolder - スキルのフォルダー（の場所）
+     * @returns {boolean} リンクを作れたら true
+     */
+    function linkSkillsFolder(skillsFolder) {
+        if (!new Folder(MOVER_APP_PATH).exists) {
+            alert(getLabel("alert.noHelper", { app: MOVER_APP_PATH }));
+            return false;
+        }
+        var targetFolder = chooseSkillsTarget("dialog.chooseLinkTarget");
+        if (!targetFolder) return false;
+        var linkMessage = getLabel("alert.confirmLink", {
+            source: displayPath(skillsFolder.fsName),
+            destination: displayPath(targetFolder.fsName),
+            destinationCount: skillCountText(targetFolder)
+        });
+        if (!confirm(linkMessage)) return false;
+        var resultLines = runSkillsHelper("link", targetFolder.fsName);
+        if (!resultLines) return false;
+        if (resultLines[0] !== "OK") {
+            alertHelperError(resultLines);
+            return false;
+        }
+        alert(getLabel("alert.linked", { destination: displayPath(resultLines[1]) }));
+        return true;
     }
 
     // =========================================
@@ -1576,12 +1706,18 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     // =========================================
 
     /**
-     * スキルの一覧のダイアログを表示する。フォルダーを移動したら閉じる
-     * @param {Folder} skillsFolder - スキルのフォルダー
-     * @param {Object[]} skills - loadSkills() の戻り値
-     * @returns {void}
+     * スキルの一覧のダイアログを表示する
+     * @param {Folder} skillsFolder - スキルのフォルダー（の場所。無いこともある）
+     * @returns {boolean} 移動・マージ・リンクをして、表示し直すときは true
      */
-    function showSkillsDialog(skillsFolder, skills) {
+    function showSkillsDialog(skillsFolder) {
+        var isLinked = skillsFolder.alias;
+        var realSkillsFolder = resolveFolder(skillsFolder);
+        /* skills が無い・リンク切れ / skills is missing or a broken link */
+        var isMissing = !realSkillsFolder;
+        var skills = isMissing ? [] : loadSkills(skillsFolder);
+        var needsReload = false;
+
         var skillsDialog = new Window("dialog", getLabel("dialog.title"));
         setupWindow(skillsDialog);
 
@@ -1602,21 +1738,32 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         }
 
         /* フォルダーの場所（移動済みならリンク先） / Folder location (the link target once moved) */
-        var isLinked = skillsFolder.alias;
-        var realSkillsFolder = resolveFolder(skillsFolder);
-        var locationPath = displayPath(realSkillsFolder ? realSkillsFolder.fsName : skillsFolder.fsName);
+        var locationValue;
+        var locationFullPath;
+        if (isMissing && isLinked) {
+            locationFullPath = skillsFolder.resolve() ? skillsFolder.resolve().fsName : skillsFolder.fsName;
+            locationValue = getLabel("status.brokenLink", { path: displayPath(locationFullPath) });
+        } else if (isMissing) {
+            locationFullPath = skillsFolder.fsName;
+            locationValue = getLabel("status.missing");
+        } else {
+            locationFullPath = realSkillsFolder.fsName;
+            locationValue = isLinked ? getLabel("status.linked", { path: displayPath(locationFullPath) }) : displayPath(locationFullPath);
+        }
         var locationRow = skillsPanel.add("group");
         setupRow(locationRow, ["fill", "center"]);
-        var locationText = locationRow.add("statictext", undefined, labelValueText("fieldLabel.location", isLinked ? getLabel("status.linked", { path: locationPath }) : locationPath), { truncate: "middle" });
+        var locationText = locationRow.add("statictext", undefined, labelValueText("fieldLabel.location", locationValue), { truncate: "middle" });
         locationText.alignment = ["fill", "center"];
         /* 長いパスでダイアログを広げない（fill で余りまで伸ばす） / Keep long paths from widening the dialog; fill stretches it */
         locationText.preferredSize.width = LOCATION_MIN_WIDTH;
         /* 途中を省略したパスの全体はツールチップで見せる / Show the whole path in the tooltip */
-        locationText.helpTip = realSkillsFolder ? realSkillsFolder.fsName : skillsFolder.fsName;
-        var btnChangeLocation = locationRow.add("button", undefined, getLabel("button.changeLocation"));
+        locationText.helpTip = locationFullPath;
+        /* 無いときは［リンクを作成...］、リンクのときは［変更...］ / Create Link... when missing, Change... when linked */
+        var btnChangeLocation = locationRow.add("button", undefined, getLabel(isMissing ? "button.createLink" : "button.changeLocation"));
         btnChangeLocation.alignment = ["right", "center"];
-        btnChangeLocation.helpTip = getLabel(isLinked ? "tooltip.changeLocation" : "tooltip.notLinked");
-        btnChangeLocation.enabled = isLinked;
+        if (isMissing) btnChangeLocation.helpTip = getLabel("tooltip.createLink");
+        else btnChangeLocation.helpTip = getLabel(isLinked ? "tooltip.changeLocation" : "tooltip.notLinked");
+        btnChangeLocation.enabled = isMissing || isLinked;
 
         /* 選択したスキルのバージョンと説明 / Version and description of the selected skill */
         var detailsPanel = skillsDialog.add("panel", undefined, getLabel("panel.details"));
@@ -1636,7 +1783,8 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             var selectedSkill = selectedItem ? skills[selectedItem.index] : null;
             if (!selectedSkill) {
                 versionText.text = labelValueText("fieldLabel.version", "");
-                descriptionText.text = (skills.length === 0) ? getLabel("status.noSkills") : "";
+                if (isMissing) descriptionText.text = getLabel("status.noFolder");
+                else descriptionText.text = (skills.length === 0) ? getLabel("status.noSkills") : "";
                 return;
             }
             var versionValue = selectedSkill.hasSkillFile ? selectedSkill.version : getLabel("status.noSkillFile");
@@ -1649,19 +1797,25 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         var buttonRow = addButtonRow(skillsDialog);
         var btnOpenFolder = buttonRow.leftGroup.add("button", undefined, getLabel("button.openFolder"));
         btnOpenFolder.helpTip = getLabel("tooltip.openFolder");
+        btnOpenFolder.enabled = !isMissing;
         var btnMoveFolder = buttonRow.rightGroup.add("button", undefined, getLabel("button.moveFolder"));
-        btnMoveFolder.helpTip = getLabel(isLinked ? "tooltip.alreadyLinked" : "tooltip.moveFolder");
-        btnMoveFolder.enabled = !isLinked;
+        if (isMissing) btnMoveFolder.helpTip = getLabel("tooltip.noFolderToMove");
+        else btnMoveFolder.helpTip = getLabel(isLinked ? "tooltip.alreadyLinked" : "tooltip.moveFolder");
+        btnMoveFolder.enabled = !isLinked && !isMissing;
         btnOpenFolder.onClick = function () {
             /* Path Finder（起動中のとき）か Finder で開く / Open in Path Finder (when running) or Finder */
-            var openTarget = resolveFolder(skillsFolder) || skillsFolder;
-            if (!openInFileViewer(openTarget)) openTarget.execute();
+            if (!openInFileViewer(realSkillsFolder)) realSkillsFolder.execute();
         };
         btnMoveFolder.onClick = function () {
-            if (moveSkillsFolder(skillsFolder)) skillsDialog.close(1);
+            if (!relocateSkillsFolder(skillsFolder)) return;
+            needsReload = true;
+            skillsDialog.close(1);
         };
         btnChangeLocation.onClick = function () {
-            if (moveSkillsFolder(skillsFolder)) skillsDialog.close(1);
+            var isDone = isMissing ? linkSkillsFolder(skillsFolder) : relocateSkillsFolder(skillsFolder);
+            if (!isDone) return;
+            needsReload = true;
+            skillsDialog.close(1);
         };
         alignRightOnlyButtonRow(buttonRow);
 
@@ -1671,6 +1825,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         addVersionFooter(skillsDialog);
         prepareDialogWindow(skillsDialog, SCRIPT_NAME);
         skillsDialog.show();
+        return needsReload;
     }
 
     // =========================================
@@ -1678,16 +1833,13 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     // =========================================
 
     /**
-     * スキルのフォルダーを読み、一覧のダイアログを表示する
+     * スキルのフォルダーを読み、一覧のダイアログを表示する。移動・マージ・リンクのあとは読み直して表示し直す
      * @returns {void}
      */
     function main() {
-        var skillsFolder = new Folder(SKILLS_FOLDER_PATH);
-        if (!skillsFolder.exists) {
-            alert(getLabel("alert.noFolder", { path: skillsFolder.fsName }));
-            return;
+        while (showSkillsDialog(new Folder(SKILLS_FOLDER_PATH))) {
+            /* 表示し直す / Show again with the new state */
         }
-        showSkillsDialog(skillsFolder, loadSkills(skillsFolder));
     }
 
     main();

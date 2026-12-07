@@ -2,6 +2,10 @@
 
 ## 20261207
 
+### 機能追加
+
+- [AIアシスタントのスキルの一覧と保存場所の変更](readme-ja/AiSkillManager.md) v1.1.0：移動先に skills フォルダーがあるときは2つをマージ（無いスキルは写す・同じ名前は新しい方を残す・今の skills は丸ごとバックアップ）。~/Library/Preferences/Adobe Illustrator/skills が無い（リンク切れも含む）ときは［リンクを作成...］で、Dropbox などの skills を指すシンボリックリンクだけを作る。補助アプリの結果の改行が CR になっていて、移動できても「できませんでした」と出ていたのを修正（補助アプリ AiSkillsFolderMover.app も作り直しが必要）
+
 ### 新しいスクリプトを追加
 
 - [AIアシスタントのスキルの一覧と保存場所の変更](readme-ja/AiSkillManager.md)（v1.0.0）：Illustrator の AI アシスタントに保存したスキル（~/Library/Preferences/Adobe Illustrator/skills）を、バージョンと説明つきで一覧表示する。skills フォルダーを Dropbox などへ移し、元の場所にシンボリックリンクを作る・場所を変えることもできる（補助アプリ AiSkillsFolderMover.app を使う）

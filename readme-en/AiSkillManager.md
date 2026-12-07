@@ -24,7 +24,13 @@ Each skill is saved as its own folder here:
 - Open Skills Folder: opens the skills folder (its link target once moved) in Path Finder when it is running, otherwise in Finder
 - Move Folder...: moves the skills folder into a folder you choose and leaves a symbolic link in its place
 - Change...: once moved, moves the linked skills folder somewhere else and points the symbolic link to it
-- Location shows where the skills folder is ("(symbolic link)" once moved). Hover over it to see the whole path when it is shortened
+- Merge: when the destination (Move Folder... / Change...) already has a skills folder, the two are merged and the link points there
+  - Skills missing there are copied
+  - For the same name with different contents, the one with newer files is kept (the replaced one goes to the backup)
+  - The current skills folder is moved whole to skills-merge-backup-<time>/source next to it (nothing is deleted)
+- Create Link...: when ~/Library/Preferences/Adobe Illustrator/skills is missing (or a broken link), choose a skills folder in Dropbox or elsewhere and only a symbolic link is made (nothing is moved). Use it on a second Mac to share the skills the first Mac put in Dropbox
+- Location shows where the skills folder is ("(symbolic link)" once moved, "Not found" when missing, "Broken link" when the link target is gone). Hover over it to see the whole path when it is shortened
+- After moving, merging or linking, the list is read again and shown
 
 ### Usage
 
@@ -35,9 +41,15 @@ Each skill is saved as its own folder here:
 To move the skills folder:
 
 1. Click Move Folder... (or Change... to the right of Location once it has been moved)
-2. Choose the destination folder (skills is created inside it)
-3. Check the source and destination, then click Yes
-4. You are told when it is done, and the dialog closes
+2. Choose the destination. Choosing a folder named skills uses it as is; any other folder uses the skills inside it
+3. Check the source and destination, then click Yes (when the destination already has skills, you are asked to merge)
+4. You are told when it is done, and the list is shown again
+
+To use a skills folder in Dropbox on a Mac without one:
+
+1. Click Create Link... to the right of Location
+2. Choose the skills folder (or the folder that holds it). It is created when missing
+3. Check and click Yes. Only the symbolic link is made, and the list is shown again
 
 ### Notes
 
@@ -48,11 +60,12 @@ osacompile -o /Applications/AiSkillsFolderMover.app helpers/AiSkillsFolderMover.
 ```
 
 - The helper can only move the skills folder (and its link target).
-- Nothing is changed when the destination already has an item named skills, when you choose a folder inside the skills folder, or when the link target is missing.
+- Nothing is changed when you choose a folder inside (or around) the skills folder or the current skills folder itself, or when you use Create Link... while a skills folder exists.
 - If the symbolic link cannot be made, the folder is moved back.
 - Close any skill you are editing in the AI Assistant before moving the folder.
 - Point other Macs to the same Dropbox folder to share your skills.
 
 ### Update History
 
+- v1.1.0 (2026-12-07) Added merging when the destination already has skills, and Create Link... when skills is missing (or a broken link). The list is shown again after moving. Fixed the result of the helper not being read, which reported a failure even when the move had worked (rebuild the helper app too)
 - v1.0.0 (2026-12-07) First release
