@@ -6,7 +6,8 @@ app.preferences.setBooleanPreference('ShowExternalJSXWarning', false);
 SCRIPTMETA-BEGIN
 Script-ID=com.swwwitch.illustrator.AiSkillManager
 Meta-Default-language=ja
-Name=AIアシスタントのスキルを一覧で確認
+Name=AIアシスタントのスキルの一覧と保存場所の変更
+Name[en]=List AI Assistant skills and change where they are stored
 Author=Masahiro Takano (@swwwitch)
 Target-App=Illustrator
 Version=1.0.0
@@ -14,6 +15,8 @@ Release-Date=2026-12-07
 Tags=misc,その他
 X-com.swwwitch-Script-Name=AiSkillManager
 X-com.swwwitch-Updated=2026-12-07
+X-com.swwwitch-README-JA=https://github.com/swwwitch/illustrator-scripts/blob/master/readme-ja/AiSkillManager.md
+X-com.swwwitch-README-EN=https://github.com/swwwitch/illustrator-scripts/blob/master/readme-en/AiSkillManager.md
 X-com.swwwitch-Source-URL=https://github.com/swwwitch/illustrator-scripts/blob/master/jsx/misc/AiSkillManager.jsx
 Description-BEGIN
 [ja]
@@ -76,9 +79,11 @@ var SCRIPT_META = readScriptMeta();
    A copy of SCRIPTMETA written by helpers/sync-scriptmeta.py; do not edit by hand */
 var SCRIPT_META_COPY = {
     "Version": "1.0.0",
-    "Name": "AIアシスタントのスキルを一覧で確認",
+    "Name": "AIアシスタントのスキルの一覧と保存場所の変更",
     "X-com.swwwitch-Script-Name": "AiSkillManager",
     "X-com.swwwitch-Updated": "2026-12-07",
+    "X-com.swwwitch-README-JA": "https://github.com/swwwitch/illustrator-scripts/blob/master/readme-ja/AiSkillManager.md",
+    "X-com.swwwitch-README-EN": "https://github.com/swwwitch/illustrator-scripts/blob/master/readme-en/AiSkillManager.md",
     "X-com.swwwitch-Source-URL": "https://github.com/swwwitch/illustrator-scripts/blob/master/jsx/misc/AiSkillManager.jsx"
 };
 
