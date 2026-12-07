@@ -4,7 +4,7 @@ app.preferences.setBooleanPreference('ShowExternalJSXWarning', false);
 
 /*
 SCRIPTMETA-BEGIN
-Script-ID=com.swwwitch.illustrator.AdjustFontSizeOrStroke
+Script-ID=com.swwwitch.illustrator.AdjustFontSizeOrStrokePlus10
 Meta-Default-language=ja
 Name=テキストは文字サイズ、それ以外は線幅を一定量ずつ増減
 Name[en]=Step the font size of text, or the stroke weight of other objects
@@ -13,7 +13,7 @@ Target-App=Illustrator
 Version=1.0.3
 Release-Date=2026-11-01
 Tags=text,テキスト
-X-com.swwwitch-Script-Name=AdjustFontSizeOrStroke
+X-com.swwwitch-Script-Name=AdjustFontSizeOrStroke+10
 X-com.swwwitch-Updated=2026-11-02
 X-com.swwwitch-README-JA=https://github.com/swwwitch/illustrator-scripts/blob/master/readme-ja/AdjustFontSizeOrStroke.md
 X-com.swwwitch-README-EN=https://github.com/swwwitch/illustrator-scripts/blob/master/readme-en/AdjustFontSizeOrStroke.md
@@ -73,7 +73,7 @@ var SCRIPT_META = readScriptMeta();
 var SCRIPT_META_COPY = {
     "Version": "1.0.3",
     "Name": "テキストは文字サイズ、それ以外は線幅を一定量ずつ増減",
-    "X-com.swwwitch-Script-Name": "AdjustFontSizeOrStroke",
+    "X-com.swwwitch-Script-Name": "AdjustFontSizeOrStroke+10",
     "X-com.swwwitch-Updated": "2026-11-02",
     "X-com.swwwitch-README-JA": "https://github.com/swwwitch/illustrator-scripts/blob/master/readme-ja/AdjustFontSizeOrStroke.md",
     "X-com.swwwitch-README-EN": "https://github.com/swwwitch/illustrator-scripts/blob/master/readme-en/AdjustFontSizeOrStroke.md",

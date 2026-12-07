@@ -3310,7 +3310,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
                     for (i = p.length - 1; i > 0; i--) p[i].remove();
 
                     for (i = 0; i < pnts.length; i++) {
-                        pt = i > 0 ? p.add() : p[0];
+                        var pt = i > 0 ? p.add() : p[0];
                         with (pt) {
                             anchor = pnts[i][0];
                             rightDirection = pnts[i][1];

@@ -3462,6 +3462,10 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         var columns = [];
         var calcItems = [];
 
+        /* ダイアログの値（buildCalcColumnsAndParams() が入れ、generateMain() が読む）/ dialog values, set by buildCalcColumnsAndParams() and read by generateMain() */
+        var isZebra, isFillJoinRow, isFillHeaderOnly, isHeaderRow;
+        var hGutterVal, hGutterPt, vRuleMode, doFill, doRule, fillMode, KEEP_GAP_PT;
+
         addVersionFooter(dlg); /* 左下にスクリプト名とバージョン / script name and version at the bottom left */
         prepareDialogWindow(dlg, SCRIPT_NAME);
         if (dlg.show() !== 1) return;

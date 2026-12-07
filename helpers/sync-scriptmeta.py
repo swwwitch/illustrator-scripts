@@ -86,6 +86,9 @@ ID_OVERRIDES = {
     "AutoApplySwatches": "ApplySwatchesToSelection",
     "TileInsideShape": "PatternFill",
     "AiDistributeColors": "AiApplySwatchesToSelection",
+    "AdjustFontSizeOrStroke+10": "AdjustFontSizeOrStrokePlus10",  # 2026-12-07 増減違いの Script-ID の重複を解消
+    "AdjustFontSizeOrStroke-1": "AdjustFontSizeOrStrokeMinus1",
+    "AdjustFontSizeOrStroke-10": "AdjustFontSizeOrStrokeMinus10",
 }
 
 # jsx/ 直下のフォルダー → Tags（英語・日本語）/ top folder under jsx/ -> Tags
