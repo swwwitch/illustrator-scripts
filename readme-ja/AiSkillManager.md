@@ -59,6 +59,8 @@ skills フォルダーが無い Mac で、Dropbox などの skills を使うと�
 osacompile -o /Applications/AiSkillsFolderMover.app helpers/AiSkillsFolderMover.applescript
 ```
 
+  作ったものを zip にした [helpers/AiSkillsFolderMover.app.zip](https://github.com/swwwitch/illustrator-scripts/blob/master/helpers/AiSkillsFolderMover.app.zip) もあります。展開して /Applications に置いてください。ダウンロードしたアプリは初回に開けないことがあるので、Finder で右クリック→［開く］を一度行ってください。
+
 - 補助アプリが動かせるのは skills フォルダー（とそのリンク先）だけです。
 - 次のときは何も変えません：skills フォルダーの中（または外側）を移動先に選んだ／今の skills フォルダーと同じフォルダーを選んだ／［リンクを作成...］で、skills フォルダーがすでにある
 - シンボリックリンクを作れなかったときは、フォルダーを元の場所に戻します。

@@ -59,6 +59,8 @@ To use a skills folder in Dropbox on a Mac without one:
 osacompile -o /Applications/AiSkillsFolderMover.app helpers/AiSkillsFolderMover.applescript
 ```
 
+  A built copy is also available as [helpers/AiSkillsFolderMover.app.zip](https://github.com/swwwitch/illustrator-scripts/blob/master/helpers/AiSkillsFolderMover.app.zip). Unzip it and put it in /Applications. A downloaded app may not open the first time; right-click it in Finder and choose Open once.
+
 - The helper can only move the skills folder (and its link target).
 - Nothing is changed when you choose a folder inside (or around) the skills folder or the current skills folder itself, or when you use Create Link... while a skills folder exists.
 - If the symbolic link cannot be made, the folder is moved back.
