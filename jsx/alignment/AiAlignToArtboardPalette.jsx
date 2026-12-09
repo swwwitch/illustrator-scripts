@@ -10,11 +10,11 @@ Name=ガイドやアートボードのエッジに整列
 Name[en]=Align to guides or artboard edges
 Author=Masahiro Takano (@swwwitch)
 Target-App=Illustrator
-Version=1.5.4
+Version=1.6.0
 Release-Date=2026-08-23
 Tags=alignment,整列
 X-com.swwwitch-Script-Name=AiAlignToArtboardPalette
-X-com.swwwitch-Updated=2026-12-03
+X-com.swwwitch-Updated=2026-12-09
 X-com.swwwitch-README-JA=https://github.com/swwwitch/illustrator-scripts/blob/master/readme-ja/AiAlignToArtboardPalette.md
 X-com.swwwitch-README-EN=https://github.com/swwwitch/illustrator-scripts/blob/master/readme-en/AiAlignToArtboardPalette.md
 X-com.swwwitch-Article-URL=https://note.com/dtp_tranist/n/n42952a7adcb6
@@ -76,10 +76,10 @@ var SCRIPT_META = readScriptMeta();
 /* SCRIPTMETA の写し。helpers/sync-scriptmeta.py が SCRIPTMETA から書く（手で直さない）
    A copy of SCRIPTMETA written by helpers/sync-scriptmeta.py; do not edit by hand */
 var SCRIPT_META_COPY = {
-    "Version": "1.5.4",
+    "Version": "1.6.0",
     "Name": "ガイドやアートボードのエッジに整列",
     "X-com.swwwitch-Script-Name": "AiAlignToArtboardPalette",
-    "X-com.swwwitch-Updated": "2026-12-03",
+    "X-com.swwwitch-Updated": "2026-12-09",
     "X-com.swwwitch-README-JA": "https://github.com/swwwitch/illustrator-scripts/blob/master/readme-ja/AiAlignToArtboardPalette.md",
     "X-com.swwwitch-README-EN": "https://github.com/swwwitch/illustrator-scripts/blob/master/readme-en/AiAlignToArtboardPalette.md",
     "X-com.swwwitch-Article-URL": "https://note.com/dtp_tranist/n/n42952a7adcb6",
@@ -132,6 +132,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         var DEFAULT_LINK_MARGINS         = true;  /* マージンの4値を連動させる / keep the four margins in sync */
         var DEFAULT_ALIGN_TO_BLEED       = true;  /* 裁ち落としに整列 / align to the bleed */
         var DEFAULT_ALIGN_PER_ARTBOARD   = false; /* アートボードごとに整列 / align per artboard */
+        var DEFAULT_ALIGN_TO_SELECTION   = false; /* 選択範囲に整列（ガイド・アートボードを使わない）/ align the objects to each other */
         /* 裁ち落としの量（mm）。パレットには数値欄を置かないので、変えたいときはここを書き換える
            裁ち落としは印刷の値なので、定規の単位に追従させず mm で扱う
            The bleed in millimetres; the palette has no field for it, so change it here.
@@ -2078,6 +2079,10 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
                     ja: "選択したオブジェクトを、それぞれが乗っているアートボードに整列（OFFのときは1つのアートボードにまとめて整列）。ガイドもすべてのアートボードに描く",
                     en: "Align each object to the artboard it sits on (off: everything goes to a single artboard). Guides are drawn on every artboard too"
                 },
+                alignToSelection: {
+                    ja: "ガイド・アートボード・マージンを使わず、選択したオブジェクト同士で整列する（選択全体の端・中央にそろえる）",
+                    en: "Align the selected objects to each other, ignoring guides, the artboard and the margin (to the edges or centre of the whole selection)"
+                },
                 moveToEdge: {
                     ja: "その方向のガイド → アートボードのエッジ → 裁ち落とし の順に寄せる（↑↓←→キーでも実行）",
                     en: "Step to the guide in that direction, then the artboard edge, then the bleed (the arrow keys do the same)"
@@ -2164,6 +2169,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
                 glyphBounds:   { ja: "字形の境界に整列", en: "Align to Glyph Bounds" },
                 alignToBleed:  { ja: "裁ち落としに整列", en: "Align to Bleed" },
                 perArtboard:   { ja: "アートボードごと", en: "Per Artboard" },
+                alignToSelection: { ja: "選択範囲に整列", en: "Align to Selection" },
                 changeJustification: { ja: "行揃えを変更", en: "Change Justification" },
                 opticalAdjust:       { ja: "見た目の調整", en: "Optical Adjustment" }
             },
@@ -2176,6 +2182,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
                 noDocument:     { ja: "ドキュメントが開かれていません。", en: "No document is open." },
                 noSelection:    { ja: "オブジェクトが選択されていません。", en: "No object is selected." },
                 multipleLayers: { ja: "レイヤーをまたぐ選択は整列できません。", en: "Cannot align a selection spanning layers." },
+                needTwoObjects: { ja: "2つ以上のオブジェクトを選択してください。", en: "Select two or more objects." },
                 /* 状況表示は STATUS_WIDTH で切り詰められるため、全角20字ほどに収める
                    （切れても helpTip で全文を読める）
                    Keep it within the fixed status width; the full text is still available as a helpTip */
@@ -3603,6 +3610,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         var extensionIsDefault = false;
         var alignToBleedCheckbox = null;
         var alignPerArtboardCheckbox = null;
+        var alignToSelectionCheckbox = null;
         var showGuideCheckbox = null;
         /* 分割ガイドの切り替えラジオと分割数の入力欄（どちらも軸・モードの名前をキーにする）
            The division mode radios and count fields, keyed by mode and axis */
@@ -3706,6 +3714,9 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         /* ［裁ち落としに整列］を切り替えるキー / The key that toggles Align to Bleed */
         var BLEED_TOGGLE_KEY = "B";
 
+        /* ［選択範囲に整列］を切り替えるキー / The key that toggles Align to Selection */
+        var SELECTION_TOGGLE_KEY = "S";
+
         /* 矢印キーで実行する方向ボタン（斜めはキーが無いので4方向だけ）
            The arrow keys that fire a move button; the diagonals have no key of their own */
         var MOVE_DIRECTION_BY_KEY_NAME = { Up: "up", Left: "left", Right: "right", Down: "down" };
@@ -3800,6 +3811,9 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         function bindPaletteShortcuts(alignPalette) {
             var shortcutMap = {
                 "Escape": { target: function() { alignPalette.close(); }, inFields: true }
+            };
+            shortcutMap[SELECTION_TOGGLE_KEY] = function() {
+                return (alignToSelectionCheckbox !== null) ? alignToSelectionCheckbox : false;
             };
             shortcutMap[BLEED_TOGGLE_KEY] = function() {
                 /* 無いときは文字をそのまま通す / Pass the key through when there is no checkbox */
@@ -4370,7 +4384,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
 
         /**
          * 前回のパレット設定を常駐エンジンから読み出す（控えが無ければ既定値）
-         * @returns {object} { showGuide, usesDefaultMargins, margins, divideMode, divideValues, usesDefaultExtension, artboardEdge, linkMargins, alignToBleed, perArtboard }
+         * @returns {object} { showGuide, usesDefaultMargins, margins, divideMode, divideValues, usesDefaultExtension, artboardEdge, linkMargins, alignToBleed, perArtboard, alignToSelection }
          */
         function loadPaletteSettings() {
             /* 項目ごとの確認は下で行うため、既定値は {}（中身を問わず受け取る）/ Each field is checked below, so the default is {} (accepts any content) */
@@ -4390,7 +4404,8 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
                     artboardEdge: DEFAULT_ARTBOARD_EDGE,
                     linkMargins:  DEFAULT_LINK_MARGINS,
                     alignToBleed: DEFAULT_ALIGN_TO_BLEED,
-                    perArtboard:  DEFAULT_ALIGN_PER_ARTBOARD
+                    perArtboard:  DEFAULT_ALIGN_PER_ARTBOARD,
+                    alignToSelection: DEFAULT_ALIGN_TO_SELECTION
                 };
             }
             return {
@@ -4403,7 +4418,8 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
                 artboardEdge: storedSettings.artboardEdge === true,
                 linkMargins:  (storedSettings.linkMargins != null) ? (storedSettings.linkMargins === true) : DEFAULT_LINK_MARGINS,
                 alignToBleed: (storedSettings.alignToBleed != null) ? (storedSettings.alignToBleed === true) : DEFAULT_ALIGN_TO_BLEED,
-                perArtboard:  storedSettings.perArtboard === true
+                perArtboard:  storedSettings.perArtboard === true,
+                alignToSelection: (storedSettings.alignToSelection != null) ? (storedSettings.alignToSelection === true) : DEFAULT_ALIGN_TO_SELECTION
             };
         }
 
@@ -4475,7 +4491,8 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
                 artboardEdge: readArtboardEdge(),
                 linkMargins:  linkMarginsToggle !== null && linkMarginsToggle.value === true,
                 alignToBleed: alignToBleedCheckbox !== null && alignToBleedCheckbox.value === true,
-                perArtboard:  alignPerArtboardCheckbox !== null && alignPerArtboardCheckbox.value === true
+                perArtboard:  alignPerArtboardCheckbox !== null && alignPerArtboardCheckbox.value === true,
+                alignToSelection: readAlignToSelection()
             });
         }
 
@@ -4489,6 +4506,15 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
 
             var optionsPanel = parentRow.add("panel", undefined, getLabel("panel.options"));
             setupPanel(optionsPanel, OPTION_SPACING);
+
+            /* ほかのオプションの効き方が変わるモードなので先頭に置く / A mode that changes what the others do, so it comes first */
+            alignToSelectionCheckbox = optionsPanel.add("checkbox", undefined, getLabel("checkbox.alignToSelection"));
+            alignToSelectionCheckbox.helpTip = getLabel("tooltip.alignToSelection") + keyHint(SELECTION_TOGGLE_KEY);
+            alignToSelectionCheckbox.value = paletteSettings.alignToSelection;
+            alignToSelectionCheckbox.onClick = function() {
+                syncAlignModeOptions();
+                savePaletteSettings();
+            };
 
             /* ここでは控えの値を置くだけで、実際の初期値は loadBoundsPreferences() が入れ直す
                （常駐パレットの app は当てにならないため、環境設定はメインエンジンへ問い合わせる）
@@ -4526,6 +4552,32 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
                 /* ガイドを描く範囲（作業中のアートボードだけ／すべて）が変わるので描き直す */
                 if (hasGuideToDraw()) { runExclusive(refreshMarginGuide); }
             };
+            syncAlignModeOptions();
+        }
+
+        /**
+         * ［選択範囲に整列］が入っているかを返す
+         * @returns {boolean} 入っていれば true
+         */
+        function readAlignToSelection() {
+            return alignToSelectionCheckbox !== null && alignToSelectionCheckbox.value === true;
+        }
+
+        /**
+         * 選択の種類・アートボード数と［選択範囲に整列］に合わせて、オプションのディムを切り替える
+         * 選択範囲に整列するあいだは、アートボードを使う［裁ち落としに整列］［アートボードごと］と、1つのテキストにだけ効く［行揃えを変更］をディムにする
+         * まだ選択を取り直せていない（lastPaletteState が null）ときは、選択に依るディムをかけない
+         * @returns {void}
+         */
+        function syncAlignModeOptions() {
+            var isSelectionMode = readAlignToSelection();
+            var isTextSelection = (lastPaletteState === null) || (lastPaletteState.selectionKind === "TEXT");
+            var hasArtboards = (lastPaletteState === null) || (lastPaletteState.artboardCount > 1);
+            if (changeJustificationCheckbox !== null) { changeJustificationCheckbox.enabled = isTextSelection && !isSelectionMode; }
+            if (opticalAdjustCheckbox !== null) { opticalAdjustCheckbox.enabled = isTextSelection; }
+            if (alignToBleedCheckbox !== null) { alignToBleedCheckbox.enabled = !isSelectionMode; }
+            /* アートボードが1つしかないなら束ね分ける先が無いので、［アートボードごと］はディムにする */
+            if (alignPerArtboardCheckbox !== null) { alignPerArtboardCheckbox.enabled = hasArtboards && !isSelectionMode; }
         }
 
         /**
@@ -5020,6 +5072,68 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             if (side === "right") { return edgeValue > referenceEdge + epsilon; }
             if (side === "top") { return edgeValue > referenceEdge + epsilon; }
             return edgeValue < referenceEdge - epsilon;
+        }
+
+        function btAlignWithinSelection(workerOptions) {
+            var doc, selectedItems, opticalKernings, itemBounds, unionBounds, failure, deltaX, deltaY, i;
+            if (app.documents.length === 0) { return "NODOC"; }
+            doc = app.activeDocument;
+            selectedItems = btResolveSelection(doc);
+            if (selectedItems === null) { return "NOSEL"; }
+            if (selectedItems.length < 2) { return "NEEDTWO"; }
+            opticalKernings = [];
+            failure = null;
+            try {
+                /* 字面が変わるので、測る前に入れる（OFF のときは前に入れた調整を消す）*/
+                if (workerOptions.adjustKerning === true) {
+                    if (workerOptions.opticalAdjust === true) {
+                        opticalKernings = btApplyOpticalKerning(selectedItems, workerOptions.opticalStrength);
+                    } else {
+                        opticalKernings = btResetLineStartKerning(selectedItems);
+                    }
+                }
+                /* オブジェクトごとに測り、全体を囲む境界を基準にする。グループ化せず、1つずつ動かす */
+                itemBounds = [];
+                unionBounds = null;
+                for (i = 0; i < selectedItems.length; i++) {
+                    itemBounds.push(btUnionBounds([selectedItems[i]], workerOptions.previewBounds === true, workerOptions.glyphBounds === true));
+                    if (itemBounds[i] === null) { continue; }
+                    if (unionBounds === null) {
+                        unionBounds = [itemBounds[i][0], itemBounds[i][1], itemBounds[i][2], itemBounds[i][3]];
+                    } else {
+                        unionBounds = [Math.min(unionBounds[0], itemBounds[i][0]), Math.max(unionBounds[1], itemBounds[i][1]),
+                            Math.max(unionBounds[2], itemBounds[i][2]), Math.min(unionBounds[3], itemBounds[i][3])];
+                    }
+                }
+                if (unionBounds === null) {
+                    failure = "NOBOUNDS";
+                } else {
+                    for (i = 0; i < selectedItems.length; i++) {
+                        if (itemBounds[i] === null) { continue; }
+                        deltaX = btSelectionAlignDelta(itemBounds[i], unionBounds, workerOptions.modeX, 0, 2);
+                        deltaY = btSelectionAlignDelta(itemBounds[i], unionBounds, workerOptions.modeY, 1, 3);
+                        if (Math.abs(deltaX) < workerOptions.minDeltaPt) { deltaX = 0; }
+                        if (Math.abs(deltaY) < workerOptions.minDeltaPt) { deltaY = 0; }
+                        if (deltaX !== 0 || deltaY !== 0) { selectedItems[i].translate(deltaX, deltaY); }
+                    }
+                }
+            } catch (alignError) {
+                failure = "ERR:" + alignError;
+            }
+            if (failure !== null) {
+                btRestoreOpticalKerning(opticalKernings);
+                return failure;
+            }
+            return "OK";
+        }
+
+        function btSelectionAlignDelta(itemBounds, unionBounds, alignMode, startIndex, endIndex) {
+            if (alignMode === "start") { return unionBounds[startIndex] - itemBounds[startIndex]; }
+            if (alignMode === "end") { return unionBounds[endIndex] - itemBounds[endIndex]; }
+            if (alignMode === "center") {
+                return (unionBounds[startIndex] + unionBounds[endIndex]) / 2 - (itemBounds[startIndex] + itemBounds[endIndex]) / 2;
+            }
+            return 0;
         }
 
         function btUpdateMarginGuide(workerOptions) {
@@ -5806,7 +5920,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             btAlignSelection, btResolveSelection, btSelectItems, btRunPerArtboard, btAlignItems,
             btGroupItemsByArtboard, btCopyOptions, btApplyJustification, btFinishAlign,
             btMoveItems, btAlignMovedSelection, btRunAlignCommands, btProbeAlignTarget, btSameBounds,
-            btMoveToEdgeOrGuide, btRestoreJustification, btEdgeDelta, btOutsetValue, btEdgeValue, btOppositeSide, btFindGuideSnapValue, btGuideEdgeValues, btIsInsideArtboard, btIsAhead,
+            btMoveToEdgeOrGuide, btRestoreJustification, btAlignWithinSelection, btSelectionAlignDelta, btEdgeDelta, btOutsetValue, btEdgeValue, btOppositeSide, btFindGuideSnapValue, btGuideEdgeValues, btIsInsideArtboard, btIsAhead,
             btUpdateMarginGuide, btDrawMarginGuide, btMarginArea, btAddGuideRectangle, btAddGuideLines,
             btDivideLines, btPushRowLines, btPushColumnLines, btPushArtboardEdgeLines, btMakeGuide,
             btHasMargin, btGetGuideLayer, btUnlockLayer, btRestoreLayer, btRemoveGuidesByName, btIsCenterOnArtboards,
@@ -5842,7 +5956,8 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             NODOC:      "noDocument",
             NOSEL:      "noSelection",
             MULTILAYER: "multipleLayers",
-            NOTARGET:   "alignTarget"
+            NOTARGET:   "alignTarget",
+            NEEDTWO:    "needTwoObjects"
         };
 
         /**
@@ -6376,6 +6491,9 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         /* 直前の選択（種類＋個数）。変わったら前回の実行結果の表示を消す
            The previous selection (kind and count); a change clears the last result from the status line */
         var lastSelectionSignature = null;
+        /* 直前に取り直した選択の種類とアートボード数（まだ取れていなければ null）
+           The selection kind and artboard count from the last refresh, or null before the first one */
+        var lastPaletteState = null;
 
         /**
          * 選択の種類・定規の単位・選択数・アートボード数をメインエンジンに問い合わせ、ディムと長さの入力欄の単位を更新する
@@ -6393,16 +6511,8 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
                    Leave the palette as it is when there is no usable answer */
                 if (workerResult === null || workerResult.indexOf("ERR:") === 0) { return; }
                 var stateParts = workerResult.split("|");
-                if (changeJustificationCheckbox !== null) {
-                    changeJustificationCheckbox.enabled = (stateParts[0] === "TEXT");
-                }
-                if (opticalAdjustCheckbox !== null) {
-                    opticalAdjustCheckbox.enabled = (stateParts[0] === "TEXT");
-                }
-                /* アートボードが1つしかないなら束ね分ける先が無いので、［アートボードごとに整列］はディムにする */
-                if (alignPerArtboardCheckbox !== null) {
-                    alignPerArtboardCheckbox.enabled = (Number(stateParts[3]) > 1);
-                }
+                lastPaletteState = { selectionKind: stateParts[0], artboardCount: Number(stateParts[3]) };
+                syncAlignModeOptions();
                 currentUnitInfo = getUnitInfoWithDefaults();
                 applyLengthUnitToFields();
                 fillDefaultExtension();
@@ -6431,11 +6541,53 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         }
 
         /**
+         * 寄せる辺を、軸ごとの寄せ先（start＝左・上／end＝右・下）に置き換える
+         * @param {string[]} sides - 寄せる辺
+         * @returns {object} { modeX: string, modeY: string }（その軸に寄せないときは null）
+         */
+        function alignModesForSides(sides) {
+            var sideModes = { modeX: null, modeY: null };
+            for (var i = 0; i < sides.length; i++) {
+                if (sides[i] === "left") { sideModes.modeX = "start"; }
+                if (sides[i] === "right") { sideModes.modeX = "end"; }
+                if (sides[i] === "top") { sideModes.modeY = "start"; }
+                if (sides[i] === "bottom") { sideModes.modeY = "end"; }
+            }
+            return sideModes;
+        }
+
+        /**
+         * 選択したオブジェクト同士の整列をメインエンジンへ委譲する（ガイド・アートボード・マージン・裁ち落としは使わない）
+         * 境界の測り方は［プレビュー境界］［字形の境界に整列］に従い、Option＋クリックの切り替えは無い
+         * @param {string} modeX - 水平方向の寄せ先（"start" / "center" / "end"、寄せないときは null）
+         * @param {string} modeY - 垂直方向の寄せ先（同上）
+         * @param {boolean} adjustsKerning - ［見た目の調整］を効かせるなら true（中央揃えのボタンだけ。方向ボタンと同じく外周では使わない）
+         * @returns {string} ワーカーが返したマーカー（応答がなければ null）
+         */
+        function runSelectionAlign(modeX, modeY, adjustsKerning) {
+            var selectionOptions = {
+                modeX:           modeX,
+                modeY:           modeY,
+                previewBounds:   previewBoundsCheckbox !== null && previewBoundsCheckbox.value === true,
+                glyphBounds:     glyphBoundsCheckbox !== null && glyphBoundsCheckbox.value === true,
+                adjustKerning:   adjustsKerning === true,
+                opticalAdjust:   opticalAdjustCheckbox !== null && opticalAdjustCheckbox.value === true,
+                opticalStrength: OPTICAL_KERNING_STRENGTH,
+                minDeltaPt:      MOVE_MIN_DELTA_PT
+            };
+            return runWorker("btAlignWithinSelection(" + selectionOptions.toSource() + ");");
+        }
+
+        /**
          * 整列をメインエンジンへ委譲する
          * @param {object} buttonDef - 整列ボタンの定義
          * @returns {string} ワーカーが返したマーカー（応答がなければ null）
          */
         function runAlign(buttonDef) {
+            if (readAlignToSelection()) {
+                var alignSpec = readAlignSpec(buttonDef);
+                return runSelectionAlign(alignSpec.modeX, alignSpec.modeY, true);
+            }
             var alignOptions = buildAlignOptions(buttonDef);
             return runWorker("btAlignSelection(" + alignOptions.toSource() + ");");
         }
@@ -6446,6 +6598,10 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
          * @returns {string} ワーカーが返したマーカー（応答がなければ null）
          */
         function runMove(directionKey) {
+            if (readAlignToSelection()) {
+                var sideModes = alignModesForSides(MOVE_SIDES_BY_DIRECTION[directionKey]);
+                return runSelectionAlign(sideModes.modeX, sideModes.modeY, false);
+            }
             var moveOptions = buildMoveOptions(directionKey);
             return runWorker("btMoveToEdgeOrGuide(" + moveOptions.toSource() + ");");
         }
