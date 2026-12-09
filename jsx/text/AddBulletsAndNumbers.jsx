@@ -10,11 +10,11 @@ Name=行頭に箇条書き記号・連番を付ける
 Name[en]=Add Bullets and Numbers to Line Heads
 Author=Masahiro Takano (@swwwitch)
 Target-App=Illustrator
-Version=1.4.16
+Version=1.4.17
 Release-Date=2026-05-30
 Tags=text,テキスト
 X-com.swwwitch-Script-Name=AddBulletsAndNumbers
-X-com.swwwitch-Updated=2026-12-05
+X-com.swwwitch-Updated=2026-12-09
 X-com.swwwitch-README-JA=https://github.com/swwwitch/illustrator-scripts/blob/master/readme-ja/AddBulletsAndNumbers.md
 X-com.swwwitch-README-EN=https://github.com/swwwitch/illustrator-scripts/blob/master/readme-en/AddBulletsAndNumbers.md
 X-com.swwwitch-Article-URL=https://note.com/dtp_tranist/n/nd738e3258989
@@ -74,10 +74,10 @@ var SCRIPT_META = readScriptMeta();
 /* SCRIPTMETA の写し。helpers/sync-scriptmeta.py が SCRIPTMETA から書く（手で直さない）
    A copy of SCRIPTMETA written by helpers/sync-scriptmeta.py; do not edit by hand */
 var SCRIPT_META_COPY = {
-    "Version": "1.4.16",
+    "Version": "1.4.17",
     "Name": "行頭に箇条書き記号・連番を付ける",
     "X-com.swwwitch-Script-Name": "AddBulletsAndNumbers",
-    "X-com.swwwitch-Updated": "2026-12-05",
+    "X-com.swwwitch-Updated": "2026-12-09",
     "X-com.swwwitch-README-JA": "https://github.com/swwwitch/illustrator-scripts/blob/master/readme-ja/AddBulletsAndNumbers.md",
     "X-com.swwwitch-README-EN": "https://github.com/swwwitch/illustrator-scripts/blob/master/readme-en/AddBulletsAndNumbers.md",
     "X-com.swwwitch-Article-URL": "https://note.com/dtp_tranist/n/nd738e3258989",
@@ -171,6 +171,9 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         "Source Han", "源ノ角", "源ノ明",
         "Min2"
     ];
+
+    // フォント一覧（ファミリー別）の控えを常駐エンジンに置くキー / $.global key for the cached font-family list
+    var FONT_FAMILY_CACHE_KEY = "__AddBulletsAndNumbersFontFamilies";
 
     // =========================================
     // レイアウト / Layout
@@ -910,6 +913,8 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
      */
     function redrawSteppersIn(container) {
         if (!container.children) return;
+        /* 表示前は show() のときに描かれるので、木をたどらない / before the window is shown, show() draws them anyway */
+        if (!isControlWindowVisible(container)) return;
         for (var i = 0; i < container.children.length; i++) {
             var child = container.children[i];
             if (child.isStepperButton) redrawStepperGroup(child);
@@ -923,8 +928,20 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
      * @returns {void}
      */
     function redrawStepperGroup(targetGroup) {
+        /* 表示前の hide/show は1回ごとにレイアウトし直して遅い（約0.7秒） / before show, each hide/show relayouts the window and is slow */
+        if (!isControlWindowVisible(targetGroup)) return;
         targetGroup.hide();
         targetGroup.show();
+    }
+
+    /**
+     * コントロールのあるウィンドウが表示中かを返す（表示前の描き直しを省くため）
+     * @param {Object} control - コントロール・グループ・ウィンドウ
+     * @returns {boolean} 表示中なら true（判定できなければ true）
+     */
+    function isControlWindowVisible(control) {
+        var ownerWindow = control.window || control;
+        return ownerWindow.visible !== false;
     }
 
     // ステップボタン（再利用パーツ）ここまで / End of the reusable stepper
@@ -3603,6 +3620,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
      * @returns {void}
      */
     function redrawCustomDrawnControl(control) {
+        if (!isControlWindowVisible(control)) return; /* 表示前は show() のときに描かれる / drawn on show() anyway */
         control.hide();
         control.show();
     }
@@ -5279,10 +5297,18 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         updateEnabledStates();
         updateHangingEnabled();       // ハンギング対応の初期ディム / initial dim state for hanging
 
-        // 初期プレビューは onShow から起動（同期実行だと undo トランザクションが閉じず履歴が残るため）
-        // Kick off the first preview from onShow (a synchronous pre-show preview leaves the undo transaction open → history piles up)
         dialog.onShow = function () {
             refreshLineList();
+        };
+        // 最初のプレビューは、ダイアログボックスが画面に出たあとの onActivate で1回だけ描く
+        // show() の前に描くと undo トランザクションが閉じず履歴が残る。onShow は表示の前に呼ばれ、
+        // 行数が多いとプレビューに1秒以上かかって、そのぶん開くのが遅れる
+        // Draw the first preview once from onActivate, after the dialog is on screen: a preview before show() leaves
+        // the undo transaction open, and onShow runs before the dialog appears (with many lines the preview takes over a second)
+        var initialPreviewDone = false;
+        dialog.onActivate = function () {
+            if (initialPreviewDone) return;
+            initialPreviewDone = true;
             updatePreview();
         };
         alignRightOnlyButtonRow(buttonRow);
@@ -5852,8 +5878,10 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         var familyMap = {};
         var familyNames = [];
 
-        for (var i = 0; i < app.textFonts.length; i++) {
-            var textFont = app.textFonts[i];
+        var textFonts = app.textFonts; // コレクションと件数はループの外で1度だけ取る / resolve the collection and its length once
+        var fontCount = textFonts.length;
+        for (var i = 0; i < fontCount; i++) {
+            var textFont = textFonts[i];
             var familyName = textFont.family || textFont.name;
             var styleName = textFont.style || textFont.name;
 
@@ -5876,16 +5904,33 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     }
 
     /**
+     * フォント一覧をファミリー別にまとめたものを、控えがあれば控えから返す
+     * 数千件のフォントを読むのは毎回0.3秒ほどかかるため、常駐エンジンに控え、フォントの数が変わったら作り直す
+     * @param {boolean} japaneseOnly - true なら和文フォントだけに絞り込む
+     * @returns {{names: string[], map: object}} buildFontFamilyMap() の結果
+     */
+    function getFontFamilyMap(japaneseOnly) {
+        var fontCount = app.textFonts.length;
+        var fontCache = $.global[FONT_FAMILY_CACHE_KEY];
+        if (!fontCache || fontCache.fontCount !== fontCount) {
+            fontCache = $.global[FONT_FAMILY_CACHE_KEY] = { fontCount: fontCount };
+        }
+        var cacheKey = japaneseOnly ? "japanese" : "all";
+        if (!fontCache[cacheKey]) fontCache[cacheKey] = buildFontFamilyMap(japaneseOnly);
+        return fontCache[cacheKey];
+    }
+
+    /**
      * フォント名から TextFont を取得する
      * @param {string} fontName - Illustrator内部のフォント名
      * @returns {TextFont|null} 見つかったフォント（なければ null）
      */
     function findTextFontByName(fontName) {
         if (!fontName) return null;
-        for (var i = 0; i < app.textFonts.length; i++) {
-            if (app.textFonts[i].name === fontName) return app.textFonts[i];
-        }
-        return null;
+        var textFont = null;
+        /* 全フォントを順に見るより getByName が速い。見つからないと例外 / getByName beats a linear scan; it throws when missing */
+        try { textFont = app.textFonts.getByName(fontName); } catch (e) { }
+        return textFont;
     }
 
     /**
@@ -5896,18 +5941,20 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
      * @returns {void}
      */
     function populateFontFamilyDropdown(familyDropdown, selectedFontName, japaneseOnly) {
-        familyDropdown.removeAll();
+        var fontFamilies = getFontFamilyMap(japaneseOnly);
 
-        var fontFamilies = buildFontFamilyMap(japaneseOnly);
-        familyDropdown._fontFamilyMap = fontFamilies.map;
+        // 同じ一覧が入っていれば作り直さず、選択だけ変える / same list already in place: only change the selection
+        if (familyDropdown._fontFamilyMap !== fontFamilies.map) {
+            familyDropdown.removeAll();
+            familyDropdown._fontFamilyMap = fontFamilies.map;
+            for (var i = 0; i < fontFamilies.names.length; i++) familyDropdown.add("item", fontFamilies.names[i]);
+        }
 
         var selectedFont = findTextFontByName(selectedFontName);
         var selectedFamily = selectedFont ? (selectedFont.family || selectedFont.name) : null;
         var selectedIndex = 0;
-
-        for (var i = 0; i < fontFamilies.names.length; i++) {
-            familyDropdown.add("item", fontFamilies.names[i]);
-            if (selectedFamily && fontFamilies.names[i] === selectedFamily) selectedIndex = i;
+        for (var j = 0; selectedFamily && j < fontFamilies.names.length; j++) {
+            if (fontFamilies.names[j] === selectedFamily) { selectedIndex = j; break; }
         }
 
         if (familyDropdown.items.length > 0) familyDropdown.selection = Math.min(selectedIndex, familyDropdown.items.length - 1);

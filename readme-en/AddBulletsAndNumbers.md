@@ -82,6 +82,7 @@ Bullet and numbered lists made with Illustrator's Bullets and Numbering are turn
 
 ### Update History
 
+- v1.4.17 (2026-12-09) The dialog opens faster (no redrawing before it appears, the font list is not rebuilt, and the first preview is drawn once the dialog is open)
 - v1.4.16 (2026-12-05) Bug fixes: in v1.4.15, clicking the marker/number or delimiter color swatch raised an error and the color could not be changed; in text whose paragraphs had different tab stops, Cancel did not bring back each paragraph's tab stops
 - v1.4.15 (2026-12-05) Japanese UI: the title and list type now say 番号付きリスト. Corrected the Marker and Body tooltips to match what they do, and added tooltips to ABC, the line list and the sort buttons. The justification buttons now redraw reliably. Code cleanup (clearer names, merged duplicates, split long functions, fewer try blocks)
 - v1.4.14 (2026-12-05) Bug fixes: Cancel did not undo line reordering and dropped the line-head markers; each reorder ate into the start of the body ("Note:", "1." and the like); lines such as "Mr. Smith" or "Q. Question" lost their first word as if it were a marker (hand-typed ABC is now a marker only in a run starting at A); Cancel left Illustrator bullet and numbered lists converted to text; circled numbering past 20 doubled on the next run and was formatted on the first digit only. Faster sorting of the font list and other lists
