@@ -10,11 +10,11 @@ Name=ガイドやアートボードのエッジに整列
 Name[en]=Align to guides or artboard edges
 Author=Masahiro Takano (@swwwitch)
 Target-App=Illustrator
-Version=1.6.0
+Version=1.6.1
 Release-Date=2026-08-23
 Tags=alignment,整列
 X-com.swwwitch-Script-Name=AiAlignToArtboardPalette
-X-com.swwwitch-Updated=2026-12-09
+X-com.swwwitch-Updated=2026-12-11
 X-com.swwwitch-README-JA=https://github.com/swwwitch/illustrator-scripts/blob/master/readme-ja/AiAlignToArtboardPalette.md
 X-com.swwwitch-README-EN=https://github.com/swwwitch/illustrator-scripts/blob/master/readme-en/AiAlignToArtboardPalette.md
 X-com.swwwitch-Article-URL=https://note.com/dtp_tranist/n/n42952a7adcb6
@@ -76,10 +76,10 @@ var SCRIPT_META = readScriptMeta();
 /* SCRIPTMETA の写し。helpers/sync-scriptmeta.py が SCRIPTMETA から書く（手で直さない）
    A copy of SCRIPTMETA written by helpers/sync-scriptmeta.py; do not edit by hand */
 var SCRIPT_META_COPY = {
-    "Version": "1.6.0",
+    "Version": "1.6.1",
     "Name": "ガイドやアートボードのエッジに整列",
     "X-com.swwwitch-Script-Name": "AiAlignToArtboardPalette",
-    "X-com.swwwitch-Updated": "2026-12-09",
+    "X-com.swwwitch-Updated": "2026-12-11",
     "X-com.swwwitch-README-JA": "https://github.com/swwwitch/illustrator-scripts/blob/master/readme-ja/AiAlignToArtboardPalette.md",
     "X-com.swwwitch-README-EN": "https://github.com/swwwitch/illustrator-scripts/blob/master/readme-en/AiAlignToArtboardPalette.md",
     "X-com.swwwitch-Article-URL": "https://note.com/dtp_tranist/n/n42952a7adcb6",
@@ -1585,6 +1585,8 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
          */
         function redrawSteppersIn(container) {
             if (!container.children) return;
+            /* 表示前は show() のときに描かれるので、木をたどらない / before the window is shown, show() draws them anyway */
+            if (!isStepperWindowVisible(container)) return;
             for (var i = 0; i < container.children.length; i++) {
                 var child = container.children[i];
                 if (child.isStepperButton) redrawStepperGroup(child);
@@ -1598,8 +1600,20 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
          * @returns {void}
          */
         function redrawStepperGroup(targetGroup) {
+            /* 表示前の hide/show は1回ごとにレイアウトし直して遅い / before show, each hide/show relayouts the window and is slow */
+            if (!isStepperWindowVisible(targetGroup)) return;
             targetGroup.hide();
             targetGroup.show();
+        }
+
+        /**
+         * コントロールのあるウィンドウが表示中かを返す（表示前の描き直しを省くため）
+         * @param {Object} control - コントロール・グループ・ウィンドウ
+         * @returns {boolean} 表示中なら true（判定できなければ true）
+         */
+        function isStepperWindowVisible(control) {
+            var ownerWindow = control.window || control;
+            return ownerWindow.visible !== false;
         }
 
         // ステップボタン（再利用パーツ）ここまで / End of the reusable stepper
@@ -1629,7 +1643,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
            Y は上が正のため、上揃えは -1（下へ）・下揃えは +1（上へ）になる
            axis は整列する軸で、整列先の判定に使う仮移動の向きを決める
            mode はその軸のどこに寄せるか（start＝左・上／center＝中央／end＝右・下）で、
-           字形の境界での補正（btApplyGlyphCorrection）が目標位置を計算するのに使う
+           実測での補正（btApplyMeasuredCorrection）が目標位置を計算するのに使う
            justification は水平方向の整列に合わせる行揃え（垂直方向は行揃えを変えないので null）
            Menu command names under Object > Align, with the direction to move by the margin;
            Y grows upward, so top align moves -1 (down) and bottom align +1 (up).
@@ -4787,7 +4801,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             buckets = [];
             artboardIndexes = [];
             for (i = 0; i < targetItems.length; i++) {
-                itemBounds = btUnionBounds([targetItems[i]], true, false);
+                itemBounds = btRoughBounds([targetItems[i]]);
                 artboardIndex = btFindOverlappingArtboardIndex(doc, itemBounds, doc.artboards.getActiveArtboardIndex());
                 if (artboardIndex < 0) { artboardIndex = btFindNearestArtboardIndex(doc, itemBounds); }
                 bucketPosition = -1;
@@ -4865,9 +4879,9 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             }
             if (failure !== null) { return failure; }
             try {
-                /* 整列コマンドが「字形の境界に整列」を拾えていないことがあるため、
-                   字形を実測して目標位置との差を打ち消す（拾えていれば差は0で何も動かない）*/
-                btApplyGlyphCorrection(doc, workerOptions);
+                /* 整列コマンドが「字形の境界に整列」を拾えていないことがあり、シンボルは見た目ではなくインスタンスの境界で寄せるため、
+                   実測して目標位置との差を打ち消す（合っていれば差は0で何も動かない）*/
+                btApplyMeasuredCorrection(doc, workerOptions);
             } catch (correctionError) {
                 return "ERR:" + correctionError;
             }
@@ -5362,11 +5376,11 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
 
         function btAlignMovedSelection(doc, workerOptions) {
             var boundsBefore, boundsAfter, i;
-            boundsBefore = btUnionBounds(doc.selection, true, false);
+            boundsBefore = btRoughBounds(doc.selection);
             for (i = 0; i < workerOptions.alignCommands.length; i++) {
                 app.executeMenuCommand(workerOptions.alignCommands[i]);
             }
-            boundsAfter = btUnionBounds(doc.selection, true, false);
+            boundsAfter = btRoughBounds(doc.selection);
             return !btSameBounds(boundsBefore, boundsAfter);
         }
 
@@ -5398,14 +5412,13 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             return true;
         }
 
-        function btApplyGlyphCorrection(doc, workerOptions) {
+        function btApplyMeasuredCorrection(doc, workerOptions) {
             var selectedItems, bounds, artboardRect, deltaX, deltaY;
-            if (workerOptions.glyphBounds !== true) { return; }
             selectedItems = doc.selection;
             if (!(selectedItems instanceof Array) || selectedItems.length === 0) { return; }
-            if (!btHasGlyphBoundsTarget(selectedItems)) { return; }
+            if (!btNeedsMeasuredCorrection(selectedItems, workerOptions.glyphBounds === true)) { return; }
             if (doc.artboards.length === 0) { return; }
-            bounds = btUnionBounds(selectedItems, workerOptions.previewBounds === true, true);
+            bounds = btUnionBounds(selectedItems, workerOptions.previewBounds === true, workerOptions.glyphBounds === true);
             if (bounds === null) { return; }
             artboardRect = doc.artboards[doc.artboards.getActiveArtboardIndex()].artboardRect;
             /* artboardRect は [左, 上, 右, 下] で、X は右へ・Y は下へ向かって内側になるため符号が逆になる */
@@ -5460,11 +5473,14 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             return true;
         }
 
-        function btHasGlyphBoundsTarget(targetItems) {
+        /* 整列コマンドの寄せ方と、このスクリプトの測り方が食い違うものがあるか
+           シンボルは整列コマンドがインスタンスの境界（線幅・マスクの外を含む）で寄せるので、つねに測り直す。文字は［字形の境界］がONのときだけ */
+        function btNeedsMeasuredCorrection(targetItems, useGlyphBounds) {
             var i, typeName;
             for (i = 0; i < targetItems.length; i++) {
                 typeName = targetItems[i].typename;
-                if (typeName === "TextFrame" || typeName === "SymbolItem") { return true; }
+                if (typeName === "SymbolItem") { return true; }
+                if (useGlyphBounds && typeName === "TextFrame") { return true; }
             }
             return false;
         }
@@ -5495,12 +5511,58 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         function btGetMeasureBounds(targetItem, usePreviewBounds, useGlyphBounds) {
             var bounds;
             bounds = null;
-            if (useGlyphBounds === true) {
-                if (targetItem.typename === "TextFrame") { bounds = btGetOutlineBounds(targetItem, usePreviewBounds); }
-                else if (targetItem.typename === "SymbolItem") { bounds = btGetSymbolGlyphBounds(targetItem, usePreviewBounds); }
-                if (bounds !== null) { return bounds; }
+            /* シンボルは［字形の境界］に関係なく中身を実測する。インスタンスの境界は、線幅を含み（プレビュー境界がOFFでも）、
+               中のクリップグループはマスクの外まで含むので、見た目のエッジと合わない */
+            if (targetItem.typename === "SymbolItem") {
+                bounds = btGetSymbolBounds(targetItem, usePreviewBounds, useGlyphBounds === true);
+            } else if (useGlyphBounds === true && targetItem.typename === "TextFrame") {
+                bounds = btGetOutlineBounds(targetItem, usePreviewBounds);
             }
+            if (bounds !== null) { return bounds; }
             return btGetPlainBounds(targetItem, usePreviewBounds);
+        }
+
+        /* 位置の目安だけが要るとき（どのアートボードの上か・整列で動いたか）の境界。シンボルを解除して測るほどの精度は要らない */
+        function btRoughBounds(targetItems) {
+            var bounds, itemBounds, i;
+            bounds = null;
+            for (i = 0; i < targetItems.length; i++) {
+                try {
+                    itemBounds = btGetPlainBounds(targetItems[i], true);
+                } catch (boundsError) {
+                    continue;
+                }
+                bounds = btMergeBounds(bounds, itemBounds);
+            }
+            return bounds;
+        }
+
+        function btMergeBounds(bounds, itemBounds) {
+            if (!itemBounds) { return bounds; }
+            if (bounds === null) { return [itemBounds[0], itemBounds[1], itemBounds[2], itemBounds[3]]; }
+            return [Math.min(bounds[0], itemBounds[0]), Math.max(bounds[1], itemBounds[1]),
+                Math.max(bounds[2], itemBounds[2]), Math.min(bounds[3], itemBounds[3])];
+        }
+
+        /* 見た目の境界。グループの中のクリップグループもマスクで測る（グループの境界はマスクの外まで含むため）。非表示のものは数えない */
+        function btUnionVisualBounds(targetItems, usePreviewBounds) {
+            var bounds, targetItem, itemBounds, i;
+            bounds = null;
+            for (i = 0; i < targetItems.length; i++) {
+                targetItem = targetItems[i];
+                try {
+                    if (targetItem.hidden === true || targetItem.guides === true) { continue; }
+                    if (targetItem.typename === "GroupItem" && targetItem.clipped !== true && targetItem.groupItems.length > 0) {
+                        itemBounds = btUnionVisualBounds(btCollectionToArray(targetItem.pageItems), usePreviewBounds);
+                    } else {
+                        itemBounds = btGetPlainBounds(targetItem, usePreviewBounds);
+                    }
+                } catch (boundsError) {
+                    continue;
+                }
+                bounds = btMergeBounds(bounds, itemBounds);
+            }
+            return bounds;
         }
 
         function btGetPlainBounds(targetItem, usePreviewBounds) {
@@ -5550,34 +5612,38 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             return bounds;
         }
 
-        function btGetSymbolGlyphBounds(symbolItem, usePreviewBounds) {
-            var doc, symbolLayer, selectionBefore, itemsBefore, layersBefore, brokenItems, hasText, bounds, i;
+        function btGetSymbolBounds(symbolItem, usePreviewBounds, useGlyphBounds) {
+            var doc, symbolLayer, selectionBefore, itemsBefore, layersBefore, brokenItems, scaleLineWeightBefore, bounds, i;
             symbolLayer = symbolItem.layer;
             if (!symbolLayer) { return null; }
             doc = app.activeDocument;
             selectionBefore = doc.selection;
             itemsBefore = btCollectionToArray(symbolLayer.pageItems);
             layersBefore = btCollectionToArray(symbolLayer.layers);
+            scaleLineWeightBefore = null;
             bounds = null;
             try {
+                /* インスタンスは線幅も一緒に拡大・縮小して描かれるが、breakLink は［線幅と効果を拡大・縮小］がOFFだと
+                   元の線幅に戻してしまう。解除のあいだだけONにして、見えている太さのまま測る */
+                scaleLineWeightBefore = app.preferences.getBooleanPreference("scaleLineWeight");
+                app.preferences.setBooleanPreference("scaleLineWeight", true);
                 /* 複製をレイヤー直下に置いてからリンクを解除する
                    グループの中で解除すると生成物の行き先が読めないため、いったん外へ出す */
                 symbolItem.duplicate(symbolLayer, ElementPlacement.PLACEATBEGINNING).breakLink();
                 /* breakLink は複製そのものを別のオブジェクトに置き換えるので、参照ではなく
                    レイヤー直下の差分で生成物を拾う（静的シンボルはサブレイヤーを作る）*/
-                brokenItems = btCollectBrokenItems(symbolLayer, itemsBefore, layersBefore);
-                hasText = false;
-                for (i = 0; i < brokenItems.length; i++) {
-                    if (btOutlineTextFramesIn(brokenItems[i])) { hasText = true; }
+                if (useGlyphBounds) {
+                    brokenItems = btCollectBrokenItems(symbolLayer, itemsBefore, layersBefore);
+                    for (i = 0; i < brokenItems.length; i++) { btOutlineTextFramesIn(brokenItems[i]); }
                 }
-                /* 文字が無ければシンボルの通常の境界と変わらないので、呼び出し元の既定に任せる */
-                if (hasText) {
-                    /* アウトライン化でテキストは別のオブジェクトに置き換わるため、拾い直してから測る */
-                    bounds = btUnionBounds(btCollectBrokenItems(symbolLayer, itemsBefore, layersBefore), usePreviewBounds, false);
-                }
+                /* アウトライン化でテキストは別のオブジェクトに置き換わるため、拾い直してから測る */
+                bounds = btUnionVisualBounds(btCollectBrokenItems(symbolLayer, itemsBefore, layersBefore), usePreviewBounds);
             } catch (symbolError) {
                 bounds = null;
             } finally {
+                if (scaleLineWeightBefore !== null) {
+                    try { app.preferences.setBooleanPreference("scaleLineWeight", scaleLineWeightBefore); } catch (preferenceError) {}
+                }
                 btRemoveBrokenItems(symbolLayer, itemsBefore, layersBefore);
                 /* breakLink は生成物を選択状態にするため、元の選択に戻す */
                 if (selectionBefore instanceof Array) {
@@ -5608,13 +5674,20 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         }
 
         function btCollectBrokenItems(symbolLayer, itemsBefore, layersBefore) {
-            var brokenItems, newLayers, i, j;
+            var brokenItems, newLayers, i;
             brokenItems = btCollectNewEntries(symbolLayer.pageItems, itemsBefore);
             newLayers = btCollectNewEntries(symbolLayer.layers, layersBefore);
-            for (i = 0; i < newLayers.length; i++) {
-                for (j = 0; j < newLayers[i].pageItems.length; j++) { brokenItems.push(newLayers[i].pageItems[j]); }
-            }
+            for (i = 0; i < newLayers.length; i++) { btCollectLayerItems(newLayers[i], brokenItems); }
             return brokenItems;
+        }
+
+        /* 静的シンボルの解除でできるサブレイヤーは、定義元のレイヤー構成をそのまま持つので、入れ子のサブレイヤーまでたどる */
+        function btCollectLayerItems(targetLayer, collectedItems) {
+            var i;
+            /* 非表示のサブレイヤーは見えないので測らない（片付けはレイヤーごと消すので拾わなくてよい）*/
+            if (targetLayer.visible === false) { return; }
+            for (i = 0; i < targetLayer.pageItems.length; i++) { collectedItems.push(targetLayer.pageItems[i]); }
+            for (i = 0; i < targetLayer.layers.length; i++) { btCollectLayerItems(targetLayer.layers[i], collectedItems); }
         }
 
         function btRemoveBrokenItems(symbolLayer, itemsBefore, layersBefore) {
@@ -5792,7 +5865,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         function btActivateArtboardForSelection(doc, selectedItems) {
             var selectionBounds, currentIndex, targetIndex;
             if (doc.artboards.length < 2) { return; }
-            selectionBounds = btUnionBounds(selectedItems, true, false);
+            selectionBounds = btRoughBounds(selectedItems);
             currentIndex = doc.artboards.getActiveArtboardIndex();
             targetIndex = btFindOverlappingArtboardIndex(doc, selectionBounds, currentIndex);
             if (targetIndex < 0) { targetIndex = btFindNearestArtboardIndex(doc, selectionBounds); }
@@ -5924,10 +5997,10 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             btUpdateMarginGuide, btDrawMarginGuide, btMarginArea, btAddGuideRectangle, btAddGuideLines,
             btDivideLines, btPushRowLines, btPushColumnLines, btPushArtboardEdgeLines, btMakeGuide,
             btHasMargin, btGetGuideLayer, btUnlockLayer, btRestoreLayer, btRemoveGuidesByName, btIsCenterOnArtboards,
-            btApplyGlyphCorrection, btAlignDelta, btAlignStops, btResolveStepMargin, btIsAtAlignTarget, btHasGlyphBoundsTarget,
-            btUnionBounds, btGetMeasureBounds, btGetPlainBounds, btGetClipPathBounds, btFindClipPath,
+            btApplyMeasuredCorrection, btAlignDelta, btAlignStops, btResolveStepMargin, btIsAtAlignTarget, btNeedsMeasuredCorrection,
+            btUnionBounds, btGetMeasureBounds, btRoughBounds, btMergeBounds, btUnionVisualBounds, btGetPlainBounds, btGetClipPathBounds, btFindClipPath,
             btGetOutlineBounds, btSafeRemove,
-            btGetSymbolGlyphBounds, btCollectionToArray, btCollectNewEntries, btCollectBrokenItems,
+            btGetSymbolBounds, btCollectionToArray, btCollectNewEntries, btCollectBrokenItems, btCollectLayerItems,
             btRemoveBrokenItems, btOutlineTextFramesIn, btCollectTextFrames,
             btGetPaletteState, btGetSelectionKind, btJustificationByName,
             btNudgeSelection, btReadPreferences, btGetPreferenceFlags, btWritePreferences, btPromoteTextRange,
