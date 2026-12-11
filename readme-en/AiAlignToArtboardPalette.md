@@ -120,10 +120,11 @@ Arrow buttons:
 
 ### Script info
 
-- Version: v1.6.1
+- Version: v1.6.2
 
 ### Changelog
 
+- v1.6.2 (2026-12-12) Symbols inside a group are now measured by their visible edges too (by the glyphs with Align to Glyph Bounds on), the same as a symbol on its own
 - v1.6.1 (2026-12-11) Symbols now align by their visible edges. They used to be measured by the symbol's own bounds, which take in the parts hidden by a clipping mask inside the symbol and, even with Preview Bounds off, the stroke width. Also fixed symbols made from nested layers: the type on the inner layers was not measured, so Align to Glyph Bounds put them off
 - v1.6.0 (2026-12-09) Added Align to Selection to the options: aligns the selected objects to each other, ignoring guides and the artboard (S toggles it). The stepper buttons are no longer redrawn before the dialog appears (shared part updated)
 - v1.5.4 (2026-12-03) Redrawing the guides no longer removes the guides drawn on other artboards (with Per Artboard off, only the guides on the current artboard are replaced)

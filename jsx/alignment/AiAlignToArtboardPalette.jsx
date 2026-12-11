@@ -10,11 +10,11 @@ Name=ガイドやアートボードのエッジに整列
 Name[en]=Align to guides or artboard edges
 Author=Masahiro Takano (@swwwitch)
 Target-App=Illustrator
-Version=1.6.1
+Version=1.6.2
 Release-Date=2026-08-23
 Tags=alignment,整列
 X-com.swwwitch-Script-Name=AiAlignToArtboardPalette
-X-com.swwwitch-Updated=2026-12-11
+X-com.swwwitch-Updated=2026-12-12
 X-com.swwwitch-README-JA=https://github.com/swwwitch/illustrator-scripts/blob/master/readme-ja/AiAlignToArtboardPalette.md
 X-com.swwwitch-README-EN=https://github.com/swwwitch/illustrator-scripts/blob/master/readme-en/AiAlignToArtboardPalette.md
 X-com.swwwitch-Article-URL=https://note.com/dtp_tranist/n/n42952a7adcb6
@@ -76,10 +76,10 @@ var SCRIPT_META = readScriptMeta();
 /* SCRIPTMETA の写し。helpers/sync-scriptmeta.py が SCRIPTMETA から書く（手で直さない）
    A copy of SCRIPTMETA written by helpers/sync-scriptmeta.py; do not edit by hand */
 var SCRIPT_META_COPY = {
-    "Version": "1.6.1",
+    "Version": "1.6.2",
     "Name": "ガイドやアートボードのエッジに整列",
     "X-com.swwwitch-Script-Name": "AiAlignToArtboardPalette",
-    "X-com.swwwitch-Updated": "2026-12-11",
+    "X-com.swwwitch-Updated": "2026-12-12",
     "X-com.swwwitch-README-JA": "https://github.com/swwwitch/illustrator-scripts/blob/master/readme-ja/AiAlignToArtboardPalette.md",
     "X-com.swwwitch-README-EN": "https://github.com/swwwitch/illustrator-scripts/blob/master/readme-en/AiAlignToArtboardPalette.md",
     "X-com.swwwitch-Article-URL": "https://note.com/dtp_tranist/n/n42952a7adcb6",
@@ -5474,12 +5474,12 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         }
 
         /* 整列コマンドの寄せ方と、このスクリプトの測り方が食い違うものがあるか
-           シンボルは整列コマンドがインスタンスの境界（線幅・マスクの外を含む）で寄せるので、つねに測り直す。文字は［字形の境界］がONのときだけ */
+           シンボル（グループの中のものも）は整列コマンドがインスタンスの境界（線幅・マスクの外を含む）で寄せるので、つねに測り直す。文字は［字形の境界］がONのときだけ */
         function btNeedsMeasuredCorrection(targetItems, useGlyphBounds) {
             var i, typeName;
             for (i = 0; i < targetItems.length; i++) {
                 typeName = targetItems[i].typename;
-                if (typeName === "SymbolItem") { return true; }
+                if (typeName === "SymbolItem" || btIsGroupWithSymbol(targetItems[i])) { return true; }
                 if (useGlyphBounds && typeName === "TextFrame") { return true; }
             }
             return false;
@@ -5517,9 +5517,37 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
                 bounds = btGetSymbolBounds(targetItem, usePreviewBounds, useGlyphBounds === true);
             } else if (useGlyphBounds === true && targetItem.typename === "TextFrame") {
                 bounds = btGetOutlineBounds(targetItem, usePreviewBounds);
+            } else if (btIsGroupWithSymbol(targetItem)) {
+                /* グループの境界は中のシンボルのインスタンスの境界をそのまま含むので、中身を1つずつ測って合わせる */
+                bounds = btUnionChildMeasureBounds(targetItem, usePreviewBounds, useGlyphBounds);
             }
             if (bounds !== null) { return bounds; }
             return btGetPlainBounds(targetItem, usePreviewBounds);
+        }
+
+        /* シンボルを含むグループか（入れ子のグループもたどる）。クリップグループはマスクで測るので対象にしない */
+        function btIsGroupWithSymbol(targetItem) {
+            var i;
+            if (targetItem.typename !== "GroupItem" || targetItem.clipped === true) { return false; }
+            if (targetItem.symbolItems.length > 0) { return true; }
+            for (i = 0; i < targetItem.groupItems.length; i++) {
+                if (btIsGroupWithSymbol(targetItem.groupItems[i])) { return true; }
+            }
+            return false;
+        }
+
+        /* グループの中身を btGetMeasureBounds で1つずつ測って合わせる。非表示のものは数えない */
+        function btUnionChildMeasureBounds(groupItem, usePreviewBounds, useGlyphBounds) {
+            var bounds, childItem, i;
+            bounds = null;
+            for (i = 0; i < groupItem.pageItems.length; i++) {
+                childItem = groupItem.pageItems[i];
+                try {
+                    if (childItem.hidden === true) { continue; }
+                    bounds = btMergeBounds(bounds, btGetMeasureBounds(childItem, usePreviewBounds, useGlyphBounds));
+                } catch (boundsError) {}
+            }
+            return bounds;
         }
 
         /* 位置の目安だけが要るとき（どのアートボードの上か・整列で動いたか）の境界。シンボルを解除して測るほどの精度は要らない */
@@ -5998,7 +6026,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             btDivideLines, btPushRowLines, btPushColumnLines, btPushArtboardEdgeLines, btMakeGuide,
             btHasMargin, btGetGuideLayer, btUnlockLayer, btRestoreLayer, btRemoveGuidesByName, btIsCenterOnArtboards,
             btApplyMeasuredCorrection, btAlignDelta, btAlignStops, btResolveStepMargin, btIsAtAlignTarget, btNeedsMeasuredCorrection,
-            btUnionBounds, btGetMeasureBounds, btRoughBounds, btMergeBounds, btUnionVisualBounds, btGetPlainBounds, btGetClipPathBounds, btFindClipPath,
+            btUnionBounds, btGetMeasureBounds, btIsGroupWithSymbol, btUnionChildMeasureBounds, btRoughBounds, btMergeBounds, btUnionVisualBounds, btGetPlainBounds, btGetClipPathBounds, btFindClipPath,
             btGetOutlineBounds, btSafeRemove,
             btGetSymbolBounds, btCollectionToArray, btCollectNewEntries, btCollectBrokenItems, btCollectLayerItems,
             btRemoveBrokenItems, btOutlineTextFramesIn, btCollectTextFrames,
