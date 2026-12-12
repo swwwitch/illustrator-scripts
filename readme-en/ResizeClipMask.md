@@ -47,3 +47,4 @@
 - v1.3.12 (2026-10-29) The margin is now converted from the ruler unit to points (typing 5 with a mm ruler used to add 5 pt). With the ruler unit set to Ha (H), the field now shows "H" instead of "Q"
 - v1.3.13 (2026-11-22) Removed the version from the window title; the script name and version now show at the bottom left (click for About This Script)
 - v1.3.14 (2026-12-02) The version, the README and other links, and the name used for saved settings now keep working even when the SCRIPTMETA block at the top is removed for redistribution (shared part updated)
+- v1.3.15 (2026-12-09) The stepper buttons are no longer redrawn before the dialog appears, which could slow down opening it (shared part updated)

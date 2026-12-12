@@ -64,4 +64,5 @@
 - v1.3.1 (2026-12-05) Moved Preview to its own row above the buttons, making the dialog narrower
 - v1.4.0 (2026-12-05) Letters can now be stepped too (A→B, Z→AA)
 - v1.4.1 (2026-12-07) Fixed lines containing a weekday character (日, 月, 金, …) not being stepped at all because stepping the weekday failed. Weekday names are now stepped only when bracketed ("（月）") or when the line is just the weekday
+- v1.4.2 (2026-12-09) The stepper buttons are no longer redrawn before the dialog appears, which could slow down opening it (shared part updated)
 

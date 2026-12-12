@@ -76,6 +76,7 @@ https://note.com/dtp_tranist/n/n3b15f8368c27
 
 ### Update History
 
+- v1.3.4 (2026-12-09) The stepper buttons are no longer redrawn before the dialog appears, which could slow down opening it (shared part updated)
 - v1.3.3 (2026-12-02) The version, the README and other links, and the name used for saved settings now keep working even when the SCRIPTMETA block at the top is removed for redistribution (shared part updated)
 - v1.3.2 (2026-11-20) Shared part update (icon buttons: added the Auto icon; no change in behavior)
 - v1.3.1 (2026-11-20) Clicking the script name and version at the bottom left opens About This Script (copy the script name, open the README and other links, show in Finder; shared part updated)

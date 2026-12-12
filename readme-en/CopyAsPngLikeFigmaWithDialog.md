@@ -40,3 +40,4 @@
 - v1.1.4 (2026-10-01): Unified the window and panel margins and spacing with the shared layout part
 - v1.1.5 (2026-10-04) Japanese labels now end with " :" (half-width space and colon) (shared part update)
 - v1.1.6 (2026-12-02) The version, the README and other links, and the name used for saved settings now keep working even when the SCRIPTMETA block at the top is removed for redistribution (shared part updated)
+- v1.1.7 (2026-12-09) The stepper buttons are no longer redrawn before the dialog appears, which could slow down opening it (shared part updated)

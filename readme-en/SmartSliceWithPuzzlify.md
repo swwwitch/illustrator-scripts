@@ -87,4 +87,5 @@ https://community.adobe.com/t5/illustrator-discussions/cut-multiple-jigsaw-shape
 - v1.8.1 (2026-11-20) Clicking the script name and version at the bottom left opens About This Script (copy the script name, open the README and other links, show in Finder; shared part updated)
 - v1.9.0 (2026-11-25) Replaced the thumbnail in the dialog with a Preview checkbox that draws only the mask paths over the artwork as 3 pt K100 lines at 50% opacity. Slicing keeps the tab shapes shown in the preview
 - v1.9.1 (2026-12-02) The version, the README and other links, and the name used for saved settings now keep working even when the SCRIPTMETA block at the top is removed for redistribution (shared part updated)
+- v1.9.2 (2026-12-09) The stepper buttons are no longer redrawn before the dialog appears, which could slow down opening it (shared part updated)
 

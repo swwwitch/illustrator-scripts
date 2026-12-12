@@ -22,6 +22,7 @@
 
 ### Update history
 
+- v1.4.12 (2026-12-09) The stepper buttons are no longer redrawn before the dialog appears, which could slow down opening it (shared part updated)
 - v1.4.11 (2026-12-07) Fixed the font list cache never being saved across restarts (the script used a Photoshop-only API). The cache is now saved to a file and rebuilt when the number of fonts changes
 - v1.4.10 (2026-12-02) The version, the README and other links, and the name used for saved settings now keep working even when the SCRIPTMETA block at the top is removed for redistribution (shared part updated)
 - v1.4.9 (2026-11-22) Removed the version from the window title; the script name and version now show at the bottom left (click for About This Script)

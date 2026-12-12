@@ -37,6 +37,7 @@ Example with objects of different sizes and shapes (sample text and font names s
 
 ### Update History
 
+- v1.9.1 (2026-12-09) The stepper buttons are no longer redrawn before the dialog appears, which could slow down opening it (shared part updated)
 - v1.9.0 (2026-12-02)
   - Added a gap slider
   - Added an auto icon that re-measures the horizontal and vertical gaps from the layout when the dialog opened

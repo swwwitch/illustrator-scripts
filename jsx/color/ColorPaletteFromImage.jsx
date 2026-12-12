@@ -10,11 +10,11 @@ Name=画像から代表色を抽出してカラーパレットを作成
 Name[en]=Build a color palette from an image
 Author=Masahiro Takano (@swwwitch)
 Target-App=Illustrator
-Version=1.7.15
+Version=1.7.16
 Release-Date=2026-03-05
 Tags=color,カラー
 X-com.swwwitch-Script-Name=ColorPaletteFromImage
-X-com.swwwitch-Updated=2026-12-02
+X-com.swwwitch-Updated=2026-12-11
 X-com.swwwitch-README-JA=https://github.com/swwwitch/illustrator-scripts/blob/master/readme-ja/ColorPaletteFromImage.md
 X-com.swwwitch-README-EN=https://github.com/swwwitch/illustrator-scripts/blob/master/readme-en/ColorPaletteFromImage.md
 X-com.swwwitch-Article-URL=https://note.com/dtp_tranist/n/n8b57cf662462
@@ -74,10 +74,10 @@ var SCRIPT_META = readScriptMeta();
 /* SCRIPTMETA の写し。helpers/sync-scriptmeta.py が SCRIPTMETA から書く（手で直さない）
    A copy of SCRIPTMETA written by helpers/sync-scriptmeta.py; do not edit by hand */
 var SCRIPT_META_COPY = {
-    "Version": "1.7.15",
+    "Version": "1.7.16",
     "Name": "画像から代表色を抽出してカラーパレットを作成",
     "X-com.swwwitch-Script-Name": "ColorPaletteFromImage",
-    "X-com.swwwitch-Updated": "2026-12-02",
+    "X-com.swwwitch-Updated": "2026-12-11",
     "X-com.swwwitch-README-JA": "https://github.com/swwwitch/illustrator-scripts/blob/master/readme-ja/ColorPaletteFromImage.md",
     "X-com.swwwitch-README-EN": "https://github.com/swwwitch/illustrator-scripts/blob/master/readme-en/ColorPaletteFromImage.md",
     "X-com.swwwitch-Article-URL": "https://note.com/dtp_tranist/n/n8b57cf662462",
@@ -800,7 +800,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
      * オブジェクトツリーから塗りのカラーを面積付きで集める
      * @param {PageItem} item - 走査対象のオブジェクト
      * @param {Array<object>} collectedEntries - 収集先の配列
-     * @param {object} [unreadableStats] - 正しく読めた保証がない塗りを数える { unreadableCount: number }
+     * @param {object} [unreadableStats] - 正しく読めた保証がない塗りのパスを控える { entries: Array<object> }（{ item, color, area }）
      * @returns {Array<object>} { color: Color, area: number } の配列
      */
     function collectFillColors(item, collectedEntries, unreadableStats) {
@@ -814,7 +814,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             try {
                 if (item.filled) fillColor = item.fillColor;
             } catch (e) {
-                if (unreadableStats) unreadableStats.unreadableCount++;
+                if (unreadableStats) unreadableStats.entries.push({ item: item, color: null, area: 1 });
                 logError(e, "path fill color");
             }
             if (!fillColor) return collectedEntries;
@@ -831,18 +831,23 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
                 var stopColors = getGradientStopColors(fillColor);
                 /* ストップを1つも読めないグラデーション（フリーグラデーションなど）
                    A gradient whose stops cannot be read at all (a freeform gradient and the like) */
-                if (stopColors.length === 0 && unreadableStats) unreadableStats.unreadableCount++;
+                if (stopColors.length === 0 && unreadableStats) {
+                    unreadableStats.entries.push({ item: item, color: null, area: area });
+                }
                 for (var i = 0; i < stopColors.length; i++) {
                     collectedEntries.push({ color: stopColors[i], area: area / stopColors.length });
                 }
             } else if (fillColor.typename !== "NoColor" &&
                 fillColor.typename !== "PatternColor" &&
                 fillColor.typename !== "SpotColor") {
-                /* フリーグラデーションは GrayColor（gray=0）として返るため、本物のグレー塗りと DOM 上は区別できない。
-                   取りこぼすより余分にラスタライズするほうが安全なので、読めない塗りとして扱う。
-                   Illustrator reports a freeform gradient as GrayColor(gray=0), which is indistinguishable from a
-                   real gray fill. Flag it as unreadable: an extra rasterize costs less than losing the colors. */
-                if (fillColor.typename === "GrayColor" && unreadableStats) unreadableStats.unreadableCount++;
+                /* フリーグラデーションは GrayColor（gray=0）として返るため、本物の白（グレー0%）の塗りと DOM 上は区別できない。
+                   このパスだけを控え、あとでラスタライズして色を読み直す（K100% などほかのグレーはそのまま使う）。
+                   Illustrator reports a freeform gradient as GrayColor(gray=0), indistinguishable from a real 0% gray.
+                   Set just this path aside to be rasterized later; other grays (such as 100%) are used as they are. */
+                if (fillColor.typename === "GrayColor" && fillColor.gray === 0 && unreadableStats) {
+                    unreadableStats.entries.push({ item: item, color: fillColor, area: area });
+                    return collectedEntries;
+                }
                 collectedEntries.push({ color: fillColor, area: area });
             }
             return collectedEntries;
@@ -3609,7 +3614,8 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     /**
      * 処理対象からカラーを抽出する
      * ベクターは直接、ラスター／配置画像はトレース→拡張してから抽出する。
-     * ベクターに読めない塗りが含まれていた場合は、ラスタライズしての抽出に切り替える。
+     * ベクターに読めない塗りが含まれていた場合は、そのパスだけをラスタライズして色を補う。
+     * （全体をラスタライズすると既定プリセットの色数に丸められ、読めた色まで失うため）
      * @param {Document} doc - 対象ドキュメント
      * @param {object} workTask - { type, originalItem, workItem }
      * @param {string|null} tracingPresetName - 適用するプリセット名
@@ -3621,28 +3627,41 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             return expanded ? deduplicateColors(collectFillColors(expanded, [])) : null;
         }
 
-        var unreadableStats = { unreadableCount: 0 };
-        var colorEntries = deduplicateColors(collectFillColors(workTask.workItem, [], unreadableStats));
-        if (unreadableStats.unreadableCount === 0) return colorEntries;
+        var unreadableStats = { entries: [] };
+        var colorEntries = collectFillColors(workTask.workItem, [], unreadableStats);
+        if (unreadableStats.entries.length === 0) return deduplicateColors(colorEntries);
 
-        /* 読めない塗りがあったぶんは色が欠けるので、複製をラスタライズしてトレースし直す
-           Some fills could not be read, so rasterize the duplicate and trace it instead */
-        var fallbackEntries = extractColorsByRasterizing(doc, workTask.workItem, tracingPresetName);
-        return (fallbackEntries && fallbackEntries.length > 0) ? fallbackEntries : colorEntries;
+        /* 読めない塗りのパスだけを複製してトレースし、読めた色に足す
+           Trace only the paths whose fill could not be read, and add their colors to the ones that were read */
+        var fallbackEntries = extractColorsByRasterizing(doc, workTask.workItem.layer, unreadableStats.entries, tracingPresetName);
+        if (fallbackEntries && fallbackEntries.length > 0) {
+            colorEntries = colorEntries.concat(fallbackEntries);
+        } else {
+            /* トレースできなかったときは、DOM が返した色（グレー0% など）をそのまま使う / Fall back to the colors the DOM reported */
+            for (var i = 0; i < unreadableStats.entries.length; i++) {
+                if (unreadableStats.entries[i].color) colorEntries.push(unreadableStats.entries[i]);
+            }
+        }
+        return deduplicateColors(colorEntries);
     }
 
     /**
-     * 作業用レイヤーの複製をラスタライズし、トレースしてカラーを抽出する
+     * 読めない塗りのパスを複製してまとめ、ラスタライズ→トレースしてカラーを抽出する
      * フリーグラデーションなど、DOM から塗りを読めないオブジェクトの受け皿。
      * @param {Document} doc - 対象ドキュメント
-     * @param {PageItem} workItem - 作業用レイヤー上の複製
+     * @param {Layer} workLayer - 作業用レイヤー
+     * @param {Array<object>} unreadableEntries - collectFillColors() が控えた { item, color, area } の配列
      * @param {string|null} tracingPresetName - 適用するプリセット名
      * @returns {Array<object>|null} { color, area } の配列。失敗した場合は null
      */
-    function extractColorsByRasterizing(doc, workItem, tracingPresetName) {
+    function extractColorsByRasterizing(doc, workLayer, unreadableEntries, tracingPresetName) {
         var rasterizedItem;
         try {
-            rasterizedItem = doc.rasterize(workItem, workItem.geometricBounds, createRasterizeOptions());
+            var unreadableGroup = workLayer.groupItems.add();
+            for (var i = 0; i < unreadableEntries.length; i++) {
+                unreadableEntries[i].item.duplicate(unreadableGroup, ElementPlacement.PLACEATEND);
+            }
+            rasterizedItem = doc.rasterize(unreadableGroup, unreadableGroup.geometricBounds, createRasterizeOptions());
         } catch (e) {
             logError(e, "vector fallback rasterize");
             return null;

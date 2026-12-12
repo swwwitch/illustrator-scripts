@@ -126,3 +126,4 @@ If nothing is checked in a group, that filter is ignored. When both groups have 
 - v1.4.12 (2026-10-29) Rewrote a nested ternary as if/else so fonts within a family sort correctly
 - v1.4.13 (2026-11-08) Improved weight detection: run-together styles such as BoldItalic and LtIt, abbreviations and terms such as Hv, Dm, Rg, SemiLight, UltraBold and ExtraHeavy, Chinese and Korean style names (PingFang, Apple SD Gothic Neo, etc.) and full-width "Ｗ３" are now recognized. YoOne and YoOrganic (Bk, Ut, Ft), FOT-芯・鉛筆 (H to 2B), MLチョコレート (SemiMelt, Melt) and Othoro Pro (Book) follow their own family order
 - v1.4.14 (2026-12-02) The version, the README and other links, and the name used for saved settings now keep working even when the SCRIPTMETA block at the top is removed for redistribution (shared part updated)
+- v1.4.15 (2026-12-09) The stepper buttons are no longer redrawn before the dialog appears, which could slow down opening it (shared part updated)

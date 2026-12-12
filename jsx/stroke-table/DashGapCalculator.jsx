@@ -10,11 +10,11 @@ Name=破線計算機（DashGapCalculator）
 Name[en]=Dash Calculator (DashGapCalculator)
 Author=Masahiro Takano (@swwwitch)
 Target-App=Illustrator
-Version=2.2.4
+Version=2.2.5
 Release-Date=2026-02-25
 Tags=stroke,線,table,表
 X-com.swwwitch-Script-Name=DashGapCalculator
-X-com.swwwitch-Updated=2026-12-07
+X-com.swwwitch-Updated=2026-12-09
 X-com.swwwitch-README-JA=https://github.com/swwwitch/illustrator-scripts/blob/master/readme-ja/DashGapCalculator.md
 X-com.swwwitch-README-EN=https://github.com/swwwitch/illustrator-scripts/blob/master/readme-en/DashGapCalculator.md
 X-com.swwwitch-Article-URL=https://note.com/dtp_tranist/n/n868bedb96542
@@ -74,10 +74,10 @@ var SCRIPT_META = readScriptMeta();
 /* SCRIPTMETA の写し。helpers/sync-scriptmeta.py が SCRIPTMETA から書く（手で直さない）
    A copy of SCRIPTMETA written by helpers/sync-scriptmeta.py; do not edit by hand */
 var SCRIPT_META_COPY = {
-    "Version": "2.2.4",
+    "Version": "2.2.5",
     "Name": "破線計算機（DashGapCalculator）",
     "X-com.swwwitch-Script-Name": "DashGapCalculator",
-    "X-com.swwwitch-Updated": "2026-12-07",
+    "X-com.swwwitch-Updated": "2026-12-09",
     "X-com.swwwitch-README-JA": "https://github.com/swwwitch/illustrator-scripts/blob/master/readme-ja/DashGapCalculator.md",
     "X-com.swwwitch-README-EN": "https://github.com/swwwitch/illustrator-scripts/blob/master/readme-en/DashGapCalculator.md",
     "X-com.swwwitch-Article-URL": "https://note.com/dtp_tranist/n/n868bedb96542",
@@ -2719,6 +2719,8 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
      */
     function redrawSteppersIn(container) {
         if (!container.children) return;
+        /* 表示前は show() のときに描かれるので、木をたどらない / before the window is shown, show() draws them anyway */
+        if (!isStepperWindowVisible(container)) return;
         for (var i = 0; i < container.children.length; i++) {
             var child = container.children[i];
             if (child.isStepperButton) redrawStepperGroup(child);
@@ -2732,8 +2734,20 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
      * @returns {void}
      */
     function redrawStepperGroup(targetGroup) {
+        /* 表示前の hide/show は1回ごとにレイアウトし直して遅い / before show, each hide/show relayouts the window and is slow */
+        if (!isStepperWindowVisible(targetGroup)) return;
         targetGroup.hide();
         targetGroup.show();
+    }
+
+    /**
+     * コントロールのあるウィンドウが表示中かを返す（表示前の描き直しを省くため）
+     * @param {Object} control - コントロール・グループ・ウィンドウ
+     * @returns {boolean} 表示中なら true（判定できなければ true）
+     */
+    function isStepperWindowVisible(control) {
+        var ownerWindow = control.window || control;
+        return ownerWindow.visible !== false;
     }
 
     // ステップボタン（再利用パーツ）ここまで / End of the reusable stepper

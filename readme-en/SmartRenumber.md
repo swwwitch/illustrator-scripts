@@ -87,6 +87,7 @@ Sorts the selected text — digits, letters, Japanese numerals, or clock times �
 
 ### Changelog
 
+- v2.2.2 (2026-12-09) The stepper buttons are no longer redrawn before the dialog appears, which could slow down opening it (shared part updated)
 - v2.2.1 (2026-12-02) The version, the README and other links, and the name used for saved settings now keep working even when the SCRIPTMETA block at the top is removed for redistribution (shared part updated)
 - v2.2.0 (2026-11-23) Added Increment to Base Value (the amount added for each next number; negative counts down, numbers accept fractions). Added clock times (`15:10` → `15:20`...) and a `0:00` format radio. The start value now keeps its width only when typed with leading zeros such as `01` (starting from `-10` no longer gives `-09`)
 - v2.1.8 (2026-11-20) Clicking the script name and version at the bottom left opens About This Script (copy the script name, open the README and other links, show in Finder; shared part updated)

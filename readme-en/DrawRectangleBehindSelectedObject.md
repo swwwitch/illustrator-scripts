@@ -56,6 +56,7 @@ Last updated: 2025-11-09
 - v1.7.11 (2026-11-20) Clicking the script name and version at the bottom left opens About This Script (copy the script name, open the README and other links, show in Finder; shared part updated)
 - v1.7.12 (2026-12-02) The version, the README and other links, and the name used for saved settings now keep working even when the SCRIPTMETA block at the top is removed for redistribution (shared part updated)
 - v1.7.13 (2026-12-07) Fixed an error when resetting the rectangle's blending mode to Normal
+- v1.7.14 (2026-12-09) The stepper buttons are no longer redrawn before the dialog appears, which could slow down opening it (shared part updated)
 
 ### Script info
 

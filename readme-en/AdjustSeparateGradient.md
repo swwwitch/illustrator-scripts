@@ -49,5 +49,6 @@ The same features are also in [List and edit gradient stops](EditGradientStops.m
 
 ### Update History
 
+- v1.0.2 (2026-12-09) The stepper buttons are no longer redrawn before the dialog appears, which could slow down opening it (shared part updated)
 - v1.0.1 (2026-12-02) The version, the README and other links, and the name used for saved settings now keep working even when the SCRIPTMETA block at the top is removed for redistribution (shared part updated)
 - v1.0.0 (2026-11-20) First release

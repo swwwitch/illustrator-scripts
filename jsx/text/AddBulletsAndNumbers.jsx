@@ -914,7 +914,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     function redrawSteppersIn(container) {
         if (!container.children) return;
         /* 表示前は show() のときに描かれるので、木をたどらない / before the window is shown, show() draws them anyway */
-        if (!isControlWindowVisible(container)) return;
+        if (!isStepperWindowVisible(container)) return;
         for (var i = 0; i < container.children.length; i++) {
             var child = container.children[i];
             if (child.isStepperButton) redrawStepperGroup(child);
@@ -928,8 +928,8 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
      * @returns {void}
      */
     function redrawStepperGroup(targetGroup) {
-        /* 表示前の hide/show は1回ごとにレイアウトし直して遅い（約0.7秒） / before show, each hide/show relayouts the window and is slow */
-        if (!isControlWindowVisible(targetGroup)) return;
+        /* 表示前の hide/show は1回ごとにレイアウトし直して遅い / before show, each hide/show relayouts the window and is slow */
+        if (!isStepperWindowVisible(targetGroup)) return;
         targetGroup.hide();
         targetGroup.show();
     }
@@ -939,7 +939,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
      * @param {Object} control - コントロール・グループ・ウィンドウ
      * @returns {boolean} 表示中なら true（判定できなければ true）
      */
-    function isControlWindowVisible(control) {
+    function isStepperWindowVisible(control) {
         var ownerWindow = control.window || control;
         return ownerWindow.visible !== false;
     }
@@ -3620,7 +3620,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
      * @returns {void}
      */
     function redrawCustomDrawnControl(control) {
-        if (!isControlWindowVisible(control)) return; /* 表示前は show() のときに描かれる / drawn on show() anyway */
+        if (!isStepperWindowVisible(control)) return; /* 表示前は show() のときに描かれる / drawn on show() anyway */
         control.hide();
         control.show();
     }

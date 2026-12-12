@@ -54,3 +54,4 @@ Full license: http://www.wundes.com/js4ai/copyright.txt
 - v0.1.7 (2026-10-04) Japanese labels now end with " :" (half-width space and colon) (shared part update)
 - v0.1.8 (2026-12-02) The version, the README and other links, and the name used for saved settings now keep working even when the SCRIPTMETA block at the top is removed for redistribution (shared part updated)
 - v0.1.9 (2026-12-07) Fixed alignment always using the geometric bounds even with Preview Bounds turned on
+- v0.1.10 (2026-12-09) The stepper buttons are no longer redrawn before the dialog appears, which could slow down opening it (shared part updated)

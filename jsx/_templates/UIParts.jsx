@@ -20,10 +20,10 @@ Running it shows a demo dialog with every part.
 // 基本情報 / Basic info
 // =========================================
 var SCRIPT_NAME     = "UIParts";                      /* スクリプト名 / script name */
-var SCRIPT_VERSION  = "v1.2.2";                       /* バージョン / version */
+var SCRIPT_VERSION  = "v1.2.3";                       /* バージョン / version */
 var SCRIPT_AUTHOR   = "Masahiro Takano (@swwwitch)";  /* 作者 / author */
 var SCRIPT_RELEASED = "2026-09-29";                   /* 最初のリリース日 / first release date */
-var SCRIPT_UPDATED  = "2026-10-16";                   /* 更新日 / last updated */
+var SCRIPT_UPDATED  = "2026-12-09";                   /* 更新日 / last updated */
 
 // Released under the MIT license
 // http://opensource.org/licenses/mit-license.php
@@ -640,6 +640,8 @@ var SCRIPT_UPDATED  = "2026-10-16";                   /* 更新日 / last update
      */
     function redrawSteppersIn(container) {
         if (!container.children) return;
+        /* 表示前は show() のときに描かれるので、木をたどらない / before the window is shown, show() draws them anyway */
+        if (!isStepperWindowVisible(container)) return;
         for (var i = 0; i < container.children.length; i++) {
             var child = container.children[i];
             if (child.isStepperButton) redrawStepperGroup(child);
@@ -653,8 +655,20 @@ var SCRIPT_UPDATED  = "2026-10-16";                   /* 更新日 / last update
      * @returns {void}
      */
     function redrawStepperGroup(targetGroup) {
+        /* 表示前の hide/show は1回ごとにレイアウトし直して遅い / before show, each hide/show relayouts the window and is slow */
+        if (!isStepperWindowVisible(targetGroup)) return;
         targetGroup.hide();
         targetGroup.show();
+    }
+
+    /**
+     * コントロールのあるウィンドウが表示中かを返す（表示前の描き直しを省くため）
+     * @param {Object} control - コントロール・グループ・ウィンドウ
+     * @returns {boolean} 表示中なら true（判定できなければ true）
+     */
+    function isStepperWindowVisible(control) {
+        var ownerWindow = control.window || control;
+        return ownerWindow.visible !== false;
     }
 
     // ステップボタン（再利用パーツ）ここまで / End of the reusable stepper

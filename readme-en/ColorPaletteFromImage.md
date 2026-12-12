@@ -20,7 +20,7 @@ The 5-color rows can also be registered as swatch groups.
 
 - Extracts colors from placed and raster images by tracing and expanding them
 - Extracts colors straight from vector art without rasterizing (gradient stops are picked up individually)
-- Switches automatically to rasterize-and-trace extraction when a fill cannot be read, such as a freeform gradient
+- When a fill cannot be read, such as a freeform gradient, rasterizes and traces just that path to fill in its colors
 - Duplicates text and converts it to outlines before extracting colors
 - Outputs 16, 11, 8, and 5 color palettes fitted to the width of the source object
 - Picks representative colors with an area-weighted max-distance method (larger areas are favored)
@@ -53,7 +53,7 @@ The buttons sit in a single row at the bottom of the dialog: "Reselect" on the l
 ## Workflow
 
 1. Create a temporary work layer and duplicate the selected objects onto it. A clip group is duplicated as well, and it is the duplicate that gets rasterized to the bounds of its clipping path, so the original is left alone.
-2. Trace and expand raster/placed images; read fill colors with their areas straight from vector art. Text is outlined first. When the vector art contains a fill that cannot be read (a freeform gradient and the like), the duplicate on the work layer is rasterized and traced instead.
+2. Trace and expand raster/placed images; read fill colors with their areas straight from vector art. Text is outlined first. When the vector art contains a fill that cannot be read (a freeform gradient and the like), just those paths are duplicated on the work layer, rasterized and traced, and their colors are added to the ones that were read.
 3. Merge identical colors, summing their areas, then narrow the palette down in stages: 16 → 11 → 8 → 5. This selection does not depend on the output options, so it runs once per object and is reused for every preview redraw.
 4. Show the dialog as soon as the first colors are available, refreshing the preview as options change. The work layer is hidden while the dialog is open, so the traced duplicate never covers the original.
 5. On OK, register the swatch groups and draw the palettes. The work layer is removed afterwards.
@@ -80,9 +80,8 @@ The buttons sit in a single row at the bottom of the dialog: "Reselect" on the l
 - ExtendScript cannot read the colors of a freeform gradient. On Illustrator 30.7 such a fill comes back as `GrayColor` (gray=0), with nothing to tell it apart from a real gray fill. A fill is therefore treated as "not reliably read" when any of the following holds:
   - Reading the fill threw an error
   - It is a gradient but not a single color stop could be read
-  - It is a `GrayColor`
-- Whenever even one such fill is found, the duplicate on the work layer is rasterized (300 ppi) and traced, and the colors are read from that result instead. The original objects are left untouched. The preset dialog is not shown for a vector selection, so this trace uses the "[6 Colors]" preset.
-- As a side effect, grayscale artwork also goes through the rasterize path. The traced colors are gray either way, so the palette is nearly the same; only the processing time goes up.
+  - It is a `GrayColor` with gray=0 (0% gray)
+- Only the paths that match are duplicated onto the work layer, rasterized (300 ppi) and traced, and their colors are added to those of the fills that could be read. The original objects are left untouched. The preset dialog is not shown for a vector selection, so this trace uses the "[6 Colors]" preset. When the trace yields no colors, the color the DOM reported (0% gray and the like) is used as it is.
 - Vector art and text are treated as a single palette even when several objects are selected. The palette is anchored to the top-left of the combined bounds.
 - The image trace preset dialog appears only when the selection contains a raster or placed image. It opens with "[6 Colors]" preselected, looking through the custom list as well when the built-in list has no match, and falling back to the last custom preset when neither does. Change the preferred preset with `DEFAULT_TRACING_PRESETS` at the top of the script (preset names are localized, so brackets, spaces, letter case, and full-width digits are normalized away before the candidates are matched exactly, in order — substring matching is avoided so that "[16 Colors]" is never picked up by mistake).
 - Labels use Myriad Pro, falling back to the default font when it is not available.
@@ -110,4 +109,5 @@ The buttons sit in a single row at the bottom of the dialog: "Reselect" on the l
 - v1.7.13 (2026-11-05) Moved the version from the title bar to the bottom left of the dialog, small and dimmed (shared part added)
 - v1.7.14 (2026-11-20) Clicking the script name and version at the bottom left opens About This Script (copy the script name, open the README and other links, show in Finder; shared part updated)
 - v1.7.15 (2026-12-02) The version, the README and other links, and the name used for saved settings now keep working even when the SCRIPTMETA block at the top is removed for redistribution (shared part updated)
+- v1.7.16 (2026-12-11) Fixed vector art yielding only 5 or 6 colors in the 16, 11 and 8 color rows as well. A single gray fill, such as K100%, made the whole selection get rasterized and traced with "[6 Colors]". Now only the paths whose fill cannot be read are traced, and their colors are added to the ones that were read; among grays, only gray=0 is treated as unreadable
 
