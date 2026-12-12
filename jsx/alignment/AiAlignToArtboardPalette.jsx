@@ -10,7 +10,7 @@ Name=ガイドやアートボードのエッジに整列
 Name[en]=Align to guides or artboard edges
 Author=Masahiro Takano (@swwwitch)
 Target-App=Illustrator
-Version=1.6.2
+Version=1.6.3
 Release-Date=2026-08-23
 Tags=alignment,整列
 X-com.swwwitch-Script-Name=AiAlignToArtboardPalette
@@ -76,7 +76,7 @@ var SCRIPT_META = readScriptMeta();
 /* SCRIPTMETA の写し。helpers/sync-scriptmeta.py が SCRIPTMETA から書く（手で直さない）
    A copy of SCRIPTMETA written by helpers/sync-scriptmeta.py; do not edit by hand */
 var SCRIPT_META_COPY = {
-    "Version": "1.6.2",
+    "Version": "1.6.3",
     "Name": "ガイドやアートボードのエッジに整列",
     "X-com.swwwitch-Script-Name": "AiAlignToArtboardPalette",
     "X-com.swwwitch-Updated": "2026-12-12",
@@ -4742,6 +4742,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         function btAlignSelection(workerOptions) {
             var doc, selectedItems, alignResult;
             if (app.documents.length === 0) { return "NODOC"; }
+            btResetSymbolBoundsCache();
             doc = app.activeDocument;
             selectedItems = btResolveSelection(doc);
             if (selectedItems === null) { return "NOSEL"; }
@@ -4923,6 +4924,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         function btMoveToEdgeOrGuide(workerOptions) {
             var doc, selectedItems;
             if (app.documents.length === 0) { return "NODOC"; }
+            btResetSymbolBoundsCache();
             doc = app.activeDocument;
             selectedItems = btResolveSelection(doc);
             if (selectedItems === null) { return "NOSEL"; }
@@ -5091,6 +5093,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         function btAlignWithinSelection(workerOptions) {
             var doc, selectedItems, opticalKernings, itemBounds, unionBounds, failure, deltaX, deltaY, i;
             if (app.documents.length === 0) { return "NODOC"; }
+            btResetSymbolBoundsCache();
             doc = app.activeDocument;
             selectedItems = btResolveSelection(doc);
             if (selectedItems === null) { return "NOSEL"; }
@@ -5474,13 +5477,14 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         }
 
         /* 整列コマンドの寄せ方と、このスクリプトの測り方が食い違うものがあるか
-           シンボル（グループの中のものも）は整列コマンドがインスタンスの境界（線幅・マスクの外を含む）で寄せるので、つねに測り直す。文字は［字形の境界］がONのときだけ */
+           シンボル（グループの中のものも）は整列コマンドがインスタンスの境界（線幅・マスクの外を含む）で寄せるので、つねに測り直す。
+           文字（グループの中のものも）は［字形の境界］がONのときだけ */
         function btNeedsMeasuredCorrection(targetItems, useGlyphBounds) {
             var i, typeName;
             for (i = 0; i < targetItems.length; i++) {
                 typeName = targetItems[i].typename;
-                if (typeName === "SymbolItem" || btIsGroupWithSymbol(targetItems[i])) { return true; }
-                if (useGlyphBounds && typeName === "TextFrame") { return true; }
+                if (typeName === "SymbolItem" || btIsGroupToMeasureInside(targetItems[i], false)) { return true; }
+                if (useGlyphBounds && (typeName === "TextFrame" || btIsGroupToMeasureInside(targetItems[i], true))) { return true; }
             }
             return false;
         }
@@ -5517,21 +5521,23 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
                 bounds = btGetSymbolBounds(targetItem, usePreviewBounds, useGlyphBounds === true);
             } else if (useGlyphBounds === true && targetItem.typename === "TextFrame") {
                 bounds = btGetOutlineBounds(targetItem, usePreviewBounds);
-            } else if (btIsGroupWithSymbol(targetItem)) {
-                /* グループの境界は中のシンボルのインスタンスの境界をそのまま含むので、中身を1つずつ測って合わせる */
+            } else if (btIsGroupToMeasureInside(targetItem, useGlyphBounds === true)) {
+                /* グループの境界は、中のシンボルのインスタンスの境界やテキストの枠をそのまま含むので、中身を1つずつ測って合わせる */
                 bounds = btUnionChildMeasureBounds(targetItem, usePreviewBounds, useGlyphBounds);
             }
             if (bounds !== null) { return bounds; }
             return btGetPlainBounds(targetItem, usePreviewBounds);
         }
 
-        /* シンボルを含むグループか（入れ子のグループもたどる）。クリップグループはマスクで測るので対象にしない */
-        function btIsGroupWithSymbol(targetItem) {
+        /* 中身を1つずつ測るグループか。シンボルを含むか、［字形の境界］がONでテキストを含む（入れ子のグループもたどる）
+           クリップグループはマスクで測るので対象にしない */
+        function btIsGroupToMeasureInside(targetItem, useGlyphBounds) {
             var i;
             if (targetItem.typename !== "GroupItem" || targetItem.clipped === true) { return false; }
             if (targetItem.symbolItems.length > 0) { return true; }
+            if (useGlyphBounds && targetItem.textFrames.length > 0) { return true; }
             for (i = 0; i < targetItem.groupItems.length; i++) {
-                if (btIsGroupWithSymbol(targetItem.groupItems[i])) { return true; }
+                if (btIsGroupToMeasureInside(targetItem.groupItems[i], useGlyphBounds)) { return true; }
             }
             return false;
         }
@@ -5640,7 +5646,36 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             return bounds;
         }
 
+        /* シンボルを測った結果の控え。1回の操作のなかで同じシンボルを何度も解除して測らないため、入口（btAlignSelection など）で空にする */
+        function btResetSymbolBoundsCache() {
+            $.global.__aiAlignSymbolBoundsCache = [];
+        }
+
+        /* 控えがあれば、インスタンスがその後に動いたぶんだけずらして返す。大きさが変わっていれば（回転・拡大など）測り直す */
         function btGetSymbolBounds(symbolItem, usePreviewBounds, useGlyphBounds) {
+            var cache, instanceBounds, entry, dx, dy, measuredBounds, i;
+            cache = $.global.__aiAlignSymbolBoundsCache;
+            if (!(cache instanceof Array)) { return btMeasureSymbolBounds(symbolItem, usePreviewBounds, useGlyphBounds); }
+            instanceBounds = symbolItem.geometricBounds;
+            for (i = 0; i < cache.length; i++) {
+                entry = cache[i];
+                if (entry.item !== symbolItem || entry.preview !== usePreviewBounds || entry.glyph !== useGlyphBounds) { continue; }
+                if (Math.abs((instanceBounds[2] - instanceBounds[0]) - (entry.instance[2] - entry.instance[0])) > 0.0001 ||
+                    Math.abs((instanceBounds[1] - instanceBounds[3]) - (entry.instance[1] - entry.instance[3])) > 0.0001) {
+                    cache.splice(i, 1);
+                    break;
+                }
+                if (entry.measured === null) { return null; }
+                dx = instanceBounds[0] - entry.instance[0];
+                dy = instanceBounds[1] - entry.instance[1];
+                return [entry.measured[0] + dx, entry.measured[1] + dy, entry.measured[2] + dx, entry.measured[3] + dy];
+            }
+            measuredBounds = btMeasureSymbolBounds(symbolItem, usePreviewBounds, useGlyphBounds);
+            cache.push({ item: symbolItem, preview: usePreviewBounds, glyph: useGlyphBounds, instance: instanceBounds, measured: measuredBounds });
+            return measuredBounds;
+        }
+
+        function btMeasureSymbolBounds(symbolItem, usePreviewBounds, useGlyphBounds) {
             var doc, symbolLayer, selectionBefore, itemsBefore, layersBefore, brokenItems, scaleLineWeightBefore, bounds, i;
             symbolLayer = symbolItem.layer;
             if (!symbolLayer) { return null; }
@@ -6026,9 +6061,9 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             btDivideLines, btPushRowLines, btPushColumnLines, btPushArtboardEdgeLines, btMakeGuide,
             btHasMargin, btGetGuideLayer, btUnlockLayer, btRestoreLayer, btRemoveGuidesByName, btIsCenterOnArtboards,
             btApplyMeasuredCorrection, btAlignDelta, btAlignStops, btResolveStepMargin, btIsAtAlignTarget, btNeedsMeasuredCorrection,
-            btUnionBounds, btGetMeasureBounds, btIsGroupWithSymbol, btUnionChildMeasureBounds, btRoughBounds, btMergeBounds, btUnionVisualBounds, btGetPlainBounds, btGetClipPathBounds, btFindClipPath,
+            btUnionBounds, btGetMeasureBounds, btIsGroupToMeasureInside, btUnionChildMeasureBounds, btRoughBounds, btMergeBounds, btUnionVisualBounds, btGetPlainBounds, btGetClipPathBounds, btFindClipPath,
             btGetOutlineBounds, btSafeRemove,
-            btGetSymbolBounds, btCollectionToArray, btCollectNewEntries, btCollectBrokenItems, btCollectLayerItems,
+            btResetSymbolBoundsCache, btGetSymbolBounds, btMeasureSymbolBounds, btCollectionToArray, btCollectNewEntries, btCollectBrokenItems, btCollectLayerItems,
             btRemoveBrokenItems, btOutlineTextFramesIn, btCollectTextFrames,
             btGetPaletteState, btGetSelectionKind, btJustificationByName,
             btNudgeSelection, btReadPreferences, btGetPreferenceFlags, btWritePreferences, btPromoteTextRange,
