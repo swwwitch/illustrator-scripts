@@ -10,11 +10,11 @@ Name=ページ番号を一括配置
 Name[en]=Place page numbers across artboards
 Author=Masahiro Takano (@swwwitch)
 Target-App=Illustrator
-Version=2.2.14
+Version=2.3.0
 Release-Date=2025-06-25
 Tags=artboard,アートボード
 X-com.swwwitch-Script-Name=AddPageNumberFromTextSelection
-X-com.swwwitch-Updated=2026-12-09
+X-com.swwwitch-Updated=2026-12-13
 X-com.swwwitch-README-JA=https://github.com/swwwitch/illustrator-scripts/blob/master/readme-ja/AddPageNumberFromTextSelection.md
 X-com.swwwitch-README-EN=https://github.com/swwwitch/illustrator-scripts/blob/master/readme-en/AddPageNumberFromTextSelection.md
 X-com.swwwitch-Article-URL=https://note.com/dtp_tranist/n/ndc3d96ffc335
@@ -22,10 +22,10 @@ X-com.swwwitch-Source-URL=https://github.com/swwwitch/illustrator-scripts/blob/m
 Description-BEGIN
 [ja]
 選択中のポイントテキストを雛形に、すべてのアートボードへページ番号を配置します。
-接頭辞・接尾辞・ゼロ埋め・総ページ数表示に対応し、変更は即時プレビューされます。
+接頭辞・接尾辞・ゼロ埋め・総ページ数表示・スキップするアートボードの指定に対応し、変更は即時プレビューされます。
 [en]
 Uses the selected point text as a template and places a page number on every artboard.
-Prefix, suffix, zero padding and a total-pages display are supported, with an immediate preview.
+Prefix, suffix, zero padding, a total-pages display and artboards to skip are supported, with an immediate preview.
 Description-END
 SCRIPTMETA-END
 */
@@ -74,10 +74,10 @@ var SCRIPT_META = readScriptMeta();
 /* SCRIPTMETA の写し。helpers/sync-scriptmeta.py が SCRIPTMETA から書く（手で直さない）
    A copy of SCRIPTMETA written by helpers/sync-scriptmeta.py; do not edit by hand */
 var SCRIPT_META_COPY = {
-    "Version": "2.2.14",
+    "Version": "2.3.0",
     "Name": "ページ番号を一括配置",
     "X-com.swwwitch-Script-Name": "AddPageNumberFromTextSelection",
-    "X-com.swwwitch-Updated": "2026-12-09",
+    "X-com.swwwitch-Updated": "2026-12-13",
     "X-com.swwwitch-README-JA": "https://github.com/swwwitch/illustrator-scripts/blob/master/readme-ja/AddPageNumberFromTextSelection.md",
     "X-com.swwwitch-README-EN": "https://github.com/swwwitch/illustrator-scripts/blob/master/readme-en/AddPageNumberFromTextSelection.md",
     "X-com.swwwitch-Article-URL": "https://note.com/dtp_tranist/n/ndc3d96ffc335",
@@ -117,6 +117,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     // =========================================
     var AFFIX_FIELD_CHARS = 10;             /* 接頭辞・接尾辞欄の文字数 / width of the prefix and suffix fields */
     var START_NUMBER_FIELD_CHARS = 6;       /* 開始番号欄の文字数 / width of the start number field */
+    var SKIP_FIELD_CHARS = 10;              /* スキップするアートボード欄の最小の文字数（ダイアログの幅まで伸びる）/ minimum width of the skip field; it stretches to the dialog width */
 
     // UIレイアウト（再利用パーツ） / UI layout (reusable)
 
@@ -2022,7 +2023,8 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         fieldLabel: {
             prefix: { ja: "接頭辞", en: "Prefix" },
             start: { ja: "開始番号", en: "Start number" },
-            suffix: { ja: "接尾辞", en: "Suffix" }
+            suffix: { ja: "接尾辞", en: "Suffix" },
+            skip: { ja: "スキップするアートボード", en: "Skip artboards" }
         },
         checkbox: {
             zeroPad: { ja: "ゼロ埋め", en: "Zero padding" },
@@ -2053,6 +2055,10 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             suffix: {
                 ja: "番号の後ろに付ける文字列（例：ページ）",
                 en: "Text placed after the number (e.g. page)"
+            },
+            skip: {
+                ja: "番号を付けないアートボードを、アートボードパネルの番号で指定します（例：1, 3-5）。スキップしたアートボードは数えず、次のアートボードに続きの番号を付けます。",
+                en: "Artboards that get no page number, by their number in the Artboards panel (e.g. 1, 3-5). Skipped artboards are not counted; the next artboard continues the sequence."
             },
             zeroPad: {
                 ja: "総ページ数の桁数に合わせて0を補います（例：1 → 01）。Zキーで切り替え。",
@@ -2460,22 +2466,75 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     }
 
     /**
-     * レイヤー上のテキストをアートボード順に並べ、連番を流し込む
-     * Sort the layer's text frames by artboard and write sequential numbers into them
+     * スキップするアートボードの指定（「1, 3-5」など、アートボードパネルの番号）を読む。
+     * 区切りはカンマ・読点・空白、範囲はハイフンや「〜」。全角の数字も受け付け、範囲外・読めない指定は無視する
+     * @param {string} skipText - 入力された文字列
+     * @param {number} artboardCount - アートボードの数
+     * @returns {Object} アートボードのインデックス（0始まり）→ true
+     */
+    function parseSkippedArtboards(skipText, artboardCount) {
+        var skippedArtboards = {};
+        var normalizedText = String(skipText || "")
+            .replace(/[０-９]/g, function (ch) { return String.fromCharCode(ch.charCodeAt(0) - 0xFEE0); })
+            .replace(/[－ー―〜～~–]/g, "-")
+            .replace(/\s*-\s*/g, "-") /* 「1 - 3」も範囲に / treat "1 - 3" as a range */
+            .replace(/[、，,\s]+/g, ",");
+        var skipTokens = normalizedText.split(",");
+        for (var i = 0; i < skipTokens.length; i++) {
+            var rangeMatch = skipTokens[i].match(/^(\d+)(-(\d+))?$/);
+            if (!rangeMatch) continue;
+            var rangeStart = parseInt(rangeMatch[1], 10);
+            var rangeEnd = rangeMatch[3] ? parseInt(rangeMatch[3], 10) : rangeStart;
+            /* 「5-3」のような逆順も受け付ける / accept reversed ranges such as 5-3 */
+            var firstNumber = Math.max(1, Math.min(rangeStart, rangeEnd));
+            var lastNumber = Math.min(artboardCount, Math.max(rangeStart, rangeEnd));
+            for (var artboardNumber = firstNumber; artboardNumber <= lastNumber; artboardNumber++) {
+                skippedArtboards[artboardNumber - 1] = true;
+            }
+        }
+        return skippedArtboards;
+    }
+
+    /**
+     * スキップしないアートボードの数を返す
+     * @param {number} artboardCount - アートボードの数
+     * @param {Object} skippedArtboards - parseSkippedArtboards() の戻り値
+     * @returns {number} 番号を付けるアートボードの数
+     */
+    function countNumberedArtboards(artboardCount, skippedArtboards) {
+        var numberedCount = 0;
+        for (var i = 0; i < artboardCount; i++) {
+            if (!skippedArtboards[i]) numberedCount++;
+        }
+        return numberedCount;
+    }
+
+    /**
+     * レイヤー上のテキストをアートボード順に並べ、連番を流し込む。スキップするアートボードのテキストは削除し、番号を数えない
+     * Sort the layer's text frames by artboard and write sequential numbers into them; frames on skipped artboards are removed and not counted
      * @param {Document} doc - 対象ドキュメント
      * @param {Layer} targetLayer - テキストのあるレイヤー
      * @param {TextFrame|null} excludedFrame - 採番しないテキスト
      * @param {number} startNumber - 開始番号
-     * @param {object} formatOptions - prefix / suffix / zeroPad / showTotal
+     * @param {object} formatOptions - prefix / suffix / zeroPad / showTotal / skippedArtboards
      * @returns {void}
      */
     function numberFramesInOrder(doc, targetLayer, excludedFrame, startNumber, formatOptions) {
         var sortedFrames = sortFramesByArtboard(doc, targetLayer.textFrames, excludedFrame);
-        var lastPageNumber = startNumber + doc.artboards.length - 1;
+        var skippedArtboards = formatOptions.skippedArtboards || {};
+        var lastPageNumber = startNumber + countNumberedArtboards(doc.artboards.length, skippedArtboards) - 1;
         var digitCount = String(lastPageNumber).length;
+        var pageNumber = startNumber;
         for (var i = 0; i < sortedFrames.length; i++) {
-            trySetProperty(sortedFrames[i], 'contents',
-                buildPageNumberText(startNumber + i, digitCount, formatOptions, lastPageNumber));
+            var textFrame = sortedFrames[i];
+            if (skippedArtboards[getArtboardIndexByPosition(doc, textFrame.position)]) {
+                trySetProperty(textFrame, 'locked', false);
+                tryCall(function () { textFrame.remove(); });
+                continue;
+            }
+            trySetProperty(textFrame, 'contents',
+                buildPageNumberText(pageNumber, digitCount, formatOptions, lastPageNumber));
+            pageNumber++;
         }
     }
 
@@ -2621,7 +2680,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
      * @param {Document} doc - 対象ドキュメント
      * @param {string} layerName - ページ番号のレイヤー名
      * @param {number} startNumber - 開始番号
-     * @param {object} formatOptions - prefix / suffix / zeroPad / showTotal
+     * @param {object} formatOptions - prefix / suffix / zeroPad / showTotal / skippedArtboards
      * @returns {boolean} ドキュメントを変更したら true
      */
     function updatePreview(doc, layerName, startNumber, formatOptions) {
@@ -2773,6 +2832,16 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         var totalPageCheckbox = addCheckbox(suffixColumn, getLabel("checkbox.showTotal"),
             getLabel("tooltip.showTotal"));
 
+        // スキップするアートボード（3カラムの下に1行）/ artboards to skip (one row below the columns)
+        var skipRow = pageNumberDialog.add("group");
+        setupRow(skipRow, ["fill", "center"]);
+        var skipLabel = skipRow.add("statictext", undefined, labelText("fieldLabel.skip"));
+        var skipField = skipRow.add("edittext", undefined, "");
+        skipField.characters = SKIP_FIELD_CHARS;
+        skipField.alignment = ["fill", "center"];
+        skipLabel.helpTip = getLabel("tooltip.skip");
+        skipField.helpTip = getLabel("tooltip.skip");
+
         /* ボタン行（右寄せ：キャンセル → OK）/ Button row (right: Cancel, OK) */
         var buttonRow = addButtonRow(pageNumberDialog);
         var btnCancel = buttonRow.rightGroup.add("button", undefined, getLabel("button.cancel"), { name: "cancel" });
@@ -2789,6 +2858,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             zeroPadCheckbox: zeroPadCheckbox,
             suffixField: suffixField,
             totalPageCheckbox: totalPageCheckbox,
+            skipField: skipField,
             btnCancel: btnCancel,
             btnOK: btnOK
         };
@@ -2804,16 +2874,18 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     }
 
     /**
-     * 現在の入力値を書式オプションとしてまとめる
+     * 現在の入力値を書式オプションとしてまとめる（スキップするアートボードも含める）
+     * @param {Document} doc - 対象ドキュメント
      * @param {object} dialogControls - buildPageNumberDialog() の戻り値
-     * @returns {{prefix: string, suffix: string, zeroPad: boolean, showTotal: boolean}} 書式オプション
+     * @returns {{prefix: string, suffix: string, zeroPad: boolean, showTotal: boolean, skippedArtboards: Object}} 書式オプション
      */
-    function readFormatOptions(dialogControls) {
+    function readFormatOptions(doc, dialogControls) {
         return {
             prefix: dialogControls.prefixField.text || "",
             suffix: dialogControls.suffixField.text || "",
             zeroPad: !!dialogControls.zeroPadCheckbox.value,
-            showTotal: !!dialogControls.totalPageCheckbox.value
+            showTotal: !!dialogControls.totalPageCheckbox.value,
+            skippedArtboards: parseSkippedArtboards(dialogControls.skipField.text, doc.artboards.length)
         };
     }
 
@@ -2893,7 +2965,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             return;
         }
 
-        var placed = applyNumberingToAllArtboards(doc, pagenumberLayer, templateText, startNumber, readFormatOptions(dialogControls));
+        var placed = applyNumberingToAllArtboards(doc, pagenumberLayer, templateText, startNumber, readFormatOptions(doc, dialogControls));
         safeRedraw();
         restorePagenumberState(doc, pagenumberSetup.layer, pagenumberSetup.originalState, false);
         if (!placed) alert(getLabel("alert.commitFailed"));
@@ -2926,7 +2998,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             var startNumber = readStartNumber(dialogControls);
             if (isNaN(startNumber)) return;
 
-            var formatOptions = readFormatOptions(dialogControls);
+            var formatOptions = readFormatOptions(doc, dialogControls);
             previewManager.rollback();
             previewManager.runAsStep(function () {
                 return updatePreview(doc, PAGENUMBER_LAYER_NAME, startNumber, formatOptions);
@@ -2938,6 +3010,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         dialogControls.prefixField.onChange = refreshPreview;
         dialogControls.suffixField.onChange = refreshPreview;
         dialogControls.startNumberField.onChange = refreshPreview;
+        dialogControls.skipField.onChange = refreshPreview;
 
         // チェックボックスのON/OFFでプレビューを更新（キー操作での切り替えもこの onClick を通る）
         // Update the preview when a checkbox is toggled (key shortcuts go through this onClick too)

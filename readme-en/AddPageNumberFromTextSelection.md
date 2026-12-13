@@ -22,6 +22,7 @@
 - Start number, prefix, and suffix
 - Zero padding, matched to the digit count of the total (`1` → `01`)
 - Total page display (`3/12` format)
+- Artboards to leave unnumbered (`1, 3-5` format)
 - Live preview, with restoration on Cancel
 - Auto-create, temporary unlock, and state restoration for the `_pagenumber` layer
 - Tooltips on every control
@@ -43,6 +44,7 @@
 | Zero padding | Pads with `0` to match the digit count of the total (e.g. `1` → `01`) |
 | Suffix | Text placed after the number (e.g. `page`) |
 | Show total pages | Shows the number as "current/total" (e.g. `3/12`) |
+| Skip artboards | Artboards that get no page number, by their number in the Artboards panel (e.g. `1, 3-5`). Skipped artboards are not counted; the next artboard continues the sequence |
 
 ### Keyboard Shortcuts
 
@@ -58,7 +60,7 @@ Z and A do not toggle while the prefix or suffix field has focus — typing take
 ### Notes
 
 - Point text only. The script does not change paragraph alignment or styling.
-- Edits to the prefix, suffix, and start number reach the preview once the field is committed, by pressing Tab or moving focus to another control.
+- Edits to the prefix, suffix, start number, and skipped artboards reach the preview once the field is committed, by pressing Tab or moving focus to another control.
 - During preview and on commit, existing text on the `_pagenumber` layer is replaced by copies of the template.
 - If the `_pagenumber` layer did not exist beforehand, it is removed on Cancel. On OK it is kept.
 
@@ -68,6 +70,7 @@ Z and A do not toggle while the prefix or suffix field has focus — typing take
 
 ### Update History
 
+- v2.3.0 (2026-12-13) Added Skip artboards: the listed artboards get no page number and are not counted, so numbering continues on the next artboard
 - v2.2.14 (2026-12-09) The stepper buttons are no longer redrawn before the dialog appears, which could slow down opening it (shared part updated)
 - v2.2.13 (2026-12-02) The version, the README and other links, and the name used for saved settings now keep working even when the SCRIPTMETA block at the top is removed for redistribution (shared part updated)
 - v2.2.12 (2026-11-20) Clicking the script name and version at the bottom left opens About This Script (copy the script name, open the README and other links, show in Finder; shared part updated)
