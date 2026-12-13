@@ -10,7 +10,7 @@ Name=ページ番号を一括配置
 Name[en]=Place page numbers across artboards
 Author=Masahiro Takano (@swwwitch)
 Target-App=Illustrator
-Version=2.4.0
+Version=2.4.1
 Release-Date=2025-06-25
 Tags=artboard,アートボード
 X-com.swwwitch-Script-Name=AddPageNumberFromTextSelection
@@ -74,7 +74,7 @@ var SCRIPT_META = readScriptMeta();
 /* SCRIPTMETA の写し。helpers/sync-scriptmeta.py が SCRIPTMETA から書く（手で直さない）
    A copy of SCRIPTMETA written by helpers/sync-scriptmeta.py; do not edit by hand */
 var SCRIPT_META_COPY = {
-    "Version": "2.4.0",
+    "Version": "2.4.1",
     "Name": "ページ番号を一括配置",
     "X-com.swwwitch-Script-Name": "AddPageNumberFromTextSelection",
     "X-com.swwwitch-Updated": "2026-12-13",
@@ -2022,6 +2022,10 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         dialog: {
             title: { ja: "ページ番号を一括配置", en: "Place Page Numbers" }
         },
+        panel: {
+            pageNumber: { ja: "ページ番号", en: "Page Number" },
+            options: { ja: "オプション", en: "Options" }
+        },
         fieldLabel: {
             prefix: { ja: "接頭辞", en: "Prefix" },
             start: { ja: "開始番号", en: "Start number" },
@@ -2031,7 +2035,8 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         },
         checkbox: {
             zeroPad: { ja: "ゼロ埋め", en: "Zero padding" },
-            showTotal: { ja: "総ページ数を表示", en: "Show total pages" }
+            showTotal: { ja: "総ページ数を表示", en: "Show total pages" },
+            fitAll: { ja: "すべてのアートボードを全体表示", en: "Fit All in Window" }
         },
         button: {
             cancel: { ja: "キャンセル", en: "Cancel" }
@@ -2066,6 +2071,10 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             justify: {
                 ja: "ページ番号の行揃え。雛形テキストの見た目の位置を保ったまま変更します。",
                 en: "Justification of the page numbers, applied while keeping the template text's visual position."
+            },
+            fitAll: {
+                ja: "オンにすると、すべてのアートボードを画面に収めて表示します。オフにすると、実行する前の表示に戻します。次に実行するときもこの設定を使います。",
+                en: "When on, fits all artboards in the window. When off, returns to the view before the script ran. The setting is kept for the next run."
             },
             justifyLeft: { ja: "左揃え", en: "Align left" },
             justifyCenter: { ja: "中央揃え", en: "Align center" },
@@ -2848,6 +2857,67 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     }
 
     // =========================================
+    // 表示（画面フィット）/ View (fit in window)
+    // =========================================
+
+    /* ［すべてのアートボードを全体表示］の設定を覚えるキー（常駐エンジンの $.global）/ Key that remembers the Fit All setting in the persistent engine */
+    var FIT_ALL_SETTING_KEY = "__" + SCRIPT_NAME + "_FitAll";
+
+    /**
+     * ［すべてのアートボードを全体表示］の前回の設定を読む
+     * @returns {boolean} オンなら true（初めて実行したときはオン）
+     */
+    function readFitAllSetting() {
+        return $.global[FIT_ALL_SETTING_KEY] !== false;
+    }
+
+    /**
+     * ［すべてのアートボードを全体表示］の設定を覚える
+     * @param {boolean} isFitAll - オンなら true
+     * @returns {void}
+     */
+    function saveFitAllSetting(isFitAll) {
+        $.global[FIT_ALL_SETTING_KEY] = !!isFitAll;
+    }
+
+    /**
+     * 今の表示（ズームと中心）を控える
+     * @param {Document} doc - 対象ドキュメント
+     * @returns {{zoom: number, centerPoint: number[]}|null} 表示。読めないときは null
+     */
+    function captureView(doc) {
+        return tryCall(function () {
+            var activeView = doc.activeView;
+            return { zoom: activeView.zoom, centerPoint: [activeView.centerPoint[0], activeView.centerPoint[1]] };
+        }) || null;
+    }
+
+    /**
+     * 控えた表示へ戻す
+     * @param {Document} doc - 対象ドキュメント
+     * @param {{zoom: number, centerPoint: number[]}|null} savedView - captureView() の戻り値
+     * @returns {void}
+     */
+    function restoreView(doc, savedView) {
+        if (!savedView) return;
+        tryCall(function () {
+            var activeView = doc.activeView;
+            activeView.zoom = savedView.zoom;
+            activeView.centerPoint = savedView.centerPoint;
+        });
+        safeRedraw();
+    }
+
+    /**
+     * すべてのアートボードを画面に収める
+     * @returns {void}
+     */
+    function fitAllArtboards() {
+        tryCall(function () { app.executeMenuCommand('fitall'); });
+        safeRedraw();
+    }
+
+    // =========================================
     // UI 構築 / UI Construction
     // =========================================
 
@@ -2981,12 +3051,12 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
 
     /**
      * 行揃えの行（項目名と、左・中央・右のアイコンボタン）を追加する
-     * @param {Window} parentWindow - 追加先のダイアログ
+     * @param {Panel} parentContainer - 追加先（オプションのパネル）
      * @param {string} initialJustifyId - 最初に選んでおく行揃え（どれも選ばないときは空文字）
      * @returns {{justifyLabel: StaticText, justifyButtons: Button[], justifyState: {activeId: string}}} 項目名・ボタン・選んでいる行揃え
      */
-    function addJustifyRow(parentWindow, initialJustifyId) {
-        var justifyRow = parentWindow.add("group");
+    function addJustifyRow(parentContainer, initialJustifyId) {
+        var justifyRow = parentContainer.add("group");
         setupRow(justifyRow);
         var justifyLabel = justifyRow.add("statictext", undefined, labelText("fieldLabel.justify"));
         justifyLabel.helpTip = getLabel("tooltip.justify");
@@ -3036,8 +3106,10 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         var pageNumberDialog = new Window("dialog", getLabel("dialog.title"));
         setupWindow(pageNumberDialog);
 
-        // 3カラムレイアウト / 3-column layout
-        var columnsGroup = pageNumberDialog.add("group");
+        // ［ページ番号］パネル：接頭辞・開始番号・接尾辞の3カラム / Page Number panel: prefix, start number and suffix in three columns
+        var pageNumberPanel = pageNumberDialog.add("panel", undefined, getLabel("panel.pageNumber"));
+        setupPanel(pageNumberPanel);
+        var columnsGroup = pageNumberPanel.add("group");
         columnsGroup.orientation = "row";
         columnsGroup.alignChildren = "top";
 
@@ -3067,8 +3139,12 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         var totalPageCheckbox = addCheckbox(suffixColumn, getLabel("checkbox.showTotal"),
             getLabel("tooltip.showTotal"));
 
-        // スキップするアートボード（3カラムの下に1行）/ artboards to skip (one row below the columns)
-        var skipRow = pageNumberDialog.add("group");
+        // ［オプション］パネル：スキップするアートボードと行揃え / Options panel: artboards to skip and justification
+        var optionsPanel = pageNumberDialog.add("panel", undefined, getLabel("panel.options"));
+        setupPanel(optionsPanel);
+
+        // スキップするアートボード / artboards to skip
+        var skipRow = optionsPanel.add("group");
         setupRow(skipRow, ["fill", "center"]);
         var skipLabel = skipRow.add("statictext", undefined, labelText("fieldLabel.skip"));
         var skipField = skipRow.add("edittext", undefined, "");
@@ -3078,12 +3154,13 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         skipField.helpTip = getLabel("tooltip.skip");
 
         // 行揃え（スキップするアートボードの下に1行）/ justification (one row below the skip row)
-        var justifyRowControls = addJustifyRow(pageNumberDialog, initialJustifyId);
+        var justifyRowControls = addJustifyRow(optionsPanel, initialJustifyId);
         /* 項目名の幅をそろえ、入力欄とボタンの左端を合わせる / Match the label widths so the field and the buttons share a left edge */
         alignRowLabels([skipLabel, justifyRowControls.justifyLabel]);
 
-        /* ボタン行（右寄せ：キャンセル → OK）/ Button row (right: Cancel, OK) */
+        /* ボタン行（左：画面フィット、右寄せ：キャンセル → OK）/ Button row (left: fit in window; right: Cancel, OK) */
         var buttonRow = addButtonRow(pageNumberDialog);
+        var fitAllCheckbox = addCheckbox(buttonRow.leftGroup, getLabel("checkbox.fitAll"), getLabel("tooltip.fitAll"));
         var btnCancel = buttonRow.rightGroup.add("button", undefined, getLabel("button.cancel"), { name: "cancel" });
         btnCancel.helpTip = getLabel("tooltip.cancel");
 
@@ -3101,6 +3178,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             skipField: skipField,
             justifyButtons: justifyRowControls.justifyButtons,
             justifyState: justifyRowControls.justifyState,
+            fitAllCheckbox: fitAllCheckbox,
             btnCancel: btnCancel,
             btnOK: btnOK
         };
@@ -3300,11 +3378,21 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
 
         dialogControls.startNumberField.active = true;
 
-        /* すべてのアートボードを画面に収め、プレビューの番号を見渡せるようにする。
-           メニューコマンドはダイアログを開く前に実行し、ダイアログの位置が選択範囲を避ける計算もこの表示で行う
-           Fit all artboards in the window so every previewed number is visible; run it before the dialog opens,
-           so the dialog placement that avoids the selection is measured in this view */
-        tryCall(function () { app.executeMenuCommand('fitall'); });
+        /* ［すべてのアートボードを全体表示］：オンなら画面に収め、オフなら実行前の表示に戻す。設定は次の実行に引き継ぐ。
+           前回オンなら、ダイアログを開く前に収める（ダイアログの位置が選択範囲を避ける計算もこの表示で行う）。
+           表示前の checkbox.value は読み戻せないことがあるので、初期値は変数から使う
+           Fit All in Window: on fits the artboards, off returns to the view before the run; the setting carries over.
+           When it was on last time, fit before the dialog opens so its placement is measured in this view.
+           The checkbox value may not read back before show(), so use the variable for the initial state */
+        var originalView = captureView(doc);
+        var isFitAll = readFitAllSetting();
+        dialogControls.fitAllCheckbox.value = isFitAll;
+        dialogControls.fitAllCheckbox.onClick = function () {
+            saveFitAllSetting(this.value);
+            if (this.value) fitAllArtboards();
+            else restoreView(doc, originalView);
+        };
+        if (isFitAll) fitAllArtboards();
 
         // 初回プレビュー / first preview pass
         refreshPreview();
