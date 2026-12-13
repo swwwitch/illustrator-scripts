@@ -2049,16 +2049,16 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
                 en: "Text placed before the number (e.g. P.)"
             },
             start: {
-                ja: "先頭のアートボードに付ける番号。↑↓キーで増減、Shift+↑↓で10単位。",
-                en: "Number for the first artboard. Up/Down to change, Shift+Up/Down for steps of 10."
+                ja: "最初に番号を付けるアートボードのページ番号。↑↓キーで増減、Shift+↑↓で10単位。",
+                en: "Number for the first artboard that gets a page number. Up/Down to change, Shift+Up/Down for steps of 10."
             },
             suffix: {
                 ja: "番号の後ろに付ける文字列（例：ページ）",
                 en: "Text placed after the number (e.g. page)"
             },
             skip: {
-                ja: "番号を付けないアートボードを、アートボードパネルの番号で指定します（例：1, 3-5）。スキップしたアートボードは数えず、次のアートボードに続きの番号を付けます。",
-                en: "Artboards that get no page number, by their number in the Artboards panel (e.g. 1, 3-5). Skipped artboards are not counted; the next artboard continues the sequence."
+                ja: "番号を付けないアートボードを、アートボードパネルの番号で指定（例：1, 3-5）。スキップした分は数えず、番号を続けます。",
+                en: "Artboards to leave unnumbered, by their number in the Artboards panel (e.g. 1, 3-5). Skipped ones are not counted; numbering continues."
             },
             zeroPad: {
                 ja: "総ページ数の桁数に合わせて0を補います（例：1 → 01）。Zキーで切り替え。",

@@ -40,7 +40,7 @@
 | Item | Description |
 | --- | --- |
 | Prefix | Text placed before the number (e.g. `P.`) |
-| Start number | Number assigned to the first artboard |
+| Start number | Number assigned to the first artboard that gets a page number |
 | Zero padding | Pads with `0` to match the digit count of the total (e.g. `1` → `01`) |
 | Suffix | Text placed after the number (e.g. `page`) |
 | Show total pages | Shows the number as "current/total" (e.g. `3/12`) |
