@@ -10,7 +10,7 @@ Name=ページ番号を一括配置
 Name[en]=Place page numbers across artboards
 Author=Masahiro Takano (@swwwitch)
 Target-App=Illustrator
-Version=2.3.0
+Version=2.3.1
 Release-Date=2025-06-25
 Tags=artboard,アートボード
 X-com.swwwitch-Script-Name=AddPageNumberFromTextSelection
@@ -74,7 +74,7 @@ var SCRIPT_META = readScriptMeta();
 /* SCRIPTMETA の写し。helpers/sync-scriptmeta.py が SCRIPTMETA から書く（手で直さない）
    A copy of SCRIPTMETA written by helpers/sync-scriptmeta.py; do not edit by hand */
 var SCRIPT_META_COPY = {
-    "Version": "2.3.0",
+    "Version": "2.3.1",
     "Name": "ページ番号を一括配置",
     "X-com.swwwitch-Script-Name": "AddPageNumberFromTextSelection",
     "X-com.swwwitch-Updated": "2026-12-13",
@@ -3042,6 +3042,12 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         };
 
         dialogControls.startNumberField.active = true;
+
+        /* すべてのアートボードを画面に収め、プレビューの番号を見渡せるようにする。
+           メニューコマンドはダイアログを開く前に実行し、ダイアログの位置が選択範囲を避ける計算もこの表示で行う
+           Fit all artboards in the window so every previewed number is visible; run it before the dialog opens,
+           so the dialog placement that avoids the selection is measured in this view */
+        tryCall(function () { app.executeMenuCommand('fitall'); });
 
         // 初回プレビュー / first preview pass
         refreshPreview();

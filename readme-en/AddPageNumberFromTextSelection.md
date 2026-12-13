@@ -70,6 +70,7 @@ Z and A do not toggle while the prefix or suffix field has focus — typing take
 
 ### Update History
 
+- v2.3.1 (2026-12-13) All artboards are now fitted in the window when the script runs, so every previewed number is visible
 - v2.3.0 (2026-12-13) Added Skip artboards: the listed artboards get no page number and are not counted, so numbering continues on the next artboard
 - v2.2.14 (2026-12-09) The stepper buttons are no longer redrawn before the dialog appears, which could slow down opening it (shared part updated)
 - v2.2.13 (2026-12-02) The version, the README and other links, and the name used for saved settings now keep working even when the SCRIPTMETA block at the top is removed for redistribution (shared part updated)
