@@ -23,6 +23,7 @@
 - Zero padding, matched to the digit count of the total (`1` → `01`)
 - Total page display (`3/12` format)
 - Artboards to leave unnumbered (`1, 3-5` format)
+- Justification (align left, center, or right)
 - Live preview, with restoration on Cancel
 - Auto-create, temporary unlock, and state restoration for the `_pagenumber` layer
 - Tooltips on every control
@@ -45,6 +46,7 @@
 | Suffix | Text placed after the number (e.g. `page`) |
 | Show total pages | Shows the number as "current/total" (e.g. `3/12`) |
 | Skip artboards | Artboards that get no page number, by their number in the Artboards panel (e.g. `1, 3-5`). Skipped artboards are not counted; the next artboard continues the sequence |
+| Justification | Choose align left, center, or right. The template text keeps its visual position, so the numbers grow from the right edge when right-aligned and from the center when centered. The template's own justification is selected at first (none is selected, and nothing changes, when it is justified or similar) |
 
 ### Keyboard Shortcuts
 
@@ -70,6 +72,7 @@ Z and A do not toggle while the prefix or suffix field has focus — typing take
 
 ### Update History
 
+- v2.4.0 (2026-12-13) Added Justification: align left, center, or right, keeping the template text's visual position
 - v2.3.1 (2026-12-13) All artboards are now fitted in the window when the script runs, so every previewed number is visible
 - v2.3.0 (2026-12-13) Added Skip artboards: the listed artboards get no page number and are not counted, so numbering continues on the next artboard
 - v2.2.14 (2026-12-09) The stepper buttons are no longer redrawn before the dialog appears, which could slow down opening it (shared part updated)

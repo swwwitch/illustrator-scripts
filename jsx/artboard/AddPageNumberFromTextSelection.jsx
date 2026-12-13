@@ -10,7 +10,7 @@ Name=ページ番号を一括配置
 Name[en]=Place page numbers across artboards
 Author=Masahiro Takano (@swwwitch)
 Target-App=Illustrator
-Version=2.3.1
+Version=2.4.0
 Release-Date=2025-06-25
 Tags=artboard,アートボード
 X-com.swwwitch-Script-Name=AddPageNumberFromTextSelection
@@ -74,7 +74,7 @@ var SCRIPT_META = readScriptMeta();
 /* SCRIPTMETA の写し。helpers/sync-scriptmeta.py が SCRIPTMETA から書く（手で直さない）
    A copy of SCRIPTMETA written by helpers/sync-scriptmeta.py; do not edit by hand */
 var SCRIPT_META_COPY = {
-    "Version": "2.3.1",
+    "Version": "2.4.0",
     "Name": "ページ番号を一括配置",
     "X-com.swwwitch-Script-Name": "AddPageNumberFromTextSelection",
     "X-com.swwwitch-Updated": "2026-12-13",
@@ -118,6 +118,8 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     var AFFIX_FIELD_CHARS = 10;             /* 接頭辞・接尾辞欄の文字数 / width of the prefix and suffix fields */
     var START_NUMBER_FIELD_CHARS = 6;       /* 開始番号欄の文字数 / width of the start number field */
     var SKIP_FIELD_CHARS = 10;              /* スキップするアートボード欄の最小の文字数（ダイアログの幅まで伸びる）/ minimum width of the skip field; it stretches to the dialog width */
+    var JUSTIFY_BUTTON_SIZE = 26;           /* 行揃えボタンの一辺 / size of a justification button */
+    var JUSTIFY_BUTTON_SPACING = 5;         /* 行揃えボタンどうしの間隔 / gap between the justification buttons */
 
     // UIレイアウト（再利用パーツ） / UI layout (reusable)
 
@@ -2024,7 +2026,8 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             prefix: { ja: "接頭辞", en: "Prefix" },
             start: { ja: "開始番号", en: "Start number" },
             suffix: { ja: "接尾辞", en: "Suffix" },
-            skip: { ja: "スキップするアートボード", en: "Skip artboards" }
+            skip: { ja: "スキップするアートボード", en: "Skip artboards" },
+            justify: { ja: "行揃え", en: "Justification" }
         },
         checkbox: {
             zeroPad: { ja: "ゼロ埋め", en: "Zero padding" },
@@ -2060,6 +2063,13 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
                 ja: "番号を付けないアートボードを、アートボードパネルの番号で指定（例：1, 3-5）。スキップした分は数えず、番号を続けます。",
                 en: "Artboards to leave unnumbered, by their number in the Artboards panel (e.g. 1, 3-5). Skipped ones are not counted; numbering continues."
             },
+            justify: {
+                ja: "ページ番号の行揃え。雛形テキストの見た目の位置を保ったまま変更します。",
+                en: "Justification of the page numbers, applied while keeping the template text's visual position."
+            },
+            justifyLeft: { ja: "左揃え", en: "Align left" },
+            justifyCenter: { ja: "中央揃え", en: "Align center" },
+            justifyRight: { ja: "右揃え", en: "Align right" },
             zeroPad: {
                 ja: "総ページ数の桁数に合わせて0を補います（例：1 → 01）。Zキーで切り替え。",
                 en: "Pads numbers with zeros to match the total (e.g. 1 → 01). Press Z to toggle."
@@ -2625,6 +2635,112 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     }
 
     // =========================================
+    // 行揃え / Justification
+    // =========================================
+    /* UnifiedTypePalette.jsx の行揃えから、左・中央・右の3つだけを移したもの
+       Ported from the justification in UnifiedTypePalette.jsx, limited to left, center and right */
+
+    /* ダイアログに並べる行揃え（並び順のとおり）/ Justifications shown in the dialog, in this order */
+    var JUSTIFY_OPTIONS = [
+        { id: "left", tooltipKey: "tooltip.justifyLeft" },
+        { id: "center", tooltipKey: "tooltip.justifyCenter" },
+        { id: "right", tooltipKey: "tooltip.justifyRight" }
+    ];
+
+    /**
+     * 行揃え（Justification）を ID 文字列にする
+     * @param {Justification} justifyValue - 行揃え
+     * @returns {string} "left" / "center" / "right"。それ以外（均等配置など）は空文字
+     */
+    function justificationToId(justifyValue) {
+        var valueText = String(justifyValue);
+        if (valueText === String(Justification.LEFT)) return "left";
+        if (valueText === String(Justification.CENTER)) return "center";
+        if (valueText === String(Justification.RIGHT)) return "right";
+        return "";
+    }
+
+    /**
+     * ID 文字列を行揃え（Justification）にする
+     * @param {string} justifyId - "left" / "center" / "right"
+     * @returns {Justification} 行揃え（不明な ID は左揃え）
+     */
+    function resolveJustification(justifyId) {
+        if (justifyId === "center") return Justification.CENTER;
+        if (justifyId === "right") return Justification.RIGHT;
+        return Justification.LEFT;
+    }
+
+    /**
+     * テキストの最初の段落の行揃えを ID 文字列で返す
+     * @param {TextFrame} textFrame - 対象のテキスト
+     * @returns {string} "left" / "center" / "right"。それ以外・読めないときは空文字
+     */
+    function readTextJustifyId(textFrame) {
+        return tryCall(function () {
+            return justificationToId(textFrame.textRange.paragraphs[0].paragraphAttributes.justification);
+        }) || "";
+    }
+
+    /**
+     * 範囲内のすべての段落に行揃えを設定する
+     * @param {TextRange} textRange - 対象の範囲
+     * @param {Justification} justifyValue - 行揃え
+     * @returns {void}
+     */
+    function applyJustificationToParagraphs(textRange, justifyValue) {
+        tryCall(function () {
+            for (var i = 0; i < textRange.paragraphs.length; i++) {
+                textRange.paragraphs[i].paragraphAttributes.justification = justifyValue;
+            }
+        });
+        tryCall(function () { textRange.paragraphAttributes.justification = justifyValue; });
+    }
+
+    /**
+     * 左揃えにする。スクリプトからの Justification.LEFT は無視されることがあるため、
+     * 一時的に拡大・縮小して段落の属性を更新させてから元へ戻す（位置の補正は呼び出し側で行う）。
+     * 回転などの変形済みのテキストでは形がわずかに崩れるおそれがあるので、左揃えのときだけ使う
+     * @param {TextFrame} textFrame - 対象のテキスト
+     * @returns {void}
+     */
+    function forceLeftJustification(textFrame) {
+        var originalPosition = [textFrame.position[0], textFrame.position[1]];
+        var originalMatrix = tryCall(function () { return textFrame.matrix; });
+        tryCall(function () { textFrame.resize(200, 200); });
+        applyJustificationToParagraphs(textFrame.textRange, Justification.LEFT);
+        tryCall(function () { textFrame.textRange.justification = Justification.LEFT; });
+        tryCall(function () { textFrame.resize(50, 50); });
+        trySetProperty(textFrame, 'position', originalPosition);
+        if (originalMatrix) trySetProperty(textFrame, 'matrix', originalMatrix);
+        applyJustificationToParagraphs(textFrame.textRange, Justification.LEFT);
+    }
+
+    /**
+     * 行揃えを変え、テキストの見た目の位置（visibleBounds の左上）を保つ。
+     * 雛形に使うので、右揃えなら右端、中央揃えなら中央を基準に、ほかのアートボードの番号が伸びる。
+     * ID が空・すでに同じ行揃えのときは何もしない
+     * @param {TextFrame} textFrame - 雛形テキスト
+     * @param {string} justifyId - "left" / "center" / "right"、変えないときは空文字
+     * @returns {void}
+     */
+    function applyJustifyKeepingPosition(textFrame, justifyId) {
+        if (!justifyId || !isTextFrame(textFrame) || readTextJustifyId(textFrame) === justifyId) return;
+        tryCall(function () {
+            var boundsBefore = textFrame.visibleBounds;
+            if (justifyId === "left") {
+                forceLeftJustification(textFrame);
+            } else {
+                applyJustificationToParagraphs(textFrame.textRange, resolveJustification(justifyId));
+            }
+            var boundsAfter = textFrame.visibleBounds;
+            var dx = boundsBefore[0] - boundsAfter[0];
+            var dy = boundsBefore[1] - boundsAfter[1];
+            if (Math.abs(dx) > 0.001 || Math.abs(dy) > 0.001) textFrame.translate(dx, dy);
+        });
+    }
+
+    // =========================================
     // ライブプレビュー / Live Preview
     // =========================================
 
@@ -2660,10 +2776,13 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
      * @param {Document} doc - 対象ドキュメント
      * @param {Layer} pagenumberLayer - _pagenumber レイヤー
      * @param {TextFrame} templateText - 雛形テキスト
+     * @param {string} justifyId - 雛形に設定する行揃え（変えないときは空文字）
      * @returns {boolean} 成功したら true
      */
-    function rebuildFramesAcrossArtboards(doc, pagenumberLayer, templateText) {
+    function rebuildFramesAcrossArtboards(doc, pagenumberLayer, templateText, justifyId) {
         backupTemplateText(doc, templateText);
+        /* 行揃えは退避のあとに変える（キャンセルで元の行揃えへ戻すため）/ Change it after the backup so Cancel restores the original */
+        applyJustifyKeepingPosition(templateText, justifyId);
         var pasteSucceeded = cutAndPasteToAllArtboards(doc, templateText, pagenumberLayer, function () {
             // 貼り付け前に既存のページ番号を一掃 / clear the existing page numbers before pasting
             removeOtherTextFrames(pagenumberLayer, null);
@@ -2680,7 +2799,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
      * @param {Document} doc - 対象ドキュメント
      * @param {string} layerName - ページ番号のレイヤー名
      * @param {number} startNumber - 開始番号
-     * @param {object} formatOptions - prefix / suffix / zeroPad / showTotal / skippedArtboards
+     * @param {object} formatOptions - prefix / suffix / zeroPad / showTotal / skippedArtboards / justify
      * @returns {boolean} ドキュメントを変更したら true
      */
     function updatePreview(doc, layerName, startNumber, formatOptions) {
@@ -2695,7 +2814,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             pagenumberLayer.textFrames[0];
         if (!templateText) return false;
 
-        if (!rebuildFramesAcrossArtboards(doc, pagenumberLayer, templateText)) return false;
+        if (!rebuildFramesAcrossArtboards(doc, pagenumberLayer, templateText, formatOptions.justify)) return false;
         numberFramesInOrder(doc, pagenumberLayer, null, startNumber, formatOptions);
 
         // 再描画は呼び出し元（PreviewManager）で1回だけ行い、Undoの区切りを1プレビュー＝1ステップに保つ
@@ -2793,10 +2912,126 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     }
 
     /**
+     * 行揃えボタンの配色（UI の明暗と、選んでいるかで変える）
+     * @param {boolean} isActive - 選んでいる行揃えなら true
+     * @returns {{background: number[], border: number[]|null, line: number[]}} 地・枠・線の色
+     */
+    function getJustifyButtonColors(isActive) {
+        if (isDarkUI()) {
+            return {
+                background: isActive ? [0.92, 0.92, 0.92, 1] : [0.30, 0.30, 0.30, 1],
+                border: null,
+                line: isActive ? [0.16, 0.16, 0.16, 1] : [0.82, 0.82, 0.82, 1]
+            };
+        }
+        return {
+            background: isActive ? [0.40, 0.40, 0.40, 1] : [1, 1, 1, 1],
+            border: isActive ? [0.30, 0.30, 0.30, 1] : [0.62, 0.62, 0.62, 1],
+            line: isActive ? [1, 1, 1, 1] : [0.25, 0.25, 0.25, 1]
+        };
+    }
+
+    /**
+     * 行揃えボタン（地と、長短4本の線のアイコン）を描く
+     * @param {Button} justifyButton - 対象のボタン（justifyId を持つ）
+     * @param {boolean} isActive - 選んでいる行揃えなら true
+     * @returns {void}
+     */
+    function drawJustifyButton(justifyButton, isActive) {
+        var buttonGraphics = justifyButton.graphics;
+        var buttonWidth = justifyButton.size[0];
+        var buttonHeight = justifyButton.size[1];
+        var colors = getJustifyButtonColors(isActive);
+
+        buttonGraphics.newPath();
+        buttonGraphics.rectPath(0, 0, buttonWidth, buttonHeight);
+        buttonGraphics.fillPath(buttonGraphics.newBrush(buttonGraphics.BrushType.SOLID_COLOR, colors.background));
+        if (colors.border) {
+            buttonGraphics.newPath();
+            buttonGraphics.rectPath(0.5, 0.5, buttonWidth - 1, buttonHeight - 1);
+            buttonGraphics.strokePath(buttonGraphics.newPen(buttonGraphics.PenType.SOLID_COLOR, colors.border, 1));
+        }
+
+        /* 線は長・短・長・短。左揃えは左端、中央揃えは中央、右揃えは右端にそろえる / Long, short, long, short lines, aligned per justification */
+        var lineBrush = buttonGraphics.newBrush(buttonGraphics.BrushType.SOLID_COLOR, colors.line);
+        var lineMargin = 5;
+        var lineWidths = [15, 10, 15, 10];
+        var lineTop = Math.round(buttonHeight / 2) - 6;
+        for (var i = 0; i < lineWidths.length; i++) {
+            var lineLeft = lineMargin;
+            if (justifyButton.justifyId === "center") lineLeft = Math.round((buttonWidth - lineWidths[i]) / 2);
+            if (justifyButton.justifyId === "right") lineLeft = buttonWidth - lineMargin - lineWidths[i];
+            buttonGraphics.newPath();
+            buttonGraphics.rectPath(lineLeft, lineTop + i * 4, lineWidths[i], 1);
+            buttonGraphics.fillPath(lineBrush);
+        }
+    }
+
+    /**
+     * 行揃えボタンを描き直す（hide() → show() で onDraw を呼び直す）
+     * @param {Button[]} justifyButtons - 行揃えボタン
+     * @returns {void}
+     */
+    function repaintJustifyButtons(justifyButtons) {
+        for (var i = 0; i < justifyButtons.length; i++) {
+            justifyButtons[i].hide();
+            justifyButtons[i].show();
+        }
+    }
+
+    /**
+     * 行揃えの行（項目名と、左・中央・右のアイコンボタン）を追加する
+     * @param {Window} parentWindow - 追加先のダイアログ
+     * @param {string} initialJustifyId - 最初に選んでおく行揃え（どれも選ばないときは空文字）
+     * @returns {{justifyLabel: StaticText, justifyButtons: Button[], justifyState: {activeId: string}}} 項目名・ボタン・選んでいる行揃え
+     */
+    function addJustifyRow(parentWindow, initialJustifyId) {
+        var justifyRow = parentWindow.add("group");
+        setupRow(justifyRow);
+        var justifyLabel = justifyRow.add("statictext", undefined, labelText("fieldLabel.justify"));
+        justifyLabel.helpTip = getLabel("tooltip.justify");
+
+        var justifyButtonGroup = justifyRow.add("group");
+        setupRow(justifyButtonGroup, "left", JUSTIFY_BUTTON_SPACING);
+
+        /* onDraw から参照する、選んでいる行揃え / The selected justification, read by onDraw */
+        var justifyState = { activeId: initialJustifyId || "" };
+        var justifyButtons = [];
+        for (var i = 0; i < JUSTIFY_OPTIONS.length; i++) {
+            var justifyButton = justifyButtonGroup.add("button", undefined, "");
+            justifyButton.preferredSize = [JUSTIFY_BUTTON_SIZE, JUSTIFY_BUTTON_SIZE];
+            justifyButton.minimumSize = [JUSTIFY_BUTTON_SIZE, JUSTIFY_BUTTON_SIZE];
+            justifyButton.maximumSize = [JUSTIFY_BUTTON_SIZE, JUSTIFY_BUTTON_SIZE];
+            justifyButton.helpTip = getLabel(JUSTIFY_OPTIONS[i].tooltipKey);
+            justifyButton.justifyId = JUSTIFY_OPTIONS[i].id;
+            justifyButton.onDraw = function () { drawJustifyButton(this, this.justifyId === justifyState.activeId); };
+            justifyButtons.push(justifyButton);
+        }
+        return { justifyLabel: justifyLabel, justifyButtons: justifyButtons, justifyState: justifyState };
+    }
+
+    /**
+     * 行の項目名を、いちばん長いものの幅にそろえて右揃えにする
+     * @param {StaticText[]} rowLabels - 項目名
+     * @returns {void}
+     */
+    function alignRowLabels(rowLabels) {
+        var labelWidth = 0;
+        for (var i = 0; i < rowLabels.length; i++) {
+            labelWidth = Math.max(labelWidth, rowLabels[i].graphics.measureString(rowLabels[i].text)[0]);
+        }
+        for (var j = 0; j < rowLabels.length; j++) {
+            rowLabels[j].preferredSize.width = Math.ceil(labelWidth) + 2;
+            rowLabels[j].justify = "right";
+        }
+    }
+
+    /**
      * ダイアログと各UIコントロールを生成し、参照をまとめて返す
+     * @param {string} initialJustifyId - 最初に選んでおく行揃え（雛形テキストの行揃え。左・中央・右以外は空文字）
      * @returns {object} pageNumberDialog と各入力欄・チェックボックス・ボタン
      */
-    function buildPageNumberDialog() {
+    function buildPageNumberDialog(initialJustifyId) {
         // タイトルバーにはバージョンを併記 / show the version in the title bar
         var pageNumberDialog = new Window("dialog", getLabel("dialog.title"));
         setupWindow(pageNumberDialog);
@@ -2842,6 +3077,11 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         skipLabel.helpTip = getLabel("tooltip.skip");
         skipField.helpTip = getLabel("tooltip.skip");
 
+        // 行揃え（スキップするアートボードの下に1行）/ justification (one row below the skip row)
+        var justifyRowControls = addJustifyRow(pageNumberDialog, initialJustifyId);
+        /* 項目名の幅をそろえ、入力欄とボタンの左端を合わせる / Match the label widths so the field and the buttons share a left edge */
+        alignRowLabels([skipLabel, justifyRowControls.justifyLabel]);
+
         /* ボタン行（右寄せ：キャンセル → OK）/ Button row (right: Cancel, OK) */
         var buttonRow = addButtonRow(pageNumberDialog);
         var btnCancel = buttonRow.rightGroup.add("button", undefined, getLabel("button.cancel"), { name: "cancel" });
@@ -2859,6 +3099,8 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             suffixField: suffixField,
             totalPageCheckbox: totalPageCheckbox,
             skipField: skipField,
+            justifyButtons: justifyRowControls.justifyButtons,
+            justifyState: justifyRowControls.justifyState,
             btnCancel: btnCancel,
             btnOK: btnOK
         };
@@ -2874,10 +3116,10 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     }
 
     /**
-     * 現在の入力値を書式オプションとしてまとめる（スキップするアートボードも含める）
+     * 現在の入力値を書式オプションとしてまとめる（スキップするアートボード・行揃えも含める）
      * @param {Document} doc - 対象ドキュメント
      * @param {object} dialogControls - buildPageNumberDialog() の戻り値
-     * @returns {{prefix: string, suffix: string, zeroPad: boolean, showTotal: boolean, skippedArtboards: Object}} 書式オプション
+     * @returns {{prefix: string, suffix: string, zeroPad: boolean, showTotal: boolean, skippedArtboards: Object, justify: string}} 書式オプション（justify は変えないとき空文字）
      */
     function readFormatOptions(doc, dialogControls) {
         return {
@@ -2885,7 +3127,8 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             suffix: dialogControls.suffixField.text || "",
             zeroPad: !!dialogControls.zeroPadCheckbox.value,
             showTotal: !!dialogControls.totalPageCheckbox.value,
-            skippedArtboards: parseSkippedArtboards(dialogControls.skipField.text, doc.artboards.length)
+            skippedArtboards: parseSkippedArtboards(dialogControls.skipField.text, doc.artboards.length),
+            justify: dialogControls.justifyState.activeId
         };
     }
 
@@ -2965,7 +3208,11 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             return;
         }
 
-        var placed = applyNumberingToAllArtboards(doc, pagenumberLayer, templateText, startNumber, readFormatOptions(doc, dialogControls));
+        var formatOptions = readFormatOptions(doc, dialogControls);
+        /* 行揃えは開始番号を入れる前に変える（プレビューと同じく、元の文字列で位置を保つ）
+           Change the justification before the start number goes in, keeping the position with the original text as the preview does */
+        applyJustifyKeepingPosition(templateText, formatOptions.justify);
+        var placed = applyNumberingToAllArtboards(doc, pagenumberLayer, templateText, startNumber, formatOptions);
         safeRedraw();
         restorePagenumberState(doc, pagenumberSetup.layer, pagenumberSetup.originalState, false);
         if (!placed) alert(getLabel("alert.commitFailed"));
@@ -2989,7 +3236,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
 
         var doc = app.activeDocument;
         var pagenumberSetup = setupPagenumberLayer(doc);
-        var dialogControls = buildPageNumberDialog();
+        var dialogControls = buildPageNumberDialog(readTextJustifyId(originalTemplateText));
         var previewManager = new PreviewManager();
 
         /* 現在の入力値でライブプレビューを更新（前回分を巻き戻し、1ステップとして再実行）
@@ -3016,6 +3263,16 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         // Update the preview when a checkbox is toggled (key shortcuts go through this onClick too)
         dialogControls.zeroPadCheckbox.onClick = refreshPreview;
         dialogControls.totalPageCheckbox.onClick = refreshPreview;
+
+        // 行揃えボタン：選んだものを濃く描き直してプレビューを更新 / Justification buttons: repaint the selected one and refresh the preview
+        for (var justifyIndex = 0; justifyIndex < dialogControls.justifyButtons.length; justifyIndex++) {
+            dialogControls.justifyButtons[justifyIndex].onClick = function () {
+                if (dialogControls.justifyState.activeId === this.justifyId) return;
+                dialogControls.justifyState.activeId = this.justifyId;
+                repaintJustifyButtons(dialogControls.justifyButtons);
+                refreshPreview();
+            };
+        }
 
         // Zキーでゼロ埋め、Aキーで総ページ表示をトグル（接頭辞・接尾辞の欄では文字入力を優先）
         // Z toggles zero-pad, A toggles show-total; typing in the prefix / suffix fields takes precedence
