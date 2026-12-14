@@ -10,11 +10,11 @@ Name=だいたいグリッド状の並びを間隔を指定して再配置
 Name[en]=Re-space a roughly gridded selection
 Author=Masahiro Takano (@swwwitch)
 Target-App=Illustrator
-Version=1.9.1
+Version=1.9.2
 Release-Date=2025-10-31
 Tags=alignment,整列
 X-com.swwwitch-Script-Name=RegridObjects
-X-com.swwwitch-Updated=2026-12-09
+X-com.swwwitch-Updated=2026-12-15
 X-com.swwwitch-README-JA=https://github.com/swwwitch/illustrator-scripts/blob/master/readme-ja/RegridObjects.md
 X-com.swwwitch-README-EN=https://github.com/swwwitch/illustrator-scripts/blob/master/readme-en/RegridObjects.md
 X-com.swwwitch-Article-URL=https://note.com/dtp_tranist/n/n08861d0e40c3
@@ -74,10 +74,10 @@ var SCRIPT_META = readScriptMeta();
 /* SCRIPTMETA の写し。helpers/sync-scriptmeta.py が SCRIPTMETA から書く（手で直さない）
    A copy of SCRIPTMETA written by helpers/sync-scriptmeta.py; do not edit by hand */
 var SCRIPT_META_COPY = {
-    "Version": "1.9.1",
+    "Version": "1.9.2",
     "Name": "だいたいグリッド状の並びを間隔を指定して再配置",
     "X-com.swwwitch-Script-Name": "RegridObjects",
-    "X-com.swwwitch-Updated": "2026-12-09",
+    "X-com.swwwitch-Updated": "2026-12-15",
     "X-com.swwwitch-README-JA": "https://github.com/swwwitch/illustrator-scripts/blob/master/readme-ja/RegridObjects.md",
     "X-com.swwwitch-README-EN": "https://github.com/swwwitch/illustrator-scripts/blob/master/readme-en/RegridObjects.md",
     "X-com.swwwitch-Article-URL": "https://note.com/dtp_tranist/n/n08861d0e40c3",
@@ -4782,6 +4782,13 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         assignClusterIndex(colClusters, "colIndex");
         assignClusterIndex(rowClusters, "rowIndex");
 
+        /* レンガ・ハニカムに並んだ選択は、半ピッチずれた列を1列にまとめる / fold half-pitch staggered columns into one */
+        var firstRowParity = detectStaggeredRowParity(colClusters, rowClusters);
+        if (firstRowParity >= 0) {
+            colClusters = mergeStaggeredColumns(colClusters);
+            assignClusterIndex(colClusters, "colIndex");
+        }
+
         var colLefts = [];
         for (var i = 0; i < colClusters.length; i++) colLefts.push(colClusters[i].start);
 
@@ -4791,8 +4798,56 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             colWidths: getClusterExtents(colClusters, true),
             rowHeights: getClusterExtents(rowClusters, false),
             baseX: colClusters[0].start,
-            baseY: -rowClusters[0].start
+            baseY: -rowClusters[0].start,
+            /* 1行目が右にずれていれば偶数行を、そうでなければ奇数行をずらす / which rows get the brick offset */
+            shiftedRowParity: (firstRowParity === 1) ? 0 : 1
         };
+    }
+
+    /**
+     * レンガ・ハニカムのように、行ごとに半ピッチずれて並んでいるかを調べる。
+     * 隣り合う列がすべて左右に重なり、各行が偶数列だけ・奇数列だけを使い、それが1行ごとに入れ替わるときにずれているとみなす
+     * （重なりでまとめると、ずれた行のオブジェクトが別の列になり、列の数が倍になるため）
+     * @param {Array<Object>} colClusters - clusterByOverlap(…, "x") の戻り値（colIndex 書き込み済み）
+     * @param {Array<Object>} rowClusters - clusterByOverlap(…, "y") の戻り値
+     * @returns {number} ずれていれば1行目の列の偶奇（0 / 1）、ずれていなければ -1
+     */
+    function detectStaggeredRowParity(colClusters, rowClusters) {
+        if (colClusters.length < 2 || rowClusters.length < 2) return -1;
+        for (var i = 1; i < colClusters.length; i++) {
+            var colOverlap = getRangeOverlap([colClusters[i - 1].start, colClusters[i - 1].end], [colClusters[i].start, colClusters[i].end]);
+            if (colOverlap <= CLUSTER_EPSILON) return -1;
+        }
+        var firstRowParity = rowClusters[0].members[0].colIndex % 2;
+        for (var r = 0; r < rowClusters.length; r++) {
+            var expectedParity = (firstRowParity + r) % 2;
+            var rowMembers = rowClusters[r].members;
+            for (var m = 0; m < rowMembers.length; m++) {
+                if (rowMembers[m].colIndex % 2 !== expectedParity) return -1;
+            }
+        }
+        return firstRowParity;
+    }
+
+    /**
+     * 半ピッチずれた隣どうしの列（0と1、2と3…）を1列にまとめる
+     * @param {Array<Object>} colClusters - clusterByOverlap(…, "x") の戻り値
+     * @returns {Array<Object>} まとめた列（start / end / members）
+     */
+    function mergeStaggeredColumns(colClusters) {
+        var mergedClusters = [];
+        for (var i = 0; i < colClusters.length; i++) {
+            var mergedIndex = Math.floor(i / 2);
+            var sourceCluster = colClusters[i];
+            if (mergedClusters.length <= mergedIndex) {
+                mergedClusters.push({ start: sourceCluster.start, end: sourceCluster.end, members: [] });
+            }
+            var targetCluster = mergedClusters[mergedIndex];
+            if (sourceCluster.start < targetCluster.start) targetCluster.start = sourceCluster.start;
+            if (sourceCluster.end > targetCluster.end) targetCluster.end = sourceCluster.end;
+            targetCluster.members = targetCluster.members.concat(sourceCluster.members);
+        }
+        return mergedClusters;
     }
 
     /**
@@ -4884,6 +4939,8 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         var colWidths = layoutInfo.colWidths;
         var rowHeights = layoutInfo.rowHeights;
         var halfPitch = isBrick ? computeHalfPitch(colWidths, layoutInfo.colLefts, gapX) : 0;
+        /* 強制グリッドのレイアウト情報には無いので、そのときは奇数行 / force-grid layouts omit it: odd rows */
+        var shiftedRowParity = (layoutInfo.shiftedRowParity === 0) ? 0 : 1;
         /* セル内の揃え（左・上が 0、中央が 0.5、右・下が 1）/ alignment within the cell as ratios */
         var alignRatio = getAnchorRatio(regridSettings.cellAnchor);
 
@@ -4910,8 +4967,9 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             newX += (colWidths[colIndex] - itemWidth) * alignRatio[0];
             newY -= (rowHeights[rowIndex] - itemHeight) * alignRatio[1];
 
-            // レンガ：奇数行を半ピッチずらす / Brick: shift odd rows by half pitch
-            if (isBrick && halfPitch !== 0 && (rowIndex % 2 === 1)) {
+            // レンガ：奇数行（元の並びで1行目が右にずれていれば偶数行）を半ピッチずらす
+            // Brick: shift odd rows (even rows when the first row was the shifted one) by half pitch
+            if (isBrick && halfPitch !== 0 && (rowIndex % 2 === shiftedRowParity)) {
                 newX += halfPitch;
             }
 
