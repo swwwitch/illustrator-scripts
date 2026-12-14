@@ -52,7 +52,7 @@ Rasterized artwork also appears as an embedded image. An embedded PSD that has b
 
 ### PPI and scale
 
-PPI is calculated from the linked file's actual pixel dimensions and its placed size as `pixels × 72 ÷ placed size (pt)`, then averaged across width and height and rounded. This matches the Links panel's approach, but here the values line up in a table and can be sorted.
+PPI is calculated from the linked file's actual pixel dimensions and its placed size as `pixels × 72 ÷ placed size (pt)`, then averaged across width and height and rounded. For a rotated image, the size along the image's own axes is recovered from its transformation matrix. This matches the Links panel's approach, but here the values line up in a table and can be sorted.
 
 Pixel dimensions are read directly from the linked file's binary data. Supported formats are **PNG / JPEG / PSD**. For other formats (AI, PDF, TIFF, and so on), PPI and color space show `---`.
 
@@ -228,7 +228,7 @@ Images already referencing the same file are counted as skipped, and the totals 
 
 **A `Links` folder is created next to the document, the linked files are copied into it, and the images are relinked** — the usual step when packaging data for handoff.
 
-If a file with the same name already exists in the `Links` folder, it is not copied and the image is relinked to the existing file. Images already referencing the `Links` folder are skipped.
+If a file with the same name already exists in the `Links` folder and can be treated as the same file (same size and modification date), it is not copied and the image is relinked to the existing file. A different file with the same name is copied with a number added, such as `photo-1.jpg`. Images already referencing the `Links` folder are skipped.
 
 An unsaved document cannot run this, since there is no location to create the folder in.
 
@@ -295,6 +295,7 @@ The ◀ ▶ artboard stepper draws its triangles as vectors on the button face r
 
 ## Changelog
 
+- v1.6.10 (2026-12-14) Fixed delete, embed, relink and other actions applying to the wrong images after switching documents or adding or removing images since the list was loaded (the list is now reloaded with a notice). Fixed long embed or delete operations sometimes running twice. Fixed Collect Links replacing a different file of the same name with the same image. Fixed Rename breaking the other placements of the file when Group Same Files is off. PPI is now calculated correctly for rotated images. Images on locked layers are no longer unembedded. Failures no longer report "Complete"
 - v1.6.9 (2026-12-02) The version, the README and other links, and the name used for saved settings now keep working even when the SCRIPTMETA block at the top is removed for redistribution (shared part updated)
 - v1.6.8 (2026-11-20) Clicking the script name and version at the bottom left opens About This Script (copy the script name, open the README and other links, show in Finder; shared part updated)
 - v1.6.7 (2026-11-05) Moved the version from the title bar to the bottom left of the dialog, small and dimmed (shared part added)

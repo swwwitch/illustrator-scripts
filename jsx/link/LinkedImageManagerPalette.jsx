@@ -10,11 +10,11 @@ Name=リンク画像の管理
 Name[en]=Linked image management
 Author=Masahiro Takano (@swwwitch)
 Target-App=Illustrator
-Version=1.6.9
+Version=1.6.10
 Release-Date=2026-04-24
 Tags=link,リンク
 X-com.swwwitch-Script-Name=LinkedImageManagerPalette
-X-com.swwwitch-Updated=2026-12-02
+X-com.swwwitch-Updated=2026-12-14
 X-com.swwwitch-README-JA=https://github.com/swwwitch/illustrator-scripts/blob/master/readme-ja/LinkedImageManagerPalette.md
 X-com.swwwitch-README-EN=https://github.com/swwwitch/illustrator-scripts/blob/master/readme-en/LinkedImageManagerPalette.md
 X-com.swwwitch-Article-URL=https://note.com/dtp_tranist/n/na66732d2056a
@@ -74,10 +74,10 @@ var SCRIPT_META = readScriptMeta();
 /* SCRIPTMETA の写し。helpers/sync-scriptmeta.py が SCRIPTMETA から書く（手で直さない）
    A copy of SCRIPTMETA written by helpers/sync-scriptmeta.py; do not edit by hand */
 var SCRIPT_META_COPY = {
-    "Version": "1.6.9",
+    "Version": "1.6.10",
     "Name": "リンク画像の管理",
     "X-com.swwwitch-Script-Name": "LinkedImageManagerPalette",
-    "X-com.swwwitch-Updated": "2026-12-02",
+    "X-com.swwwitch-Updated": "2026-12-14",
     "X-com.swwwitch-README-JA": "https://github.com/swwwitch/illustrator-scripts/blob/master/readme-ja/LinkedImageManagerPalette.md",
     "X-com.swwwitch-README-EN": "https://github.com/swwwitch/illustrator-scripts/blob/master/readme-en/LinkedImageManagerPalette.md",
     "X-com.swwwitch-Article-URL": "https://note.com/dtp_tranist/n/na66732d2056a",
@@ -401,6 +401,15 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             noDocument: { ja: "ドキュメントが開いていません", en: "No document is open" },
             noPlaced: { ja: "配置されているリンク画像がありません", en: "No linked images found" },
             busy: { ja: "処理中です...", en: "Working..." },
+            actionFailed: { ja: "処理に失敗しました", en: "The operation failed" },
+            staleDocument: {
+                ja: "ドキュメントが変更されています。［更新］で読み込み直してください",
+                en: "The document has changed. Click Reload to update the list."
+            },
+            staleReloaded: {
+                ja: "ドキュメントが変更されていたため、一覧を読み込み直しました。もう一度操作してください",
+                en: "The document had changed, so the list was reloaded. Please try again."
+            },
             notWired: {
                 ja: "この操作は次のステップで有効化されます（現在は準備中）",
                 en: "This action will be enabled in a later step."
@@ -812,6 +821,27 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         return true;
     }
 
+    // 2 つのファイルを同じものとみなせるか（パスが同じか、大きさと更新日時が同じ。worker の w_isSameFile と同じ判定）
+    function isSameFileForCollect(fileA, fileB) {
+        if (fileA.fsName === fileB.fsName) return true;
+        return tryGet(function () {
+            var isSame = (fileA.length === fileB.length && fileA.modified.getTime() === fileB.modified.getTime());
+            return isSame;
+        }, false);
+    }
+
+    // 収集先のファイルを決める。同じ名前の別のファイルがあれば「-1」などの連番を付ける（worker の w_resolveCollectDestination と同じ）
+    function resolveCollectDestination(linksFolder, sourceFile) {
+        var nameParts = splitFileName(getRealFileName(sourceFile));
+        var destFile = new File(linksFolder.fsName + "/" + nameParts.base + nameParts.ext);
+        var counter = 1;
+        while (destFile.exists && !isSameFileForCollect(destFile, sourceFile)) {
+            destFile = new File(linksFolder.fsName + "/" + nameParts.base + "-" + counter + nameParts.ext);
+            counter++;
+        }
+        return destFile;
+    }
+
     // 参照フォルダー内で baseName＋指定拡張子（primary→fallback）のファイルを大小文字無視で探す
     function findReplacementFileByExtension(folder, baseName, primaryExt, fallbackExt) {
         if (!folder || !baseName || !primaryExt) return null;
@@ -896,7 +926,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         for (var i = 0; i < WORKER_FUNCS.length; i++) {
             src += sliceFunctionSource(WORKER_FUNCS[i].toString()) + "\n";
         }
-        src += "return { analyze: w_analyze, currentIndex: w_currentIndex, select: w_select, fitArtboard: w_fitArtboard, openLinksPanel: w_openLinksPanel, relinkPairs: w_relinkPairs, embed: w_embed, unembed: w_unembed, probeDelete: w_probeDelete, del: w_del, docFolder: w_docFolder, copyText: w_copyText };\n";
+        src += "return { analyze: w_analyze, currentIndex: w_currentIndex, select: w_select, fitArtboard: w_fitArtboard, openLinksPanel: w_openLinksPanel, relinkPairs: w_relinkPairs, embed: w_embed, unembed: w_unembed, verify: w_verify, probeDelete: w_probeDelete, del: w_del, docFolder: w_docFolder, copyText: w_copyText };\n";
         src += "})();";
         return src;
     }
@@ -936,13 +966,14 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     }
 
     // 委譲呼び出し：常駐確認 → 呼び出し式送信 → 失敗時は再常駐して 1 度だけリトライ
-    function delegate(callExpr) {
+    // タイムアウトのときは送り直さない（メインエンジンでは処理が続いているため、送り直すと二重に実行される）
+    function delegate(callExpr, timeoutSec) {
         if (!ensureWorker()) return null;
-        var res = sendRaw(callExpr);
-        if (res === null) {
+        var res = sendRaw(callExpr, timeoutSec);
+        if (res === null && lastBridgeError !== "timeout") {
             workerPersisted = false;
             if (!ensureWorker()) return null;
-            res = sendRaw(callExpr);
+            res = sendRaw(callExpr, timeoutSec);
         }
         return res;
     }
@@ -1372,6 +1403,23 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         if (!placedWidthPt || !placedHeightPt) return null;
         var ppiX = pixelSize.width * 72 / placedWidthPt;
         var ppiY = pixelSize.height * 72 / placedHeightPt;
+        /* 回転していると幅・高さは外接枠になるため、行列の回転と拡大率から画像の向きの寸法に戻す / Width and height are the bounding box when rotated; recover the image's own size from the matrix */
+        var matrix = w_tryGet(function () { return item.matrix; }, null);
+        if (matrix) {
+            var scaleX = Math.sqrt(matrix.mValueA * matrix.mValueA + matrix.mValueB * matrix.mValueB);
+            var scaleY = Math.sqrt(matrix.mValueC * matrix.mValueC + matrix.mValueD * matrix.mValueD);
+            var angle = Math.atan2(matrix.mValueB, matrix.mValueA);
+            var cosAbs = Math.abs(Math.cos(angle));
+            var sinAbs = Math.abs(Math.sin(angle));
+            var widthDenominator = pixelSize.width * scaleX * cosAbs + pixelSize.height * scaleY * sinAbs;
+            var heightDenominator = pixelSize.width * scaleX * sinAbs + pixelSize.height * scaleY * cosAbs;
+            if (scaleX > 0 && scaleY > 0 && widthDenominator > 0 && heightDenominator > 0) {
+                var unitFromWidth = placedWidthPt / widthDenominator;
+                var unitFromHeight = placedHeightPt / heightDenominator;
+                ppiX = 72 / (unitFromWidth * scaleX);
+                ppiY = 72 / (unitFromHeight * scaleY);
+            }
+        }
         return Math.round((ppiX + ppiY) / 2);
     }
 
@@ -1595,6 +1643,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             ppi: imageMeta.ppi,
             ppiText: imageMeta.ppiText,
             colorSpace: imageMeta.colorSpace,
+            itemSig: w_itemSig(item),
             itemIndices: [itemIndex]
         };
     }
@@ -1610,6 +1659,41 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         var base = w_rasterIndexBase();
         if (itemIndex >= base) return doc.rasterItems[itemIndex - base];
         return doc.placedItems[itemIndex];
+    }
+
+    /* ドキュメントの識別子（パスか名前と、配置画像・埋め込み画像の数）。一覧を読んだあとの切り替え・追加・削除を見分ける / Document key: path or name plus the item counts, to notice a switch, addition or deletion since the list was read */
+    function w_docKey(doc) {
+        var docPath = "";
+        try { docPath = doc.fullName.fsName; } catch (e) { docPath = ""; }
+        if (!docPath) { try { docPath = doc.name; } catch (e2) { docPath = ""; } }
+        var placedCount = -1;
+        var rasterCount = -1;
+        try { placedCount = doc.placedItems.length; } catch (e3) { placedCount = -1; }
+        try { rasterCount = doc.rasterItems.length; } catch (e4) { rasterCount = -1; }
+        return docPath + "|" + placedCount + "|" + rasterCount;
+    }
+
+    /* アイテムの目印（種類と位置）。添字が同じアイテムを指しているかを確かめる / Item signature (type and bounds), to check that an index still points to the same item */
+    function w_itemSig(item) {
+        var typeName = "";
+        var bounds = null;
+        try { typeName = String(item.typename); } catch (e) { typeName = ""; }
+        try { bounds = item.geometricBounds; } catch (e2) { bounds = null; }
+        if (!bounds) return typeName;
+        return typeName + ":" + bounds[0].toFixed(2) + "," + bounds[1].toFixed(2) + "," + bounds[2].toFixed(2) + "," + bounds[3].toFixed(2);
+    }
+
+    /* 一覧を読んだときと同じドキュメント・同じアイテムかを確かめる。guard が無ければ確かめない / Check that the document and items are the ones the list was read from; no guard means no check */
+    function w_checkGuard(doc, guard, indices) {
+        if (!guard) return true;
+        if (w_docKey(doc) !== guard.docKey) return false;
+        for (var i = 0; i < indices.length; i++) {
+            var item = null;
+            try { item = w_itemByIndex(doc, indices[i]); } catch (e) { item = null; }
+            if (!item) return false;
+            if (w_itemSig(item) !== guard.sigs[i]) return false;
+        }
+        return true;
     }
 
     /* RasterItem.imageColorSpace を表示用文字列へ（リンク側の colorMode 表記に合わせる）*/
@@ -1655,6 +1739,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             ppi: null,
             ppiText: "---",
             colorSpace: w_rasterColorSpaceText(item),
+            itemSig: w_itemSig(item),
             itemIndices: [itemIndex]
         };
     }
@@ -1884,6 +1969,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             for (var a = 0; a < doc.artboards.length; a++) { abs.push(w_safeProp(doc.artboards[a], "name", "")); }
             var payload = {
                 docOpen: true,
+                docKey: w_docKey(doc),
                 artboards: abs,
                 preIndex: w_findSelectedItemIndex(doc),
                 entries: collected.linkInfoList,
@@ -1899,17 +1985,19 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     function w_currentIndex() {
         try {
             if (app.documents.length === 0) return "NODOC";
-            return "OK\n" + w_jsonStr({ index: w_findSelectedItemIndex(app.activeDocument) });
+            var doc = app.activeDocument;
+            return "OK\n" + w_jsonStr({ index: w_findSelectedItemIndex(doc), docKey: w_docKey(doc) });
         } catch (e) {
             return "ERR\n" + e;
         }
     }
 
     /* itemIndex 配列に対応する配置画像／埋め込み画像をカンバス上で選択＆ズーム */
-    function w_select(indices) {
+    function w_select(indices, guard) {
         try {
             if (app.documents.length === 0) return "NODOC";
             var doc = app.activeDocument;
+            if (!w_checkGuard(doc, guard, indices)) return "STALE";
             doc.selection = null;
             for (var i = 0; i < indices.length; i++) {
                 w_tryGet(function () { w_itemByIndex(doc, indices[i]).selected = true; return 1; }, 0);
@@ -1961,10 +2049,14 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
 
     /* [index, path] のペア配列に沿って placedItem のリンク先を差し替え。counts を返す。
        埋め込み画像（エンコード済み index）は再リンクできないため失敗として数える */
-    function w_relinkPairs(pairs) {
+    function w_relinkPairs(pairs, guard) {
         try {
             if (app.documents.length === 0) return "NODOC";
-            var placed = app.activeDocument.placedItems;
+            var doc = app.activeDocument;
+            var pairIndices = [];
+            for (var pi = 0; pi < pairs.length; pi++) pairIndices.push(pairs[pi][0]);
+            if (!w_checkGuard(doc, guard, pairIndices)) return "STALE";
+            var placed = doc.placedItems;
             var success = 0, failed = 0;
             for (var i = 0; i < pairs.length; i++) {
                 if (pairs[i][0] >= w_rasterIndexBase()) { failed++; continue; }
@@ -2087,10 +2179,11 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     }
 
     /* indices の placedItem を埋め込み画像へ変換。PSD はクリップグループ外のときのみグループ解除。counts を返す */
-    function w_embed(indices) {
+    function w_embed(indices, guard) {
         try {
             if (app.documents.length === 0) return "NODOC";
             var doc = app.activeDocument;
+            if (!w_checkGuard(doc, guard, indices)) return "STALE";
             /* embed() で placedItems の並びが変わるため、先に参照と付随情報を確保しておく */
             var targets = [];
             for (var i = 0; i < indices.length; i++) {
@@ -2236,7 +2329,10 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     function w_unlockForSelection(item) {
         var unlockedNodes = [];
         var node = item;
-        while (node && w_tryGet(function () { return node.typename; }, "Document") !== "Document") {
+        while (node) {
+            var nodeTypeName = w_tryGet(function () { return node.typename; }, "Document");
+            /* レイヤーのロックは利用者が掛けたものなので外さない（w_findSelectionBlocker が理由を返す） / Leave layer locks alone; they are the user's, and w_findSelectionBlocker reports them */
+            if (nodeTypeName === "Document" || nodeTypeName === "Layer") break;
             var target = node;
             if (w_tryGet(function () { return target.locked; }, false)) {
                 if (w_tryGet(function () { target.locked = false; return 1; }, 0)) unlockedNodes.push(target);
@@ -2528,9 +2624,11 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         if (!scaleAndRotation.scaleX || !scaleAndRotation.scaleY) throw new Error("SCALE_UNAVAILABLE");
         var previousInteractionLevel = app.userInteractionLevel;
         app.userInteractionLevel = UserInteractionLevel.DONTDISPLAYALERTS;
-        var exportDocument = w_createExportDocument(baseName, imageColorSpace);
-        var exportedFile;
+        var exportDocument = null;
+        var exportedFile = null;
         try {
+            /* 作成に失敗しても警告の表示を元に戻すよう、try の中で作る / Created inside try so the alert level is restored even when this fails */
+            exportDocument = w_createExportDocument(baseName, imageColorSpace);
             var workingImage = item.duplicate(exportDocument.layers[0], ElementPlacement.PLACEATBEGINNING);
             var transformMatrix = app.getRotationMatrix(-scaleAndRotation.rotation);
             transformMatrix = app.concatenateScaleMatrix(transformMatrix,
@@ -2542,21 +2640,22 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             var exportFilePath = w_getNonOverwritingFilePath(linksFolder.fsName + "/" + baseName + ".psd");
             exportedFile = w_exportDocumentAsPSD(exportDocument, exportFilePath, imageColorSpace, config.exportResolution);
         } finally {
-            exportDocument.close(SaveOptions.DONOTSAVECHANGES);
+            if (exportDocument) w_tryGet(function () { exportDocument.close(SaveOptions.DONOTSAVECHANGES); return 1; }, 0);
             app.userInteractionLevel = previousInteractionLevel;
             /* 一時ドキュメントを閉じたあと、確実に元のドキュメントへ戻す */
             app.activeDocument = doc;
         }
-        if (!exportedFile.exists) throw new Error("EXPORT_FAILED");
+        if (!exportedFile || !exportedFile.exists) throw new Error("EXPORT_FAILED");
         return exportedFile;
     }
 
     /* indices の埋め込み画像をリンク画像へ戻す。collect が true なら「Links」フォルダーへ収集。
        counts と失敗理由（コード）を返す */
-    function w_unembed(indices, collect) {
+    function w_unembed(indices, collect, guard) {
         try {
             if (app.documents.length === 0) return "NODOC";
             var doc = app.activeDocument;
+            if (!w_checkGuard(doc, guard, indices)) return "STALE";
             /* 置換で rasterItems の並びが変わるため、先に参照を確保しておく */
             var targets = [];
             for (var i = 0; i < indices.length; i++) {
@@ -2621,11 +2720,22 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         }
     }
 
+    /* 一覧を読んだときと同じドキュメント・同じアイテムかだけを確かめる（ファイルの名前を変える前など）。OK / STALE を返す */
+    function w_verify(indices, guard) {
+        try {
+            if (app.documents.length === 0) return "NODOC";
+            return w_checkGuard(app.activeDocument, guard, indices) ? "OK" : "STALE";
+        } catch (e) {
+            return "ERR\n" + e;
+        }
+    }
+
     /* 削除対象にクリップグループ内のものが含まれるか。CLIP / PLAIN を返す */
-    function w_probeDelete(indices) {
+    function w_probeDelete(indices, guard) {
         try {
             if (app.documents.length === 0) return "NODOC";
             var doc = app.activeDocument;
+            if (!w_checkGuard(doc, guard, indices)) return "STALE";
             for (var i = 0; i < indices.length; i++) {
                 var g = w_tryGet(function () { return w_findEnclosingClipGroup(w_itemByIndex(doc, indices[i])); }, null);
                 if (g) return "CLIP";
@@ -2637,10 +2747,11 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     }
 
     /* indices を一括削除（clipMode==='group' なら囲むクリップグループごと）。counts を返す */
-    function w_del(indices, clipMode) {
+    function w_del(indices, clipMode, guard) {
         try {
             if (app.documents.length === 0) return "NODOC";
             var doc = app.activeDocument;
+            if (!w_checkGuard(doc, guard, indices)) return "STALE";
             var refs = [];
             for (var i = 0; i < indices.length; i++) {
                 w_tryGet(function () {
@@ -2650,9 +2761,16 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
                 }, 0);
             }
             var success = 0, failed = 0;
+            var removedGroupIds = {};
             for (var k = 0; k < refs.length; k++) {
                 try {
-                    if (refs[k].clipGroup && clipMode === "group") { refs[k].clipGroup.remove(); }
+                    if (refs[k].clipGroup && clipMode === "group") {
+                        /* 同じクリップグループの画像は、グループを消した時点で一緒に消えている / Images in an already removed clip group went with it */
+                        var groupId = w_tryGet(function () { return String(refs[k].clipGroup.uuid); }, "");
+                        if (groupId && removedGroupIds[groupId]) { success++; continue; }
+                        refs[k].clipGroup.remove();
+                        if (groupId) removedGroupIds[groupId] = true;
+                    }
                     else { refs[k].placed.remove(); }
                     success++;
                 } catch (eRm) {
@@ -2720,7 +2838,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         w_isLinkOutOfDate, w_resolveLinkStatus, w_getScaleInfo, w_getDimensionsPt, w_getArtboardNumber,
         w_collectXmpLinkedRefs, w_decodeName, w_xmpNameKey, w_resolveXmpRef, w_getPlacedItemFileName,
         w_getPlacementFileBasics, w_getPlacementGeometry, w_getPlacementImageMeta, w_buildPlacementEntry,
-        w_rasterIndexBase, w_itemByIndex, w_rasterColorSpaceText, w_buildEmbeddedEntry, w_collectEmbeddedEntries,
+        w_rasterIndexBase, w_itemByIndex, w_docKey, w_itemSig, w_checkGuard, w_rasterColorSpaceText, w_buildEmbeddedEntry, w_collectEmbeddedEntries,
         w_getLinkGroupKey, w_assignFileCounts, w_dedupeByFile, w_collectLinkInfo, w_pickSinglePlacedItem,
         w_zoomToSelection, w_fitViewToArtboard, w_findEnclosingClipGroup,
         w_findSelectedItemIndex, w_analyze, w_currentIndex, w_select, w_fitArtboard, w_openLinksPanel,
@@ -2734,7 +2852,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         w_fillNamesFromManifest, w_toSafeBaseName, w_buildExportNameMap, w_isSupportedColorSpace,
         w_getAccumulatedRotation, w_getScaleAndRotation, w_getNonOverwritingFilePath,
         w_createExportDocument, w_exportDocumentAsPSD, w_exportEmbeddedImageAsPSD, w_unembed,
-        w_probeDelete, w_del, w_docFolder, w_copyText
+        w_verify, w_probeDelete, w_del, w_docFolder, w_copyText
     ].concat(TEMPORARY_ACTION_WORKER_FUNCS);
 
     // =========================================
@@ -2746,6 +2864,9 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     var uniqueFileEntries = [];
     var artboardNames = [];
     var preIndex = -1;
+    // 一覧を読んだドキュメントの識別子と、添字ごとのアイテムの目印（操作の前に worker が照合する）
+    var loadedDocKey = "";
+    var itemSigByIndex = {};
     // 下部ステータス表示（showPalette で代入）
     var statusText = null;
     // 直近のステータス文言。statusText 生成前（初回 loadData）のメッセージを取りこぼさないため保持する
@@ -2777,6 +2898,8 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         uniqueFileEntries = [];
         artboardNames = [];
         preIndex = -1;
+        loadedDocKey = "";
+        itemSigByIndex = {};
     }
 
     // 解析を委譲してデータを読み込む。成功なら true / 失敗なら false / 実行中なら null
@@ -2784,7 +2907,8 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         if (isBusy) return null;
         isBusy = true;
         try {
-            var parsed = parseWorkerResult(delegate("$.global.__LIM.analyze()"));
+            /* 画像ファイルを1つずつ読むので、配置が多いと時間がかかる / Reads every image file, so it takes time with many placements */
+            var parsed = parseWorkerResult(delegate("$.global.__LIM.analyze()", 60));
             if (parsed.marker === "NODOC") {
                 clearLoadedData();
                 setStatus(getLabel('status.noDocument'));
@@ -2805,7 +2929,12 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             uniqueFileEntries = data.unique || [];
             artboardNames = data.artboards || [];
             preIndex = (typeof data.preIndex === "number") ? data.preIndex : -1;
-            for (var i = 0; i < allPlacementEntries.length; i++) localizeEntry(allPlacementEntries[i]);
+            loadedDocKey = data.docKey || "";
+            itemSigByIndex = {};
+            for (var i = 0; i < allPlacementEntries.length; i++) {
+                localizeEntry(allPlacementEntries[i]);
+                itemSigByIndex[String(allPlacementEntries[i].itemIndex)] = allPlacementEntries[i].itemSig;
+            }
             for (var j = 0; j < uniqueFileEntries.length; j++) localizeEntry(uniqueFileEntries[j]);
             if (allPlacementEntries.length === 0) setStatus(getLabel('status.noPlaced'));
             else setStatus(labelValueText('status.loaded', withUnit(allPlacementEntries.length, 'label.items')));
@@ -2815,26 +2944,51 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         }
     }
 
-    // カンバスで単独選択されている画像の itemIndex を取得（該当なし・失敗時は -1）
+    // 委譲呼び出しに添える照合用の引数（一覧を読んだドキュメントの識別子と、添字ごとのアイテムの目印）
+    function buildGuardExpr(indices) {
+        var sigParts = [];
+        for (var i = 0; i < indices.length; i++) {
+            var itemSig = itemSigByIndex[String(indices[i])];
+            sigParts.push(jsString((itemSig === undefined || itemSig === null) ? "" : itemSig));
+        }
+        return "{docKey:" + jsString(loadedDocKey) + ",sigs:[" + sigParts.join(",") + "]}";
+    }
+
+    // worker の結果を counts オブジェクトへ。STALE は { stale: true }、失敗は null
+    function parseCountsResult(res) {
+        if (res.marker === "STALE") return { stale: true };
+        if (res.marker !== "OK") return null;
+        return tryGet(function () { return eval("(" + res.body + ")"); }, null);
+    }
+
+    // カンバスで単独選択されている画像の itemIndex を取得。一覧と別のドキュメント・変更後なら stale が true
     function delegateCurrentIndex() {
-        if (isBusy) return -1;
+        var result = { index: -1, stale: false };
+        if (isBusy) return result;
         isBusy = true;
         try {
             var res = parseWorkerResult(delegate("$.global.__LIM.currentIndex()"));
-            if (res.marker !== "OK") return -1;
+            if (res.marker !== "OK") return result;
             var data = tryGet(function () { return eval("(" + res.body + ")"); }, null);
-            return (data && typeof data.index === "number") ? data.index : -1;
+            if (!data) return result;
+            if (data.docKey !== loadedDocKey) {
+                result.stale = true;
+                return result;
+            }
+            if (typeof data.index === "number") result.index = data.index;
+            return result;
         } finally {
             isBusy = false;
         }
     }
 
-    // カンバス選択＆ズームを委譲
+    // カンバス選択＆ズームを委譲。一覧と別のドキュメント・変更後なら false
     function delegateSelect(indices) {
-        if (isBusy) return;
+        if (isBusy) return true;
         isBusy = true;
         try {
-            parseWorkerResult(delegate("$.global.__LIM.select(" + jsIntArray(indices) + ")"));
+            var res = parseWorkerResult(delegate("$.global.__LIM.select(" + jsIntArray(indices) + "," + buildGuardExpr(indices) + ")"));
+            return res.marker !== "STALE";
         } finally {
             isBusy = false;
         }
@@ -2862,6 +3016,9 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         }
     }
 
+    // 書き換えを伴う委譲のタイムアウト（秒）。埋め込みや再リンクは画像が大きいと時間がかかる
+    var MUTATION_TIMEOUT_SEC = 300;
+
     // [index, path] ペア配列を worker 呼び出し式へ
     function pairsExpr(pairs) {
         var parts = [];
@@ -2871,26 +3028,29 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         return "[" + parts.join(",") + "]";
     }
 
-    // 再リンク（ペア一括）を委譲。counts オブジェクト or null
+    // 再リンク（ペア一括）を委譲。counts オブジェクト / { stale: true } / null
     function delegateRelinkPairs(pairs) {
-        var res = parseWorkerResult(delegate("$.global.__LIM.relinkPairs(" + pairsExpr(pairs) + ")"));
-        if (res.marker !== "OK") return null;
-        return tryGet(function () { return eval("(" + res.body + ")"); }, null);
+        var pairIndices = [];
+        for (var i = 0; i < pairs.length; i++) pairIndices.push(pairs[i][0]);
+        return parseCountsResult(parseWorkerResult(delegate(
+            "$.global.__LIM.relinkPairs(" + pairsExpr(pairs) + "," + buildGuardExpr(pairIndices) + ")", MUTATION_TIMEOUT_SEC)));
     }
 
-    // 埋め込み変換を委譲。counts オブジェクト or null
+    // 埋め込み変換を委譲。counts オブジェクト / { stale: true } / null
     function delegateEmbed(indices) {
-        var res = parseWorkerResult(delegate("$.global.__LIM.embed(" + jsIntArray(indices) + ")"));
-        if (res.marker !== "OK") return null;
-        return tryGet(function () { return eval("(" + res.body + ")"); }, null);
+        return parseCountsResult(parseWorkerResult(delegate(
+            "$.global.__LIM.embed(" + jsIntArray(indices) + "," + buildGuardExpr(indices) + ")", MUTATION_TIMEOUT_SEC)));
     }
 
     // 埋め込み解除を委譲。PSD 書き出しとアクション実行を含むためタイムアウトを長く取り、リトライしない
     function delegateUnembed(indices, collect) {
-        var res = parseWorkerResult(delegateOnce(
-            "$.global.__LIM.unembed(" + jsIntArray(indices) + "," + (collect ? "true" : "false") + ")", 300));
-        if (res.marker !== "OK") return null;
-        return tryGet(function () { return eval("(" + res.body + ")"); }, null);
+        return parseCountsResult(parseWorkerResult(delegateOnce(
+            "$.global.__LIM.unembed(" + jsIntArray(indices) + "," + (collect ? "true" : "false") + "," + buildGuardExpr(indices) + ")", MUTATION_TIMEOUT_SEC)));
+    }
+
+    // 委譲の失敗をステータス用の文言にする（理由が分かれば添える）
+    function actionFailedText() {
+        return getLabel('status.actionFailed') + (lastBridgeError ? "（" + lastBridgeError + "）" : "");
     }
 
     // worker が返す失敗理由コードを表示用テキストへ（未知のコードはそのまま返す）
@@ -4335,6 +4495,45 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             return v === null || v === undefined || (typeof v === "number" && isNaN(v));
         }
 
+        function padNumber(value, digits) {
+            var text = String(value);
+            while (text.length < digits) text = "0" + text;
+            return text;
+        }
+
+        // 並べ替えの値を、文字列として比べて同じ順になるキーにする（降順は値を反転する）
+        function buildSortValueKey(value, desc) {
+            if (typeof value === "number") {
+                /* 整数部11桁＋小数3桁にそろえる（toFixed の有効桁は約15桁）/ 11 integer digits and 3 decimals; toFixed keeps about 15 significant digits */
+                var shifted = desc ? (5e10 - value) : (5e10 + value);
+                return padNumber(shifted.toFixed(3), 15);
+            }
+            var text = String(value);
+            if (!desc) return text + "\u0002";
+            /* 文字コードを反転し、末尾に最大の文字を置く（短い方が後ろに並ぶ）/ Invert each code unit and end with the largest one, so the shorter string comes last */
+            var inverted = "";
+            for (var i = 0; i < text.length; i++) inverted += String.fromCharCode(0xFFFF - text.charCodeAt(i));
+            return inverted + "\uFFFF";
+        }
+
+        // 比較関数を使わずに並べ替える（ExtendScript の比較関数つき sort() は並びが狂うことがある）。
+        // 値の無い行は昇順・降順とも末尾、同じ値は index の昇順
+        function sortEntriesByKey(entries, sortBy, desc) {
+            var sortKeys = [];
+            for (var i = 0; i < entries.length; i++) {
+                var value = getSortValue(entries[i], sortBy);
+                var valueKey = isMissing(value) ? "1" : "0" + buildSortValueKey(value, desc);
+                sortKeys.push(valueKey + "\u0001" + padNumber(entries[i].index, 10) + "\u0001" + padNumber(i, 8));
+            }
+            sortKeys.sort();
+            var sorted = [];
+            for (var k = 0; k < sortKeys.length; k++) {
+                var key = sortKeys[k];
+                sorted.push(entries[parseInt(key.substring(key.length - 8), 10)]);
+            }
+            return sorted;
+        }
+
         function rebuildList() {
             var selectionItemIndexToRestore = pendingSelectionItemIndex;
             pendingSelectionItemIndex = -1;
@@ -4377,17 +4576,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
                 filteredEntries = sourceEntries.slice();
             }
 
-            filteredEntries.sort(function (a, b) {
-                var valA = getSortValue(a, sortBy);
-                var valB = getSortValue(b, sortBy);
-                var aMissing = isMissing(valA), bMissing = isMissing(valB);
-                if (aMissing && bMissing) return a.index - b.index;
-                if (aMissing) return 1;
-                if (bMissing) return -1;
-                if (valA < valB) return desc ? 1 : -1;
-                if (valA > valB) return desc ? -1 : 1;
-                return a.index - b.index;
-            });
+            filteredEntries = sortEntriesByKey(filteredEntries, sortBy, desc);
 
             var columns = getColumnSpec();
             var useUnifiedSize = unitCheck.value;
@@ -4913,7 +5102,36 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
 
         function selectPlacedItemsOnCanvas(info) {
             if (!info) return;
-            delegateSelect(info.itemIndices);
+            if (!delegateSelect(info.itemIndices)) setStatus(getLabel('status.staleDocument'));
+        }
+
+        // 一覧を読んだときとドキュメントが変わっていた：読み込み直して知らせる
+        function handleStaleResult() {
+            selectedEntry = null;
+            selectedFilePath = "";
+            refreshFromDoc();
+            updateActionButtonStates();
+            setStatus(getLabel('status.staleReloaded'));
+        }
+
+        // 書き換えの委譲結果を受けて一覧を読み直す。結果（件数）を表示してよければ true
+        function reloadAfterMutation(counts) {
+            if (counts && counts.stale) { handleStaleResult(); return false; }
+            /* refreshFromDoc の送信で lastBridgeError が消えるので先に控える / Keep the error text before refreshFromDoc clears it */
+            var failedText = counts ? "" : actionFailedText();
+            refreshFromDoc();
+            if (!counts) { setStatus(failedText); return false; }
+            return true;
+        }
+
+        // 一覧の添字が今のドキュメントを指しているかを確かめる（ファイルを書き換える前に使う）。合わなければ知らせて false
+        function verifyLoadedTargets(indices) {
+            var verified = parseWorkerResult(delegate("$.global.__LIM.verify(" + jsIntArray(indices) + "," + buildGuardExpr(indices) + ")"));
+            if (verified.marker === "OK") return true;
+            if (verified.marker === "STALE") handleStaleResult();
+            else if (verified.marker === "NODOC") setStatus(getLabel('status.noDocument'));
+            else setStatus(actionFailedText());
+            return false;
         }
 
         // ---- ミューテーション系ハンドラ（File 操作はパレット側、リンク差替/削除は worker 委譲）----
@@ -4921,9 +5139,10 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         function handleDeleteSelected() {
             var indices = selectedEntry.itemIndices || [];
             if (indices.length === 0) return;
-            var probe = parseWorkerResult(delegate("$.global.__LIM.probeDelete(" + jsIntArray(indices) + ")"));
+            var probe = parseWorkerResult(delegate("$.global.__LIM.probeDelete(" + jsIntArray(indices) + "," + buildGuardExpr(indices) + ")"));
             if (probe.marker === "NODOC") { setStatus(getLabel('status.noDocument')); return; }
-            if (probe.marker !== "CLIP" && probe.marker !== "PLAIN") { setStatus(getLabel('status.loadFailed')); return; }
+            if (probe.marker === "STALE") { handleStaleResult(); return; }
+            if (probe.marker !== "CLIP" && probe.marker !== "PLAIN") { setStatus(actionFailedText()); return; }
             var clipMode = 'image';
             if (probe.marker === "CLIP") {
                 clipMode = askDeleteModeWithConfirm(indices.length);
@@ -4932,11 +5151,11 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
                 var confirmMessage = getLabel('message.confirmDeleteLinks') + "\n" + kvLine('label.target', indices.length, 'label.items');
                 if (!confirm(confirmMessage, true)) return;
             }
-            var res = parseWorkerResult(delegate("$.global.__LIM.del(" + jsIntArray(indices) + "," + jsString(clipMode) + ")"));
-            var counts = (res.marker === "OK") ? tryGet(function () { return eval("(" + res.body + ")"); }, { success: 0, failed: 0 }) : { success: 0, failed: 0 };
+            var counts = parseCountsResult(parseWorkerResult(delegate(
+                "$.global.__LIM.del(" + jsIntArray(indices) + "," + jsString(clipMode) + "," + buildGuardExpr(indices) + ")", MUTATION_TIMEOUT_SEC)));
             selectedEntry = null;
             selectedFilePath = "";
-            refreshFromDoc();
+            if (!reloadAfterMutation(counts)) return;
             updateActionButtonStates();
             setStatus(getLabel('message.deleteDone') + "／" + kvLine('label.success', counts.success, 'label.items') + "／" + kvLine('label.failed', counts.failed, 'label.items'));
         }
@@ -4953,14 +5172,21 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             if (newName === oldName) { setStatus(getLabel('message.nameUnchanged')); return; }
             if (/[\/\\]/.test(newName)) { setStatus(getLabel('message.invalidFileName')); return; }
             var newFile = new File(oldFolder.fsName + "/" + newName);
+            /* ［同一ファイルをまとめる］がオフでも、同じファイルを使う配置をすべて張り替える（残すとリンク切れになる）/ Relink every placement of the file, even when Group Same Files is off; the rest would break */
+            var pairs = [];
+            for (var i = 0; i < allPlacementEntries.length; i++) {
+                var placement = allPlacementEntries[i];
+                if (placement.kind !== "raster" && placement.filePath === absPath) pairs.push([placement.itemIndex, newFile.fsName]);
+            }
+            /* 名前を変える前に、一覧が今のドキュメントのものか確かめる / Before renaming, check that the list is still the current document's */
+            var pairIndices = [];
+            for (var j = 0; j < pairs.length; j++) pairIndices.push(pairs[j][0]);
+            if (!verifyLoadedTargets(pairIndices)) return;
             if (!prepareRenameOverwrite(oldFile, newFile)) return;
             var renamed = tryGet(function () { return oldFile.rename(newName); }, false);
             if (!renamed) { setStatus(getLabel('message.renameFailed')); return; }
-            var pairs = [];
-            var idxs = selectedEntry.itemIndices || [];
-            for (var i = 0; i < idxs.length; i++) pairs.push([idxs[i], newFile.fsName]);
-            var counts = delegateRelinkPairs(pairs) || { success: 0, failed: 0 };
-            refreshFromDoc();
+            var counts = delegateRelinkPairs(pairs);
+            if (!reloadAfterMutation(counts)) return;
             setStatus(labelValueText('message.renameDone', oldName + " → " + newName) + "／" + kvLine('label.success', counts.success, 'label.items'));
         }
 
@@ -4981,8 +5207,8 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             if (!picked) return;
             var pairs = [];
             for (var i = 0; i < idxs.length; i++) pairs.push([idxs[i], picked.fsName]);
-            var counts = delegateRelinkPairs(pairs) || { success: 0, failed: 0 };
-            refreshFromDoc();
+            var counts = delegateRelinkPairs(pairs);
+            if (!reloadAfterMutation(counts)) return;
             setStatus(getLabel('message.relinkDone') + "／" + kvLine('label.success', counts.success, 'label.items') + "／" + kvLine('label.failed', counts.failed, 'label.items'));
         }
 
@@ -4994,8 +5220,8 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
                 var confirmMessage = getLabel('message.confirmBatchEmbed') + "\n" + kvLine('label.target', idxs.length, 'label.items');
                 if (!confirm(confirmMessage)) return;
             }
-            var counts = delegateEmbed(idxs) || { success: 0, failed: 0 };
-            refreshFromDoc();
+            var counts = delegateEmbed(idxs);
+            if (!reloadAfterMutation(counts)) return;
             setStatus(getLabel('message.embedDone') + "／" + kvLine('label.success', counts.success, 'label.items') + "／" + kvLine('label.failed', counts.failed, 'label.items'));
         }
 
@@ -5004,10 +5230,9 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             var idxs = selectedEntry.itemIndices || [];
             if (idxs.length === 0) { setStatus(getLabel('message.selectItem')); return; }
             var counts = delegateUnembed(idxs, collectAfterRelinkCheck.value);
-            if (!counts) { setStatus(getLabel('status.loadFailed')); return; }
             selectedEntry = null;
             selectedFilePath = "";
-            refreshFromDoc();
+            if (!reloadAfterMutation(counts)) return;
             setStatus(getLabel('message.unembedDone')
                 + "／" + kvLine('label.success', counts.success, 'label.items')
                 + "／" + kvLine('label.skipped', counts.skipped, 'label.items')
@@ -5038,8 +5263,8 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
                     else missing++;
                 }
             }
-            var counts = delegateRelinkPairs(pairs) || { success: 0, failed: 0 };
-            refreshFromDoc();
+            var counts = delegateRelinkPairs(pairs);
+            if (!reloadAfterMutation(counts)) return;
             setStatus(getLabel('message.relinkDone') + "／" + kvLine('label.target', total, 'label.items') + "／" + kvLine('label.success', counts.success, 'label.items') + "／" + kvLine('label.failed', (counts.failed + missing), 'label.items'));
         }
 
@@ -5063,9 +5288,9 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
                 if (repl.fsName === entry.filePath) { skipped++; continue; }
                 pairs.push([entry.itemIndex, repl.fsName]);
             }
-            var counts = delegateRelinkPairs(pairs) || { success: 0, failed: 0 };
+            var counts = delegateRelinkPairs(pairs);
+            if (!reloadAfterMutation(counts)) return;
             failed += counts.failed;
-            refreshFromDoc();
             setStatus(getLabel('message.changeExtDone') + "／" + kvLine('label.target', total, 'label.items') + "／" + kvLine('label.success', counts.success, 'label.items') + "／" + kvLine('label.skipped', skipped, 'label.items') + "／" + kvLine('label.failed', failed, 'label.items'));
         }
 
@@ -5073,9 +5298,16 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             var df = parseWorkerResult(delegate("$.global.__LIM.docFolder()"));
             if (df.marker === "NODOC") { setStatus(getLabel('status.noDocument')); return; }
             if (df.marker !== "OK" || !df.body) { setStatus(getLabel('message.docNotSaved')); return; }
+            /* ファイルをコピーする前に、一覧が今のドキュメントのものか確かめる（別のドキュメントの Links へコピーしない）/ Check before copying, so files never go into another document's Links folder */
+            var linkedIndices = [];
+            for (var v = 0; v < allPlacementEntries.length; v++) {
+                if (allPlacementEntries[v].filePath && allPlacementEntries[v].filePath !== "---") linkedIndices.push(allPlacementEntries[v].itemIndex);
+            }
+            if (!verifyLoadedTargets(linkedIndices)) return;
             var linksFolder = new Folder(df.body + "/Links");
             if (!linksFolder.exists && !linksFolder.create()) { setStatus(getLabel('message.createLinksFolderFailed')); return; }
             var pairs = [], total = 0, copied = 0, skipped = 0, failed = 0;
+            var destPathBySource = {}; /* 同じファイルの2つ目以降の配置は同じコピー先へ / later placements of a file reuse its destination */
             for (var k = 0; k < allPlacementEntries.length; k++) {
                 var ent = allPlacementEntries[k];
                 if (!ent.filePath || ent.filePath === "---") continue;
@@ -5084,17 +5316,24 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
                 if (!srcFile.exists) { failed++; continue; }
                 var destFile = new File(linksFolder.fsName + "/" + getRealFileName(srcFile));
                 if (destFile.fsName === srcFile.fsName) { skipped++; continue; }
+                if (destPathBySource.hasOwnProperty(srcFile.fsName)) {
+                    skipped++;
+                    pairs.push([ent.itemIndex, destPathBySource[srcFile.fsName]]);
+                    continue;
+                }
+                destFile = resolveCollectDestination(linksFolder, srcFile);
                 if (destFile.exists) {
                     skipped++;
                 } else {
                     if (!srcFile.copy(destFile.fsName)) { failed++; continue; }
                     copied++;
                 }
+                destPathBySource[srcFile.fsName] = destFile.fsName;
                 pairs.push([ent.itemIndex, destFile.fsName]);
             }
-            var counts = delegateRelinkPairs(pairs) || { success: 0, failed: 0 };
+            var counts = delegateRelinkPairs(pairs);
+            if (!reloadAfterMutation(counts)) return;
             failed += counts.failed;
-            refreshFromDoc();
             setStatus(getLabel('message.collectLinksDone') + "／" + kvLine('label.target', total, 'label.items') + "／" + kvLine('label.copied', copied, 'label.items') + "／" + kvLine('label.skipped', skipped, 'label.items') + "／" + kvLine('label.failed', failed, 'label.items'));
         }
 
@@ -5193,7 +5432,9 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         // Illustrator は選択変更を通知しないため、パレットがアクティブになった時点で取りに行く。
         function syncSelectionFromCanvas() {
             if (isActionRunning || isBusy) return;
-            var canvasIndex = delegateCurrentIndex();
+            var current = delegateCurrentIndex();
+            if (current.stale) { setStatus(getLabel('status.staleDocument')); return; }
+            var canvasIndex = current.index;
             if (canvasIndex < 0) return;
             if (selectedEntry && selectedEntry.itemIndices) {
                 for (var i = 0; i < selectedEntry.itemIndices.length; i++) {
