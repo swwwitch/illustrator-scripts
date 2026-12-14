@@ -10,7 +10,7 @@ Name=統合文字組みパネル
 Name[en]=Unified Type Panel
 Author=Masahiro Takano (@swwwitch)
 Target-App=Illustrator
-Version=1.5.5
+Version=1.5.6
 Release-Date=2026-03-24
 Tags=text,テキスト
 X-com.swwwitch-Script-Name=UnifiedTypePalette
@@ -74,7 +74,7 @@ var SCRIPT_META = readScriptMeta();
 /* SCRIPTMETA の写し。helpers/sync-scriptmeta.py が SCRIPTMETA から書く（手で直さない）
    A copy of SCRIPTMETA written by helpers/sync-scriptmeta.py; do not edit by hand */
 var SCRIPT_META_COPY = {
-    "Version": "1.5.5",
+    "Version": "1.5.6",
     "Name": "統合文字組みパネル",
     "X-com.swwwitch-Script-Name": "UnifiedTypePalette",
     "X-com.swwwitch-Updated": "2026-12-15",
@@ -365,7 +365,8 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             stepDownInteger: { ja: "値を減らす（shift＋クリックで10の倍数へ）", en: "Decrease (Shift-click to snap to 10s)" }
         },
         msg: {
-            applyError: { ja: "適用に失敗しました", en: "Apply failed" }
+            applyError: { ja: "適用に失敗しました", en: "Apply failed" },
+            stepReloaded: { ja: "選択が変わったので読み直しました", en: "Selection changed; reloaded" }
         }
     };
 
@@ -1269,6 +1270,64 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         return matchedFrames.length;
     }
 
+    /* ドキュメントの識別子（パス。保存していなければ名前）/ Document key: the full path, or the name when unsaved */
+    function getStepDocKey(doc) {
+        var docPath = "";
+        try { docPath = doc.fullName.fsName; } catch (e) { docPath = ""; }
+        if (!docPath) { try { docPath = doc.name; } catch (e2) { docPath = ""; } }
+        return docPath;
+    }
+
+    /* 選択の目印（選択した項目の参照。テキスト編集中は親フレームと、範囲の位置・長さ）/ Selection anchors: the selected items, or in text-edit mode the parent frame plus the range offset and length */
+    function getStepAnchors(currentSelection) {
+        var anchors = [];
+        if (!currentSelection) return anchors;
+        if (getTypeName(currentSelection) === "TextRange") {
+            var rangeKey = "";
+            try { rangeKey = currentSelection.characterOffset + ":" + currentSelection.length; } catch (e) { rangeKey = ""; }
+            anchors.push({ item: findParentTextFrame(currentSelection), range: rangeKey });
+            return anchors;
+        }
+        for (var i = 0; i < currentSelection.length; i++) anchors.push({ item: currentSelection[i], range: "" });
+        return anchors;
+    }
+
+    /* getState で値を読んだ選択を控え、照合用の番号を返す（直近16件）/ Record the selection getState read and return its token (last 16 kept) */
+    function recordStepTargets(doc) {
+        var targetStore = $.global.__UnifiedTypeStepTargets;
+        if (!targetStore) {
+            targetStore = { lastToken: 0, snapshots: [] };
+            $.global.__UnifiedTypeStepTargets = targetStore;
+        }
+        targetStore.lastToken++;
+        targetStore.snapshots.push({ token: targetStore.lastToken, docKey: getStepDocKey(doc), anchors: getStepAnchors(doc.selection) });
+        while (targetStore.snapshots.length > 16) targetStore.snapshots.shift();
+        return targetStore.lastToken;
+    }
+
+    /* 番号の選択と今の選択が同じか（ドキュメント・項目・範囲）/ Whether the current selection is the one recorded under this token */
+    function isSameStepTarget(doc, stepToken) {
+        var targetStore = $.global.__UnifiedTypeStepTargets;
+        if (!targetStore) return false;
+        var snapshot = null;
+        for (var i = 0; i < targetStore.snapshots.length; i++) {
+            if (targetStore.snapshots[i].token === stepToken) { snapshot = targetStore.snapshots[i]; break; }
+        }
+        if (!snapshot) return false;
+        if (getStepDocKey(doc) !== snapshot.docKey) return false;
+        var anchors = getStepAnchors(doc.selection);
+        if (anchors.length !== snapshot.anchors.length) return false;
+        try {
+            for (var k = 0; k < anchors.length; k++) {
+                if (anchors[k].item !== snapshot.anchors[k].item) return false;
+                if (anchors[k].range !== snapshot.anchors[k].range) return false;
+            }
+        } catch (e) {
+            return false;
+        }
+        return true;
+    }
+
     /* メインエンジンへ送る処理関数（上で定義済みのものを再利用）
        Functions shipped to the main engine (reuse of the helpers above) */
     var WORKER_FUNCS = [
@@ -1288,7 +1347,8 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         readLeadingState,
         formatNumber, getFontDisplayName, readComboFromCharacter, comboKey,
         getActiveArtboardRect, frameOverlapsArtboard, isItemVisible, isItemUnlocked,
-        collectDocumentCombosRaw, applyComboToRanges, selectFramesMatchingCombo
+        collectDocumentCombosRaw, applyComboToRanges, selectFramesMatchingCombo,
+        getStepDocKey, getStepAnchors, recordStepTargets, isSameStepTarget
     ];
 
     /* 関数配列を toString() で連結してソース文字列にする / Join the function array into a source string
@@ -1317,17 +1377,21 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
 
     /* メインエンジンで実行されるディスパッチャ / Dispatcher executed on the main engine
        count: 対象数 / getState: 選択状態 / apply: カーニング / applyTsume: 文字ツメ / applyLeading: 行送り
-       結果は "OK:<payload>" または "ERR:<msg>" の文字列で返す */
+       結果は "OK:<payload>" または "ERR:<msg>" の文字列で返す
+       ∧∨・↑↓の増減（params.stepToken あり）は、値を読んだ選択と今の選択が異なれば何もせず "STALE" を返す
+       A step (params.stepToken set) returns "STALE" without changing anything when the selection is not the one its values were read from */
     function dispatch(action, params) {
         if (app.documents.length === 0) return "ERR:nodoc";
         try { app.activeDocument; } catch (e) { return "ERR:nodoc"; }
+        if (params && params.stepToken !== undefined && !isSameStepTarget(app.activeDocument, params.stepToken)) return "STALE";
 
         var ranges = getSelectedTextRanges();
         if (action === "count") {
             return "OK:" + ranges.length;
         }
         if (action === "getState") {
-            return "OK:" + readLeadingState(collectLeadingFrames(app.activeDocument.selection));
+            /* the last field is the token a later step sends back */
+            return "OK:" + readLeadingState(collectLeadingFrames(app.activeDocument.selection)) + "|" + recordStepTargets(app.activeDocument);
         }
         if (action === "toggleHiddenChar") {
             app.executeMenuCommand("showHiddenChar");
@@ -1367,10 +1431,10 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             }
             return "OK:" + encodeURIComponent(resolved.join(LF));
         }
-        // 自動カーニング・文字ツメは段落単位（選択が触れた段落全体へ）/ Auto-kerning & Tsume apply per paragraph
+        /* 自動カーニング・文字ツメは段落単位（選択が触れた段落全体へ）/ Auto-kerning & Tsume apply per paragraph */
         if (action === "apply") { var kernParas = getSelectedParagraphRanges(); return runRangeAction(kernParas, function () { applyKerningToRanges(kernParas, resolveAutoKernType(params.method)); }); }
         if (action === "applyTsume") { var tsumeParas = getSelectedParagraphRanges(); return runRangeAction(tsumeParas, function () { applyTsumeToRanges(tsumeParas, params.value); }); }
-        // トラッキングはラン（選択）単位のまま / Tracking stays per selection (run)
+        /* トラッキングはラン（選択）単位のまま / Tracking stays per selection (run) */
         if (action === "applyTracking") return runRangeAction(ranges, function () { applyTrackingToRanges(ranges, params.tracking); });
         if (action === "applyJustification") {
             var justifyTargets = collectJustifyTargets(app.activeDocument.selection);
@@ -1389,7 +1453,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         if (action === "applyFontSize") return runRangeAction(ranges, function () {
             for (var rangeIndex = 0; rangeIndex < ranges.length; rangeIndex++) ranges[rangeIndex].characterAttributes.size = params.sizePt;
         });
-        // タイプスケール用：選択が触れた段落全体にフォントサイズを適用 / Type scale: apply the size to every touched paragraph in full
+        /* タイプスケール用：選択が触れた段落全体にフォントサイズを適用 / Type scale: apply the size to every touched paragraph in full */
         if (action === "applyFontSizePara") { var sizeParas = getSelectedParagraphRanges(); return runRangeAction(sizeParas, function () {
             for (var paraIndex = 0; paraIndex < sizeParas.length; paraIndex++) sizeParas[paraIndex].characterAttributes.size = params.sizePt;
         }); }
@@ -1399,8 +1463,8 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
                 ranges[rangeIndex].characterAttributes.verticalScale = params.scale;
             }
         });
-        // サイズと比率を1回でまとめて適用（実サイズ↔見かけトグル用。undo を1エントリに保つ）
-        // Apply size and scale together in one pass (for the Actual↔Apparent toggle; keeps undo to one entry)
+        /* サイズと比率を1回でまとめて適用（実サイズ↔見かけトグル用。undo を1エントリに保つ） */
+        /* Apply size and scale together in one pass (for the Actual↔Apparent toggle; keeps undo to one entry) */
         if (action === "applyFontSizeAndScale") return runRangeAction(ranges, function () {
             for (var rangeIndex = 0; rangeIndex < ranges.length; rangeIndex++) {
                 ranges[rangeIndex].characterAttributes.size = params.sizePt;
@@ -1431,9 +1495,9 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             var leadingFrames = collectLeadingFrames(app.activeDocument.selection);
             if (leadingFrames.length === 0) return "OK:" + readLeadingState(leadingFrames);
             try {
-                // 自動行送り量（%）を段落ごとに設定し、常に自動行送りに / Set the auto-leading amount (%) per paragraph; always auto-leading
+                /* 自動行送り量（%）を段落ごとに設定し、常に自動行送りに / Set the auto-leading amount (%) per paragraph; always auto-leading */
                 applyAutoLeadingToParagraphs(getSelectedParagraphRanges(), params.percent);
-                // 行送りの基準（leadingType）はフレーム単位で設定 / The leading basis is set per frame
+                /* 行送りの基準（leadingType）はフレーム単位で設定 / The leading basis is set per frame */
                 if (params.leadingType !== undefined) applyLeadingBasisToFrames(leadingFrames, resolveLeadingType(params.leadingType));
             } catch (errLeading) {
                 return "ERR:" + errMessage(errLeading);
@@ -1443,7 +1507,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         }
         if (action === "applyProfile") {
             var profSel = app.activeDocument.selection;
-            var profParas = getSelectedParagraphRanges(); // 自動カーニング・文字ツメは段落単位 / Kerning & Tsume per paragraph
+            var profParas = getSelectedParagraphRanges(); /* 自動カーニング・文字ツメは段落単位 / Kerning & Tsume per paragraph */
             try {
                 if (params.kern !== undefined) applyKerningToRanges(profParas, resolveAutoKernType(params.kern));
                 if (params.tsume !== undefined) applyTsumeToRanges(profParas, params.tsume);
@@ -1464,7 +1528,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
                     }
                 }
                 if (params.leadingPercent !== undefined) {
-                    // 自動行送り量（%）を段落ごとに設定し、基準もあわせて設定 / Set the auto-leading amount (%) per paragraph, plus the basis
+                    /* 自動行送り量（%）を段落ごとに設定し、基準もあわせて設定 / Set the auto-leading amount (%) per paragraph, plus the basis */
                     applyAutoLeadingToParagraphs(getSelectedParagraphRanges(), params.leadingPercent);
                     if (params.leadingType !== undefined) applyLeadingBasisToFrames(collectLeadingFrames(profSel), resolveLeadingType(params.leadingType));
                 }
@@ -1508,9 +1572,9 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
                     }
                 }
                 if (params.leadingType !== undefined) applyLeadingBasisToFrames(policyFrames, resolveLeadingType(params.leadingType));
-                // 自動行送り量（%）は段落ごとに設定 / The auto-leading amount (%) is set per paragraph
+                /* 自動行送り量（%）は段落ごとに設定 / The auto-leading amount (%) is set per paragraph */
                 if (params.leadingPercent !== undefined) applyAutoLeadingToParagraphs(getSelectedParagraphRanges(), params.leadingPercent);
-                // ハイフネーションは段落属性（触れた段落全体へ）/ Hyphenation is a paragraph attribute (whole touched paragraphs)
+                /* ハイフネーションは段落属性（触れた段落全体へ）/ Hyphenation is a paragraph attribute (whole touched paragraphs) */
                 if (params.hyphenation !== undefined) applyHyphenationToRanges(getSelectedParagraphRanges(), params.hyphenation);
                 if (params.mojikumiIndex !== undefined) applyMojikumiToSelection(policySel, params.mojikumiIndex);
                 if (params.kinsoku !== undefined) applyKinsokuToSelection(policySel, params.kinsoku);
@@ -1528,8 +1592,8 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             var appliedComboCount = 0;
             try {
                 appliedComboCount = applyComboToRanges(ranges, params);
-                // 文字ツメ・カーニング・プロポーショナルは段落単位（applyKerningMethodToRanges は proportional 非連動）
-                // Tsume, kerning method, proportional apply per paragraph (kerning method only, no proportional coupling)
+                /* 文字ツメ・カーニング・プロポーショナルは段落単位（applyKerningMethodToRanges は proportional 非連動） */
+                /* Tsume, kerning method, proportional apply per paragraph (kerning method only, no proportional coupling) */
                 var comboParas = getSelectedParagraphRanges();
                 applyTsumeToRanges(comboParas, params.tsume);
                 applyKerningMethodToRanges(comboParas, resolveAutoKernType(params.kernId));
@@ -1582,6 +1646,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         if (params.includeHidden !== undefined) parts.push("includeHidden:" + (params.includeHidden ? "true" : "false"));
         if (params.includeLocked !== undefined) parts.push("includeLocked:" + (params.includeLocked ? "true" : "false"));
         if (params.matchFontOnly !== undefined) parts.push("matchFontOnly:" + (params.matchFontOnly ? "true" : "false"));
+        if (params.stepToken !== undefined) parts.push("stepToken:" + parseInt(params.stepToken, 10));
         return "{" + parts.join(",") + "}";
     }
 
@@ -1590,6 +1655,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
      * BridgeTalk は本文送信時にバックスラッシュをエスケープするため（"\r" → ターゲットで "\\r"）、
      * コード全体を encodeURIComponent で包んで送り（%エンコードに \ は出ない）、
      * ターゲットで decodeURIComponent + eval して元ソースに復元してから実行する。
+     * onDone の status は "ok" / "stale"（値を読んだ選択と異なり、何もしなかった）/ "error"
      * Send the body to the main engine and parse the result marker.
      */
     function sendWorker(code, onDone) {
@@ -1602,6 +1668,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             var marker = colonIndex >= 0 ? payload.substring(0, colonIndex) : payload;
             var rest = colonIndex >= 0 ? payload.substring(colonIndex + 1) : "";
             if (marker === "OK") onDone("ok", rest);
+            else if (marker === "STALE") onDone("stale", rest);
             else onDone("error", rest);
         };
         bridge.onError = function (response) { onDone("error", response && response.body ? response.body : "BridgeTalk error"); };
@@ -3985,8 +4052,9 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         var hiddenCharButton = footerGroup.add("button", undefined, getLabel(LABELS.button.hiddenChar));
         hiddenCharButton.alignment = ["left", "center"];
         hiddenCharButton.helpTip = getLabel(LABELS.tip.hiddenChar);
-        var footerSpacer = footerGroup.add("statictext", undefined, "");
-        footerSpacer.alignment = ["fill", "center"];
+        /* 中央はお知らせの欄を兼ねる / The center spacer doubles as the notice line */
+        var footerStatusText = footerGroup.add("statictext", undefined, "");
+        footerStatusText.alignment = ["fill", "center"];
         var resetButton = footerGroup.add("button", undefined, getLabel(LABELS.button.reset));
         resetButton.alignment = ["right", "center"];
         resetButton.helpTip = getLabel(LABELS.tip.reset);
@@ -3996,6 +4064,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
 
         return {
             hiddenCharButton: hiddenCharButton,
+            footerStatusText: footerStatusText,
             reloadButton: reloadButton,
             resetButton: resetButton
         };
@@ -4483,6 +4552,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             resetButton: footerUI.resetButton,
             reloadButton: footerUI.reloadButton,
             hiddenCharButton: footerUI.hiddenCharButton,
+            footerStatusText: footerUI.footerStatusText,
             textUnit: textUnit,
             leadingBasisChoices: leadingBasisChoices,
             leadingEffectiveInput: paragraphColumnUI.leadingEffectiveInput,
@@ -4507,8 +4577,9 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     }
 
     /* "count|isAuto|leadingPt|basePt|autoAmount|leadingTypeId|paraCount|alignmentId|
-        fontFamily|fontStyle|fontSizePt|kernId|justifyId|hScale|mojikumiId|kinsokuId|customMojikumiNames" を分解
-       Parse the encoded leading state string */
+        fontFamily|fontStyle|fontSizePt|kernId|justifyId|hScale|mojikumiId|kinsokuId|customMojikumiNames|stepToken" を分解
+       （stepToken は値を読んだ選択の番号。getState のときだけ付き、無ければ -1）
+       Parse the encoded leading state string (stepToken, the token of the selection read, comes only with getState; -1 when missing) */
     function parseLeadingState(rest) {
         var fields = String(rest || "").split("|");
         function toNumber(text) { var parsed = parseFloat(text); return isNaN(parsed) ? NaN : parsed; }
@@ -4529,8 +4600,29 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             hScale: toNumber(fields[13]),
             mojikumiId: isNaN(parseInt(fields[14], 10)) ? -2 : parseInt(fields[14], 10),
             kinsokuId: fields[15] || "None",
-            customMojikumiNames: fields[16] ? decodeURIComponent(fields[16]).split("\n") : []
+            customMojikumiNames: fields[16] ? decodeURIComponent(fields[16]).split("\n") : [],
+            stepToken: isNaN(parseInt(fields[17], 10)) ? -1 : parseInt(fields[17], 10)
         };
+    }
+
+    /**
+     * ∧∨・↑↓で増減したときの適用に、欄の値を読んだ選択の番号を添えるよう印を付ける（各欄の onStep を包む）。
+     * イベント接続で onStep を入れたあとに呼ぶ
+     * @param {EditText[]} numberInputs - 対象の入力欄
+     * @param {{isStepping: boolean}} stepGuard - 増減の照合の状態
+     * @returns {void}
+     */
+    function markStepApplies(numberInputs, stepGuard) {
+        for (var i = 0; i < numberInputs.length; i++) {
+            (function (numberInput) {
+                var innerOnStep = numberInput.stepOptions.onStep;
+                if (!innerOnStep) return;
+                numberInput.stepOptions.onStep = function (steppedInput) {
+                    stepGuard.isStepping = true;
+                    try { innerOnStep(steppedInput); } finally { stepGuard.isStepping = false; }
+                };
+            })(numberInputs[i]);
+        }
     }
 
     /* パレットにイベントを接続 / Wire palette events */
@@ -4539,6 +4631,8 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         var workerBusy = false;
         var textUnit = ui.textUnit;
         var suppressUiEvents = false; // 反映中のドロップダウン onChange を抑止 / Suppress dropdown onChange while reflecting state
+        /* 増減の照合：token は欄の値を読んだ選択の番号（-1 はまだ読んでいない）/ Step guard: token of the selection the field values came from (-1 = none yet) */
+        var stepGuard = { token: -1, isStepping: false };
 
         /* 重要処理の失敗をダイアログで通知（握りつぶさず、どのアクションで何が起きたか見えるように）
            Surface an important-op failure via an alert (don't swallow it; show which action failed and why) */
@@ -4547,14 +4641,34 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             try { alert("⚠ " + getLabel(LABELS.msg.applyError) + " [" + actionId + "]" + detail); } catch (e) { }
         }
 
+        /* 増減の中で呼ばれた適用なら、欄の値を読んだ選択の番号を添える / Inside a step, attach the token of the selection the field values came from */
+        function attachStepToken(params) {
+            if (!stepGuard.isStepping) return params;
+            params = params || {};
+            params.stepToken = stepGuard.token;
+            return params;
+        }
+
+        /* 適用の結果をフッターに反映。STALE（値を読んだあとに選択が変わった）は何も変えていないので、値を読み直して知らせる
+           Reflect an apply result in the footer; on STALE (selection changed after the values were read) nothing was changed, so reload and say so */
+        function reflectApplyStatus(status) {
+            if (status === "ok") ui.footerStatusText.text = "";
+            else if (status === "stale") {
+                ui.footerStatusText.text = getLabel(LABELS.msg.stepReloaded);
+                refreshState();
+            }
+        }
+
         // 委譲する共通処理（連打抑止）/ Delegate an apply action (guarded against overlap)
         function runApply(actionId, params, onDone) {
             if (workerBusy) return;
             workerBusy = true;
+            params = attachStepToken(params);
             runWorker(actionId, params, function (status, payload) {
                 workerBusy = false;
                 // BridgeTalk エラーや dispatch の "ERR:<msg>" はここで可視化 / BridgeTalk errors and dispatch "ERR:<msg>" become visible here
                 if (status === "error") showWorkerError(actionId, payload);
+                reflectApplyStatus(status);
                 if (onDone) onDone(status, payload);
             });
         }
@@ -5093,8 +5207,10 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             if (!params) return;
             if (workerBusy) return;
             workerBusy = true;
+            params = attachStepToken(params);
             runWorker("applyLeading", params, function (status, payload) {
                 workerBusy = false;
+                reflectApplyStatus(status);
             });
         }
 
@@ -5118,6 +5234,10 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         }
         ui.leadingEffectiveInput.onChange = applyLeadingFromEffective;
         ui.leadingEffectiveInput.stepOptions.onStep = applyLeadingFromEffective;
+
+        /* 選択から値を読む欄の増減は、値を読んだ選択と同じときだけ適用する（文字ツメ・トラッキングは選択から読まないので外す）
+           Steps on fields read from the selection apply only to that same selection (Tsume and tracking are not read from it, so they are left out) */
+        markStepApplies(ui.fontSizeInputs.concat([ui.scaleInput, ui.leadingPercentInput, ui.leadingEffectiveInput]), stepGuard);
 
         for (var basisRadioIndex = 0; basisRadioIndex < ui.leadingBasisRadios.length; basisRadioIndex++) {
             (function (index) {
@@ -5168,6 +5288,8 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
                 var state = parseLeadingState(payload);
                 syncCustomMojikumiChoices(state.customMojikumiNames);
                 if (state.count <= 0) return;
+                /* 欄の値を読んだ選択の番号。∧∨・↑↓の増減に添える / token of the selection the fields now show; steps send it back */
+                stepGuard.token = state.stepToken;
                 // フォントサイズ・比率・見かけ / Font size, scale, apparent
                 syncFontSizeText(isNaN(state.fontSizePt) ? "" : String(Math.round(ptToUnit(state.fontSizePt, textUnit) * 10) / 10), null);
                 setFieldValue(ui.scaleInput, isNaN(state.hScale) ? "100" : Math.round(state.hScale * 10) / 10);
@@ -5358,7 +5480,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         ui.palette.onActivate = function () { refreshJustifyTheme(); refreshState(); refreshPresetLabels(); };
 
         // 再読み込み：選択中のテキストの現在値を読み直して UI に反映 / Reload: re-read the selection's current values into the UI
-        ui.reloadButton.onClick = function () { refreshState(); refreshPresetLabels(); };
+        ui.reloadButton.onClick = function () { ui.footerStatusText.text = ""; refreshState(); refreshPresetLabels(); };
 
         // Esc でパレットを閉じる / Close the palette on Esc
         ui.palette.addEventListener("keydown", function (event) {

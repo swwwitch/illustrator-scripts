@@ -10,7 +10,7 @@ Name=テキスト数・アンカー数・リンク切れを点検
 Name[en]=Inspect text, anchor and missing-link counts
 Author=Masahiro Takano (@swwwitch)
 Target-App=Illustrator
-Version=1.7.13
+Version=1.7.14
 Release-Date=2025-08-06
 Tags=misc,その他
 X-com.swwwitch-Script-Name=SelectionInspectorPalette
@@ -74,7 +74,7 @@ var SCRIPT_META = readScriptMeta();
 /* SCRIPTMETA の写し。helpers/sync-scriptmeta.py が SCRIPTMETA から書く（手で直さない）
    A copy of SCRIPTMETA written by helpers/sync-scriptmeta.py; do not edit by hand */
 var SCRIPT_META_COPY = {
-    "Version": "1.7.13",
+    "Version": "1.7.14",
     "Name": "テキスト数・アンカー数・リンク切れを点検",
     "X-com.swwwitch-Script-Name": "SelectionInspectorPalette",
     "X-com.swwwitch-Updated": "2026-12-15",
@@ -1316,7 +1316,10 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             counting: { ja: "集計しています...", en: "Counting..." },
             error: { ja: "エラー", en: "Error" },
             memoApplied: { ja: "メモを適用しました", en: "Note applied" },
-            selChanged: { ja: "選択が変わりました。更新してください", en: "Selection changed. Please refresh." },
+            memoStale: {
+                ja: "選択が変わったので、メモを読み直しました（適用していません）",
+                en: "The selection changed, so the notes were reloaded. Nothing was applied."
+            },
             exportedPrefix: { ja: "書き出しました: ", en: "Exported: " },
             exportFailOpen: { ja: "ファイルを開けませんでした", en: "Failed to open the file" }
         },
@@ -1711,8 +1714,41 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         resultPairs.push(statKey + "All=" + allValue);
     }
 
-    /* 集計して「OK|key=value|...|MEMO|件数|メモ...」の文字列で返す / Collect and return OK|key=value|...|MEMO|count|notes */
-    function wkCollect(encodedProgressTitle) {
+    /* ドキュメントの識別子（パス。保存していなければ名前）/ Document key: the full path, or the name when unsaved */
+    function wkDocKey(doc) {
+        var docPath = "";
+        try { docPath = doc.fullName.fsName; } catch (e) { docPath = ""; }
+        if (!docPath) { try { docPath = doc.name; } catch (e2) { docPath = ""; } }
+        return docPath;
+    }
+
+    /* メモを読んだ選択（ドキュメント・選択の並び・並べ替えた対象）を控え、照合用の番号を返す / Record the selection the notes were read from and return its token */
+    function wkRecordMemoTargets(doc, selectedItems, sortedItems) {
+        var lastStore = $.global.__SelectionInspectorMemoTargets;
+        var memoToken = (lastStore && lastStore.token) ? lastStore.token + 1 : 1;
+        var selectedCopy = [];
+        for (var i = 0; i < selectedItems.length; i++) { selectedCopy.push(selectedItems[i]); }
+        $.global.__SelectionInspectorMemoTargets = { token: memoToken, docKey: wkDocKey(doc), selected: selectedCopy, items: sortedItems };
+        return memoToken;
+    }
+
+    /* 今の選択が、控えた選択と同じオブジェクトの同じ並びか / Whether the current selection holds the same objects in the same order as the record */
+    function wkIsSameSelection(selectedItems, recordedItems) {
+        if (!selectedItems) { selectedItems = []; }
+        if (selectedItems.length !== recordedItems.length) { return false; }
+        try {
+            for (var i = 0; i < recordedItems.length; i++) {
+                if (selectedItems[i] !== recordedItems[i]) { return false; }
+            }
+        } catch (e) {
+            return false;
+        }
+        return true;
+    }
+
+    /* 集計して「OK|key=value|...|MEMO|件数|メモ...」の文字列で返す。recordMemoTargets が true ならメモの対象を控える
+       Collect and return OK|key=value|...|MEMO|count|notes; record the note targets when recordMemoTargets is true */
+    function wkCollect(encodedProgressTitle, recordMemoTargets) {
         if (app.documents.length === 0) { return "NODOC"; }
         var doc = app.activeDocument;
         var selectedItems = doc.selection;
@@ -1747,7 +1783,11 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         var docName = "";
         try { docName = doc.name; } catch (e2) { docName = ""; }
 
+        /* the token tells the palette which record its note fields belong to; 0 = not recorded */
+        var memoToken = recordMemoTargets ? wkRecordMemoTargets(doc, selectedItems, sortedItems) : 0;
+
         var resultPairs = [];
+        resultPairs.push("memoToken=" + memoToken);
         resultPairs.push("selCount=" + selCount);
         resultPairs.push("allCount=" + allCount);
         resultPairs.push("artboards=" + doc.artboards.length);
@@ -1780,14 +1820,17 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         return "OK|" + resultPairs.join("|") + "|MEMO|" + selCount + "|" + memoParts.join("|");
     }
 
-    /* 並べ替えた選択の itemIndex 番目にメモを設定する / Set the note on the itemIndex-th item of the sorted selection */
-    function wkApplyMemo(itemIndex, encodedNote) {
+    /* メモを読んだときの itemIndex 番目のオブジェクトにメモを設定する。ドキュメントか選択が変わっていれば何もせず STALE を返す
+       Set the note on the itemIndex-th object recorded when the notes were read; return STALE without writing if the document or selection changed */
+    function wkApplyMemo(memoToken, itemIndex, encodedNote) {
         if (app.documents.length === 0) { return "NODOC"; }
-        var selectedItems = app.activeDocument.selection;
-        if (!selectedItems) { selectedItems = []; }
-        if (itemIndex < 0 || itemIndex >= selectedItems.length) { return "IDX"; }
-        var sortedItems = wkSortSelection(selectedItems);
-        try { sortedItems[itemIndex].note = decodeURIComponent(encodedNote); } catch (e) { return "ERR:" + e; }
+        var doc = app.activeDocument;
+        var memoStore = $.global.__SelectionInspectorMemoTargets;
+        if (!memoStore || memoStore.token !== memoToken) { return "STALE"; }
+        if (wkDocKey(doc) !== memoStore.docKey) { return "STALE"; }
+        if (itemIndex < 0 || itemIndex >= memoStore.items.length) { return "STALE"; }
+        if (!wkIsSameSelection(doc.selection, memoStore.selected)) { return "STALE"; }
+        try { memoStore.items[itemIndex].note = decodeURIComponent(encodedNote); } catch (e) { return "ERR:" + e; }
         app.redraw();
         return "OK";
     }
@@ -1811,6 +1854,9 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         wkPadSortKey,
         wkSortSelection,
         wkPushPair,
+        wkDocKey,
+        wkRecordMemoTargets,
+        wkIsSameSelection,
         wkCollect,
         wkApplyMemo
     ];
@@ -2069,6 +2115,8 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         setupWindow(inspectorPalette);
 
         var memoFields = [];
+        /* メモ欄を読んだときにメインエンジンが控えた番号（0 は控えなし）/ Token of the record made when the note fields were read (0 = none) */
+        var loadedMemoToken = 0;
 
         /* 表示切り替え（ラジオボタン＋stack）/ View switcher (radio buttons + stack) */
         var switchRow = inspectorPalette.add("group");
@@ -2191,23 +2239,24 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         }
 
         /**
-         * メインエンジンで集計し直し、パレットに反映する
-         * @returns {void}
+         * メインエンジンで集計し直し、パレットに反映する（メモ欄の対象もメインエンジンに控え直す）
+         * @returns {boolean} 集計を反映できたら true
          */
         function refresh() {
             setStatus(getLabel('status.busy'));
-            var response = callMainEngine("wkCollect(\"" + encodeURIComponent(getLabel('status.counting')) + "\")");
+            var response = callMainEngine("wkCollect(\"" + encodeURIComponent(getLabel('status.counting')) + "\",true)");
 
-            if (response === "ERR:BUSY") { setStatus(getLabel('status.busy')); return; }
-            if (response === null || response === "ERR:TIMEOUT") { setStatus(getLabel('status.timeout')); return; }
-            if (response === "NODOC") { setStatus(getLabel('status.noDoc')); clearStatValues(valueTexts); updateMemoPreview([]); rebuildMemo([]); return; }
-            if (response.indexOf("ERR:") === 0) { setStatus(labelValueText('status.error', response.substring(4))); return; }
+            if (response === "ERR:BUSY") { setStatus(getLabel('status.busy')); return false; }
+            if (response === null || response === "ERR:TIMEOUT") { setStatus(getLabel('status.timeout')); return false; }
+            if (response === "NODOC") { setStatus(getLabel('status.noDoc')); clearStatValues(valueTexts); updateMemoPreview([]); loadedMemoToken = 0; rebuildMemo([]); return false; }
+            if (response.indexOf("ERR:") === 0) { setStatus(labelValueText('status.error', response.substring(4))); return false; }
 
             var collected = parseCollect(response);
-            if (!collected) { setStatus(getLabel('status.error')); return; }
+            if (!collected) { setStatus(getLabel('status.error')); return false; }
 
             applyStatValues(valueTexts, collected.map);
             updateMemoPreview(collected.memoList);
+            loadedMemoToken = parseInt(collected.map.memoToken, 10) || 0;
             rebuildMemo(collected.memoList);
 
             var selectedCount = parseInt(collected.map.selCount, 10) || 0;
@@ -2216,30 +2265,32 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             } else {
                 setStatus(getLabel('status.wholeDoc'));
             }
+            return true;
         }
 
         /**
-         * メモをオブジェクトに設定し、集計し直す
+         * メモを、メモ欄を読んだときのオブジェクトに設定し、集計し直す。
+         * そのあとドキュメントか選択が変わっていたら書き込まず、今の選択のメモを読み直して知らせる
          * @param {number} itemIndex - 並べ替えた選択での番号
          * @param {string} noteText - 設定するメモ
          * @returns {void}
          */
         function applyMemo(itemIndex, noteText) {
             setStatus(getLabel('status.busy'));
-            var response = callMainEngine("wkApplyMemo(" + itemIndex + ",\"" + encodeURIComponent(noteText) + "\")");
+            var response = callMainEngine("wkApplyMemo(" + loadedMemoToken + "," + itemIndex + ",\"" + encodeURIComponent(noteText) + "\")");
             if (response === "OK") { setStatus(getLabel('status.memoApplied')); refresh(); }
             else if (response === "NODOC") { setStatus(getLabel('status.noDoc')); }
-            else if (response === "IDX") { setStatus(getLabel('status.selChanged')); }
+            else if (response === "STALE") { if (refresh()) { setStatus(getLabel('status.memoStale')); } }
             else { setStatus(labelValueText('status.error', response)); }
         }
 
         /**
-         * 集計し直してレポートをデスクトップに書き出す（ファイルはパレット側で作る）
+         * 集計し直してレポートをデスクトップに書き出す（ファイルはパレット側で作る。メモ欄の対象は控え直さない）
          * @returns {void}
          */
         function exportReport() {
             setStatus(getLabel('status.busy'));
-            var response = callMainEngine("wkCollect(\"" + encodeURIComponent(getLabel('status.counting')) + "\")");
+            var response = callMainEngine("wkCollect(\"" + encodeURIComponent(getLabel('status.counting')) + "\",false)");
             if (response === "NODOC") { setStatus(getLabel('status.noDoc')); return; }
             if (response === null || response === "ERR:TIMEOUT") { setStatus(getLabel('status.timeout')); return; }
             if (typeof response === "string" && response.indexOf("ERR:") === 0) { setStatus(labelValueText('status.error', response.substring(4))); return; }

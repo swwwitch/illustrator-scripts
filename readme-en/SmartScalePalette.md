@@ -52,6 +52,8 @@
 ### Notes
 
 - The preview uses copies of the selection and hides the originals for the time being. Each preview update adds steps to Illustrator's undo history
+- Leaving the palette (clicking the document, for example) clears the preview, and returning to the palette rebuilds it, so a preview is never saved
+- A file saved or left with a preview still shown is put back the next time the palette is used (the hidden originals are shown and the preview copies deleted)
 - After editing the script, close the open palette before running it again (otherwise the old code keeps running)
 
 ### Update History
@@ -71,7 +73,8 @@
 - v1.2.10 (2026-12-09) The stepper buttons are no longer redrawn before the dialog appears, which could slow down opening it (shared part updated)
 - v1.2.11 (2026-12-15) Fixed the result of an expression (such as 50*2) typed in the scale or size field sometimes not being applied
 - v1.2.12 (2026-12-15) While a reply is late (after a timeout) nothing more is sent and an alert says so; pressing again could scale twice. A preview that timed out is also cleared when the palette closes
+- v1.2.13 (2026-12-15) Fixed saving while the preview was shown storing the hidden originals together with the preview copies (leaving the palette now clears the preview and returning rebuilds it). A leftover preview is put back the next time the palette is used
 
 ### Script info
 
-- Version: v1.2.12
+- Version: v1.2.13

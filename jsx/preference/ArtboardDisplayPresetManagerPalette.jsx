@@ -10,11 +10,11 @@ Name=アートボード関連の環境設定マネージャー
 Name[en]=Manage artboard display preferences
 Author=Masahiro Takano (@swwwitch)
 Target-App=Illustrator
-Version=1.3.9
+Version=1.3.10
 Release-Date=2026-03-23
 Tags=preferences,環境設定
 X-com.swwwitch-Script-Name=ArtboardDisplayPresetManagerPalette
-X-com.swwwitch-Updated=2026-12-09
+X-com.swwwitch-Updated=2026-12-15
 X-com.swwwitch-README-JA=https://github.com/swwwitch/illustrator-scripts/blob/master/readme-ja/ArtboardDisplayPresetManagerPalette.md
 X-com.swwwitch-README-EN=https://github.com/swwwitch/illustrator-scripts/blob/master/readme-en/ArtboardDisplayPresetManagerPalette.md
 X-com.swwwitch-Article-URL=https://note.com/dtp_tranist/n/n9eba8ab03170
@@ -74,10 +74,10 @@ var SCRIPT_META = readScriptMeta();
 /* SCRIPTMETA の写し。helpers/sync-scriptmeta.py が SCRIPTMETA から書く（手で直さない）
    A copy of SCRIPTMETA written by helpers/sync-scriptmeta.py; do not edit by hand */
 var SCRIPT_META_COPY = {
-    "Version": "1.3.9",
+    "Version": "1.3.10",
     "Name": "アートボード関連の環境設定マネージャー",
     "X-com.swwwitch-Script-Name": "ArtboardDisplayPresetManagerPalette",
-    "X-com.swwwitch-Updated": "2026-12-09",
+    "X-com.swwwitch-Updated": "2026-12-15",
     "X-com.swwwitch-README-JA": "https://github.com/swwwitch/illustrator-scripts/blob/master/readme-ja/ArtboardDisplayPresetManagerPalette.md",
     "X-com.swwwitch-README-EN": "https://github.com/swwwitch/illustrator-scripts/blob/master/readme-en/ArtboardDisplayPresetManagerPalette.md",
     "X-com.swwwitch-Article-URL": "https://note.com/dtp_tranist/n/n9eba8ab03170",
@@ -2097,6 +2097,16 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     /* フィールド区切り（アートボード名に現れにくい ASCII 文字列／エスケープ不要）/ Field separator (ASCII, unlikely in names, no escaping) */
     var ARTBOARD_FIELD_SEPARATOR = "<|>";
 
+    /* 表示中の値を読んだドキュメント・アートボードの目印（名前・アートボード数・番号・アートボード名）。
+       書き換えるときに送り、メインエンジンで今の状態と合わなければ STALE で止める
+       Signature of the document and artboard the shown values were read from (name, artboard count, index, artboard name).
+       Sent with every change; the main engine returns STALE instead of changing anything when it no longer matches */
+    var loadedArtboardSig = "";
+
+    /* STALE を受けて読み込み直しを送ったあと、その結果が届くまで true（続けて届いた STALE で何度も知らせない）
+       True from a STALE reload request until its result arrives, so a burst of STALE results is reported once */
+    var isStaleReloadPending = false;
+
     /**
      * メインエンジンへコードを委譲し、結果文字列をコールバックへ渡す
      * @param {string} bodyCode - メインエンジンで実行するコード
@@ -2115,13 +2125,16 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
 
     /**
      * メインエンジンで実行するコード本体を組み立てる（read／丸め／リサイズ後に最新情報を返す）
+     * 丸め・リサイズは guardSig と今のドキュメント・アートボードを照合し、合わなければ何も変えずに "STALE" を返す
+     * Round and resize check guardSig against the current document and artboard, and return "STALE" without changing anything when it differs
      * @param {string} operation - "read" | "round" | "resize"
      * @param {number} [widthPoint] - resize 時の幅（pt）
      * @param {number} [heightPoint] - resize 時の高さ（pt）
      * @param {number} [anchorIndex] - resize 時の基準点（0=左上〜8=右下の行優先）
-     * @returns {string} メインエンジンへ送るコード
+     * @param {string|null} [guardSig] - 照合する目印（read では null）
+     * @returns {string} メインエンジンへ送るコード（結果は 番号<|>名前<|>幅pt<|>高さpt<|>目印、または "STALE"）
      */
-    function buildArtboardBridgeCode(operation, widthPoint, heightPoint, anchorIndex) {
+    function buildArtboardBridgeCode(operation, widthPoint, heightPoint, anchorIndex, guardSig) {
         var mutationCode = "";
         if (operation === "round") {
             mutationCode = "artboard.artboardRect=[Math.round(rect[0]),Math.round(rect[1]),Math.round(rect[2]),Math.round(rect[3])];rect=artboard.artboardRect;";
@@ -2135,14 +2148,21 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
                 "var top=rect[1]-(rect[1]-rect[3]-h)*" + anchorRowRatio + ";" +
                 "artboard.artboardRect=[left,top,left+w,top-h];rect=artboard.artboardRect;";
         }
+        /* 書き換える前に、読んだときと同じドキュメント・アートボードかを確かめる / Check the document and artboard before changing anything */
+        var guardCode = "";
+        if (operation !== "read" && typeof guardSig === "string") {
+            guardCode = "if(artboardSig!==\"" + guardSig.replace(/\\/g, "\\\\").replace(/"/g, "\\\"") + "\")return \"STALE\";";
+        }
         var separatorCode = "+\"" + ARTBOARD_FIELD_SEPARATOR + "\"+";
         return "" +
             "(function(){try{" +
             "var doc=app.activeDocument;" +
             "var artboardIndex=doc.artboards.getActiveArtboardIndex();" +
             "var artboard=doc.artboards[artboardIndex];var rect=artboard.artboardRect;" +
+            "var artboardSig=encodeURIComponent(doc.name)+\"|\"+doc.artboards.length+\"|\"+artboardIndex+\"|\"+encodeURIComponent(artboard.name);" +
+            guardCode +
             mutationCode +
-            "return (artboardIndex+1)" + separatorCode + "artboard.name" + separatorCode + "(rect[2]-rect[0])" + separatorCode + "(rect[1]-rect[3]);" +
+            "return (artboardIndex+1)" + separatorCode + "artboard.name" + separatorCode + "(rect[2]-rect[0])" + separatorCode + "(rect[1]-rect[3])" + separatorCode + "artboardSig;" +
             "}catch(e){return \"\";}})();";
     }
 
@@ -2518,7 +2538,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     // =========================================
 
     /**
-     * 委譲結果（番号<|>名前<|>幅pt<|>高さpt）を UI へ反映する
+     * 委譲結果（番号<|>名前<|>幅pt<|>高さpt<|>目印）を UI へ反映し、読んだドキュメント・アートボードの目印を控える
      * @param {object} paletteUI - パレットのコントロール一式
      * @param {string} result - メインエンジンからの結果文字列
      * @param {boolean} alertOnEmpty - 空結果（ドキュメントなし）でアラートを出すか
@@ -2529,7 +2549,10 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         paletteUI.widthUnitText.text = rulerUnit.label;
         paletteUI.heightUnitText.text = rulerUnit.label;
 
+        isStaleReloadPending = false;
         var resultFields = result ? result.split(ARTBOARD_FIELD_SEPARATOR) : [];
+        /* 目印は最後のフィールド（名前に区切りが入っていてもずれない）/ The signature is the last field */
+        loadedArtboardSig = (resultFields.length >= 5) ? resultFields[resultFields.length - 1] : "";
         if (resultFields.length < 4) {
             paletteUI.artboardInfoText.text = "—";
             paletteUI.widthInput.text = "";
@@ -2554,9 +2577,30 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
      */
     function runArtboardOperation(paletteUI, operation, widthPoint, heightPoint, alertOnEmpty) {
         var anchorIndex = getAnchorWidgetIndex(paletteUI.anchorWidget);
-        delegateToMainEngine(buildArtboardBridgeCode(operation, widthPoint, heightPoint, anchorIndex), function (result) {
+        /* 丸め・リサイズには、表示中の値を読んだドキュメント・アートボードの目印を添える / Changes carry the signature of the shown values */
+        var guardSig = (operation === "read") ? null : loadedArtboardSig;
+        delegateToMainEngine(buildArtboardBridgeCode(operation, widthPoint, heightPoint, anchorIndex, guardSig), function (result) {
+            if (result === "STALE") {
+                handleStaleArtboardResult(paletteUI);
+                return;
+            }
             applyArtboardResult(paletteUI, result, alertOnEmpty);
         });
+    }
+
+    /**
+     * 読んだときとドキュメントかアートボードが変わっていた（何も変えていない）：表示を読み込み直して知らせる
+     * The document or artboard had changed (nothing was changed): reload the values and tell the user
+     * @param {object} paletteUI - パレットのコントロール一式
+     * @returns {void}
+     */
+    function handleStaleArtboardResult(paletteUI) {
+        /* 続けて届いた STALE は、読み込み直しの結果が届くまで知らせ直さない / Report a burst of STALE results once */
+        if (isStaleReloadPending) return;
+        isStaleReloadPending = true;
+        /* 知らせる前に読み込み直しを送る（アラートを閉じる間に結果が届く）/ Send the reload before the alert */
+        refreshArtboardInfo(paletteUI);
+        alert(getLabel("alert.staleReloaded"));
     }
 
     /**
@@ -2827,7 +2871,11 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             videoRuler: { ja: "ビデオ定規の表示／非表示を切り替えます。", en: "Shows or hides the video ruler." }
         },
         alert: {
-            noDocument: { ja: "ドキュメントが開かれていません。", en: "No document is open." }
+            noDocument: { ja: "ドキュメントが開かれていません。", en: "No document is open." },
+            staleReloaded: {
+                ja: "ドキュメントかアートボードが変更されていたため、表示を読み込み直しました。もう一度操作してください。",
+                en: "The document or artboard had changed, so the values were reloaded. Please try again."
+            }
         }
     };
 

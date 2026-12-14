@@ -10,11 +10,11 @@ Name=基本的な文字組み設定を調整するパネル
 Name[en]=Set the basic text-composition attributes from a palette
 Author=Masahiro Takano (@swwwitch)
 Target-App=Illustrator
-Version=1.2.2
+Version=1.2.3
 Release-Date=2026-07-07
 Tags=text,テキスト
 X-com.swwwitch-Script-Name=TypeBasicsPalette
-X-com.swwwitch-Updated=2026-12-09
+X-com.swwwitch-Updated=2026-12-15
 X-com.swwwitch-README-JA=https://github.com/swwwitch/illustrator-scripts/blob/master/readme-ja/TypeBasicsPalette.md
 X-com.swwwitch-README-EN=https://github.com/swwwitch/illustrator-scripts/blob/master/readme-en/TypeBasicsPalette.md
 X-com.swwwitch-Article-URL=https://note.com/dtp_tranist/n/n29e7115b5e70
@@ -73,10 +73,10 @@ var SCRIPT_META = readScriptMeta();
 /* SCRIPTMETA の写し。helpers/sync-scriptmeta.py が SCRIPTMETA から書く（手で直さない）
    A copy of SCRIPTMETA written by helpers/sync-scriptmeta.py; do not edit by hand */
 var SCRIPT_META_COPY = {
-    "Version": "1.2.2",
+    "Version": "1.2.3",
     "Name": "基本的な文字組み設定を調整するパネル",
     "X-com.swwwitch-Script-Name": "TypeBasicsPalette",
-    "X-com.swwwitch-Updated": "2026-12-09",
+    "X-com.swwwitch-Updated": "2026-12-15",
     "X-com.swwwitch-README-JA": "https://github.com/swwwitch/illustrator-scripts/blob/master/readme-ja/TypeBasicsPalette.md",
     "X-com.swwwitch-README-EN": "https://github.com/swwwitch/illustrator-scripts/blob/master/readme-en/TypeBasicsPalette.md",
     "X-com.swwwitch-Article-URL": "https://note.com/dtp_tranist/n/n29e7115b5e70",
@@ -1109,6 +1109,9 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
                 en: "Toggle proportional metrics (proportional CJK glyph spacing from font metrics)."
             }
         },
+        status: {
+            stepReloaded: { ja: "選択が変わったので読み直しました", en: "Selection changed; reloaded" }
+        },
         alert: {
             applyError: { ja: "適用に失敗しました", en: "Apply failed" }
         }
@@ -1449,6 +1452,64 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         return "OK:" + textRanges.length;
     }
 
+    /* ドキュメントの識別子（パス。保存していなければ名前）/ Document key: the full path, or the name when unsaved */
+    function getStepDocKey(doc) {
+        var docPath = "";
+        try { docPath = doc.fullName.fsName; } catch (e) { docPath = ""; }
+        if (!docPath) { try { docPath = doc.name; } catch (e2) { docPath = ""; } }
+        return docPath;
+    }
+
+    /* 選択の目印（選択した項目の参照。テキスト編集中は親フレームと、範囲の位置・長さ）/ Selection anchors: the selected items, or in text-edit mode the parent frame plus the range offset and length */
+    function getStepAnchors(currentSelection) {
+        var anchors = [];
+        if (!currentSelection) return anchors;
+        if (getTypeName(currentSelection) === "TextRange") {
+            var rangeKey = "";
+            try { rangeKey = currentSelection.characterOffset + ":" + currentSelection.length; } catch (e) { rangeKey = ""; }
+            anchors.push({ item: findParentTextFrame(currentSelection), range: rangeKey });
+            return anchors;
+        }
+        for (var i = 0; i < currentSelection.length; i++) anchors.push({ item: currentSelection[i], range: "" });
+        return anchors;
+    }
+
+    /* getState で値を読んだ選択を控え、照合用の番号を返す（直近16件）/ Record the selection getState read and return its token (last 16 kept) */
+    function recordStepTargets(doc) {
+        var targetStore = $.global.__TypeBasicsStepTargets;
+        if (!targetStore) {
+            targetStore = { lastToken: 0, snapshots: [] };
+            $.global.__TypeBasicsStepTargets = targetStore;
+        }
+        targetStore.lastToken++;
+        targetStore.snapshots.push({ token: targetStore.lastToken, docKey: getStepDocKey(doc), anchors: getStepAnchors(doc.selection) });
+        while (targetStore.snapshots.length > 16) targetStore.snapshots.shift();
+        return targetStore.lastToken;
+    }
+
+    /* 番号の選択と今の選択が同じか（ドキュメント・項目・範囲）/ Whether the current selection is the one recorded under this token */
+    function isSameStepTarget(doc, stepToken) {
+        var targetStore = $.global.__TypeBasicsStepTargets;
+        if (!targetStore) return false;
+        var snapshot = null;
+        for (var i = 0; i < targetStore.snapshots.length; i++) {
+            if (targetStore.snapshots[i].token === stepToken) { snapshot = targetStore.snapshots[i]; break; }
+        }
+        if (!snapshot) return false;
+        if (getStepDocKey(doc) !== snapshot.docKey) return false;
+        var anchors = getStepAnchors(doc.selection);
+        if (anchors.length !== snapshot.anchors.length) return false;
+        try {
+            for (var k = 0; k < anchors.length; k++) {
+                if (anchors[k].item !== snapshot.anchors[k].item) return false;
+                if (anchors[k].range !== snapshot.anchors[k].range) return false;
+            }
+        } catch (e) {
+            return false;
+        }
+        return true;
+    }
+
     // =========================================
     // メインエンジン委譲 / Main-engine delegation (BridgeTalk)
     // =========================================
@@ -1460,7 +1521,8 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         resolveAutoKernType, applyKerningToRanges, applyPropMetricsToRanges, applyTsumeToRanges, applyTrackingToRanges, kernMethodToId,
         isTextRangeLikeType, findParentTextFrame, getTextFrameKey,
         getProcessableTextFrame, collectLeadingFrames, collectLeadingFramesFromItem, addLeadingFrame,
-        applyAutoLeadingToParagraphs, readState, readLeadingAbs
+        applyAutoLeadingToParagraphs, readState, readLeadingAbs,
+        getStepDocKey, getStepAnchors, recordStepTargets, isSameStepTarget
     ];
 
     var workerLibCache = null;
@@ -1478,17 +1540,21 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     }
 
     /* メインエンジンで実行されるディスパッチャ / Dispatcher executed on the main engine
-       結果は "OK:<payload>" または "ERR:<msg>" の文字列で返す（toString() で送るので JSDoc なし） */
+       結果は "OK:<payload>" または "ERR:<msg>" の文字列で返す（toString() で送るので JSDoc なし）
+       ∧∨・↑↓の増減（params.stepToken あり）は、値を読んだ選択と今の選択が異なれば何もせず "STALE" を返す
+       A step (params.stepToken set) returns "STALE" without changing anything when the selection is not the one its values were read from */
     function dispatchAction(actionId, params) {
         if (app.documents.length === 0) return "ERR:nodoc";
         try { app.activeDocument; } catch (e) { return "ERR:nodoc"; }
+        if (params && params.stepToken !== undefined && !isSameStepTarget(app.activeDocument, params.stepToken)) return "STALE";
 
         var textRanges = getSelectedTextRanges();
         if (actionId === "count") {
             return "OK:" + textRanges.length;
         }
         if (actionId === "getState") {
-            return "OK:" + readState(collectLeadingFrames(app.activeDocument.selection), getSelectedParagraphRanges());
+            /* the last field is the token a later step sends back */
+            return "OK:" + readState(collectLeadingFrames(app.activeDocument.selection), getSelectedParagraphRanges()) + "|" + recordStepTargets(app.activeDocument);
         }
         if (actionId === "getLeadingAbs") {
             return "OK:" + readLeadingAbs(collectLeadingFrames(app.activeDocument.selection));
@@ -1533,6 +1599,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         if (params.tracking !== undefined) literalParts.push("tracking:" + parseInt(params.tracking, 10));
         if (params.sizePt !== undefined) literalParts.push("sizePt:" + params.sizePt);
         if (params.percent !== undefined) literalParts.push("percent:" + params.percent);
+        if (params.stepToken !== undefined) literalParts.push("stepToken:" + parseInt(params.stepToken, 10));
         return "{" + literalParts.join(",") + "}";
     }
 
@@ -1541,7 +1608,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
      * BridgeTalk は本文送信時にバックスラッシュをエスケープするため、コード全体を
      * encodeURIComponent で包んで送り、ターゲットで decodeURIComponent + eval して復元する
      * @param {string} workerCode - 実行するソース
-     * @param {Function} onDone - 完了時に呼ぶ関数（"ok" / "error" と本文）
+     * @param {Function} onDone - 完了時に呼ぶ関数（"ok" / "stale" / "error" と本文。"stale" は値を読んだ選択と異なり、何もしなかったとき）
      * @returns {void}
      */
     function sendWorker(workerCode, onDone) {
@@ -1554,6 +1621,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             var marker = colonIndex >= 0 ? payload.substring(0, colonIndex) : payload;
             var rest = colonIndex >= 0 ? payload.substring(colonIndex + 1) : "";
             if (marker === "OK") onDone("ok", rest);
+            else if (marker === "STALE") onDone("stale", rest);
             else onDone("error", rest);
         };
         bridgeTalk.onError = function (response) { onDone("error", response && response.body ? response.body : "BridgeTalk error"); };
@@ -2648,12 +2716,12 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         var autoKernControls = buildAutoKernPanel(mainColumn, autoKernOptions);
         var spacingControls = buildSpacingPanel(mainColumn);
 
-        /* フッター（右＝再読み込み）/ Footer: reload */
+        /* フッター（左＝お知らせ、右＝再読み込み）/ Footer: notice on the left, reload on the right */
         var footerGroup = palette.add("group");
         footerGroup.orientation = "row";
         footerGroup.alignment = "fill";
-        var footerSpacer = footerGroup.add("statictext", undefined, "");
-        footerSpacer.alignment = ["fill", "center"];
+        var footerStatusText = footerGroup.add("statictext", undefined, "");
+        footerStatusText.alignment = ["fill", "center"];
         var reloadButton = footerGroup.add("button", undefined, getLabel(LABELS.button.reload));
         reloadButton.alignment = ["right", "center"];
         reloadButton.helpTip = getLabel(LABELS.tooltip.reload);
@@ -2671,6 +2739,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             trackingInput: spacingControls.trackingInput,
             trackingSlider: spacingControls.trackingSlider,
             propMetricsCheckbox: spacingControls.propMetricsCheckbox,
+            footerStatusText: footerStatusText,
             reloadButton: reloadButton
         };
     }
@@ -2680,9 +2749,9 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     // =========================================
 
     /**
-     * "count|fontSizePt|autoAmount|kernId|tsume|tracking|propMetrics|leadingPt" を分解する
-     * @param {string} encodedState - readState() の戻り値
-     * @returns {{count: number, fontSizePt: number, autoAmount: number, kernId: string, tsume: number, tracking: number, propMetrics: boolean, leadingPt: number}} 分解した値
+     * "count|fontSizePt|autoAmount|kernId|tsume|tracking|propMetrics|leadingPt|stepToken" を分解する
+     * @param {string} encodedState - getState の戻り値（readState() の値と、値を読んだ選択の番号）
+     * @returns {{count: number, fontSizePt: number, autoAmount: number, kernId: string, tsume: number, tracking: number, propMetrics: boolean, leadingPt: number, stepToken: number}} 分解した値（stepToken が読めなければ -1）
      */
     function parseState(encodedState) {
         var stateFields = String(encodedState || "").split("|");
@@ -2701,7 +2770,8 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             tsume: toNumber(stateFields[4]),
             tracking: toNumber(stateFields[5]),
             propMetrics: parseInt(stateFields[6], 10) === 1,
-            leadingPt: toNumber(stateFields[7])
+            leadingPt: toNumber(stateFields[7]),
+            stepToken: isNaN(parseInt(stateFields[8], 10)) ? -1 : parseInt(stateFields[8], 10)
         };
     }
 
@@ -2724,10 +2794,12 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
 
     /**
      * 適用要求をメインエンジンへ順に送るキューを作る
-     * BridgeTalk は非同期なので、実行中に来た要求は最新の1件だけ保持し、完了後に投げ直す
+     * BridgeTalk は非同期なので、実行中に来た要求は最新の1件だけ保持し、完了後に投げ直す。
+     * ∧∨・↑↓の増減の中で呼ばれた要求には、欄の値を読んだ選択の番号（stepGuard.token）を添える
+     * @param {{token: number, isStepping: boolean, onStale: Function, onApplied: Function}} stepGuard - 増減の照合の状態
      * @returns {Function} runApply(actionId, params, onDone)
      */
-    function createApplyQueue() {
+    function createApplyQueue(stepGuard) {
         var workerBusy = false;
         var pendingApply = null;
 
@@ -2754,14 +2826,25 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             runWorker(actionId, params, function (status, payload) {
                 workerBusy = false;
                 if (status === "error") showWorkerError(actionId, payload);
+                if (status === "ok") stepGuard.onApplied();
                 if (onDone) onDone(status, payload);
                 var nextApply = pendingApply;
                 pendingApply = null;
+                if (status === "stale") {
+                    /* 同じ古い値からの増減は送らない / drop a pending step computed from the same stale values */
+                    if (nextApply && nextApply.params && params && nextApply.params.stepToken === params.stepToken) nextApply = null;
+                    stepGuard.onStale();
+                }
                 if (nextApply) sendApply(nextApply.actionId, nextApply.params, nextApply.onDone);
             });
         }
 
         return function runApply(actionId, params, onDone) {
+            /* 増減は、欄の値を読んだ選択の番号を要求の時点で添える / a step carries the token of the selection its field values came from */
+            if (stepGuard.isStepping) {
+                params = params || {};
+                params.stepToken = stepGuard.token;
+            }
             if (workerBusy) { pendingApply = { actionId: actionId, params: params, onDone: onDone }; return; }
             sendApply(actionId, params, onDone);
         };
@@ -2919,12 +3002,13 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     }
 
     /**
-     * 選択状態を読み取って UI に反映する関数を作る
+     * 選択状態を読み取って UI に反映する関数を作る（反映したら、値を読んだ選択の番号を stepGuard に控える）
      * @param {Object} paletteControls - createPaletteUI() の結果
      * @param {Array<{id: string}>} autoKernOptions - 選択肢
+     * @param {{token: number}} stepGuard - 増減の照合の状態
      * @returns {Function} refreshState()
      */
-    function makeStateRefresher(paletteControls, autoKernOptions) {
+    function makeStateRefresher(paletteControls, autoKernOptions, stepGuard) {
         var textUnit = paletteControls.textUnit;
         return function refreshState() {
             runWorker("getState", null, function (status, payload) {
@@ -2947,8 +3031,30 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
                 if (!isNaN(selectionState.tracking)) reflectSliderValue(paletteControls.trackingSlider, paletteControls.trackingInput, Math.round(selectionState.tracking));
                 /* プロポーショナルメトリクス / Proportional metrics */
                 paletteControls.propMetricsCheckbox.value = !!selectionState.propMetrics;
+                /* 欄の値を読んだ選択の番号。∧∨・↑↓の増減に添える / token of the selection the fields now show; steps send it back */
+                stepGuard.token = selectionState.stepToken;
             });
         };
+    }
+
+    /**
+     * ∧∨・↑↓で増減したときの適用に、欄の値を読んだ選択の番号を添えるよう印を付ける（各欄の onStep を包む）。
+     * イベント接続で onStep を入れたあとに呼ぶ
+     * @param {EditText[]} numberInputs - 対象の入力欄
+     * @param {{isStepping: boolean}} stepGuard - 増減の照合の状態
+     * @returns {void}
+     */
+    function markStepApplies(numberInputs, stepGuard) {
+        for (var i = 0; i < numberInputs.length; i++) {
+            (function (numberInput) {
+                var innerOnStep = numberInput.stepOptions.onStep;
+                if (!innerOnStep) return;
+                numberInput.stepOptions.onStep = function (steppedInput) {
+                    stepGuard.isStepping = true;
+                    try { innerOnStep(steppedInput); } finally { stepGuard.isStepping = false; }
+                };
+            })(numberInputs[i]);
+        }
     }
 
     /**
@@ -2958,19 +3064,33 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
      * @returns {{refreshState: Function}} 選択状態を反映する関数
      */
     function bindPaletteEvents(paletteControls, autoKernOptions) {
-        var runApply = createApplyQueue();
+        /* 増減の照合：token は欄の値を読んだ選択の番号（-1 はまだ読んでいない）/ Step guard: token of the selection the field values came from (-1 = none yet) */
+        var stepGuard = { token: -1, isStepping: false, onStale: function () { }, onApplied: function () { } };
+        var runApply = createApplyQueue(stepGuard);
         bindKerningEvents(paletteControls, autoKernOptions, runApply);
         bindSpacingEvents(paletteControls, runApply);
         bindLeadingEvents(paletteControls, runApply);
+        markStepApplies([
+            paletteControls.fontSizeInput, paletteControls.leadingPercentInput, paletteControls.leadingEffectiveInput,
+            paletteControls.tsumeInput, paletteControls.trackingInput
+        ], stepGuard);
 
-        var refreshState = makeStateRefresher(paletteControls, autoKernOptions);
+        var refreshState = makeStateRefresher(paletteControls, autoKernOptions, stepGuard);
+
+        /* 値を読んだあとに選択が変わっていた増減は適用されないので、値を読み直して知らせる
+           A step whose selection changed after its values were read is not applied: reload the values and say so */
+        stepGuard.onStale = function () {
+            paletteControls.footerStatusText.text = getLabel(LABELS.status.stepReloaded);
+            refreshState();
+        };
+        stepGuard.onApplied = function () { paletteControls.footerStatusText.text = ""; };
 
         /* パレット表示・フォーカス復帰のたびに選択状況を反映 / Reflect the selection on show and on regaining focus */
         paletteControls.palette.onShow = function () { refreshState(); };
         paletteControls.palette.onActivate = function () { refreshState(); };
 
         /* 再読み込み：選択中のテキストの現在値を読み直して UI に反映 / Reload: re-read the selection's current values into the UI */
-        paletteControls.reloadButton.onClick = function () { refreshState(); };
+        paletteControls.reloadButton.onClick = function () { paletteControls.footerStatusText.text = ""; refreshState(); };
 
         /* Esc でパレットを閉じる / Close the palette on Esc */
         paletteControls.palette.addEventListener("keydown", function (event) {

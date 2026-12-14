@@ -16,7 +16,7 @@ features are extracted from UnifiedTypePalette.jsx and gathered into a single vi
 
 ### Script info
 
-- Version: v1.2.0
+- Version: v1.2.3
 
 ### note
 
@@ -25,6 +25,7 @@ features are extracted from UnifiedTypePalette.jsx and gathered into a single vi
 
 ### Update History
 
+- v1.2.3 (2026-12-15) Fixed the steppers and arrow keys sometimes applying a value computed from the previously selected text to newly selected text (nothing is applied; the values are reloaded and the footer says so)
 - v1.2.2 (2026-12-09) The stepper buttons are no longer redrawn before the dialog appears, which could slow down opening it (shared part updated)
 - v1.2.1 (2026-12-02) The version, the README and other links, and the name used for saved settings now keep working even when the SCRIPTMETA block at the top is removed for redistribution (shared part updated)
 - v1.2.0 (2026-11-20) The Auto-calc button for Leading (%) is now an icon (a magic wand)

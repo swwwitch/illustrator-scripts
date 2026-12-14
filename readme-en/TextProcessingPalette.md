@@ -123,7 +123,7 @@ The list box on the left shows each line of the selected text. **It only works w
 - *Edit*: edit the selected line (double-clicking the list works too)
 - *Delete*: delete the selected line (with confirmation)
 
-Every list operation is written straight back to the text frame.
+Every list operation is written straight back to the text frame. If the selection or the text has changed since the list was loaded, nothing is written and the list is reloaded.
 
 The buttons on the right apply to all lines at once.
 
@@ -179,7 +179,7 @@ Both also handle the "tab + marker + tab" form produced by [AddBulletsAndNumbers
 
 A few exceptions keep body text safe: `-5℃` and `*important` are left alone because no space follows the symbol, and `12.5` is not treated as numbering because a digit follows the period. Lines without a delimiter (`Apple is red`) are left alone too — but note that `Mr. Smith` does become `Smith`, so take care with English text.
 
-**Only markers that exist as characters are affected.** Markers drawn from paragraph attributes are not part of the text and cannot be removed here. To tell them apart, look at the list in the *Line Edit* tab: **if the marker shows up there, it is a character and can be removed.**
+Illustrator's bulleted and numbered lists (markers drawn from paragraph formatting, not part of the text) are removed by either button. In both cases only the marker characters are deleted; character and paragraph formatting is kept.
 
 ## Convert tab
 
@@ -253,7 +253,7 @@ An Illustrator palette loses its connection to the DOM while it is displayed, so
 
 Status updates have their own constraint: Illustrator 30.x has no timer API (`app.scheduleTask` / `setTimeout`), so the selection cannot be polled continuously. Instead the selection is re-read at the moment the user comes back to the palette — when it regains focus and on mouse-over. A lightweight payload carrying only the counting functions is used for that, rather than sending everything each time.
 
-Split and merge results are left ungrouped (Option-click a split button to group them). Groups left holding only one item are ungrouped automatically when the palette closes.
+Split and merge results are left ungrouped (Option-click a split button to group them). Groups this palette created that are left holding only one item are ungrouped automatically when the palette closes. Groups you made yourself are left as they are.
 
 ### note
 
@@ -261,6 +261,7 @@ Split and merge results are left ungrouped (Option-click a split button to group
 
 ### Update History
 
+- v1.11.7 (2026-12-15) Fixed Line Edit replacing the contents of a different text frame with the listed lines when the selection or the text changed after the list was loaded (the list is now reloaded, with a notice). Fixed *Bullet List* and *Number List* resetting character and paragraph formatting along with the markers. Fixed closing the palette ungrouping groups you made yourself (only groups this palette created are ungrouped)
 - v1.11.6 (2026-12-15) Fixed a quick double click running an action twice, so that Reverse Order and the like were undone (nothing more is sent until the result arrives)
 - v1.11.5 (2026-12-09) The stepper buttons are no longer redrawn before the dialog appears, which could slow down opening it (shared part updated)
 - v1.11.4 (2026-12-07) Fixed the format reset not setting kerning to Metrics and leading to Auto, and skipping the per-character reset

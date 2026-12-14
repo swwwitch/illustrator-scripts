@@ -9,10 +9,10 @@ Name=アートボードナビゲーター
 Name[en]=Move between artboards from a palette
 Author=Masahiro Takano (@swwwitch)
 Target-App=Illustrator
-Version=1.2.17
+Version=1.2.18
 Tags=artboard,アートボード
 X-com.swwwitch-Script-Name=ArtboardNavigatorPalette
-X-com.swwwitch-Updated=2026-12-02
+X-com.swwwitch-Updated=2026-12-15
 X-com.swwwitch-README-JA=https://github.com/swwwitch/illustrator-scripts/blob/master/readme-ja/ArtboardNavigatorPalette.md
 X-com.swwwitch-README-EN=https://github.com/swwwitch/illustrator-scripts/blob/master/readme-en/ArtboardNavigatorPalette.md
 X-com.swwwitch-Article-URL=https://note.com/dtp_tranist/n/nee7de364c3dc
@@ -72,10 +72,10 @@ var SCRIPT_META = readScriptMeta();
 /* SCRIPTMETA の写し。helpers/sync-scriptmeta.py が SCRIPTMETA から書く（手で直さない）
    A copy of SCRIPTMETA written by helpers/sync-scriptmeta.py; do not edit by hand */
 var SCRIPT_META_COPY = {
-    "Version": "1.2.17",
+    "Version": "1.2.18",
     "Name": "アートボードナビゲーター",
     "X-com.swwwitch-Script-Name": "ArtboardNavigatorPalette",
-    "X-com.swwwitch-Updated": "2026-12-02",
+    "X-com.swwwitch-Updated": "2026-12-15",
     "X-com.swwwitch-README-JA": "https://github.com/swwwitch/illustrator-scripts/blob/master/readme-ja/ArtboardNavigatorPalette.md",
     "X-com.swwwitch-README-EN": "https://github.com/swwwitch/illustrator-scripts/blob/master/readme-en/ArtboardNavigatorPalette.md",
     "X-com.swwwitch-Article-URL": "https://note.com/dtp_tranist/n/nee7de364c3dc",
@@ -1042,7 +1042,11 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         },
         alert: {
             needIllustrator: { ja: "Adobe Illustratorで実行してください。", en: "Please run this in Adobe Illustrator." },
-            needArtboards: { ja: "アートボードが2つ以上あるドキュメントで実行してください。", en: "Please run this on a document with two or more artboards." }
+            needArtboards: { ja: "アートボードが2つ以上あるドキュメントで実行してください。", en: "Please run this on a document with two or more artboards." },
+            staleReloaded: {
+                ja: "ドキュメントかアートボードが変更されていたため、一覧を読み込み直しました。もう一度操作してください。",
+                en: "The document or its artboards had changed, so the list was reloaded. Please try again."
+            }
         },
         tooltip: {
             first: { ja: "最初のアートボードへ", en: "First artboard" },
@@ -1677,6 +1681,15 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     // 一覧を作り直している間は onChange による移動を止める / Suppress navigation while the list is being rebuilt
     var isPopulatingList = false;
 
+    // 一覧を読んだドキュメント（名前）とアートボードの目印。移動のたびにワーカーへ送り、別のドキュメント・変更後なら STALE で止める
+    // The document (name) and artboard signature the list was read from; sent with every move so the worker can return STALE
+    var loadedDocKey = "";
+    var loadedArtboardSig = "";
+
+    // 一覧を作り直した回数。送信後に作り直していれば、その STALE は読み込み直し済みとして扱う
+    // Times the list was rebuilt; a STALE result for an older list is already handled
+    var listGeneration = 0;
+
     // 一覧表示時のウィンドウ高さ（再表示でこの値へ正確に戻す）/ Palette height with the list shown (restored when it reappears)
     var shownWindowHeight = null;
 
@@ -1695,7 +1708,8 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     }
 
     // ラベルは worker（メインエンジン）が専用レイヤー（ロックON・プリントOFF）へ描画し、
-    // 切替ごとに作り直す。OFF・全体表示・閉じる時はレイヤーごと削除する。
+    // 切替ごとに作り直す。描くのはアクティブなドキュメントだけで、ほかのドキュメントのレイヤーは移動・切り替えのたびに削除する。
+    // OFF・全体表示・閉じる時は、開いているすべてのドキュメントからレイヤーごと削除する。
 
     var navButtonDefinitions = [
         { tip: getLabel("tooltip.first"), icon: "first", command: "first" },
@@ -2114,8 +2128,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         var showLabelToggle = addSettingCheckbox(optionsPanel, "showLabel", "showLabel");
         showLabelToggle.onClick = function () {
             if (!this.value) {
-                removeLabelLayerDirect();
-                requestLabelRemoval();
+                requestLabelRemoval("");
             }
             saveSettings();
         };
@@ -2194,8 +2207,9 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         paletteWindow.onClose = function () {
             saveWindowPosition(paletteWindow);
             saveSettings();
-            // 表示中のラベルをメインエンジン側で消してから閉じる
-            requestLabelRemoval();
+            // 表示中のラベルを、開いているすべてのドキュメントからメインエンジン側で消す（送るだけで待たない。DOM には触れない）
+            // Ask the main engine to remove the labels from every open document (fire-and-forget, no DOM work here)
+            requestLabelRemoval("");
             $.global.artboardNavigatorWindow = null;
         };
 
@@ -2420,13 +2434,102 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         // パレット側で移動先の絶対インデックスを確定（listbox の選択を現在地とみなす）
         var targetIndex = resolveTargetIndex(navCommand);
         if (targetIndex < 0) {
-            // 全体表示と、解決できなかったコマンドはそのままワーカーへ委ねる
-            sendNavigation(navCommand, true);
+            // 全体表示と、解決できなかったコマンドはそのままワーカーへ委ねる（一覧の番号を使わないので照合しない）
+            sendNavigation(navCommand, true, "null", listGeneration);
             return;
         }
         // 一覧の選択を即反映し、ワーカーには絶対インデックスを渡して両者を一致させる
+        // 一覧を読んだドキュメント・アートボードの目印も添え、変わっていればワーカーが STALE で止める
+        var guardExpr = buildListGuardExpr();
+        var sentGeneration = listGeneration;
         selectArtboardInList(targetIndex);
-        sendNavigation(String(targetIndex), true);
+        sendNavigation(String(targetIndex), true, guardExpr, sentGeneration);
+    }
+
+    /**
+     * 移動に添える照合用の引数（一覧を読んだドキュメントの名前と、アートボードの目印）を組み立てる
+     * Build the guard argument: the document name and artboard signature the list was read from
+     * @returns {string} メインエンジンで評価するオブジェクトリテラル
+     */
+    function buildListGuardExpr() {
+        return "{docKey:" + quoteForScript(loadedDocKey) + ",sig:" + quoteForScript(loadedArtboardSig) + "}";
+    }
+
+    /**
+     * 照合用に文字列を符号化する（ワーカーの encodeGuardText と同じ結果にする）
+     * Encode text for the guard (must match encodeGuardText in the worker)
+     * @param {string} sourceText - 元の文字列
+     * @returns {string} 符号化した文字列（失敗時は空文字）
+     */
+    function encodeGuardText(sourceText) {
+        try {
+            return encodeURIComponent(String(sourceText));
+        } catch (e) {
+            return "";
+        }
+    }
+
+    /**
+     * アートボード名の並びから目印を作る（数と、符号化した名前をカンマでつないだもの。ワーカーと同じ形）
+     * Build the artboard signature: count plus the encoded names joined by commas (same form as the worker)
+     * @param {string[]} artboardNames - アートボード名（並び順のまま）
+     * @returns {string} 目印
+     */
+    function buildArtboardSig(artboardNames) {
+        var encodedNames = [];
+        for (var i = 0; i < artboardNames.length; i++) {
+            encodedNames.push(encodeGuardText(artboardNames[i]));
+        }
+        return artboardNames.length + "|" + encodedNames.join(",");
+    }
+
+    /**
+     * 目印からアートボード名の並びを取り出す / Read the artboard names back from a signature
+     * @param {string} artboardSig - buildArtboardSig と同じ形の目印
+     * @returns {string[]} アートボード名
+     */
+    function decodeArtboardSig(artboardSig) {
+        var separatorIndex = artboardSig.indexOf("|");
+        var artboardCount = parseInt(artboardSig.substring(0, separatorIndex), 10);
+        if (separatorIndex < 0 || isNaN(artboardCount) || artboardCount < 1) {
+            return [];
+        }
+        var encodedNames = artboardSig.substring(separatorIndex + 1).split(",");
+        var artboardNames = [];
+        for (var i = 0; i < encodedNames.length; i++) {
+            var decodedName = encodedNames[i];
+            try {
+                decodedName = decodeURIComponent(encodedNames[i]);
+            } catch (e) {
+            }
+            artboardNames.push(decodedName);
+        }
+        return artboardNames;
+    }
+
+    /**
+     * ワーカーの結果を受ける。STALE なら、ワーカーが返した今のドキュメントの一覧で作り直して知らせる（移動はしていない）
+     * Handle a worker result: on STALE, rebuild the list from the data the worker returned and tell the user (nothing moved)
+     * @param {string} resultText - ワーカーの戻り値（"STALE\n名前\n番号\n目印" / "ok" / メッセージ）
+     * @param {number} sentGeneration - 送ったときの listGeneration
+     * @returns {void}
+     */
+    function handleNavigationResult(resultText, sentGeneration) {
+        var resultLines = String(resultText).split("\n");
+        if (resultLines[0] !== "STALE" || resultLines.length < 4) {
+            return;
+        }
+        // 送ったあとに一覧を作り直していれば、読み込み直しは済んでいる（続けて押したときに何度も知らせない）
+        if (sentGeneration !== listGeneration) {
+            return;
+        }
+        var artboardNames = decodeArtboardSig(resultLines[3]);
+        if (artboardNames.length === 0) {
+            return;
+        }
+        var activeIndex = parseInt(resultLines[2], 10);
+        applyArtboardListData(resultLines[1], isNaN(activeIndex) ? -1 : activeIndex, resultLines[3], artboardNames);
+        alert(getLabel("alert.staleReloaded"));
     }
 
     /**
@@ -2553,11 +2656,13 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         }
 
         var activeIndex;
+        var docKey;
         var artboardNames = [];
 
         // 常駐パレットからはドキュメントを一時的に参照できないことがある。そのときは現状維持
         try {
             var doc = app.activeDocument;
+            docKey = encodeGuardText(doc.name);
             activeIndex = doc.artboards.getActiveArtboardIndex();
             for (var i = 0; i < doc.artboards.length; i++) {
                 artboardNames.push(doc.artboards[i].name);
@@ -2570,6 +2675,25 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             return;
         }
 
+        applyArtboardListData(docKey, activeIndex, buildArtboardSig(artboardNames), artboardNames);
+    }
+
+    /**
+     * 読んだアートボードの並びで一覧を作り直し、読んだドキュメントと目印を控える
+     * ドキュメントが切り替わっていれば、ほかのドキュメントに残ったラベルのレイヤーを消すよう送る
+     * Rebuild the list from the artboards read, and record the document and signature they came from.
+     * When the document has changed, ask the main engine to remove the label layers left in the other documents
+     * @param {string} docKey - ドキュメントの名前（encodeGuardText 済み）
+     * @param {number} activeIndex - アクティブなアートボードの番号
+     * @param {string} artboardSig - アートボードの目印（buildArtboardSig の形）
+     * @param {string[]} artboardNames - アートボード名
+     * @returns {void}
+     */
+    function applyArtboardListData(docKey, activeIndex, artboardSig, artboardNames) {
+        if (loadedDocKey !== "" && docKey !== loadedDocKey) {
+            requestLabelRemoval(docKey);
+        }
+
         isPopulatingList = true;
         artboardListBox.removeAll();
         for (var j = 0; j < artboardNames.length; j++) {
@@ -2580,6 +2704,10 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             artboardListBox.selection = activeIndex;
         }
         isPopulatingList = false;
+
+        loadedDocKey = docKey;
+        loadedArtboardSig = artboardSig;
+        listGeneration++;
 
         // 先頭／最終ボタンの有効・無効を現在地に合わせて更新
         updateNavButtonStates(activeIndex);
@@ -2622,13 +2750,19 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
 
     /**
      * BridgeTalk ジョブを保持して送信する（完了・失敗で配列から外す。送信完了前に GC されないため）
+     * 送るだけで待たない（send() に秒数を渡さない）ので、onClose からも呼べる
+     * Fire-and-forget: send() without a timeout, so it is safe to call from onClose
      * @param {BridgeTalk} bridgeTalk - 送るジョブ
      * @param {Function} [onFailure] - 失敗時に追加で呼ぶ処理
+     * @param {Function} [onResultText] - 結果の文字列を受け取る処理
      * @returns {void}
      */
-    function sendTrackedJob(bridgeTalk, onFailure) {
-        bridgeTalk.onResult = function () {
+    function sendTrackedJob(bridgeTalk, onFailure, onResultText) {
+        bridgeTalk.onResult = function (response) {
             removeNavigationJob(bridgeTalk);
+            if (onResultText) {
+                onResultText(String(response.body));
+            }
         };
         bridgeTalk.onError = function () {
             removeNavigationJob(bridgeTalk);
@@ -2642,24 +2776,28 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     }
 
     /**
-     * ナビゲーション本体をメインエンジンへ一度だけ登録する / Install the worker into the main engine once
+     * ナビゲーション本体とラベル削除の関数を、メインエンジンへ一度だけ登録する / Install the workers into the main engine once
      * 以降のクリックは短い呼び出しだけ送るので、毎回の送信ペイロードが最小になる。
+     * ラベル削除の関数は毎回上書きする（古い版の関数が $.global に残っていても入れ替わる）
      * @returns {void}
      */
     function installNavigationWorker() {
         var bridgeTalk = newIllustratorBridgeTalk();
-        bridgeTalk.body = "$.global.artboardNavigatorWorker = (" + getNavigationWorkerSource() + ");";
+        bridgeTalk.body = "$.global.artboardNavigatorWorker = (" + getNavigationWorkerSource() + ");" +
+            "$.global.artboardNavigatorRemoveLabels = (" + getLabelCleanupWorkerSource() + ");";
         sendTrackedJob(bridgeTalk);
         workerInstalled = true;
     }
 
     /**
      * ワーカー関数のソースを返す（toString() が関数の後ろのコメントまで取り込むので、終わりの目印で切り詰める）
+     * @param {Function} workerFunction - 送る関数
+     * @param {string} endMarker - 関数の末尾に置いた目印のコメント
      * @returns {string} 送信する関数のソース
      */
-    function getNavigationWorkerSource() {
-        var workerSource = navigationWorker.toString();
-        var endMarkerIndex = workerSource.indexOf("/* @@navigation-worker-end@@ */");
+    function getWorkerSource(workerFunction, endMarker) {
+        var workerSource = workerFunction.toString();
+        var endMarkerIndex = workerSource.indexOf(endMarker);
         if (endMarkerIndex < 0) {
             return workerSource;
         }
@@ -2667,64 +2805,62 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     }
 
     /**
+     * ナビゲーション本体のソースを返す / Source of the navigation worker
+     * @returns {string} 送信する関数のソース
+     */
+    function getNavigationWorkerSource() {
+        return getWorkerSource(navigationWorker, "/* @@navigation-worker-end@@ */");
+    }
+
+    /**
+     * ラベル削除の関数のソースを返す / Source of the label cleanup worker
+     * @returns {string} 送信する関数のソース
+     */
+    function getLabelCleanupWorkerSource() {
+        return getWorkerSource(labelCleanupWorker, "/* @@label-cleanup-worker-end@@ */");
+    }
+
+    /**
      * 登録済みワーカーを短い呼び出しだけで実行する / Invoke the installed worker with a short call
+     * 結果が STALE なら一覧を読み込み直して知らせる（handleNavigationResult）
      * @param {string} navCommand - ナビゲーションコマンド
      * @param {boolean} allowReinstall - 失敗時にワーカーを登録し直して1回だけ再試行するなら true
+     * @param {string} guardExpr - 照合用の引数（buildListGuardExpr の結果。照合しないなら "null"）
+     * @param {number} sentGeneration - 照合用の引数を作ったときの listGeneration
      * @returns {void}
      */
-    function sendNavigation(navCommand, allowReinstall) {
+    function sendNavigation(navCommand, allowReinstall, guardExpr, sentGeneration) {
         var bridgeTalk = newIllustratorBridgeTalk();
-        bridgeTalk.body = buildNavigationCall(navCommand);
+        bridgeTalk.body = buildNavigationCall(navCommand, guardExpr);
         sendTrackedJob(bridgeTalk, function () {
             // ワーカー未登録などで失敗したら、登録し直して1回だけ再試行
             if (allowReinstall) {
                 workerInstalled = false;
                 installNavigationWorker();
-                sendNavigation(navCommand, false);
+                sendNavigation(navCommand, false, guardExpr, sentGeneration);
             }
+        }, function (resultText) {
+            handleNavigationResult(resultText, sentGeneration);
         });
     }
 
     /**
-     * メインエンジンへラベル即時消去を依頼する（パレットを閉じるときなど） / Ask the main engine to remove labels now (e.g. on close)
+     * メインエンジンへラベルのレイヤーの削除を依頼する（送るだけで待たない。パレットを閉じるときなど）
+     * 関数のソースごと送るので、ワーカーの登録が済んでいなくても効く。DOM には触れない
+     * Ask the main engine to remove the label layers (fire-and-forget, e.g. on close).
+     * The function source is sent along, so it works even before the workers are installed. No DOM work here
+     * @param {string} keepDocKey - 残すドキュメントの名前（encodeGuardText 済み）。空文字ならすべてのドキュメントから消す
      * @returns {void}
      */
-    function requestLabelRemoval() {
+    function requestLabelRemoval(keepDocKey) {
         if (typeof BridgeTalk === "undefined") {
             return;
         }
         try {
             var bridgeTalk = newIllustratorBridgeTalk();
-            bridgeTalk.body = "if($.global.artboardNavigatorRemoveLabels)$.global.artboardNavigatorRemoveLabels();";
+            bridgeTalk.body = "(" + getLabelCleanupWorkerSource() + ")(" + quoteForScript(keepDocKey || "") + ");";
             // 送信完了前に GC されないよう、他の送信と同じジョブ配列で保持する
             sendTrackedJob(bridgeTalk);
-        } catch (e) {
-        }
-    }
-
-    /**
-     * パレット側から "ArtboardNavigator" レイヤーを直接削除する / Remove the "ArtboardNavigator" layer directly from the palette engine
-     * requestLabelRemoval（メインエンジン経由）は worker 関数が未定義だと無効なため、
-     * 「アートボード名を表示」OFF の瞬間に確実に消すための、BridgeTalk に依存しない直接削除。
-     * 前回セッションからドキュメントに残った専用レイヤーも、未ナビゲートのまま OFF にすれば消える。
-     * @returns {void}
-     */
-    function removeLabelLayerDirect() {
-        if (app.documents.length === 0) {
-            return;
-        }
-        try {
-            var doc = app.activeDocument;
-            for (var i = doc.layers.length - 1; i >= 0; i--) {
-                if (doc.layers[i].name === "ArtboardNavigator") {
-                    try {
-                        doc.layers[i].locked = false;
-                        doc.layers[i].remove();
-                    } catch (layerError) {
-                    }
-                }
-            }
-            app.redraw();
         } catch (e) {
         }
     }
@@ -2742,9 +2878,10 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     /**
      * 登録済みワーカーの呼び出し文を組み立てる / Build the call string for the installed worker
      * @param {string} navCommand - ナビゲーションコマンド
+     * @param {string} [guardExpr] - 照合用の引数（省略時は照合しない）
      * @returns {string} メインエンジンで評価する呼び出し文
      */
-    function buildNavigationCall(navCommand) {
+    function buildNavigationCall(navCommand, guardExpr) {
         return "$.global.artboardNavigatorWorker(" +
             quoteForScript(navCommand) + "," +
             animationStepCount + "," +
@@ -2757,7 +2894,8 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             LABEL_FONT_RATIO + "," +
             LABEL_BACKGROUND_OPACITY + "," +
             LABEL_TEXT_OPACITY + "," +
-            String(!!showArtboardNameCheckbox.value) +
+            String(!!showArtboardNameCheckbox.value) + "," +
+            (guardExpr || "null") +
             ");";
     }
 
@@ -2803,13 +2941,25 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     // =========================================
 
     /* メインエンジンで移動を実行する本体 / Worker that performs the move in the main engine */
-    function navigationWorker(navCommand, stepCount, delayMs, marginRatio, useEasing, preziMode, animate, preziDipRatio, labelFontRatio, labelBackgroundOpacity, labelTextOpacity, showLabel) {
+    function navigationWorker(navCommand, stepCount, delayMs, marginRatio, useEasing, preziMode, animate, preziDipRatio, labelFontRatio, labelBackgroundOpacity, labelTextOpacity, showLabel, listGuard) {
         try {
             if (!app.documents || app.documents.length < 1) {
                 return "ドキュメントが開かれていません。";
             }
 
             var doc = app.activeDocument;
+            var currentDocKey = encodeGuardText(doc.name);
+
+            /* Stale guard: the index came from the palette list. When the list was read from another */
+            /* document, or the artboards were added, removed, reordered or renamed since, change nothing */
+            /* and return the current list so the palette can reload it. listGuard is null for "list". */
+            if (listGuard) {
+                var currentSig = buildCurrentArtboardSig();
+                if (currentDocKey !== listGuard.docKey || currentSig !== listGuard.sig) {
+                    return "STALE\n" + currentDocKey + "\n" + doc.artboards.getActiveArtboardIndex() + "\n" + currentSig;
+                }
+            }
+
             if (doc.artboards.length < 2) {
                 return "アートボードが2つ以上必要です。";
             }
@@ -2826,30 +2976,6 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             /* ラベルは専用レイヤー "ArtboardNavigator"（ロックON・プリントOFF）に描画する。 */
             var LABEL_LAYER_NAME = "ArtboardNavigator";
             var LABEL_ITEM_NAME = "__ArtboardNavigatorLabel";
-
-            /* パレットからの即時消去依頼（チェックOFF・パレットを閉じる時など）に応える削除関数。 */
-            /* 専用レイヤーごと削除し、レイヤーも残さない。文字列から呼べるよう $.global に公開。 */
-            if (typeof $.global.artboardNavigatorRemoveLabels !== "function") {
-                $.global.artboardNavigatorRemoveLabels = function () {
-                    try {
-                        if (app.documents.length === 0) {
-                            return;
-                        }
-                        var labelDoc = app.activeDocument;
-                        for (var k = labelDoc.layers.length - 1; k >= 0; k--) {
-                            if (labelDoc.layers[k].name === "ArtboardNavigator") {
-                                try {
-                                    labelDoc.layers[k].locked = false;
-                                    labelDoc.layers[k].remove();
-                                } catch (layerError) {
-                                }
-                            }
-                        }
-                        app.redraw();
-                    } catch (removeError) {
-                    }
-                };
-            }
 
             if (navCommand === "list") {
                 targetView = measureAllArtboardsView();
@@ -2869,7 +2995,9 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             /* 移動後に左上ラベルを更新。 */
             /* ・「アートボード名を表示」OFF、または全体表示のときは描画せず専用レイヤーごと削除 */
             /* ・ラベル描画が失敗しても移動自体は成立させる */
+            /* Labels live only in the active document: remove the ones left in other documents */
             try {
+                removeLabelsInOtherDocuments();
                 if (showLabel && labelIndex >= 0) {
                     showArtboardLabel(labelIndex);
                 } else {
@@ -2885,6 +3013,24 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             /* 役割ごとに ①アニメーション ②ビュー計測 ③ラベルレイヤー操作 ④ラベル処理 に分かれる。 */
 
             /* ===== ⓪ 移動先 / Destination ===== */
+
+            /* Encode text for the guard (same as encodeGuardText in the palette) */
+            function encodeGuardText(sourceText) {
+                try {
+                    return encodeURIComponent(String(sourceText));
+                } catch (encodeError) {
+                    return "";
+                }
+            }
+
+            /* Artboard signature: count plus encoded names joined by commas (same as buildArtboardSig in the palette) */
+            function buildCurrentArtboardSig() {
+                var encodedNames = [];
+                for (var g = 0; g < doc.artboards.length; g++) {
+                    encodedNames.push(encodeGuardText(doc.artboards[g].name));
+                }
+                return doc.artboards.length + "|" + encodedNames.join(",");
+            }
 
             /* コマンドを移動先のアートボード番号にする（範囲外は -1） / Resolve a command to an artboard index (-1 when out of range) */
             function resolveWorkerTargetIndex(workerCommand) {
@@ -3109,6 +3255,13 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
                 }
             }
 
+            /* Remove the label layer from every open document except this one (labelCleanupWorker, installed with this worker) */
+            function removeLabelsInOtherDocuments() {
+                if (typeof $.global.artboardNavigatorRemoveLabels === "function") {
+                    $.global.artboardNavigatorRemoveLabels(currentDocKey);
+                }
+            }
+
             /* ===== ④ ラベル処理（描画）/ Label drawing ===== */
 
             /* ドキュメントのカラースペースに合わせて白／黒を作る / Build white or black for the document color space */
@@ -3144,23 +3297,34 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
                 removeLabelLayer();
                 var labelLayer = doc.layers.add();
                 labelLayer.name = LABEL_LAYER_NAME;
-
-                var labelGroup = labelLayer.groupItems.add();
-                labelGroup.name = LABEL_ITEM_NAME;
-
-                var textFrame = addLabelText(labelLayer, (artboardIndex + 1) + "：" + artboard.name, fontSize);
-                var backgroundRect = addLabelBackground(labelLayer, textFrame, fontSize);
-
-                /* 重ね順を明示：背景の長方形を背面（PLACEATEND）、テキストを前面（PLACEATBEGINNING）へ。 */
-                /* 挿入順に依存せず、必ずテキストが前面・長方形が背面になる。 */
-                backgroundRect.move(labelGroup, ElementPlacement.PLACEATEND);
-                textFrame.move(labelGroup, ElementPlacement.PLACEATBEGINNING);
-
-                /* アートボードの左上へ少し内側に配置 */
-                labelGroup.position = [artboardRect[0] + edgeMargin, artboardRect[1] - edgeMargin];
-
-                /* レイヤーをプリントOFF・ロックON にし、作業レイヤーを元に戻す */
+                /* Non-printing from the start, so the layer is never printable even if drawing fails below */
                 labelLayer.printable = false;
+
+                try {
+                    var labelGroup = labelLayer.groupItems.add();
+                    labelGroup.name = LABEL_ITEM_NAME;
+
+                    var textFrame = addLabelText(labelLayer, (artboardIndex + 1) + "：" + artboard.name, fontSize);
+                    var backgroundRect = addLabelBackground(labelLayer, textFrame, fontSize);
+
+                    /* 重ね順を明示：背景の長方形を背面（PLACEATEND）、テキストを前面（PLACEATBEGINNING）へ。 */
+                    /* 挿入順に依存せず、必ずテキストが前面・長方形が背面になる。 */
+                    backgroundRect.move(labelGroup, ElementPlacement.PLACEATEND);
+                    textFrame.move(labelGroup, ElementPlacement.PLACEATBEGINNING);
+
+                    /* アートボードの左上へ少し内側に配置 */
+                    labelGroup.position = [artboardRect[0] + edgeMargin, artboardRect[1] - edgeMargin];
+                } catch (drawError) {
+                    /* Do not leave a half-drawn layer behind */
+                    removeLabelLayer();
+                    try {
+                        doc.activeLayer = prevActiveLayer;
+                    } catch (restoreAfterError) {
+                    }
+                    return;
+                }
+
+                /* Lock the layer and restore the working layer (non-printing was set right after creation) */
                 labelLayer.locked = true;
                 /* 元のレイヤーがロック・非表示だと戻せないことがある */
                 try {
@@ -3208,6 +3372,45 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             return "エラー: " + e.message;
         }
         /* @@navigation-worker-end@@ */
+    }
+
+    /* メインエンジンでラベルのレイヤーを削除する本体（keepDocKey 以外の、開いているすべてのドキュメントから） */
+    /* Worker that removes the label layer from every open document except keepDocKey ("" = all documents) */
+    function labelCleanupWorker(keepDocKey) {
+        var removedAny = false;
+        try {
+            for (var d = 0; d < app.documents.length; d++) {
+                var targetDoc = app.documents[d];
+                var targetDocKey = "";
+                try {
+                    targetDocKey = encodeURIComponent(String(targetDoc.name));
+                } catch (keyError) {
+                    targetDocKey = "";
+                }
+                if (keepDocKey && targetDocKey === keepDocKey) {
+                    continue;
+                }
+                for (var k = targetDoc.layers.length - 1; k >= 0; k--) {
+                    var targetLayer = targetDoc.layers[k];
+                    if (targetLayer.name !== "ArtboardNavigator") {
+                        continue;
+                    }
+                    /* A locked parent or the last remaining layer can refuse removal */
+                    try {
+                        targetLayer.locked = false;
+                        targetLayer.remove();
+                        removedAny = true;
+                    } catch (layerError) {
+                    }
+                }
+            }
+            if (removedAny) {
+                app.redraw();
+            }
+        } catch (cleanupError) {
+        }
+        return removedAny ? "removed" : "none";
+        /* @@label-cleanup-worker-end@@ */
     }
 
     // =========================================

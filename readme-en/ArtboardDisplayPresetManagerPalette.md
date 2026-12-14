@@ -77,9 +77,11 @@ Illustrator application preferences, plus the active document's artboard (pixel-
 - Preference changes do not repaint the canvas by themselves, so a zoom-out / zoom-in pair is issued after each write to force a refresh.
 - An Illustrator persistent palette loses its DOM connection while shown, so artboard reads and resizes are delegated to the main engine via BridgeTalk.
 - With no document open, the artboard info shows "—". An alert appears only when you actually try to optimize or resize.
+- If you switch documents or the active artboard, or add or remove artboards, after the values were read, optimize and resize change nothing: the values are reloaded and an alert tells you.
 
 ### Update History
 
+- v1.3.10 (2026-12-15) Fixed Optimize to Pixel Grid and resizing applying to another artboard after you switched documents or the active artboard (now nothing is changed; the values are reloaded and an alert tells you)
 - v1.3.9 (2026-12-09) The stepper buttons are no longer redrawn before the dialog appears, which could slow down opening it (shared part updated)
 - v1.3.8 (2026-12-02) The version, the README and other links, and the name used for saved settings now keep working even when the SCRIPTMETA block at the top is removed for redistribution (shared part updated)
 - v1.3.7 (2026-11-20) Clicking the script name and version at the bottom left opens About This Script (copy the script name, open the README and other links, show in Finder; shared part updated)

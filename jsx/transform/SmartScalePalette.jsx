@@ -10,7 +10,7 @@ Name=選択オブジェクトを拡大・縮小する常駐パレット
 Name[en]=A persistent palette that scales the selection
 Author=Masahiro Takano (@swwwitch)
 Target-App=Illustrator
-Version=1.2.12
+Version=1.2.13
 Release-Date=2025-08-31
 Tags=transform,変形
 X-com.swwwitch-Script-Name=SmartScalePalette
@@ -71,7 +71,7 @@ var SCRIPT_META = readScriptMeta();
 /* SCRIPTMETA の写し。helpers/sync-scriptmeta.py が SCRIPTMETA から書く（手で直さない）
    A copy of SCRIPTMETA written by helpers/sync-scriptmeta.py; do not edit by hand */
 var SCRIPT_META_COPY = {
-    "Version": "1.2.12",
+    "Version": "1.2.13",
     "Name": "選択オブジェクトを拡大・縮小する常駐パレット",
     "X-com.swwwitch-Script-Name": "SmartScalePalette",
     "X-com.swwwitch-Updated": "2026-12-15",
@@ -1161,10 +1161,90 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         };
     };
 
+    /* プレビューの印のタグの名前。複製と隠した元に付け、保存・終了で取り残されたものを次に見つける
+       Name of the tag on preview copies and hidden originals, so leftovers from a save or quit can be found later */
+    function workerPreviewTagName() {
+        return "SmartScalePalette_preview";
+    };
+
+    /* プレビューの印のタグを返す（無ければ null） / Return the preview marker tag of an item (null when absent) */
+    function workerFindPreviewTag(pageItem) {
+        var itemTags = pageItem.tags;
+        for (var i = 0; i < itemTags.length; i++) {
+            if (itemTags[i].name === workerPreviewTagName()) { return itemTags[i]; };
+        };
+        return null;
+    };
+
+    /* プレビューの印を付ける。値は "copy/組の番号" か "original/組の番号"。付けられなくても続ける
+       Mark an item as "copy/<pair key>" or "original/<pair key>"; failures are ignored */
+    function workerMarkPreviewItem(pageItem, markRole, pairKey) {
+        try {
+            var previewTag = workerFindPreviewTag(pageItem);
+            if (!previewTag) { previewTag = pageItem.tags.add(); previewTag.name = workerPreviewTagName(); };
+            previewTag.value = markRole + "/" + pairKey;
+        } catch (e) {};
+    };
+
+    /* プレビューの印を外す / Remove the preview marker */
+    function workerUnmarkPreviewItem(pageItem) {
+        try {
+            var previewTag = workerFindPreviewTag(pageItem);
+            if (previewTag) { previewTag.remove(); };
+        } catch (e) {};
+    };
+
+    /* 取り残されたプレビューを片付ける。印の付いた元を表示し直し、組になる元を表示し直せた複製だけを消す。
+       組になる元が無い・隠れていなかった複製は、ユーザーの作業とみなして印だけ外す（消さない）
+       Clean up a leftover preview: show the marked originals again and remove only the copies whose original was hidden
+       and shown again. Any other copy is treated as the user's work and only loses its mark (never removed) */
+    function workerRestoreLeftovers(doc) {
+        var restoredKeys = {};
+        var leftoverCopies = [];
+        var allItems = doc.pageItems;
+        var itemCount = allItems.length;
+        for (var i = 0; i < itemCount; i++) {
+            var pageItem = allItems[i];
+            var previewTag = null;
+            try { previewTag = workerFindPreviewTag(pageItem); } catch (tagError) {};
+            if (!previewTag) { continue; };
+            var markParts = String(previewTag.value).split("/");
+            if (markParts[0] === "copy") { leftoverCopies.push({ item: pageItem, key: "k" + markParts[1] }); continue; };
+            try {
+                if (pageItem.hidden) { pageItem.hidden = false; restoredKeys["k" + markParts[1]] = true; };
+                workerUnmarkPreviewItem(pageItem);
+            } catch (unhideError) {};
+        };
+        for (var j = 0; j < leftoverCopies.length; j++) {
+            if (restoredKeys[leftoverCopies[j].key] === true) {
+                try { leftoverCopies[j].item.remove(); } catch (removeError) {};
+            } else {
+                workerUnmarkPreviewItem(leftoverCopies[j].item);
+            };
+        };
+    };
+
+    /* 取り残されたプレビューを、作業中のドキュメントごとに1回だけ探して片付ける（全体を走査するため）。
+       調べたドキュメントはメインエンジンの $.global に控える。失敗しても測る処理は止めない
+       Look for a leftover preview once per document (it scans the whole document); checked documents are kept on
+       $.global of the main engine. A failure never stops the measuring */
+    function workerRestoreLeftoversOnce() {
+        try {
+            var doc = app.activeDocument;
+            var checkedDocs = $.global.__smartScaleCheckedDocs;
+            if (!(checkedDocs instanceof Array)) { checkedDocs = []; $.global.__smartScaleCheckedDocs = checkedDocs; };
+            for (var i = 0; i < checkedDocs.length; i++) {
+                try { if (checkedDocs[i] === doc) { return; }; } catch (compareError) {};
+            };
+            checkedDocs.push(doc);
+            workerRestoreLeftovers(doc);
+        } catch (e) {};
+    };
+
     /* プレビューを片付ける。複製を消して元を表示し直し、元を選択し直す（ユーザーが別のものを選んでいたらその選択を残す）。
-       状態はメインエンジンの $.global に置く
+       状態はメインエンジンの $.global に置く。表示し直せた元からは印を外す（外せなかったものは次に workerRestoreLeftovers が拾う）
        Clear the preview: remove the copies, show the originals again and reselect them unless the user picked something else.
-       The state lives on $.global of the main engine */
+       The state lives on $.global of the main engine. Originals shown again lose their mark; the rest are left to workerRestoreLeftovers */
     function workerClearPreview() {
         var previewState = $.global.__smartScalePreviewState;
         if (!previewState) { return "OK"; };
@@ -1186,19 +1266,22 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         };
         var restoredItems = [];
         for (var m = 0; m < previewState.items.length; m++) {
-            try { previewState.items[m].hidden = false; restoredItems.push(previewState.items[m]); } catch (unhideError) {};
+            try { previewState.items[m].hidden = false; restoredItems.push(previewState.items[m]); workerUnmarkPreviewItem(previewState.items[m]); } catch (unhideError) {};
         };
         if (keepUserSelection || restoredItems.length === 0) { return "OK"; };
         try { previewState.doc.selection = restoredItems; } catch (reselectError) {};
         return "OK";
     };
 
-    /* 選択全体の幅・高さ（pt）を "OK:幅,高さ" で返す。外形は環境設定［プレビュー境界を使用］に従う。プレビュー中なら片付けてから測る
-       Return the selection size in points as "OK:width,height"; bounds follow the Use Preview Bounds preference. Clears any preview first */
+    /* 選択全体の幅・高さ（pt）を "OK:幅,高さ" で返す。外形は環境設定［プレビュー境界を使用］に従う。プレビュー中なら片付けてから測る。
+       初めて測るドキュメントでは、取り残されたプレビューも片付ける（パレットを開いたとき・戻ったときに通る）
+       Return the selection size in points as "OK:width,height"; bounds follow the Use Preview Bounds preference. Clears any preview first,
+       and a leftover preview in a document measured for the first time (this runs when the palette opens or is activated) */
     function workerMeasure() {
         if (app.documents.length === 0) { return "NODOC"; };
         try {
             workerClearPreview();
+            workerRestoreLeftoversOnce();
             var pageItems = workerCollectItems();
             if (pageItems.length === 0) { return "NOSEL"; };
             var selectionBounds = workerUnionBounds(pageItems, app.preferences.getBooleanPreference("includeStrokeInBounds"));
@@ -1245,8 +1328,12 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         return scaleResult;
     };
 
-    /* プレビューを作り直す。選択の複製を拡大・縮小し、元は隠して選択を外す（複製は元を隠す前に作る）
-       Rebuild the preview: scale copies of the selection, then hide and deselect the originals (copy before hiding) */
+    /* プレビューを作り直す。選択の複製を拡大・縮小し、元は隠して選択を外す（複製は元を隠す前に作る）。
+       複製と元には組の番号つきの印を付ける（保存・終了で取り残されても、次に workerRestoreLeftovers が元に戻せるように）。
+       選択中のものは今の作業の対象なので、複製する前に古い印を外す
+       Rebuild the preview: scale copies of the selection, then hide and deselect the originals (copy before hiding).
+       Copies and originals get paired marks so workerRestoreLeftovers can undo a preview left by a save or quit.
+       The selected items are the user's current work, so old marks are removed before copying */
     function workerPreview(scaleSettings) {
         if (app.documents.length === 0) { return "NODOC"; };
         var pageItems;
@@ -1256,12 +1343,19 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         } catch (collectError) { return "ERR:" + collectError; };
         if (pageItems.length === 0) { return "NOSEL"; };
         var previewState = { doc: app.activeDocument, items: pageItems, copies: [] };
+        var pairPrefix = String((new Date()).getTime());
         $.global.__smartScalePreviewState = previewState;
         try {
             for (var i = 0; i < pageItems.length; i++) {
-                previewState.copies.push(pageItems[i].duplicate(pageItems[i], ElementPlacement.PLACEBEFORE));
+                workerUnmarkPreviewItem(pageItems[i]);
+                var previewCopy = pageItems[i].duplicate(pageItems[i], ElementPlacement.PLACEBEFORE);
+                previewState.copies.push(previewCopy);
+                workerMarkPreviewItem(previewCopy, "copy", pairPrefix + "_" + i);
             };
-            for (var j = 0; j < pageItems.length; j++) { pageItems[j].hidden = true; };
+            for (var j = 0; j < pageItems.length; j++) {
+                workerMarkPreviewItem(pageItems[j], "original", pairPrefix + "_" + j);
+                pageItems[j].hidden = true;
+            };
             previewState.doc.selection = null;
         } catch (e) {
             workerClearPreview();
@@ -1285,7 +1379,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     };
 
     /* 委譲する worker 関数の全登録（追加漏れ防止） / All worker functions to delegate */
-    var WORKER_FUNCTIONS = [workerCollectItems, workerUnionBounds, workerAnchorRatio, workerAnchorPoint, workerKeepBoundsRatio, workerScaleAsOne, workerScaleByMode, workerClearPreview, workerMeasure, workerScaleItems, workerPreview, workerApplyScale];
+    var WORKER_FUNCTIONS = [workerCollectItems, workerUnionBounds, workerAnchorRatio, workerAnchorPoint, workerKeepBoundsRatio, workerScaleAsOne, workerScaleByMode, workerPreviewTagName, workerFindPreviewTag, workerMarkPreviewItem, workerUnmarkPreviewItem, workerRestoreLeftovers, workerRestoreLeftoversOnce, workerClearPreview, workerMeasure, workerScaleItems, workerPreview, workerApplyScale];
 
     // =========================================
     // BridgeTalk 委譲 / BridgeTalk delegation
@@ -1332,6 +1426,13 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     var LATE_RESULT_WAIT_MS = 120000;
     /* 遅れて届く結果を待っている期限（0 なら待っていない）/ Deadline while waiting for a late result (0 = not waiting) */
     var lateResultDeadline = 0;
+    /* BridgeTalk の往復でパレットが一時的にフォーカスを失うことがあり、ユーザーが離れたのと区別できないので、
+       往復の直後はこの時間（ミリ秒）だけ onDeactivate を無視する
+       A BridgeTalk round trip can deactivate the palette briefly, which looks like the user leaving,
+       so onDeactivate is ignored for this long (ms) right after a round trip */
+    var DEACTIVATE_GUARD_MS = 500;
+    /* 最後に同期の送信を終えた時刻（ミリ秒） / When the last blocking send finished (ms) */
+    var lastSendEndTime = 0;
 
     /**
      * メインエンジンへ本文を送って同期実行する。タイムアウトしたあとは、遅れて結果が届くまで（上限 LATE_RESULT_WAIT_MS）"BUSY" を返して送らない
@@ -1349,6 +1450,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         bridgeMessage.onResult = function (message) { resultHolder.result = String(message.body); lateResultDeadline = 0; };
         bridgeMessage.onError = function (message) { resultHolder.result = "ERR:" + String(message.body); lateResultDeadline = 0; };
         bridgeMessage.send(10); /* 完了まで待つ / wait for completion */
+        lastSendEndTime = (new Date()).getTime();
         if (resultHolder.result === null) {
             /* メインエンジンはまだ処理を続けている / the main engine is still working */
             lateResultDeadline = (new Date()).getTime() + LATE_RESULT_WAIT_MS;
@@ -4089,6 +4191,18 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
                 refreshSelectionSize();
                 renderPreview();
             });
+        };
+        /* パレットから離れたら（ドキュメントに戻って保存するときなど）、待たずにプレビューの片付けを頼む。
+           隠した元と複製のまま保存されないようにするため。戻ったときは onActivate が作り直す。
+           処理中と、BridgeTalk の往復の直後（一時的にフォーカスを失うだけのことがある）は見送る
+           When the user leaves the palette (to save the document, for example), ask for the preview to be cleared without waiting,
+           so the hidden originals and the copies are not saved; onActivate rebuilds it on return.
+           Skipped while busy and right after a BridgeTalk round trip (which can deactivate the palette briefly) */
+        scalePalette.onDeactivate = function () {
+            if (isBusy || !isPreviewShown) return;
+            if ((new Date()).getTime() - lastSendEndTime < DEACTIVATE_GUARD_MS) return;
+            clearScalePreview(true);
+            isPreviewShown = false;
         };
         /* 閉じるときは DOM に触れない（触ると落ちる）。プレビューが残っていれば、待たずに片付けを頼む
            Do not touch the DOM while closing (it crashes); ask the main engine to clear a leftover preview without waiting */

@@ -10,11 +10,11 @@ Name=ロックしたオブジェクトを履歴に残して戻す
 Name[en]=Keep a history of what you locked and bring it back
 Author=Masahiro Takano (@swwwitch)
 Target-App=Illustrator
-Version=1.0.11
+Version=1.0.12
 Release-Date=2026-09-23
 Tags=selection,選択
 X-com.swwwitch-Script-Name=LockHistoryPalette
-X-com.swwwitch-Updated=2026-12-03
+X-com.swwwitch-Updated=2026-12-15
 X-com.swwwitch-README-JA=https://github.com/swwwitch/illustrator-scripts/blob/master/readme-ja/LockHistoryPalette.md
 X-com.swwwitch-README-EN=https://github.com/swwwitch/illustrator-scripts/blob/master/readme-en/LockHistoryPalette.md
 X-com.swwwitch-Article-URL=https://note.com/dtp_tranist/n/n577d8a654ec1
@@ -88,10 +88,10 @@ var SCRIPT_META = readScriptMeta();
 /* SCRIPTMETA の写し。helpers/sync-scriptmeta.py が SCRIPTMETA から書く（手で直さない）
    A copy of SCRIPTMETA written by helpers/sync-scriptmeta.py; do not edit by hand */
 var SCRIPT_META_COPY = {
-    "Version": "1.0.11",
+    "Version": "1.0.12",
     "Name": "ロックしたオブジェクトを履歴に残して戻す",
     "X-com.swwwitch-Script-Name": "LockHistoryPalette",
-    "X-com.swwwitch-Updated": "2026-12-03",
+    "X-com.swwwitch-Updated": "2026-12-15",
     "X-com.swwwitch-README-JA": "https://github.com/swwwitch/illustrator-scripts/blob/master/readme-ja/LockHistoryPalette.md",
     "X-com.swwwitch-README-EN": "https://github.com/swwwitch/illustrator-scripts/blob/master/readme-en/LockHistoryPalette.md",
     "X-com.swwwitch-Article-URL": "https://note.com/dtp_tranist/n/n577d8a654ec1",
@@ -135,6 +135,11 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     var FRAME_STROKE_WIDTH = 10;               /* 線幅（pt） / Stroke width (pt) */
     var FRAME_OPACITY      = 50;               /* 不透明度（%） / Opacity (%) */
     var FRAME_LAYER_NAME   = "LockHistoryPalette Preview"; /* 枠を描く一時レイヤー名 / Temporary frame layer name */
+
+    /* メインエンジンの $.global に、枠を描いたドキュメントと履歴の番号を控えるキー（ドキュメントを切り替えたあとも、描いたドキュメントから消すため）
+       / Key on the main engine's $.global that remembers which document and entry the frame was drawn for,
+         so it is removed from that document even after a switch */
+    var FRAME_RECORD_GLOBAL_KEY = "__LockHistoryPaletteFrame";
 
     /* BridgeTalk の返信を区切る文字。改行やタブは転送時にリテラルの "\n" / "\t" に化けるため、
        印字できる文字を使う / Replies use printable separators: newlines and tabs arrive as literal
@@ -1348,6 +1353,10 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             noDocument: { ja: "ドキュメントを開いてから実行してください。", en: "Open a document first." },
             noSelection: { ja: "ロックするオブジェクトを選択してください。", en: "Select the objects you want to lock." },
             entryGone: { ja: "この記録のオブジェクトが見つかりません。", en: "The objects of this record could not be found." },
+            staleReloaded: {
+                ja: "ドキュメントが変更されていたため、一覧を読み込み直しました。もう一度操作してください。",
+                en: "The document had changed, so the list was reloaded. Please try again."
+            },
             remoteFailed: {
                 ja: "Illustrator 側の処理に失敗しました：{message}",
                 en: "The operation failed inside Illustrator: {message}"
@@ -1378,9 +1387,18 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
        code that gets evaluated on the other side.
 
        戻り値の書式 / Reply format:
-         "OK;番号|個数|型名;番号|個数|型名..." または "ERROR|コード"
+         "OK|ドキュメントの目印;番号|個数|型名|履歴の目印;..."、"ERROR|コード" または "STALE"
          改行とタブは BridgeTalk の転送で化けるので使わない
          / Newlines and tabs do not survive BridgeTalk's transport, so they are never used
+
+       一覧を読んだドキュメントと履歴の目印を、操作のたびに送り返す。向こう側で今のドキュメントと
+       照らし合わせ、合わなければ何も変えずに "STALE" を返す（別のドキュメントの同じ番号を操作しない）
+       / Every action sends back the document key and entry signature the list was read with. The other
+         side checks them against the current document and returns "STALE" without changing anything
+         when they differ, so the same-numbered entry of another document is never touched
+
+       ここで足した・書き換えた関数は、説明を文字列の外（配列の要素の間）に書き、送るコードに // を入れない
+       / Functions added or edited here keep their comments outside the strings, so no // is sent
     */
 
     /* パレット側の設定を向こう側へ渡す / Hand the palette's settings to the other side */
@@ -1391,6 +1409,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         'var LUP_FRAME_CMYK = [' + FRAME_CMYK.join(", ") + '];',
         'var LUP_FRAME_STROKE = ' + FRAME_STROKE_WIDTH + ';',
         'var LUP_FRAME_OPACITY = ' + FRAME_OPACITY + ';',
+        'var LUP_FRAME_RECORD_KEY = "' + FRAME_RECORD_GLOBAL_KEY + '";',
         'var LUP_RECORD_SEP = "' + REPLY_RECORD_SEPARATOR + '";',
         'var LUP_FIELD_SEP = "' + REPLY_FIELD_SEPARATOR + '";'
     ];
@@ -1485,12 +1504,47 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
 
     /* 位置を示す赤い枠 / The red frame that marks a location */
     var REMOTE_FRAME_HELPERS = [
-        '// 枠のレイヤーは名前で掃く。前回のパレットが残したものも拾える',
+        /* 1つのドキュメントから枠のレイヤーを名前で掃く（前回のパレットが残したものも拾える）。
+           枠のレイヤーはロックしてあるので、外してから消す。すべて消せたら true
+           / Sweep frame layers from one document by name, leftovers from earlier palettes included.
+             The layer is locked, so unlock it before removing. Returns true when every one was removed */
         'function lupClearFrame(doc) {',
+        '    var isAllRemoved = true;',
         '    var documentLayers = doc.layers;',
         '    for (var i = documentLayers.length - 1; i >= 0; i--) {',
-        '        if (documentLayers[i].name === LUP_FRAME_LAYER) documentLayers[i].remove();',
+        '        if (documentLayers[i].name !== LUP_FRAME_LAYER) continue;',
+        '        try { documentLayers[i].locked = false; documentLayers[i].remove(); } catch (e) { isAllRemoved = false; }',
         '    }',
+        '    return isAllRemoved;',
+        '}',
+        '',
+        /* 閉じたドキュメントの参照は、プロパティを読むと例外になる / A reference to a closed document throws on any property read */
+        'function lupIsAlive(target) {',
+        '    try { return !!target.typename; } catch (e) { return false; }',
+        '}',
+        '',
+        /* 枠を消す。描いたドキュメント（$.global の控え）と、アクティブなドキュメントの両方から消す。
+           アクティブでないドキュメントから消せなかったときは控えを残し、次に消すときにもう一度試す
+           / Remove the frame from the document it was drawn in (remembered on $.global) and from the active one.
+             When the inactive document refuses, keep the record and try again next time */
+        'function lupClearFrames(activeDoc) {',
+        '    var frameRecord = $.global[LUP_FRAME_RECORD_KEY];',
+        '    if (frameRecord && frameRecord.doc !== activeDoc) {',
+        '        var isCleared = false;',
+        '        try { isCleared = lupClearFrame(frameRecord.doc); } catch (e) { isCleared = !lupIsAlive(frameRecord.doc); }',
+        '        if (isCleared) $.global[LUP_FRAME_RECORD_KEY] = null;',
+        '    } else if (frameRecord) {',
+        '        $.global[LUP_FRAME_RECORD_KEY] = null;',
+        '    }',
+        '    if (activeDoc) lupClearFrame(activeDoc);',
+        '}',
+        '',
+        /* パレットを閉じたときに送られる片づけ。一覧は読まない
+           / Cleanup sent when the palette closes; the list is not read */
+        'function lupCloseCleanup() {',
+        '    var activeDoc = (app.documents.length > 0) ? app.activeDocument : null;',
+        '    lupClearFrames(activeDoc);',
+        '    app.redraw();',
         '}',
         '',
         'function lupFrameColor(doc) {',
@@ -1523,11 +1577,17 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         '    return unionRect;',
         '}',
         '',
-        '// 最上位の一時レイヤーに枠を描き、アクティブレイヤーはその場で戻す',
-        'function lupDrawFrame(doc, frameBounds) {',
+        /* 最上位の一時レイヤーに枠を描き、アクティブレイヤーはその場で戻す。
+           描いたドキュメントと番号は、レイヤーを作った直後に控える（途中で失敗しても消せるように）。
+           レイヤーはプリントしない設定にしてロックする（印刷に出さない・選択して履歴に入れたり動かしたりさせない）
+           / Draw the frame on a temporary top layer and restore the active layer right away.
+             The document and entry are recorded as soon as the layer exists, so a failure halfway still gets cleaned up.
+             The layer is set to non-printing and locked, so it never prints and cannot be selected, recorded or moved */
+        'function lupDrawFrame(doc, frameBounds, entryId) {',
         '    var layerBefore = doc.activeLayer;',
         '    var frameLayer = doc.layers.add();',
         '    frameLayer.name = LUP_FRAME_LAYER;',
+        '    $.global[LUP_FRAME_RECORD_KEY] = { doc: doc, entryId: String(entryId) };',
         '    frameLayer.zOrder(ZOrderMethod.BRINGTOFRONT);',
         '    var entryFrame = frameLayer.pathItems.rectangle(frameBounds[1], frameBounds[0], frameBounds[2] - frameBounds[0], frameBounds[1] - frameBounds[3]);',
         '    entryFrame.filled = false;',
@@ -1535,20 +1595,62 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         '    entryFrame.strokeColor = lupFrameColor(doc);',
         '    entryFrame.strokeWidth = LUP_FRAME_STROKE;',
         '    entryFrame.opacity = LUP_FRAME_OPACITY;',
+        '    frameLayer.printable = false;',
+        '    frameLayer.locked = true;',
         '    doc.activeLayer = layerBefore;',
+        '}'
+    ];
+
+    /* 一覧を読んだときと同じドキュメント・同じ履歴かを確かめる目印
+       / Keys that tell whether the document and entry are still the ones the list was read from */
+    var REMOTE_GUARD_HELPERS = [
+        /* ドキュメントの目印（保存先のパス、未保存なら名前）。英数字以外は「_16進_」にして、返信の区切り文字や引用符と重ならないようにする
+           / Document key: the saved path, or the name when unsaved. Anything but letters and digits becomes "_hex_",
+             so it never clashes with the reply separators or the quotes of the command */
+        'function lupDocKey(doc) {',
+        '    var docPath = "";',
+        '    try { docPath = doc.fullName.fsName; } catch (e) { docPath = ""; }',
+        '    if (!docPath) { try { docPath = doc.name; } catch (e2) { docPath = ""; } }',
+        '    return String(docPath).replace(/[^A-Za-z0-9]/g, function (ch) { return "_" + ch.charCodeAt(0).toString(16) + "_"; });',
+        '}',
+        '',
+        /* 履歴の目印（個数と、全体の範囲）。並び順に左右されないので、ロック直後に返した目印と読み直した目印がそろう。
+           ロック中で範囲を読めないときは個数だけ（読むたびに同じ結果になる）
+           / Entry signature: the item count and the overall bounds. It does not depend on item order, so the signature
+             returned right after locking matches a fresh read. Count only when locked items refuse their bounds (still stable) */
+        'function lupEntrySig(items) {',
+        '    var sigText = String(items.length);',
+        '    var unionRect = null;',
+        '    try { unionRect = lupUnionBounds(items); } catch (e) { unionRect = null; }',
+        '    if (!unionRect) return sigText;',
+        '    return sigText + "_" + unionRect[0].toFixed(2) + "_" + unionRect[1].toFixed(2) + "_" + unionRect[2].toFixed(2) + "_" + unionRect[3].toFixed(2);',
+        '}',
+        '',
+        /* 一覧を読んだときと同じドキュメントか、番号があればその履歴も同じかを確かめる
+           / Check the document, and the entry too when a number is given */
+        'function lupCheckGuard(collected, guardDocKey, entryId, guardSig) {',
+        '    if (collected.docKey !== guardDocKey) return false;',
+        '    if (entryId === "") return true;',
+        '    var entryItems = collected.itemsById["entry" + entryId];',
+        '    if (!entryItems) return false;',
+        '    return lupEntrySig(entryItems) === guardSig;',
         '}'
     ];
 
     /* パレットから呼ばれる命令。どれも最後に最新の一覧を返す
        / The commands the palette calls; each one ends by returning the current list */
     var REMOTE_COMMANDS = [
-        '// 集めた結果から返信を組み立てる。走査は lupRun の1回だけで、各命令は結果を書き換えて渡す',
+        /* 集めた結果から返信を組み立てる。走査は lupRun の1回だけで、各命令は結果を書き換えて渡す。
+           先頭にドキュメントの目印、各履歴に履歴の目印を添える（次の操作で送り返してもらう）
+           / Build the reply from the collected result; lupRun scans once and each command edits the result.
+             The document key leads and each entry carries its signature, to be sent back with the next action */
         'function lupFormatEntries(collected) {',
-        '    var replyRecords = ["OK"];',
+        '    var replyRecords = ["OK" + LUP_FIELD_SEP + collected.docKey];',
         '    for (var i = 0; i < collected.ids.length; i++) {',
         '        var entryKey = "entry" + collected.ids[i];',
-        '        if (!collected.itemsById[entryKey]) continue;',
-        '        replyRecords.push(collected.ids[i] + LUP_FIELD_SEP + collected.itemsById[entryKey].length + LUP_FIELD_SEP + collected.typeById[entryKey]);',
+        '        var entryItems = collected.itemsById[entryKey];',
+        '        if (!entryItems) continue;',
+        '        replyRecords.push(collected.ids[i] + LUP_FIELD_SEP + entryItems.length + LUP_FIELD_SEP + collected.typeById[entryKey] + LUP_FIELD_SEP + lupEntrySig(entryItems));',
         '    }',
         '    return replyRecords.join(LUP_RECORD_SEP);',
         '}',
@@ -1591,6 +1693,8 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         '    return lupFormatEntries(collected);',
         '}',
         '',
+        /* ロックしたままで範囲を読めなかったときだけ、いったん外して測る。途中で失敗してもロック状態は必ず戻す
+           / Unlock to measure only when the bounds cannot be read while locked; the lock state is always restored */
         'function lupShowLocation(doc, collected, entryId) {',
         '    var items = collected.itemsById["entry" + entryId];',
         '    if (!items) return "ERROR" + LUP_FIELD_SEP + "NOITEMS";',
@@ -1598,35 +1702,46 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         '    try {',
         '        frameBounds = lupUnionBounds(items);',
         '    } catch (e) {',
-        '        // ロックしたままで範囲を読めなかったときだけ、いったん外して測る',
         '        var lockStates = lupLockStates(items);',
         '        lupSetLocked(items, false);',
         '        try {',
         '            frameBounds = lupUnionBounds(items);',
         '        } finally {',
-        '            // 途中で失敗してもロック状態は必ず戻す',
         '            lupSetLocked(items, lockStates);',
         '        }',
         '    }',
-        '    if (frameBounds) lupDrawFrame(doc, frameBounds);',
+        '    if (frameBounds) lupDrawFrame(doc, frameBounds, entryId);',
         '    return lupFormatEntries(collected);',
         '}',
         '',
-        'function lupRun(command, entryId, keepLocked) {',
+        /* 命令の入口。
+           - 一覧に基づく命令（show / discard / discardAll / unlockDocument）は、一覧を読んだドキュメント（と履歴）の目印を照らし合わせ、
+             合わなければ何も変えずに "STALE" を返す
+           - 前回の枠を片づける。読み直しで、枠を描いたドキュメント・履歴のままなら枠は残し、パレットに戻るたびにドキュメントを書き換えない
+           - "clear" は枠だけ消して一覧を返す。unlockDocument は履歴の外も含めてドキュメントのロックをすべて解除し、記録も消す
+           / Entry point.
+           - Commands based on the list (show / discard / discardAll / unlockDocument) check the document (and entry) the list
+             was read from, and return "STALE" without changing anything when they differ
+           - Clear the previous frame. A read keeps it while it still belongs to this document and entry, so returning
+             to the palette does not modify the document
+           - "clear" removes the frame and returns the list. unlockDocument unlocks everything, history or not, and deletes the records */
+        'function lupRun(command, entryId, keepLocked, guardDocKey, guardSig) {',
         '    if (app.documents.length === 0) return "ERROR" + LUP_FIELD_SEP + "NODOC";',
         '    var doc = app.activeDocument;',
         '    var collected = lupCollectEntries(doc);',
-        '    // 前回の枠を片づける。読み直しで、選んでいる履歴がまだあれば枠は残し、',
-        '    // パレットに戻るたびにドキュメントを書き換えない',
-        '    var keepFrame = (command === "read" && entryId !== "" && collected.itemsById["entry" + entryId]);',
-        '    if (!keepFrame) lupClearFrame(doc);',
+        '    collected.docKey = lupDocKey(doc);',
+        '    var isEntryCommand = (command === "show" || command === "discard");',
+        '    var isGuarded = (isEntryCommand || command === "discardAll" || command === "unlockDocument");',
+        '    if (isGuarded && !lupCheckGuard(collected, guardDocKey, (isEntryCommand ? entryId : ""), guardSig)) return "STALE";',
+        '    var frameRecord = $.global[LUP_FRAME_RECORD_KEY];',
+        '    var keepFrame = (command === "read" && entryId !== "" && frameRecord && frameRecord.doc === doc && frameRecord.entryId === entryId && collected.itemsById["entry" + entryId]);',
+        '    if (!keepFrame) lupClearFrames(doc);',
         '    var reply;',
         '    if (command === "lock") reply = lupLockSelection(doc, collected);',
         '    else if (command === "show") reply = lupShowLocation(doc, collected, entryId);',
         '    else if (command === "discard") reply = lupDiscard(collected, [entryId], keepLocked);',
         '    else if (command === "discardAll") reply = lupDiscard(collected, null, keepLocked);',
         '    else if (command === "unlockDocument") {',
-        '        // 履歴の外も含めてドキュメントのロックをすべて解除し、記録も消す',
         '        app.executeMenuCommand("unlockAll");',
         '        reply = lupDiscard(collected, null, false);',
         '    }',
@@ -1641,6 +1756,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         REMOTE_TAG_HELPERS,
         REMOTE_LOCK_HELPERS,
         REMOTE_FRAME_HELPERS,
+        REMOTE_GUARD_HELPERS,
         REMOTE_COMMANDS
     ).join("\n");
 
@@ -1650,6 +1766,10 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
 
     /* メインエンジンから受け取った表示用の一覧 / Display rows received from the main engine */
     var historyEntries = [];
+
+    /* 一覧を読んだドキュメントの目印。操作のたびに送り返し、別のドキュメントを操作しないようにする
+       / Key of the document the list was read from; sent back with every action so another document is never touched */
+    var loadedDocKey = "";
 
     var historyPalette = null;
     var entryListBox = null;
@@ -1693,13 +1813,14 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     }
 
     /**
-     * メインエンジンへ命令を送る（結果は非同期で戻る）
-     * @param {string} command - "read" / "lock" / "show" / "discard" / "discardAll" / "unlockDocument"
+     * メインエンジンへ命令を送る（結果は非同期で戻る）。一覧を読んだドキュメントの目印をいっしょに送る
+     * @param {string} command - "read" / "clear" / "lock" / "show" / "discard" / "discardAll" / "unlockDocument"
      * @param {string} entryId - 対象の履歴番号（不要なときは空文字）
      * @param {boolean} keepLocked - 記録を消すときにロックを残すか
+     * @param {string} [entrySig] - 対象の履歴の目印（一覧を読んだときのもの。不要なときは省略）
      * @returns {void}
      */
-    function sendToMainEngine(command, entryId, keepLocked) {
+    function sendToMainEngine(command, entryId, keepLocked, entrySig) {
         if (!paletteIsOpen) return;
         var isRead = (command === "read");
         if (isRead && readIsPending) return;
@@ -1708,8 +1829,11 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         /* "illustrator" だと複数バージョンを起動しているときに一番新しいほうへ届くので、自分自身を指す
            / "illustrator" resolves to the newest running version; target this very instance instead */
         bridgeMessage.target = BridgeTalk.appSpecifier;
+        /* 目印は送る時点のものを埋め込む（返信を待つ間に一覧が読み直されても、押したときの一覧で照らし合わせる）
+           / The keys are embedded at send time, so the check uses the list as it was when the button was pressed */
         bridgeMessage.body = REMOTE_PRELUDE + "\n" +
-            'lupRun("' + command + '", "' + (entryId || "") + '", ' + (keepLocked ? "true" : "false") + ');';
+            'lupRun("' + command + '", "' + (entryId || "") + '", ' + (keepLocked ? "true" : "false") +
+            ', "' + loadedDocKey + '", "' + (entrySig || "") + '");';
         bridgeMessage.onResult = function (replyMessage) {
             forgetPendingMessage(bridgeMessage);
             if (isRead) readIsPending = false;
@@ -1727,6 +1851,28 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         if (isRead) readIsPending = true;
         statusLabel.text = getLabel("status.working");
         bridgeMessage.send();
+    }
+
+    /**
+     * パレットを閉じるときに、描いたままの枠を消すよう頼む（返信を待たない）。
+     * onClose から呼ぶので UI と DOM には触れず、完了待ちの send(秒数) も使わない
+     * @returns {void}
+     */
+    function requestFrameCleanupOnClose() {
+        try {
+            var bridgeMessage = new BridgeTalk();
+            bridgeMessage.target = BridgeTalk.appSpecifier;
+            bridgeMessage.body = REMOTE_PRELUDE + "\nlupCloseCleanup();";
+            /* 送り終わる前に回収されないよう応答待ちに入れ、返信が来たら外すだけにする
+               / Held in the pending list so it is not collected before delivery; the reply only removes it */
+            bridgeMessage.onResult = function () { forgetPendingMessage(bridgeMessage); };
+            bridgeMessage.onError = function () { forgetPendingMessage(bridgeMessage); };
+            pendingMessages.push(bridgeMessage);
+            bridgeMessage.send();
+        } catch (e) {
+            /* 送れなくても閉じるのは止めない。枠は次に開いたときの読み直しで消える
+               / Never block closing; the frame is removed by the next read when the palette is opened again */
+        }
     }
 
     /**
@@ -1750,22 +1896,44 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         if (!paletteIsOpen) return;
 
         var replyRecords = String(replyText).split(REPLY_RECORD_SEPARATOR);
-        if (replyRecords[0] !== "OK") {
-            var errorFields = replyRecords[0].split(REPLY_FIELD_SEPARATOR);
-            applyRemoteFailure(errorFields[1] || errorFields[0]);
+        var headerFields = replyRecords[0].split(REPLY_FIELD_SEPARATOR);
+        if (headerFields[0] === "STALE") {
+            handleStaleResult();
+            return;
+        }
+        if (headerFields[0] !== "OK") {
+            applyRemoteFailure(headerFields[1] || headerFields[0]);
             return;
         }
 
-        /* 一覧の選択は行ではなく履歴の番号で戻す（行の位置は件数の増減でずれる）
-           / Restore the selection by entry number, not by row: rows shift as entries come and go */
-        var selectedEntryId = getSelectedEntryId();
+        /* 一覧の選択は行ではなく履歴の番号で戻す（行の位置は件数の増減でずれる）。
+           別のドキュメントの一覧になったときは、同じ番号でも別の履歴なので選択を戻さない
+           / Restore the selection by entry number, not by row: rows shift as entries come and go.
+             When the list now comes from another document, the same number is another entry, so do not restore it */
+        var replyDocKey = headerFields[1] || "";
+        var selectedEntryId = (replyDocKey === loadedDocKey) ? getSelectedEntryId() : null;
+        loadedDocKey = replyDocKey;
         historyEntries = [];
         for (var i = 1; i < replyRecords.length; i++) {
             if (!replyRecords[i]) continue;
             var fields = replyRecords[i].split(REPLY_FIELD_SEPARATOR);
-            historyEntries.push({ id: Number(fields[0]), count: Number(fields[1]), typeName: fields[2] });
+            historyEntries.push({ id: Number(fields[0]), count: Number(fields[1]), typeName: fields[2], sig: fields[3] || "" });
         }
         rebuildEntryList(selectedEntryId);
+    }
+
+    /**
+     * 一覧を読んだときとドキュメントが変わっていた（切り替え・変更）ときの処理。
+     * 何も変えずに戻ってきたので、選択を外して一覧を読み込み直し（枠も消える）、知らせる
+     * @returns {void}
+     */
+    function handleStaleResult() {
+        /* 作り直しの間は onChange から送らない（isRebuildingList）/ No send from onChange while rebuilding */
+        rebuildEntryList(null);
+        /* "read" は読み直し待ちがあると送られないので、枠も必ず消す "clear" で読み直す
+           / "read" is skipped while another read is pending; "clear" always goes out and removes the frame too */
+        sendToMainEngine("clear", "", false);
+        alert(getLabel("alert.staleReloaded"));
     }
 
     /**
@@ -1862,12 +2030,13 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     }
 
     /**
-     * 選んだ履歴の範囲を赤い枠で示す（一覧で選んだときに呼ばれる）
+     * 選んだ履歴の範囲を赤い枠で示す（一覧で選んだときに呼ばれる）。選択が外れたら枠を消す
      * @returns {void}
      */
     function showEntryLocation() {
         var targetEntry = getSelectedEntry();
-        if (targetEntry) sendToMainEngine("show", targetEntry.id, false);
+        if (targetEntry) sendToMainEngine("show", targetEntry.id, false, targetEntry.sig);
+        else sendToMainEngine("clear", "", false);
     }
 
     /**
@@ -1877,7 +2046,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
      */
     function discardSelectedEntry(keepLocked) {
         var targetEntry = getSelectedEntry();
-        if (targetEntry) sendToMainEngine("discard", targetEntry.id, keepLocked);
+        if (targetEntry) sendToMainEngine("discard", targetEntry.id, keepLocked, targetEntry.sig);
     }
 
     /**
@@ -2061,11 +2230,12 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
 
         historyPalette.onClose = function () {
             /* 閉じる最中に DOM を触る・$.global の参照を外すと Illustrator が落ちる。
-               ここでは「閉じた」印を立てて UI の参照を捨てるだけにし、
-               $.global の参照と描いたままの枠は、次回起動時の closeKeptPalette() と読み直しで片づける
+               ここでは枠の片づけを待たずに頼み、「閉じた」印を立てて UI の参照を捨てるだけにする。
+               $.global の参照は、次回起動時の closeKeptPalette() で片づける
                / Touching the DOM or releasing the $.global reference while the window is being
-                 destroyed crashes Illustrator. Only mark it closed and drop the UI references;
-                 the global reference and any leftover frame are cleaned up on the next launch */
+                 destroyed crashes Illustrator. Only ask for the frame cleanup without waiting, mark it
+                 closed and drop the UI references; the global reference is cleaned up on the next launch */
+            requestFrameCleanupOnClose();
             paletteIsOpen = false;
             historyPalette = null;
             entryListBox = null;

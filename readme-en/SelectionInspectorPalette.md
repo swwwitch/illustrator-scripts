@@ -85,7 +85,7 @@ The Notes tab edits the note (Attributes panel note field) of each selected obje
 
 The Notes panel on the Info tab shows the note itself when there is exactly one, and "Multiple notes found" when there are several.
 
-If the selection changed after the palette was refreshed, Apply reports "Selection changed. Please refresh." and writes nothing.
+If the document or selection changed after the notes were loaded, Apply writes nothing. It reloads the notes for the current selection and reports "The selection changed, so the notes were reloaded. Nothing was applied."
 
 ## Export
 
@@ -119,6 +119,7 @@ Enter is deliberately unassigned, because it conflicts with editing notes.
 
 ## Changelog
 
+- v1.7.14 (2026-12-15) Fixed Apply on the Notes tab writing the note to a different object when the selection changed after the notes were loaded (it now writes nothing, reloads the notes and says so)
 - v1.7.13 (2026-12-15) Closing no longer redraws the document, which could crash Illustrator
 - v1.7.12 (2026-12-02) The version, the README and other links, and the name used for saved settings now keep working even when the SCRIPTMETA block at the top is removed for redistribution (shared part updated)
 - v1.7.11 (2026-11-20) Clicking the script name and version at the bottom left opens About This Script (copy the script name, open the README and other links, show in Finder; shared part updated)

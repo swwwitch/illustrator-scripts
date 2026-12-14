@@ -10,7 +10,7 @@ Name=テキストのアウトライン化と復元
 Name[en]=Outline text and restore it later
 Author=Masahiro Takano (@swwwitch)
 Target-App=Illustrator
-Version=2.3.3
+Version=2.3.4
 Release-Date=2024-07-23
 Tags=outline,アウトライン
 X-com.swwwitch-Script-Name=AiTextOutlineRestorePalette
@@ -74,7 +74,7 @@ var SCRIPT_META = readScriptMeta();
 /* SCRIPTMETA の写し。helpers/sync-scriptmeta.py が SCRIPTMETA から書く（手で直さない）
    A copy of SCRIPTMETA written by helpers/sync-scriptmeta.py; do not edit by hand */
 var SCRIPT_META_COPY = {
-    "Version": "2.3.3",
+    "Version": "2.3.4",
     "Name": "テキストのアウトライン化と復元",
     "X-com.swwwitch-Script-Name": "AiTextOutlineRestorePalette",
     "X-com.swwwitch-Updated": "2026-12-15",
@@ -1996,8 +1996,61 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         return targetLayer;
     }
 
+    /* --- レイヤーが空か（オブジェクトもサブレイヤーも無い）。読めなければ空とみなさない / Whether a layer holds no items and no sublayers (false when unreadable) --- */
+    function workerIsLayerEmpty(layer) {
+        try {
+            if (layer.pageItems.length > 0) { return false; }
+            if (layer.layers && layer.layers.length > 0) { return false; }
+            return true;
+        } catch (e) {
+            return false;
+        }
+    }
+
+    /* --- レイヤーの中身を別のレイヤーへ移す。オブジェクトは重ね順を保って先頭へ、空でないサブレイヤーはそのまま入れ子で移し、
+           空のサブレイヤーだけを消す。移せなかったものは元の場所に残す（消さない）
+           Move a layer's contents into another layer: items to the top in their stacking order, non-empty sublayers as nested layers.
+           Only empty sublayers are removed; anything that cannot be moved stays where it is (never deleted) --- */
+    /* オブジェクトは前面から1つずつ移す（これまでと同じ順）。移せないものがあったらそこで止め、回数にも上限を設けて
+       ループが終わらなくならないようにする。ロックされたオブジェクト・サブレイヤーは解除して移し、元に戻す */
+    function workerMoveLayerContents(sourceLayer, targetLayer) {
+        var moveCount;
+        var itemCount = sourceLayer.pageItems.length;
+        for (moveCount = 0; moveCount < itemCount && sourceLayer.pageItems.length > 0; moveCount++) {
+            /* Stashed items are locked and cannot move: unlock, move, then lock again. Stop at the first item that cannot move */
+            var movingItem = sourceLayer.pageItems[0];
+            var wasLocked = false;
+            var isMoved = false;
+            try { wasLocked = movingItem.locked; movingItem.locked = false; } catch (eUnlock) {}
+            try {
+                movingItem.move(targetLayer, ElementPlacement.PLACEATBEGINNING);
+                isMoved = true;
+            } catch (eMove) {}
+            if (wasLocked) { workerSetAttr(movingItem, "locked", true); }
+            if (!isMoved) { break; }
+        }
+        var subLayerIndex;
+        var subLayerCount = (sourceLayer.layers) ? sourceLayer.layers.length : 0;
+        for (subLayerIndex = subLayerCount - 1; subLayerIndex >= 0; subLayerIndex--) {
+            try {
+                var subLayer = sourceLayer.layers[subLayerIndex];
+                if (workerIsLayerEmpty(subLayer)) {
+                    subLayer.remove();
+                    continue;
+                }
+                /* A locked sublayer is unlocked for the move and locked again; on failure it stays in place */
+                var wasLayerLocked = false;
+                try { wasLayerLocked = subLayer.locked; subLayer.locked = false; } catch (eLayerUnlock) {}
+                try { subLayer.move(targetLayer, ElementPlacement.PLACEATBEGINNING); } catch (eLayerMove) {}
+                if (wasLayerLocked) { workerSetAttr(subLayer, "locked", true); }
+            } catch (eSubLayer) {}
+        }
+    }
+
     /* --- 復元：既存 outlined_text（過去の archive/dup 含む）を退避レイヤーに統合して1枚にまとめる
            Merge existing outlined_text layers (incl. old archive/dup) into the target so only one remains --- */
+    /* 中身（オブジェクトとサブレイヤー）を移しきって空になったレイヤーだけを消す。
+       何か残ったレイヤーは消さない（ユーザーのアートワークを中身ごと消さない） */
     function workerMergeExistingOutlinedLayers(doc, targetLayer) {
         if (!doc || !targetLayer) { return; }
         var mergePattern = /^outlined_text(_archive\d+|_dup\d+)?$/;
@@ -2007,22 +2060,9 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             if (mergeLayer === targetLayer) { continue; }
             if (!mergeLayer.name || !mergePattern.test(mergeLayer.name)) { continue; }
             workerSetLayerUsable(mergeLayer);
-            try {
-                while (mergeLayer.pageItems.length > 0) {
-                    /* 退避済みアイテムはロックされていて動かせないので、解除して移動し元に戻す */
-                    var movingItem = mergeLayer.pageItems[0];
-                    var wasLocked = false;
-                    try { wasLocked = movingItem.locked; movingItem.locked = false; } catch (eUnlock) {}
-                    movingItem.move(targetLayer, ElementPlacement.PLACEATBEGINNING);
-                    if (wasLocked) { workerSetAttr(movingItem, "locked", true); }
-                }
-            } catch (e1) {}
-            /* 移動しきれなかったレイヤーは中身ごと消さない（統合できなかったアウトラインを守る） */
-            if (mergeLayer.pageItems.length > 0) { continue; }
-            try {
-                while (mergeLayer.layers && mergeLayer.layers.length > 0) { mergeLayer.layers[0].remove(); }
-                mergeLayer.remove();
-            } catch (e2) {}
+            try { workerMoveLayerContents(mergeLayer, targetLayer); } catch (e1) {}
+            if (!workerIsLayerEmpty(mergeLayer)) { continue; }
+            try { mergeLayer.remove(); } catch (e2) {}
         }
     }
 
@@ -2757,11 +2797,11 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
 
     /* --- 復元：1件も復元できなかったときに作成したレイヤーを片付ける / Drop the layers created for a failed restore --- */
     /* 退避レイヤーは既存の outlined_text を再利用していることがあるので、今回新規作成したもの
-       （一時名のまま）だけを削除する。再利用した場合は過去のアウトラインごと消さずロックだけ戻す */
+       （一時名のまま）で、空のものだけを削除する。再利用した場合は過去のアウトラインごと消さずロックだけ戻す */
     function workerDiscardUnusedLayers(outlinedTextLayer, restoredTextLayer) {
         try {
             if (outlinedTextLayer) {
-                if (outlinedTextLayer.name === "__outlined_text_stash__") { outlinedTextLayer.remove(); }
+                if (outlinedTextLayer.name === "__outlined_text_stash__" && workerIsLayerEmpty(outlinedTextLayer)) { outlinedTextLayer.remove(); }
                 else { workerSetAttr(outlinedTextLayer, "locked", true); }
             }
         } catch (eStash) {}
@@ -2876,6 +2916,8 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         workerAlignTextFrameByBounds,
         workerCreateOutlineStashLayer,
         workerCreateRestoredTextLayer,
+        workerIsLayerEmpty,
+        workerMoveLayerContents,
         workerMergeExistingOutlinedLayers,
         workerNormalizeOutlinedLayerNames,
         workerSetActiveLayerStrict,

@@ -10,11 +10,11 @@ Name=ガイドやアートボードのエッジに整列
 Name[en]=Align to guides or artboard edges
 Author=Masahiro Takano (@swwwitch)
 Target-App=Illustrator
-Version=1.6.3
+Version=1.6.4
 Release-Date=2026-08-23
 Tags=alignment,整列
 X-com.swwwitch-Script-Name=AiAlignToArtboardPalette
-X-com.swwwitch-Updated=2026-12-12
+X-com.swwwitch-Updated=2026-12-15
 X-com.swwwitch-README-JA=https://github.com/swwwitch/illustrator-scripts/blob/master/readme-ja/AiAlignToArtboardPalette.md
 X-com.swwwitch-README-EN=https://github.com/swwwitch/illustrator-scripts/blob/master/readme-en/AiAlignToArtboardPalette.md
 X-com.swwwitch-Article-URL=https://note.com/dtp_tranist/n/n42952a7adcb6
@@ -76,10 +76,10 @@ var SCRIPT_META = readScriptMeta();
 /* SCRIPTMETA の写し。helpers/sync-scriptmeta.py が SCRIPTMETA から書く（手で直さない）
    A copy of SCRIPTMETA written by helpers/sync-scriptmeta.py; do not edit by hand */
 var SCRIPT_META_COPY = {
-    "Version": "1.6.3",
+    "Version": "1.6.4",
     "Name": "ガイドやアートボードのエッジに整列",
     "X-com.swwwitch-Script-Name": "AiAlignToArtboardPalette",
-    "X-com.swwwitch-Updated": "2026-12-12",
+    "X-com.swwwitch-Updated": "2026-12-15",
     "X-com.swwwitch-README-JA": "https://github.com/swwwitch/illustrator-scripts/blob/master/readme-ja/AiAlignToArtboardPalette.md",
     "X-com.swwwitch-README-EN": "https://github.com/swwwitch/illustrator-scripts/blob/master/readme-en/AiAlignToArtboardPalette.md",
     "X-com.swwwitch-Article-URL": "https://note.com/dtp_tranist/n/n42952a7adcb6",
@@ -2167,8 +2167,8 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
                     en: "Match the justification of a lone single-line text object to the horizontal alignment"
                 },
                 opticalAdjust: {
-                    ja: "中央揃えのポイント文字で、行末の「、」などの空きで寄って見える行を、行頭のカーニングで戻す（OFFなら行頭のカーニングを0に）",
-                    en: "Kern the start of each line of centered point type so lines that look off because of punctuation such as 、 are pulled back (off resets the line-start kerning to 0)"
+                    ja: "中央揃えのポイント文字で、行末の「、」などの空きで寄って見える行を、行頭のカーニングで戻す（OFFなら、このスクリプトが入れた行頭のカーニングだけを戻す）",
+                    en: "Kern the start of each line of centered point type so lines that look off because of punctuation such as 、 are pulled back (off takes back only the line-start kerning this script added)"
                 }
             },
             radio: {
@@ -2195,7 +2195,6 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
                 movedJustified: { ja: "寄せて、行揃えを{0}に変更しました。", en: "Moved; justification set to {0}." },
                 noDocument:     { ja: "ドキュメントが開かれていません。", en: "No document is open." },
                 noSelection:    { ja: "オブジェクトが選択されていません。", en: "No object is selected." },
-                multipleLayers: { ja: "レイヤーをまたぐ選択は整列できません。", en: "Cannot align a selection spanning layers." },
                 needTwoObjects: { ja: "2つ以上のオブジェクトを選択してください。", en: "Select two or more objects." },
                 /* 状況表示は STATUS_WIDTH で切り詰められるため、全角20字ほどに収める
                    （切れても helpTip で全文を読める）
@@ -4829,22 +4828,16 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         }
 
         function btAlignItems(doc, selectedItems, workerOptions) {
-            var needsGroup, didGroup, previousPreferences, justification, opticalKernings, failure;
+            var isMultiple, previousPreferences, justification, opticalKernings, failure;
             /* 寄せ先はこの組だけの判定で決まるので、呼び出し元の workerOptions は書き換えない */
             workerOptions = btCopyOptions(workerOptions);
-            needsGroup = selectedItems.length > 1;
-            if (needsGroup && btSpansMultipleLayers(selectedItems)) { return "MULTILAYER"; }
+            isMultiple = selectedItems.length > 1;
             btActivateArtboardForSelection(doc, selectedItems);
             /* すでにマージンの位置に寄っているなら、次はその外のアートボードのエッジへ寄せる（方向ボタンと同じ二段階）*/
             workerOptions.marginPt = btResolveStepMargin(doc, selectedItems, workerOptions);
             previousPreferences = btReadPreferences();
             justification = { previous: null, changed: null };
             opticalKernings = [];
-            /* 実際にグループ化できたかを控える。needsGroup で解除すると、グループ化の前で例外が出たときに
-               選択していた既存のグループを解除してしまう
-               Track whether the group actually happened; keying the ungroup off needsGroup would
-               dissolve the user's own groups when something throws before the group runs */
-            didGroup = false;
             /* 整列できなかった理由。finally で後始末をしてから返す / Why the align failed; returned after the teardown */
             failure = null;
             try {
@@ -4857,14 +4850,14 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
                 if (workerOptions.opticalAdjust === true) {
                     opticalKernings = btApplyOpticalKerning(selectedItems, workerOptions.opticalStrength);
                 } else {
-                    /* OFF のときは、前に入れた調整を消す（各行の1文字目のカーニングを0に）*/
+                    /* Off: take back only the line-start kerning this script added (kerning set by hand stays) */
                     opticalKernings = btResetLineStartKerning(selectedItems);
                 }
-                if (needsGroup) {
-                    app.executeMenuCommand("group");
-                    didGroup = true;
-                }
-                if (!btRunAlignCommands(doc, workerOptions)) {
+                if (isMultiple) {
+                    /* A multiple selection is not grouped: measure the union bounds and translate every item
+                       by the same delta, so stacking order, layers and clipping groups stay as they were */
+                    if (!btAlignItemsAsUnit(doc, selectedItems, workerOptions)) { failure = "NOBOUNDS"; }
+                } else if (!btRunAlignCommands(doc, workerOptions)) {
                     failure = "NOTARGET";
                 } else {
                     btNudgeSelection(doc,
@@ -4874,17 +4867,20 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             } catch (alignError) {
                 failure = "ERR:" + alignError;
             } finally {
-                btFinishAlign(selectedItems, didGroup, previousPreferences, justification.previous, failure);
+                btFinishAlign(selectedItems, previousPreferences, justification.previous, failure);
                 /* 整列できなかったときは、入れたカーニングも元に戻す */
                 if (failure !== null) { btRestoreOpticalKerning(opticalKernings); }
             }
             if (failure !== null) { return failure; }
-            try {
-                /* 整列コマンドが「字形の境界に整列」を拾えていないことがあり、シンボルは見た目ではなくインスタンスの境界で寄せるため、
-                   実測して目標位置との差を打ち消す（合っていれば差は0で何も動かない）*/
-                btApplyMeasuredCorrection(doc, workerOptions);
-            } catch (correctionError) {
-                return "ERR:" + correctionError;
+            /* The multiple selection was already moved by its measured bounds, so it needs no correction */
+            if (!isMultiple) {
+                try {
+                    /* 整列コマンドが「字形の境界に整列」を拾えていないことがあり、シンボルは見た目ではなくインスタンスの境界で寄せるため、
+                       実測して目標位置との差を打ち消す（合っていれば差は0で何も動かない）*/
+                    btApplyMeasuredCorrection(doc, workerOptions);
+                } catch (correctionError) {
+                    return "ERR:" + correctionError;
+                }
             }
             if (justification.changed !== null) { return "OK:" + justification.changed; }
             return "OK";
@@ -4903,8 +4899,24 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             return { previous: previousJustification, changed: workerOptions.justification };
         }
 
-        function btFinishAlign(selectedItems, didGroup, previousPreferences, previousJustification, failure) {
-            if (didGroup) { app.executeMenuCommand("ungroup"); }
+        /* 選択全体を囲む境界を測り、アートボード（＋マージン・中央のずれ）との差だけ、どれも同じだけ動かす。測れなければ false
+           Measure the union bounds and translate every item by the same delta to the artboard target; false when nothing can be measured */
+        function btAlignItemsAsUnit(doc, targetItems, workerOptions) {
+            var bounds, artboardRect, deltaX, deltaY;
+            if (doc.artboards.length === 0) { return false; }
+            /* Same measuring as btApplyMeasuredCorrection: preview bounds, glyph bounds, clipping groups by their mask path */
+            bounds = btUnionBounds(targetItems, workerOptions.previewBounds === true, workerOptions.glyphBounds === true);
+            if (bounds === null) { return false; }
+            artboardRect = doc.artboards[doc.artboards.getActiveArtboardIndex()].artboardRect;
+            deltaX = btAlignDelta(bounds, artboardRect, workerOptions.modeX, workerOptions.marginPt, workerOptions.centerOffsetX, 0, 2, 1);
+            deltaY = btAlignDelta(bounds, artboardRect, workerOptions.modeY, workerOptions.marginPt, workerOptions.centerOffsetY, 1, 3, -1);
+            if (Math.abs(deltaX) < 0.001) { deltaX = 0; }
+            if (Math.abs(deltaY) < 0.001) { deltaY = 0; }
+            btTranslateItems(targetItems, deltaX, deltaY);
+            return true;
+        }
+
+        function btFinishAlign(selectedItems, previousPreferences, previousJustification, failure) {
             /* 整列が環境設定を使い終えてから戻す（先に戻すと反映前の値で整列されることがある）*/
             app.redraw();
             btWritePreferences(previousPreferences.previewBounds, previousPreferences.pointText, previousPreferences.areaText);
@@ -4933,13 +4945,9 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         }
 
         function btMoveItems(doc, selectedItems, workerOptions) {
-            var needsGroup, didGroup, justification, failure, bounds, artboardRect, deltaX, deltaY, side, delta, i;
-            needsGroup = selectedItems.length > 1;
-            if (needsGroup && btSpansMultipleLayers(selectedItems)) { return "MULTILAYER"; }
+            var justification, failure, bounds, artboardRect, deltaX, deltaY, side, delta, i;
             btActivateArtboardForSelection(doc, selectedItems);
             justification = { previous: null, changed: null };
-            /* 実際にグループ化できたかを控える（例外で抜けたときに、選択していた既存のグループを解除しないため）*/
-            didGroup = false;
             failure = null;
             try {
                 /* 行揃えを先に変える。ポイント文字は行揃えを変えると文字が動くので、
@@ -4966,16 +4974,12 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
                         delta = btEdgeDelta(doc, artboardRect, bounds, side, workerOptions);
                         if (side === "left" || side === "right") { deltaX += delta; } else { deltaY += delta; }
                     }
-                    if (needsGroup) {
-                        app.executeMenuCommand("group");
-                        didGroup = true;
-                    }
-                    btNudgeSelection(doc, deltaX, deltaY);
+                    /* No temporary group: every item moves by the same delta (stacking order and layers stay) */
+                    btTranslateItems(selectedItems, deltaX, deltaY);
                 }
             } catch (moveError) {
                 failure = "ERR:" + moveError;
             } finally {
-                if (didGroup) { app.executeMenuCommand("ungroup"); }
                 /* 動かせなかったときは、先に変えた行揃えも元に戻す */
                 if (failure !== null) { btRestoreJustification(selectedItems, justification.previous); }
             }
@@ -5635,6 +5639,8 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             bounds = null;
             try {
                 duplicated = textFrame.duplicate();
+                /* A locked text frame inside a group yields a locked copy that can be neither outlined nor removed */
+                try { duplicated.locked = false; } catch (unlockError) {}
                 outlined = duplicated.createOutline();
                 bounds = usePreviewBounds ? outlined.visibleBounds : outlined.geometricBounds;
             } catch (outlineError) {
@@ -5789,10 +5795,12 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             for (i = 0; i < targetItem.pageItems.length; i++) { btCollectTextFrames(targetItem.pageItems[i], textFrames); }
         }
 
+        /* 測るために作った一時オブジェクトを消す。ロックを引き継いでいると消せないので、先に外す
+           Remove a temporary item made for measuring; unlock it first, since a copy can inherit a lock */
         function btSafeRemove(targetItem) {
-            try {
-                if (targetItem) { targetItem.remove(); }
-            } catch (removeError) {}
+            if (!targetItem) { return; }
+            try { targetItem.locked = false; } catch (unlockError) {}
+            try { targetItem.remove(); } catch (removeError) {}
         }
 
         function btGetSelectionKind() {
@@ -5832,6 +5840,16 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             }
         }
 
+        /* 渡したオブジェクトをどれも同じだけ動かす（選択ではなく、測ったオブジェクトそのものを動かす）
+           Translate each given item by the same delta */
+        function btTranslateItems(targetItems, deltaX, deltaY) {
+            var i;
+            if (deltaX === 0 && deltaY === 0) { return; }
+            for (i = 0; i < targetItems.length; i++) {
+                targetItems[i].translate(deltaX, deltaY);
+            }
+        }
+
         function btReadPreferences() {
             return {
                 previewBounds: app.preferences.getBooleanPreference("includeStrokeInBounds") === true,
@@ -5861,26 +5879,6 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             app.executeMenuCommand("deselectall");
             for (i = 0; i < targetFrames.length; i++) { targetFrames[i].selected = true; }
             return doc.selection;
-        }
-
-        function btGetLayerKey(targetLayer) {
-            var keyParts, layerNode;
-            keyParts = [];
-            layerNode = targetLayer;
-            while (layerNode && layerNode.typename === "Layer") {
-                keyParts.push(layerNode.zOrderPosition + ":" + layerNode.name);
-                layerNode = layerNode.parent;
-            }
-            return keyParts.join("/");
-        }
-
-        function btSpansMultipleLayers(selectedItems) {
-            var firstKey, i;
-            firstKey = btGetLayerKey(selectedItems[0].layer);
-            for (i = 1; i < selectedItems.length; i++) {
-                if (btGetLayerKey(selectedItems[i].layer) !== firstKey) { return true; }
-            }
-            return false;
         }
 
         function btGetOverlapArea(boundsA, boundsB) {
@@ -5956,98 +5954,201 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             return previousJustification;
         }
 
+        /* 行頭のカーニングは、このスクリプトが入れたぶんだけを扱う。手で入れた値は残し、その上に足す。
+           入れた値と、その前の値（手で入れた値）は、テキストオブジェクトのタグに控える（ドキュメントに保存される）。
+           タグの値は「行頭の文字番号,前の値,入れた値」を ; でつなぐ（前の値が空なら手動の値は無かった）。
+           いまの値が控えの「入れた値」と同じときだけ、このスクリプトが入れたものとみなす（手で直していれば触らない）
+           Line-start kerning: only what this script added is touched; a value set by hand is kept and added to.
+           What the script wrote and the value before it are kept in a tag on the text frame, saved with the document */
+        /* 見た目の調整：中央揃えのポイント文字の行ごとに字面の中心を測り、行頭のカーニングで寄せる。
+           行頭に k（1/1000 em）を入れると行幅が k 伸び、字面は k/2 右へ動くので k = 2d / サイズ x 1000。
+           _templates/OpticalCenterKerning.jsx のワーカー版。改行は fromCharCode で書く（body の逆スラッシュは二重になる）*/
         function btApplyOpticalKerning(selectedItems, strength) {
+            return btAdjustLineStartKerning(selectedItems, strength, true);
+        }
+
+        /* OFF のとき：このスクリプトが入れた行頭のカーニングだけを、入れる前の値に戻す / Off: take back only what this script added */
+        function btResetLineStartKerning(selectedItems) {
+            return btAdjustLineStartKerning(selectedItems, 0, false);
+        }
+
+        function btAdjustLineStartKerning(selectedItems, strength, usesOptical) {
             var textFrames, applied, i;
-            /* 見た目の調整：中央揃えのポイント文字の行ごとに字面の中心を測り、行頭のカーニングで寄せる。
-               行頭に k（1/1000 em）を入れると行幅が k 伸び、字面は k/2 右へ動くので k = 2d / サイズ x 1000。
-               _templates/OpticalCenterKerning.jsx のワーカー版。改行は fromCharCode で書く（body の逆スラッシュは二重になる）*/
             textFrames = [];
             for (i = 0; i < selectedItems.length; i++) { btCollectTextFrames(selectedItems[i], textFrames); }
             applied = [];
             for (i = 0; i < textFrames.length; i++) {
                 try {
-                    btApplyOpticalKerningToFrame(textFrames[i], strength, applied);
-                } catch (opticalError) {}
+                    btAdjustFrameLineStartKerning(textFrames[i], strength, usesOptical, applied);
+                } catch (kerningError) {}
             }
             return applied;
         }
 
-        function btApplyOpticalKerningToFrame(textFrame, strength, applied) {
-            var characters, centerX, lineTexts, kernings, lineStart, lineEnd, ink, fontSize, kerning, previousKerning, i;
+        function btAdjustFrameLineStartKerning(textFrame, strength, usesOptical, applied) {
+            var characters, centerX, lineTexts, tagBefore, tagAfter, ownedEntries, ownedEntry, newEntries, lineChanges,
+                lineStart, lineEnd, currentKerning, baseKerning, baseValue, targetKerning, ink, fontSize, i;
             if (textFrame.kind !== TextType.POINTTEXT || textFrame.locked || textFrame.hidden) { return; }
             characters = textFrame.characters;
             centerX = textFrame.anchor[0];
             lineTexts = textFrame.contents.split(String.fromCharCode(13));
-            /* 先にすべての行を測ってから書き込む */
-            kernings = [];
+            tagBefore = btReadKerningTag(textFrame);
+            ownedEntries = btParseKerningEntries(tagBefore);
+            newEntries = [];
+            lineChanges = [];
+            /* Measure every line before writing anything */
             lineStart = 0;
             for (i = 0; i < lineTexts.length; i++) {
                 lineEnd = lineStart + lineTexts[i].length;
-                if (lineEnd > lineStart && characters[lineStart].paragraphAttributes.justification === Justification.CENTER) {
-                    ink = btMeasureLineInk(textFrame, lineStart, lineEnd);
-                    if (ink !== null) {
-                        fontSize = characters[lineStart].characterAttributes.size;
-                        kerning = Math.round(2 * (centerX - (ink[0] + ink[1]) / 2) / fontSize * 1000 * strength / 100);
-                        kernings.push({ index: lineStart, kerning: kerning });
+                if (lineEnd > lineStart) {
+                    currentKerning = btReadKerning(characters[lineStart]);
+                    ownedEntry = btFindOwnedKerning(ownedEntries, lineStart, currentKerning);
+                    /* The user's own value: the value before the script's, or the current value when the script did not set it */
+                    baseKerning = (ownedEntry !== null) ? ownedEntry.previous : currentKerning;
+                    baseValue = (baseKerning === null) ? 0 : baseKerning;
+                    targetKerning = baseValue;
+                    if (usesOptical && characters[lineStart].paragraphAttributes.justification === Justification.CENTER) {
+                        ink = null;
+                        try { ink = btMeasureLineInk(textFrame, lineStart, lineEnd, baseValue); } catch (measureError) {}
+                        if (ink !== null) {
+                            fontSize = characters[lineStart].characterAttributes.size;
+                            targetKerning = baseValue + Math.round(2 * (centerX - (ink[0] + ink[1]) / 2) / fontSize * 1000 * strength / 100);
+                        }
+                    }
+                    if (targetKerning !== baseValue) {
+                        newEntries.push({ index: lineStart, previous: baseKerning, kerning: targetKerning });
+                    }
+                    /* Write only where the value changes */
+                    if (!btSameKerning(currentKerning, targetKerning)) {
+                        lineChanges.push({ index: lineStart, previous: currentKerning, kerning: targetKerning });
                     }
                 }
                 lineStart = lineEnd + 1;
             }
-            for (i = 0; i < kernings.length; i++) {
-                /* 手動の値が無い位置で読むと例外になる */
-                previousKerning = 0;
-                try { previousKerning = characters[kernings[i].index].kerning; } catch (readError) {}
-                characters[kernings[i].index].kerning = kernings[i].kerning;
-                applied.push({ textFrame: textFrame, index: kernings[i].index, previous: previousKerning });
+            tagAfter = btFormatKerningEntries(newEntries);
+            /* Write the record first; if it cannot be written, leave the kerning as it is (no unrecorded values) */
+            if (tagAfter !== tagBefore) {
+                btWriteKerningTag(textFrame, tagAfter);
+                applied.push({ textFrame: textFrame, isTag: true, tagBefore: tagBefore });
+            }
+            for (i = 0; i < lineChanges.length; i++) {
+                characters[lineChanges[i].index].kerning = lineChanges[i].kerning;
+                applied.push({ textFrame: textFrame, isTag: false, index: lineChanges[i].index, previous: lineChanges[i].previous });
             }
         }
 
-        function btMeasureLineInk(textFrame, lineStart, lineEnd) {
-            var dup, outline, bounds, hasGlyphs, i;
-            dup = textFrame.duplicate();
-            /* 対象行以外の文字を右から消し、補正前の状態で測る（createOutline は複製を消費する）*/
-            for (i = dup.characters.length - 1; i >= lineEnd; i--) { dup.characters[i].remove(); }
-            for (i = lineStart - 1; i >= 0; i--) { dup.characters[i].remove(); }
-            try { dup.characters[0].kerning = 0; } catch (kerningError) {}
-            outline = dup.createOutline();
-            bounds = outline.geometricBounds;
-            hasGlyphs = outline.pageItems.length > 0;
-            outline.remove();
-            return hasGlyphs ? [bounds[0], bounds[2]] : null;
+        /* 手動の値が無い位置（自動・オプティカル）で読むと例外になる。そのときは null / null where no manual kerning is set */
+        function btReadKerning(character) {
+            try { return character.kerning; } catch (readError) { return null; }
         }
 
-        function btResetLineStartKerning(selectedItems) {
-            var textFrames, applied, characters, lineTexts, lineStart, previousKerning, i, j;
-            textFrames = [];
-            for (i = 0; i < selectedItems.length; i++) { btCollectTextFrames(selectedItems[i], textFrames); }
-            applied = [];
-            for (i = 0; i < textFrames.length; i++) {
-                if (textFrames[i].kind !== TextType.POINTTEXT || textFrames[i].locked || textFrames[i].hidden) { continue; }
-                characters = textFrames[i].characters;
-                lineTexts = textFrames[i].contents.split(String.fromCharCode(13));
-                lineStart = 0;
-                for (j = 0; j < lineTexts.length; j++) {
-                    if (lineTexts[j].length > 0) {
-                        /* 手動の値が無い位置は読むと例外になる。もともと0なので触らない */
-                        previousKerning = null;
-                        try { previousKerning = characters[lineStart].kerning; } catch (readError) {}
-                        if (previousKerning !== null && previousKerning !== 0) {
-                            try {
-                                characters[lineStart].kerning = 0;
-                                applied.push({ textFrame: textFrames[i], index: lineStart, previous: previousKerning });
-                            } catch (writeError) {}
-                        }
-                    }
-                    lineStart += lineTexts[j].length + 1;
-                }
+        function btSameKerning(currentKerning, targetKerning) {
+            return Math.abs(((currentKerning === null) ? 0 : currentKerning) - targetKerning) < 0.5;
+        }
+
+        function btFindOwnedKerning(ownedEntries, index, currentKerning) {
+            var i;
+            if (currentKerning === null) { return null; }
+            for (i = 0; i < ownedEntries.length; i++) {
+                if (ownedEntries[i].index === index && Math.abs(ownedEntries[i].kerning - currentKerning) < 0.5) { return ownedEntries[i]; }
             }
-            return applied;
+            return null;
+        }
+
+        function btParseKerningEntries(tagValue) {
+            var entries, records, fields, index, previous, kerning, i;
+            entries = [];
+            if (!tagValue) { return entries; }
+            records = tagValue.split(";");
+            for (i = 0; i < records.length; i++) {
+                fields = records[i].split(",");
+                if (fields.length !== 3) { continue; }
+                index = Number(fields[0]);
+                kerning = Number(fields[2]);
+                previous = (fields[1] === "") ? null : Number(fields[1]);
+                if (isNaN(index) || isNaN(kerning) || (previous !== null && isNaN(previous))) { continue; }
+                entries.push({ index: index, previous: previous, kerning: kerning });
+            }
+            return entries;
+        }
+
+        function btFormatKerningEntries(entries) {
+            var records, i;
+            if (entries.length === 0) { return null; }
+            records = [];
+            for (i = 0; i < entries.length; i++) {
+                records.push(entries[i].index + "," + ((entries[i].previous === null) ? "" : entries[i].previous) + "," + entries[i].kerning);
+            }
+            return records.join(";");
+        }
+
+        function btFindKerningTag(textFrame) {
+            var i;
+            for (i = 0; i < textFrame.tags.length; i++) {
+                if (textFrame.tags[i].name === "AiAlignToArtboardKerning") { return textFrame.tags[i]; }
+            }
+            return null;
+        }
+
+        function btReadKerningTag(textFrame) {
+            var kerningTag;
+            try {
+                kerningTag = btFindKerningTag(textFrame);
+            } catch (tagError) {
+                return null;
+            }
+            return (kerningTag === null) ? null : String(kerningTag.value);
+        }
+
+        function btWriteKerningTag(textFrame, tagValue) {
+            var kerningTag;
+            kerningTag = btFindKerningTag(textFrame);
+            if (tagValue === null) {
+                if (kerningTag !== null) { kerningTag.remove(); }
+                return;
+            }
+            if (kerningTag === null) {
+                kerningTag = textFrame.tags.add();
+                kerningTag.name = "AiAlignToArtboardKerning";
+            }
+            kerningTag.value = tagValue;
+        }
+
+        /* 1行だけの複製をアウトライン化して字面の左右を測る。複製とアウトラインは例外が出ても必ず消す
+           Measure one line's ink by outlining a copy; the copy and the outline are always removed */
+        function btMeasureLineInk(textFrame, lineStart, lineEnd, baseKerning) {
+            var dup, outline, bounds, i;
+            dup = null;
+            outline = null;
+            bounds = null;
+            /* The measuring copy and its outline are always removed in finally, exceptions included */
+            try {
+                dup = textFrame.duplicate();
+                /* Remove the other lines from the right and measure with the user's own kerning only (createOutline consumes the copy) */
+                for (i = dup.characters.length - 1; i >= lineEnd; i--) { dup.characters[i].remove(); }
+                for (i = lineStart - 1; i >= 0; i--) { dup.characters[i].remove(); }
+                try { dup.characters[0].kerning = baseKerning; } catch (kerningError) {}
+                outline = dup.createOutline();
+                /* A line of spaces outlines to an empty group whose bounds throw */
+                if (outline.pageItems.length > 0) { bounds = outline.geometricBounds; }
+            } finally {
+                btSafeRemove(outline);
+                btSafeRemove(dup);
+            }
+            return (bounds === null) ? null : [bounds[0], bounds[2]];
         }
 
         function btRestoreOpticalKerning(applied) {
-            var i;
+            var entry, i;
             for (i = applied.length - 1; i >= 0; i--) {
-                try { applied[i].textFrame.characters[applied[i].index].kerning = applied[i].previous; } catch (restoreError) {}
+                entry = applied[i];
+                try {
+                    if (entry.isTag === true) {
+                        btWriteKerningTag(entry.textFrame, entry.tagBefore);
+                    } else {
+                        entry.textFrame.characters[entry.index].kerning = (entry.previous === null) ? 0 : entry.previous;
+                    }
+                } catch (restoreError) {}
             }
         }
 
@@ -6066,12 +6167,13 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             btResetSymbolBoundsCache, btGetSymbolBounds, btMeasureSymbolBounds, btCollectionToArray, btCollectNewEntries, btCollectBrokenItems, btCollectLayerItems,
             btRemoveBrokenItems, btOutlineTextFramesIn, btCollectTextFrames,
             btGetPaletteState, btGetSelectionKind, btJustificationByName,
-            btNudgeSelection, btReadPreferences, btGetPreferenceFlags, btWritePreferences, btPromoteTextRange,
-            btGetLayerKey, btSpansMultipleLayers,
+            btNudgeSelection, btTranslateItems, btAlignItemsAsUnit, btReadPreferences, btGetPreferenceFlags, btWritePreferences, btPromoteTextRange,
             btGetOverlapArea,
             btFindOverlappingArtboardIndex, btFindNearestArtboardIndex, btActivateArtboardForSelection,
             btIsSingleLineTextFrame, btSetJustification,
-            btApplyOpticalKerning, btApplyOpticalKerningToFrame, btMeasureLineInk, btResetLineStartKerning, btRestoreOpticalKerning
+            btApplyOpticalKerning, btResetLineStartKerning, btAdjustLineStartKerning, btAdjustFrameLineStartKerning,
+            btReadKerning, btSameKerning, btFindOwnedKerning, btParseKerningEntries, btFormatKerningEntries,
+            btFindKerningTag, btReadKerningTag, btWriteKerningTag, btMeasureLineInk, btRestoreOpticalKerning
         ];
 
         // =========================================
@@ -6091,7 +6193,6 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             NOBOUNDS:   "noBounds",
             NODOC:      "noDocument",
             NOSEL:      "noSelection",
-            MULTILAYER: "multipleLayers",
             NOTARGET:   "alignTarget",
             NEEDTWO:    "needTwoObjects"
         };

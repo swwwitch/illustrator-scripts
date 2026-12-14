@@ -128,6 +128,7 @@ The template-layer attribute cannot be set through the API, so a temporary actio
 
 ## Update history
 
+- v2.3.4 (2026-12-15) Fixed restore deleting sublayers with their contents when it merged existing `outlined_text` layers into one (sublayers are now moved too, and only layers left empty are removed)
 - v2.3.3 (2026-12-15) The cleanup on close (unloading the temporary action) is now sent without waiting for a reply; closing could hang or crash Illustrator
 - v2.3.2 (2026-12-02) The version, the README and other links, and the name used for saved settings now keep working even when the SCRIPTMETA block at the top is removed for redistribution (shared part updated)
 - v2.3.0 (2026-11-24) Formats that vary by character or paragraph (font, size, leading, tracking, scale, fill color, baseline shift, tsume, alignment) are saved and restored. Type on a path keeps its path as a guide and is put back on it on restore. Missing fonts are named in the status line (including fonts kept as missing fonts)

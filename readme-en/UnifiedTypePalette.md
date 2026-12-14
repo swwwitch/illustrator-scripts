@@ -203,6 +203,8 @@ Scanning is expensive, so it runs only when you switch to this tab, when you cha
 | Reset | Restore 12 pt / scale 100% / tsume 0 / tracking 0 / Metrics / Roman baseline / left align / leading 115% / embox top / tight mojikumi / weak kinsoku v2, and set aki (before/after) back to auto |
 | Reload | Re-read the current values of the selected text into the UI |
 
+When you step the size, scale or leading with the steppers or arrow keys and the selection changed after the fields were read, nothing is applied: the values are reloaded and the middle of the footer shows "Selection changed; reloaded".
+
 ## The unit of application differs per item
 
 This is easy to overlook: how far a setting reaches depends on the item.
@@ -235,6 +237,7 @@ The two lists on each tab (Font only / Details) are stacked at the same position
 
 ### Update History
 
+- v1.5.6 (2026-12-15) Fixed stepping the size, scale or leading right after selecting other text sometimes applying a value computed from the previously selected text (nothing is applied; the values are reloaded and the footer says so)
 - v1.5.5 (2026-12-15) Fixed left justification sometimes shrinking the text to half its size when the temporary enlargement step failed
 - v1.5.4 (2026-12-09) The stepper buttons are no longer redrawn before the dialog appears, which could slow down opening it (shared part updated)
 - v1.5.3 (2026-12-02) The version, the README and other links, and the name used for saved settings now keep working even when the SCRIPTMETA block at the top is removed for redistribution (shared part updated)

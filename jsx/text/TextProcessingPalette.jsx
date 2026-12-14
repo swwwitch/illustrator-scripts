@@ -10,7 +10,7 @@ Name=テキスト処理
 Name[en]=Text Processing
 Author=Masahiro Takano (@swwwitch)
 Target-App=Illustrator
-Version=1.11.6
+Version=1.11.7
 Release-Date=2026-03-18
 Tags=text,テキスト
 X-com.swwwitch-Script-Name=TextProcessingPalette
@@ -74,7 +74,7 @@ var SCRIPT_META = readScriptMeta();
 /* SCRIPTMETA の写し。helpers/sync-scriptmeta.py が SCRIPTMETA から書く（手で直さない）
    A copy of SCRIPTMETA written by helpers/sync-scriptmeta.py; do not edit by hand */
 var SCRIPT_META_COPY = {
-    "Version": "1.11.6",
+    "Version": "1.11.7",
     "Name": "テキスト処理",
     "X-com.swwwitch-Script-Name": "TextProcessingPalette",
     "X-com.swwwitch-Updated": "2026-12-15",
@@ -1908,6 +1908,10 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
                 en: "An error occurred while processing."
             },
             noDocument: { ja: "ドキュメントが開かれていません。", en: "No document is open." },
+            staleLineList: {
+                ja: "テキストの選択または内容が変わっていたため、行のリストを読み込み直しました。テキストは変更していません。",
+                en: "The selected text or its contents had changed, so the line list was reloaded. The text was not changed."
+            },
             noSelection: {
                 ja: "テキストフレーム、またはテキストを含むグループを選択してください。",
                 en: "Please select a text frame or a group containing text."
@@ -2474,12 +2478,32 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             if (validFrames.length === 0) return [];
 
             var targetGroup = (targetLayer || app.activeDocument.activeLayer).groupItems.add();
+            registerPaletteGroup(targetGroup);
             for (var i = 0; i < validFrames.length; i++) {
                 try {
                     validFrames[i].move(targetGroup, ElementPlacement.PLACEATEND);
                 } catch (e) { debugLog("groupTextFrames: move to group", e); }
             }
             return [targetGroup];
+        }
+
+        /* このパレットが作ったグループを控える（閉じるときに解除してよいのは、ここに控えたグループだけ）。
+           控えはメインエンジンの $.global に置き、パレットを閉じるときに空にする
+           Remember a group this palette created; only these may be ungrouped on close.
+           The list lives on $.global in the main engine and is emptied when the palette closes */
+        function registerPaletteGroup(groupItem) {
+            if (!$.global.__TextProcessingPaletteGroups) $.global.__TextProcessingPaletteGroups = [];
+            $.global.__TextProcessingPaletteGroups.push(groupItem);
+        }
+
+        /* このパレットが作ったグループかを返す（DOM の参照は === で比べられる）/ Whether this palette created the group (DOM references compare with ===) */
+        function isPaletteGroup(groupItem) {
+            var paletteGroups = $.global.__TextProcessingPaletteGroups;
+            if (!paletteGroups) return false;
+            for (var i = 0; i < paletteGroups.length; i++) {
+                if (paletteGroups[i] === groupItem) return true;
+            }
+            return false;
         }
 
         /* 分割結果をまとめるかどうかの分岐（Option+クリック時だけグループ化する）*/
@@ -2896,129 +2920,62 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         }
 
         /* Illustrator標準の「箇条書きと番号付きリスト」を解除する関数。
-           contents を入れ直すとリスト書式が外れるが、同時に文字書式・段落書式も初期化されるため、
-           控えてから戻す（文字数・段落数は変わらないので先頭から順に対応づけられる）*/
+           ［テキストに変換］（convert list style to text）で行頭の記号を本文の文字にしてから、足された文字だけを削除する。
+           contents を入れ直さないので、文字書式・段落書式はそのまま残る。本文が変わらなければリストではないので何もしない
+           Clear Illustrator's bullet and numbered lists: turn the markers into text with "convert list style to text",
+           then delete only the characters it added. Contents are never reassigned, so all formatting is kept */
         function clearListFormatting(objects) {
             var frames = getTextFrames(objects);
+            if (!frames.length) return;
+            var doc = app.activeDocument;
             for (var i = 0; i < frames.length; i++) {
-                var snapshot = captureTextStyles(frames[i]);
-                if (snapshot.contents === null) continue;
+                var contentsBefore;
+                try { contentsBefore = frames[i].contents; } catch (e) { continue; }
                 try {
-                    frames[i].contents = snapshot.contents;
-                } catch (e) {
-                    /* 入れ直せなければ書式も戻さない */
-                    debugLog("clearListFormatting: reassign contents", e);
+                    /* the command works on the selection; redraw first so it sees the new one */
+                    doc.selection = null;
+                    frames[i].selected = true;
+                    app.redraw();
+                    app.executeMenuCommand("convert list style to text");
+                } catch (eConvert) {
+                    debugLog("clearListFormatting: convert list style to text", eConvert);
                     continue;
                 }
-                restoreTextStyles(frames[i], snapshot);
+                var contentsAfter;
+                try { contentsAfter = frames[i].contents; } catch (eRead) { continue; }
+                if (contentsAfter === contentsBefore) continue;
+                try {
+                    removeAddedParagraphPrefixes(frames[i], contentsBefore, contentsAfter);
+                } catch (eRemove) { debugLog("clearListFormatting: remove markers", eRemove); }
             }
         }
 
-        /* 控える文字属性の名前。行送りは自動行送りより先に戻す必要があるため、この並び順のまま使う */
-        function getCharStyleProps() {
-            return ["textFont", "size", "horizontalScale", "verticalScale", "baselineShift",
-                "tracking", "leading", "autoLeading", "fillColor"];
-        }
-
-        /* 控える段落属性の名前（タブストップは TabStopInfo の作り直しが必要なため別扱い）*/
-        function getParagraphStyleProps() {
-            return ["justification", "spaceBefore", "spaceAfter", "leftIndent", "rightIndent", "firstLineIndent"];
-        }
-
-        /* テキストと、文字ごと・段落ごとの書式を控える */
-        function captureTextStyles(frame) {
-            var snapshot = { contents: null, chars: [], paras: [] };
-            try { snapshot.contents = frame.contents; } catch (e) { return snapshot; }
-
-            var charProps = getCharStyleProps();
-            try {
-                var characters = frame.textRange.characters;
-                for (var i = 0; i < characters.length; i++) {
-                    snapshot.chars.push(snapshotAttributes(characters[i].characterAttributes, charProps));
+        /* ［テキストに変換］が各段落の先頭に足した文字（記号＋タブなど）だけを、文字単位で削除する。
+           段落の数が変わった・先頭以外も変わったときは何も消さない（本文の記号の除去に任せる）
+           Delete only the characters "convert list style to text" added at the start of each paragraph.
+           When the paragraph count changed or anything else changed, delete nothing */
+        function removeAddedParagraphPrefixes(frame, contentsBefore, contentsAfter) {
+            var parasBefore = String(contentsBefore).split("\r");
+            var parasAfter = String(contentsAfter).split("\r");
+            if (parasBefore.length !== parasAfter.length) return;
+            var removals = [];
+            var paraStart = 0;
+            for (var p = 0; p < parasAfter.length; p++) {
+                var addedLength = parasAfter[p].length - parasBefore[p].length;
+                if (addedLength > 0 && parasAfter[p].substring(addedLength) === parasBefore[p]) {
+                    removals.push({ start: paraStart, count: addedLength });
+                } else if (parasAfter[p] !== parasBefore[p]) {
+                    return;
                 }
-            } catch (eChar) { debugLog("captureTextStyles: characters", eChar); }
-
-            var paraProps = getParagraphStyleProps();
-            try {
-                var paragraphs = frame.paragraphs;
-                for (var p = 0; p < paragraphs.length; p++) {
-                    var paraAttrs = paragraphs[p].paragraphAttributes;
-                    var paraSnapshot = snapshotAttributes(paraAttrs, paraProps);
-                    paraSnapshot.tabStops = snapshotTabStops(paraAttrs);
-                    snapshot.paras.push(paraSnapshot);
-                }
-            } catch (ePara) { debugLog("captureTextStyles: paragraphs", ePara); }
-
-            return snapshot;
-        }
-
-        /* 控えた書式をフレームへ戻す */
-        function restoreTextStyles(frame, snapshot) {
-            var charProps = getCharStyleProps();
-            try {
-                var characters = frame.textRange.characters;
-                for (var i = 0; i < characters.length && i < snapshot.chars.length; i++) {
-                    restoreAttributes(characters[i].characterAttributes, snapshot.chars[i], charProps);
-                }
-            } catch (eChar) { debugLog("restoreTextStyles: characters", eChar); }
-
-            var paraProps = getParagraphStyleProps();
-            try {
-                var paragraphs = frame.paragraphs;
-                for (var p = 0; p < paragraphs.length && p < snapshot.paras.length; p++) {
-                    var paraAttrs = paragraphs[p].paragraphAttributes;
-                    restoreAttributes(paraAttrs, snapshot.paras[p], paraProps);
-                    restoreTabStops(paraAttrs, snapshot.paras[p].tabStops);
-                }
-            } catch (ePara) { debugLog("restoreTextStyles: paragraphs", ePara); }
-        }
-
-        /* 指定した名前の属性値を控える（読めなかった属性は控えない）*/
-        function snapshotAttributes(attrs, propertyNames) {
-            var snapshot = {};
-            for (var i = 0; i < propertyNames.length; i++) {
-                try { snapshot[propertyNames[i]] = attrs[propertyNames[i]]; } catch (e) { }
+                paraStart += parasAfter[p].length + 1;
             }
-            return snapshot;
-        }
-
-        /* 控えた属性値を戻す（1つ失敗しても残りは戻す）*/
-        function restoreAttributes(attrs, snapshot, propertyNames) {
-            if (!snapshot) return;
-            for (var i = 0; i < propertyNames.length; i++) {
-                var propertyName = propertyNames[i];
-                if (snapshot[propertyName] == null) continue;
-                safeSet(attrs, propertyName, snapshot[propertyName]);
-            }
-        }
-
-        /* 段落のタブストップを位置と揃えだけの配列として控える（取得できなければ null）*/
-        function snapshotTabStops(paraAttrs) {
-            var stops = [];
-            try {
-                var tabStops = paraAttrs.tabStops;
-                for (var i = 0; i < tabStops.length; i++) {
-                    stops.push({ position: tabStops[i].position, alignment: tabStops[i].alignment });
+            /* remove from the end so earlier indexes stay valid */
+            var frameCharacters = frame.characters;
+            for (var r = removals.length - 1; r >= 0; r--) {
+                for (var c = removals[r].start + removals[r].count - 1; c >= removals[r].start; c--) {
+                    frameCharacters[c].remove();
                 }
-            } catch (e) {
-                return null;
             }
-            return stops;
-        }
-
-        /* 控えたタブストップを TabStopInfo として作り直して戻す */
-        function restoreTabStops(paraAttrs, stops) {
-            if (!stops) return;
-            try {
-                var tabs = [];
-                for (var i = 0; i < stops.length; i++) {
-                    var tab = new TabStopInfo();
-                    tab.alignment = stops[i].alignment;
-                    tab.position = stops[i].position;
-                    tabs.push(tab);
-                }
-                paraAttrs.tabStops = tabs;
-            } catch (e) { debugLog("restoreTabStops", e); }
         }
 
         /* テキストフレームの順序を反転する関数 */
@@ -4443,7 +4400,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
          *
          * 上で定義済みの処理関数群を toString() で連結して本文に同梱し、
          * 末尾の __dispatch をメインエンジンで実行する。結果は
-         * "OK:<state>" / "LINES:<encoded>" / "ERR:<msg>" の文字列で返す。
+         * "OK:<state>" / "LINES:<encoded>" / "STALE:<state>" / "ERR:<msg>" の文字列で返す。
          * ========================================= */
 
         /* メインエンジンへ送る処理関数（上で定義済みのものを再利用）*/
@@ -4456,15 +4413,13 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             transformContentsKeepingFormat, rewriteFrameKeepingFormat, matchSubsequence, removeUnkeptCharacters, insertAddedText, replaceDifferingPart,
             hasMultipleLines, hasSpacesOrTabs, computeSelectionState, encodeSelectionState,
             mutateMatchingChars, removeForcedLineBreaks, removeItems, sortedCopy, sortByPosition, sortByY, sortByX,
-            groupByLineY, getUnionBounds, groupTextFrames, applySplitGrouping,
+            groupByLineY, getUnionBounds, groupTextFrames, registerPaletteGroup, isPaletteGroup, applySplitGrouping,
             removeLineBreaks, removeAllBreaks, joinBreaksToOneLine, flattenToOneLine, removeEmptyLines, removeTabs, tabsToSpaces,
             trimSpaces, collapseSpaces, removeLinePrefix, toHalfWidthAlnumText, toFullWidthKanaText,
             toHiraganaText, toKatakanaText, toHalfWidthKanaText,
             toHalfWidthDigitText, toFullWidthDigitText, toSingleDigitFullWidthText, toKanjiNumeralText, toArabicNumeralText, toKanjiPositionalText, getTextConverter,
             fullToHalfAlnum, halfToFullKana, removeBulletMarkers, removeNumberMarkers,
-            clearListFormatting, getCharStyleProps, getParagraphStyleProps,
-            captureTextStyles, restoreTextStyles, snapshotAttributes, restoreAttributes,
-            snapshotTabStops, restoreTabStops,
+            clearListFormatting, removeAddedParagraphPrefixes,
             reverseOrder, removeDuplicateLines, sortByCharCode, sortByLength, removeCjkLatinSpaces,
             addLineBreakPerChar, addLineBreakAtCount, convertForcedLineBreaks, convertToForcedBreaks,
             addLineBreakAtPunctuation, keepRepeatedChars, splitFramesByParagraph, getParagraphMetrics,
@@ -4482,6 +4437,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             createConcatOutputText,
             toWordCap, toSentenceCase, toTitleCase,
             runStructureAction, runContentAction, runAction,
+            getDocKey, getTextSig, isItemAlive, readLineSource, isLineSourceCurrent,
             runQueryAction, finalizeSelection,
             safeSet, copyAttr, applyResetStyle
         ];
@@ -4644,19 +4600,72 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             return targets;
         }
 
+        /* ドキュメントの識別子（パスか名前）。行のリストを読んだあとのドキュメントの切り替えを見分ける / Document key (path or name), to notice a document switch after the line list was read */
+        function getDocKey(doc) {
+            var docPath = "";
+            try { docPath = doc.fullName.fsName; } catch (e) { docPath = ""; }
+            if (!docPath) { try { docPath = doc.name; } catch (e2) { docPath = ""; } }
+            /* never empty: an empty key means "no list source" */
+            return docPath || "?";
+        }
+
+        /* テキストの目印（文字数とハッシュ）。行のリストを読んだあとに内容が変わったかを見分ける / Text signature (length and hash), to notice a contents change after the line list was read */
+        function getTextSig(text) {
+            var source = String(text || "");
+            var hash = 0;
+            for (var i = 0; i < source.length; i++) {
+                hash = (hash * 31 + source.charCodeAt(i)) % 2147483647;
+            }
+            return source.length + ":" + hash;
+        }
+
+        /* アイテムがまだ生きているか（PageItem に isValid は無いので typename を読む）/ Whether an item is still alive (PageItem has no isValid, so read typename) */
+        function isItemAlive(item) {
+            try { return !!item.typename; } catch (e) { return false; }
+        }
+
+        /* 行のリスト用に、選択中のテキストフレーム（1つのとき）の内容を返す。
+           読んだフレームを $.global に控え、ドキュメントの識別子と内容の目印を添える（"LINES:docKey,textSig,contents"、各項目は URI エンコード）
+           Return the contents of the selected text frame (when exactly one) for the line list.
+           The frame is kept on $.global, and the document key and text signature go with the contents */
+        function readLineSource(doc, targets) {
+            var lineFrame = (targets.length === 1) ? targets[0] : null;
+            $.global.__TextProcessingPaletteLineFrame = lineFrame;
+            if (!lineFrame) return "LINES:";
+            var frameContents = lineFrame.contents;
+            return "LINES:" + encodeURIComponent(getDocKey(doc)) + "," + encodeURIComponent(getTextSig(frameContents)) + "," + encodeURIComponent(frameContents);
+        }
+
+        /* 行のリストを読んだときと同じドキュメント・同じフレーム・同じ内容かを確かめる。
+           リストを読めていなかった（docKey が空）ときは、書き戻す先が無い（フレームが1つでない）ときだけ一致とみなす
+           Check that the document, the frame and its contents are the ones the line list was read from.
+           With no list source (empty docKey), it matches only while there is nothing to write to */
+        function isLineSourceCurrent(doc, targets, params) {
+            if (!params.docKey) return targets.length !== 1;
+            var lineFrame = $.global.__TextProcessingPaletteLineFrame;
+            if (targets.length !== 1 || !lineFrame || !isItemAlive(lineFrame)) return false;
+            if (targets[0] !== lineFrame) return false;
+            if (getDocKey(doc) !== params.docKey) return false;
+            return getTextSig(lineFrame.contents) === params.textSig;
+        }
+
         /* 選択の取得・設定のみで完結するアクション。該当しなければ null を返す */
         function runQueryAction(actionId, params, doc, targets) {
             switch (actionId) {
                 case "getState":
                     return "OK:" + encodeSelectionState(targets);
                 case "getLines":
-                    return (targets.length === 1) ? "LINES:" + encodeURIComponent(targets[0].contents) : "LINES:";
+                    return readLineSource(doc, targets);
                 case "getFirstText":
                     return (targets.length >= 1) ? "TEXT:" + encodeURIComponent(targets[0].contents) : "TEXT:";
                 case "setLines":
-                    if (targets.length === 1) targets[0].contents = params.text;
+                    /* write nothing when the list is stale; the palette reloads it */
+                    if (!isLineSourceCurrent(doc, targets, params)) return "STALE:" + encodeSelectionState(targets);
+                    if (targets.length !== 1) return "OK:" + encodeSelectionState(targets);
+                    targets[0].contents = params.text;
                     app.redraw();
-                    return "OK:" + encodeSelectionState(getTextFrames(doc.selection));
+                    /* the new text signature follows the state as a 10th field */
+                    return "OK:" + encodeSelectionState(getTextFrames(doc.selection)) + "|" + getTextSig(targets[0].contents);
                 case "hiddenChar":
                     try { app.executeMenuCommand("showHiddenChar"); } catch (e) { debugLog("showHiddenChar", e); }
                     app.redraw();
@@ -4668,16 +4677,21 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             return null;
         }
 
-        /* パレットを閉じるときの後始末：1要素だけのグループを解除し、選択を整えて制御文字表示を戻す */
+        /* パレットを閉じるときの後始末：このパレットが作ったグループのうち1要素だけになったものを解除し、選択を整えて制御文字表示を戻す。
+           ユーザーが作ったグループは、1要素でも解除しない
+           Cleanup on close: ungroup only groups this palette created that are down to one item, fix the selection
+           and turn hidden characters back off. Groups the user made are never ungrouped */
         function finalizeSelection(targets, turnOffHidden) {
             for (var i = 0; i < targets.length; i++) {
                 try {
                     var parentGroup = targets[i].parent;
                     if (!parentGroup || parentGroup.typename !== "GroupItem" || parentGroup.pageItems.length !== 1) continue;
+                    if (!isPaletteGroup(parentGroup)) continue;
                     targets[i].move(parentGroup.parent, ElementPlacement.PLACEATEND);
                     parentGroup.remove();
                 } catch (e) { debugLog("finalizeSelection: ungroup", e); }
             }
+            $.global.__TextProcessingPaletteGroups = [];
             try { if (targets.length > 0) app.activeDocument.selection = targets; } catch (e) { debugLog("finalizeSelection: select", e); }
             if (turnOffHidden) {
                 try { app.executeMenuCommand("showHiddenChar"); } catch (e) { debugLog("finalizeSelection: hidden char", e); }
@@ -4718,7 +4732,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
 
         /**
          * アクションのパラメーターを、そのまま eval できる JS リテラル文字列へ変換する
-         * @param {Object} params - forced / turnOffHidden / group / mergeAreaText / count / chars / text / from / to を持つオブジェクト
+         * @param {Object} params - forced / turnOffHidden / group / mergeAreaText / count / chars / text / from / to / docKey / textSig を持つオブジェクト
          * @returns {string} "{ ... }" 形式のソース文字列
          */
         function paramsToSource(params) {
@@ -4735,6 +4749,8 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             if (params.text !== undefined) parts.push('text:decodeURIComponent("' + encodeURIComponent(params.text) + '")');
             if (params.from !== undefined) parts.push('from:"' + params.from + '"');
             if (params.to !== undefined) parts.push('to:"' + params.to + '"');
+            if (params.docKey !== undefined) parts.push('docKey:decodeURIComponent("' + encodeURIComponent(params.docKey) + '")');
+            if (params.textSig !== undefined) parts.push('textSig:decodeURIComponent("' + encodeURIComponent(params.textSig) + '")');
             return "{" + parts.join(",") + "}";
         }
 
@@ -4744,11 +4760,11 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
          * コード全体を encodeURIComponent で包んで送り（%エンコードに \ は出ない）、
          * ターゲット側で decodeURIComponent + eval して元ソースに復元してから実行する。
          * @param {string} code - メインエンジンで実行するソース
-         * @param {Function} onDone - (status, payload) を受け取るコールバック。status は "ok" | "lines" | "text" | "error"
+         * @param {Function} onDone - (status, payload) を受け取るコールバック。status は "ok" | "lines" | "text" | "stale" | "error"
          * @returns {void}
          */
         function sendWorker(code, onDone) {
-            var STATUS_BY_MARKER = { OK: "ok", LINES: "lines", TEXT: "text" };
+            var STATUS_BY_MARKER = { OK: "ok", LINES: "lines", TEXT: "text", STALE: "stale" };
 
             var bridge = new BridgeTalk();
             bridge.target = BridgeTalk.appSpecifier;
@@ -4875,7 +4891,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
              * executeAction と同じだが、成功後に after() を呼ぶ（行リスト再読込などの連鎖用）
              * @param {string} actionId - アクションID
              * @param {Object} params - アクションのパラメーター
-             * @param {Function} after - 成功後に呼ぶコールバック（不要なら null）
+             * @param {Function} after - 成功後に呼ぶコールバック（結果の本文を受け取る。不要なら null）
              * @returns {void}
              */
             function executeActionThen(actionId, params, after) {
@@ -4890,7 +4906,12 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
                         return;
                     }
                     applySelectionState(parseState(payload));
-                    if (after) after();
+                    /* 行のリストが古かった（何も書き換えていない）：読み込み直して知らせる / The line list was stale (nothing was changed): reload it and tell the user */
+                    if (status === "stale") {
+                        reloadStaleLineList();
+                        return;
+                    }
+                    if (after) after(payload);
                 });
             }
 
@@ -5209,12 +5230,34 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             /* リストボックスが保持する行データ */
             var lineArrangeLines = [];
 
+            /* 行データを読んだドキュメントの識別子とテキストの目印（読めていなければ空）。書き戻すときに添えて、別のフレームへ書かないようにする /
+               Document key and text signature of the frame the lines were read from (empty when none); sent with every write-back so a different frame is never overwritten */
+            var lineSourceGuard = { docKey: "", textSig: "" };
+
             /**
-             * リストの内容をテキストフレームへ書き戻す
+             * リストの内容をテキストフレームへ書き戻す（読んだときと同じフレーム・内容のときだけ。異なれば読み込み直す）
              * @returns {void}
              */
             function applyLinesToTextFrame() {
-                executeAction("setLines", { text: lineArrangeLines.join("\r") });
+                var setLinesParams = {
+                    text: lineArrangeLines.join("\r"),
+                    docKey: lineSourceGuard.docKey,
+                    textSig: lineSourceGuard.textSig
+                };
+                executeActionThen("setLines", setLinesParams, function (payload) {
+                    /* 書き戻したあとの内容の目印（state の10番目の項目）に控えを更新する / Update the signature from the 10th state field */
+                    var stateFields = String(payload || "").split("|");
+                    if (stateFields.length > 9) lineSourceGuard.textSig = stateFields[9];
+                });
+            }
+
+            /**
+             * 行のリストが古かったとき（選択または内容が変わっていた）に、読み込み直して知らせる
+             * @returns {void}
+             */
+            function reloadStaleLineList() {
+                loadLinesToList();
+                alert(getLabel(LABELS.message.staleLineList));
             }
 
             /**
@@ -5244,8 +5287,13 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             function loadLinesToList() {
                 runWorker("getLines", {}, function (status, payload) {
                     lineArrangeLines = [];
-                    if (status === "lines" && payload) {
-                        lineArrangeLines = normalizeParagraphBreaks(decodeURIComponent(payload)).split("\r");
+                    lineSourceGuard = { docKey: "", textSig: "" };
+                    /* 本文は "docKey,textSig,contents"（各項目は URI エンコードなので , を含まない）/ Payload is "docKey,textSig,contents"; each part is URI-encoded, so it has no comma */
+                    var sourceParts = (status === "lines" && payload) ? payload.split(",") : [];
+                    if (sourceParts.length === 3) {
+                        lineSourceGuard = { docKey: decodeURIComponent(sourceParts[0]), textSig: decodeURIComponent(sourceParts[1]) };
+                        var frameContents = decodeURIComponent(sourceParts[2]);
+                        if (frameContents) lineArrangeLines = normalizeParagraphBreaks(frameContents).split("\r");
                     }
                     refreshLineList(0, true);
                 });

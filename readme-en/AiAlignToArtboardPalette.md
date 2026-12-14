@@ -10,10 +10,10 @@
 
 ### Overview
 
-A persistent palette that aligns the selection to the artboard. A 3×3 grid of buttons moves the selection in eight directions, stepping the destination outwards on each press: the guide, the artboard edge, then the bleed. It also draws margin and division guides. When the Align panel is not set to Align to Artboard, that is detected and reported, and nothing is moved.
+A persistent palette that aligns the selection to the artboard. A 3×3 grid of buttons moves the selection in eight directions, stepping the destination outwards on each press: the guide, the artboard edge, then the bleed. It also draws margin and division guides. With a single object selected, an Align panel not set to Align to Artboard is detected and reported, and nothing is moved.
 
 - Buttons: a 3×3 grid (eight around the edge plus the middle) with two centre buttons below it; every one runs immediately on click
-	- The eight outer buttons step the destination outwards on each press: the guide they would run into in that direction, then the artboard edge, then the bleed. A diagonal moves to both edges at once. A multiple selection is grouped temporarily so it moves as one, and Change Justification applies
+	- The eight outer buttons step the destination outwards on each press: the guide they would run into in that direction, then the artboard edge, then the bleed. A diagonal moves to both edges at once. A multiple selection is not grouped: every object moves by the same distance, so it moves as one. Change Justification applies
 	- The middle button centres on both axes, **inside the margin** where one is set. **Option-click centres on the artboard** instead
 	- The two buttons below centre on one axis each, inside the margin; Option-click centres that axis on the artboard
 	- Each icon shows a rule at the destination edge with the object pushed against it; on the three centred ones the rule runs through the object instead
@@ -41,7 +41,7 @@ A persistent palette that aligns the selection to the artboard. A 3×3 grid of b
 	- Align to Glyph Bounds: toggles point type and area type together (on by default); Option-click treats it as on even when unchecked. Symbol instances are covered too — the type inside them is measured and aligned to its glyph bounds
 	- Both are written to the preferences only for the duration of an align, and the previous values are restored afterwards
 	- Change Justification: match the justification of a lone single-line text object to the horizontal alignment (on by default) — left align to left, horizontal center to centered, right align to right. Vertical alignments leave it alone. Dimmed while no text is selected
-	- Optical Adjustment: for centered point type, measure each line's glyph center and kern the start of the line to pull it toward the center (on by default, 35% strength). This keeps lines from looking off because of the space in a trailing 、 or a leading 「. When it is off, aligning resets the kerning of the first character of each line of point type to 0. Applies to the align buttons, not the outer move buttons. Dimmed while no text is selected
+	- Optical Adjustment: for centered point type, measure each line's glyph center and kern the start of the line to pull it toward the center (on by default, 35% strength). This keeps lines from looking off because of the space in a trailing 、 or a leading 「. Kerning you set by hand at the start of a line is kept and the adjustment is added on top. When it is off, aligning takes back only what this script added (the values it wrote and the ones before them are kept in a tag on the text object; a position you have since changed by hand is left alone). Applies to the align buttons, not the outer move buttons. Dimmed while no text is selected
 	- Align to Bleed: adds the bleed outside the artboard as the **stop after the artboard edge** (on by default). The amount comes from `BLEED_MM` at the top of the script (3 mm by default); being a print value it never follows the ruler unit
 	- Per Artboard: aligns each selected object to **the artboard it sits on** (off by default). Objects sharing an artboard still move together as one block, and the outer buttons follow the same rule. Margin and divide guides are drawn on every artboard, not just the active one. It is dimmed in a document with only one artboard
 - Keyboard: Esc closes the palette; ↑↓←→ fire the four side move buttons (the diagonals have no key); C centres horizontally, M vertically and X on both axes; B toggles Align to Bleed; S toggles Align to Selection
@@ -55,15 +55,14 @@ The centred buttons:
 
 1. Check the document and the selection
 2. If characters are selected, reselect the text objects instead
-3. Abort if the selection spans multiple layers
-4. Make the artboard holding the selection the active one
-5. Take the stop after the one the selection currently sits on (margin → artboard edge → bleed) as this run's destination
-6. Remember the current preferences, then write Preview Bounds and Align to Glyph Bounds as checked and redraw so the align commands pick them up
-7. On a horizontal alignment, match the justification of a lone single-line text object
-8. Group a multiple selection, run the align command, confirm the align target (restore the justification and stop if it is not the artboard), move inward by the margin, then ungroup
-9. Redraw, then restore the remembered preferences
-10. If Align to Glyph Bounds is on and the selection contains a text object or a symbol, measure the glyphs and cancel out any offset from the target
-11. If Add Guides is on, redraw the rectangle guide at the margin
+3. Make the artboard holding the selection the active one
+4. Take the stop after the one the selection currently sits on (margin → artboard edge → bleed) as this run's destination
+5. Remember the current preferences, then write Preview Bounds and Align to Glyph Bounds as checked and redraw so the align commands pick them up
+6. On a horizontal alignment, match the justification of a lone single-line text object
+7. For a single object, run the align command, confirm the align target (restore the justification and stop if it is not the artboard), then move inward by the margin. For a multiple selection, measure the bounds around all of it without grouping, and move every object by the distance to the destination
+8. Redraw, then restore the remembered preferences
+9. For a single object, if Align to Glyph Bounds is on and it is a text object or a symbol, measure the glyphs and cancel out any offset from the target
+10. If Add Guides is on, redraw the rectangle guide at the margin
 
 Arrow buttons:
 
@@ -71,32 +70,32 @@ Arrow buttons:
 2. Make the artboard holding the selection the active one
 3. Measure the selection bounds as Preview Bounds and Align to Glyph Bounds are checked (without writing the preferences)
 4. Look for a guide that edge would run into in that direction; use it if found, otherwise the artboard edge (a diagonal looks on both axes)
-5. Move the selected objects as they are, by the distance that puts that edge on the destination (a diagonal applies both axes in one move)
+5. Move every selected object by the distance that puts that edge on the destination, without grouping (a diagonal applies both axes in one move)
 
 ### Notes
 
-- With the palette's Align to Selection off, the align target (selection / key object / artboard) follows the Align panel. **With the Align panel set to "Align to Selection" nothing moves, because grouping reduces the target to a single object.** Set "Align to Artboard" before running.
-- Any target other than the artboard is detected and reported as "Set Align To: Artboard." — **neither the margin offset nor the glyph-bounds correction is applied**, so nothing moves and any justification change is rolled back. The check runs only when an align moved nothing: the selection is nudged 4 pt and aligned again to see whether it comes back. An object already in the right place ends up exactly where it started.
-- The margin is applied by moving inward after the align command has snapped the object to the artboard edge. The offset is a fixed amount, so it stays exact with either preview or geometric bounds.
+- With the palette's Align to Selection off and a single object selected, the align target (selection / key object / artboard) follows the Align panel. **With the Align panel set to "Align to Selection" nothing moves, because there is only one object.** Set "Align to Artboard" before running. A multiple selection does not use the align commands: the bounds around it are measured and it is moved by the difference, whatever the Align panel says.
+- With a single object selected, any target other than the artboard is detected and reported as "Set Align To: Artboard." — **neither the margin offset nor the glyph-bounds correction is applied**, so nothing moves and any justification change is rolled back. The check runs only when an align moved nothing: the selection is nudged 4 pt and aligned again to see whether it comes back. An object already in the right place ends up exactly where it started.
+- For a single object, the margin is applied by moving inward after the align command has snapped the object to the artboard edge. The offset is a fixed amount, so it stays exact with either preview or geometric bounds. A multiple selection is moved in one go by the distance from its measured bounds to the margin.
 - Which of the four margins applies follows the edge being aligned to: Left for a left align, Right for a right align, Top for a top align and Bottom for a bottom align. The three centred alignments use the two opposing margins, shifting the centre by half their difference (with equal values on both sides that is the artboard centre).
 - The four edge alignments and the arrow buttons **step outwards on each press**: a guide (the margin guide included), then the artboard edge, then the bleed. Stops with no value are skipped, and once out at the last one further presses leave the selection where it is. The check measures bounds the same way Preview Bounds and Align to Glyph Bounds do. The three centred alignments take no steps: one press goes to the centre inside the margin, or to the artboard centre with Option held. Option-click on an edge alignment likewise skips the steps and goes straight to the artboard edge.
 - Align to Bleed draws no guide; it only adds one more stop to that sequence.
-- With Align to Selection on, neither the align commands nor the temporary group are used: each object is measured and moved on its own. It therefore works whatever the Align panel's Align To setting is, and also with a selection spanning layers.
+- With Align to Selection on, the align commands are not used: each object is measured and moved on its own. It therefore works whatever the Align panel's Align To setting is, and also with a selection spanning layers.
 	- The reference is the bounds around all the selected objects. Moving left lines up each object's left edge with the left end of the whole; the diagonals line up both edges
 	- Bounds are measured as Preview Bounds and Align to Glyph Bounds say (text is measured from an outlined duplicate)
 	- Optical Adjustment works with the three centre buttons. Change Justification, Align to Bleed and Per Artboard are not used, so they are dimmed. Option-click has no effect
 	- Guides are not redrawn after the align; the margin and divide guides are redrawn as before, such as when a field is committed
-- With Per Artboard on, the selection is **bucketed by artboard** and each bucket is aligned or moved on its own. Within a bucket the objects are still grouped temporarily and move as one block, and the original selection is restored at the end. If one bucket fails, the run stops there and reports why.
+- With Per Artboard on, the selection is **bucketed by artboard** and each bucket is aligned or moved on its own. Within a bucket the objects are not grouped: the bounds around the bucket are measured and every object moves by the same distance, so they move as one block. The original selection is restored at the end. If one bucket fails, the run stops there and reports why.
 - **The bleed value cannot be read from Illustrator.** The document's bleed setting is not exposed in the DOM — it appears on neither `Document` nor `Artboard`, and is not recorded in the XMP — so it has to be typed in.
 - Preview Bounds and Align to Glyph Bounds are not read back from the preferences at startup, because reading preferences from a persistent palette is not reliable. The checkbox states are applied only for the duration of an align and **the previous preferences are restored afterwards**. Preview Bounds in particular is an application-wide setting, so running an align never leaves it changed.
 - `app.redraw()` is called right after the preferences are written and right before they are restored, so the align command does not run against the old values.
-- When Align to Glyph Bounds is on and the selection contains a text object or a symbol, the result is not left to the align command: **after aligning, the glyph bounds are measured and any offset from the target is cancelled out**. Each text object is duplicated, converted with `createOutline()` and measured (the duplicate is then deleted) while everything else is measured with its ordinary bounds; the selection is then moved by the difference between the bounds enclosing it all and the artboard edge plus the margin. When the align command already honoured the setting the difference is 0, so nothing moves twice.
-	- Thanks to this correction, **glyph bounds also work for a multiple selection**, which the temporary grouping would otherwise defeat.
+- With a single object selected, Align to Glyph Bounds on, and a text object or a symbol, the result is not left to the align command: **after aligning, the glyph bounds are measured and any offset from the target is cancelled out**. Each text object is duplicated, converted with `createOutline()` and measured (the duplicate is then deleted) while everything else is measured with its ordinary bounds; the selection is then moved by the difference between the bounds enclosing it all and the artboard edge plus the margin. When the align command already honoured the setting the difference is 0, so nothing moves twice.
+	- A multiple selection is measured this way from the start, so **glyph bounds also work for a multiple selection**.
 	- **Symbol instances are measured this way too.** Illustrator's Align to Glyph Bounds has no effect on symbols, so the symbol is duplicated onto the layer, unlinked, and the type inside it is converted with `createOutline()` before the bounds are measured (the duplicate is then deleted and the selection restored). A symbol with no type inside falls back to its ordinary bounds.
 	- Only top-level text objects and symbol instances are measured this way; text nested inside a group falls back to ordinary bounds.
 	- Preview Bounds on measures the outline's `visibleBounds`, off measures its `geometricBounds`.
-- A selection spanning multiple layers is refused because grouping moves every object to the frontmost object's layer, and ungrouping does not restore the original layers.
-- Grouping and ungrouping add steps to the undo stack. They also collapse the stacking order of a multiple selection into a contiguous run at the frontmost object's position.
+- A multiple selection is never grouped temporarily, so the stacking order, the layers and the structure of clipping groups stay as they were, and a selection spanning layers can be aligned and moved too.
+- The duplicates and outlines made to measure glyphs are always deleted, even when something fails along the way (a duplicate of locked type is unlocked first).
 - Running it with characters selected in threaded text targets every text object in that story.
 - Justification is only changed for single-line text. Changing it on multi-line text would shift every line and alter the appearance significantly; area type wrapped onto two or more lines is excluded as well.
 - The Change Justification and Optical Adjustment checkboxes are dimmed based on whether the selection is text, and Per Artboard based on whether the document has more than one artboard. Illustrator has no timer API, so the selection is re-read when the palette regains focus and when the mouse moves over it. If the selection has changed by then, the previous result is cleared from the status line.
@@ -109,7 +108,7 @@ Arrow buttons:
 - A guide the edge already sits on is not used as a destination (anything within 0.001 pt counts as the same position). A hand-snapped edge and its guide can differ by about 1e-12, which would otherwise make the object pick its own position and never move.
 - With no guide in the direction of travel the selection goes to the artboard edge — **except when it spans the guides entirely (the object is larger than the gap between them)**, in which case it snaps back to the nearest guide behind. This is what lets an object larger than the margin guide line up with the margin.
 - A clipping group is measured by **the bounds of its mask path**. The bounds Illustrator's DOM reports for a clipping group cover the whole content and ignore the mask, which would otherwise send the arrow buttons to the wrong place (the three centred buttons already line up with the mask, because the align command does). A compound path mask is handled as well; with no mask found the ordinary bounds are used.
-- The outer buttons measure bounds the same way as the centred ones (Preview Bounds / Align to Glyph Bounds; type is duplicated and outlined to measure it). They never write the preferences, but a multiple selection is grouped temporarily just as it is when aligning.
+- The outer buttons measure bounds the same way as the centred ones (Preview Bounds / Align to Glyph Bounds; type is duplicated and outlined to measure it). They never write the preferences. A multiple selection is not grouped either; every object moves by the same distance.
 - The guide is drawn on the "_guide" layer (created if missing; unlocked and shown) as a rectangle named `AiAlignToArtboard-margin`. Every redraw deletes the existing guide of that name first, so there is **always exactly one, on the active artboard**. Aligning on a different artboard moves the guide there.
 - The guides are redrawn when Add Guides is toggled, when a margin or division field commits (Enter or focus loss), when the division mode or Artboard Edges is switched, and when an align runs. While stepping with ↑↓ only the dimming follows along, so Illustrator is not queried on every keypress.
 - The guides **stay when the palette closes** (whether closed with Esc or rebuilt by re-running the script). To remove them, uncheck Add Guides, set the division to None, or uncheck Artboard Edges. A guide moved off the "_guide" layer is left alone.
@@ -120,10 +119,11 @@ Arrow buttons:
 
 ### Script info
 
-- Version: v1.6.3
+- Version: v1.6.4
 
 ### Changelog
 
+- v1.6.4 (2026-12-15) A multiple selection is no longer grouped temporarily when aligning or moving it (that packed the stacking order together and could change the structure of clipping groups); a selection spanning layers can now be aligned as well. Fixed the duplicates made to measure glyphs sometimes being left behind when something failed. Fixed Optical Adjustment resetting kerning set by hand at the start of a line to 0 (it now takes back only what it added)
 - v1.6.3 (2026-12-12) With Align to Glyph Bounds on, type inside a group is now measured by its glyphs too. Aligning no longer measures the same symbol twice
 - v1.6.2 (2026-12-12) Symbols inside a group are now measured by their visible edges too (by the glyphs with Align to Glyph Bounds on), the same as a symbol on its own
 - v1.6.1 (2026-12-11) Symbols now align by their visible edges. They used to be measured by the symbol's own bounds, which take in the parts hidden by a clipping mask inside the symbol and, even with Preview Bounds off, the stroke width. Also fixed symbols made from nested layers: the type on the inner layers was not measured, so Align to Glyph Bounds put them off

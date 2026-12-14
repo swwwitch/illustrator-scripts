@@ -51,7 +51,8 @@ These settings and the palette position carry over to the next session.
 - White HiraginoSans-W6 text on a black rectangle.
 - Text size and the background/text opacity can be adjusted with the variables at the top of the script (`LABEL_FONT_RATIO` / `LABEL_BACKGROUND_OPACITY` / `LABEL_TEXT_OPACITY`).
 - The label is drawn on a dedicated layer, "ArtboardNavigator" (locked, non-printing), and redrawn on every move.
-- The layer is removed when "Show artboard name" is turned off, when fitting all artboards, and when the palette is closed.
+- The label is drawn only in the active document. A layer left in another document is removed when you move, or when you switch documents and activate the palette.
+- The layer is removed from every open document when "Show artboard name" is turned off, when fitting all artboards, and when the palette is closed.
 
 ### Notes
 
@@ -59,6 +60,7 @@ These settings and the palette position carry over to the next session.
 - The target zoom is calculated from `view.bounds`, so the animation starts without a lag.
 - The actual view changes and animation run in the main engine through BridgeTalk.
 - The list selection is settled in the palette when you click, without waiting for BridgeTalk's `onResult`.
+- If you switch documents, or add, remove, reorder or rename artboards, after the list was read, the palette does not move: it reloads the list and an alert tells you.
 
 ### Acknowledgments
 
@@ -68,6 +70,7 @@ https://note.com/yukifurushima/n/n9f2078dc156f
 
 ### Update History
 
+- v1.2.18 (2026-12-15) Fixed moving to the wrong artboard by list number after switching documents or adding, removing or reordering artboards (now it does not move; the list is reloaded and an alert tells you). Fixed the label layer being left behind in the previous document
 - v1.2.17 (2026-12-02) The version, the README and other links, and the name used for saved settings now keep working even when the SCRIPTMETA block at the top is removed for redistribution (shared part updated)
 - v1.2.16 (2026-11-22) Removed the version from the window title; the script name and version now show at the bottom left (click for About This Script)
 - v1.2.15 (2026-10-10) Fixed the palette operating on another Illustrator version when several versions are running
