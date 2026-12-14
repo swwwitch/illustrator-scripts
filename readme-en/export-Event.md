@@ -18,7 +18,6 @@ The list shows each artboard's scale and background (transparent or white). Ever
 ### Export rules
 
 - `title` / `title2` (including names with a `-...` suffix): exported at 100% on a transparent background
-- `Doorkeeper`: exported at 100% and 200% on a white background (the 200% file gets a `-200` suffix)
 - `シンボル一覧` (Symbol List): excluded from the export
 - Anything else: exported at 100% on a white background
 
@@ -36,6 +35,7 @@ osacompile -o /Applications/OpenInFileViewer.app helpers/OpenInFileViewer.apples
 
 ### Update History
 
+- v1.2.5 (2026-12-14) `Doorkeeper` is no longer exported at 200%; it is exported at 100% only
 - v1.2.4 (2026-12-02) The version, the README and other links, and the name used for saved settings now keep working even when the SCRIPTMETA block at the top is removed for redistribution (shared part updated)
 - v1.2.3 (2026-11-20) Clicking the script name and version at the bottom left opens About This Script (copy the script name, open the README and other links, show in Finder; shared part updated)
 - v1.2.2 (2026-11-05) Moved the version from the title bar to the bottom left of the dialog, small and dimmed (shared part added)
@@ -48,4 +48,4 @@ osacompile -o /Applications/OpenInFileViewer.app helpers/OpenInFileViewer.apples
 
 ### Script info
 
-- Version: v1.2.1
+- Version: v1.2.5

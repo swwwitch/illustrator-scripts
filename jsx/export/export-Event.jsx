@@ -10,11 +10,11 @@ Name=全アートボードを名前ごとのルールでPNG書き出し
 Name[en]=Export every artboard to PNG by naming rule
 Author=Masahiro Takano (@swwwitch)
 Target-App=Illustrator
-Version=1.2.4
+Version=1.2.5
 Release-Date=2025-04-22
 Tags=export,書き出し
 X-com.swwwitch-Script-Name=export-Event
-X-com.swwwitch-Updated=2026-12-02
+X-com.swwwitch-Updated=2026-12-14
 X-com.swwwitch-README-JA=https://github.com/swwwitch/illustrator-scripts/blob/master/readme-ja/export-Event.md
 X-com.swwwitch-README-EN=https://github.com/swwwitch/illustrator-scripts/blob/master/readme-en/export-Event.md
 X-com.swwwitch-Source-URL=https://github.com/swwwitch/illustrator-scripts/blob/master/jsx/export/export-Event.jsx
@@ -73,10 +73,10 @@ var SCRIPT_META = readScriptMeta();
 /* SCRIPTMETA の写し。helpers/sync-scriptmeta.py が SCRIPTMETA から書く（手で直さない）
    A copy of SCRIPTMETA written by helpers/sync-scriptmeta.py; do not edit by hand */
 var SCRIPT_META_COPY = {
-    "Version": "1.2.4",
+    "Version": "1.2.5",
     "Name": "全アートボードを名前ごとのルールでPNG書き出し",
     "X-com.swwwitch-Script-Name": "export-Event",
-    "X-com.swwwitch-Updated": "2026-12-02",
+    "X-com.swwwitch-Updated": "2026-12-14",
     "X-com.swwwitch-README-JA": "https://github.com/swwwitch/illustrator-scripts/blob/master/readme-ja/export-Event.md",
     "X-com.swwwitch-README-EN": "https://github.com/swwwitch/illustrator-scripts/blob/master/readme-en/export-Event.md",
     "X-com.swwwitch-Source-URL": "https://github.com/swwwitch/illustrator-scripts/blob/master/jsx/export/export-Event.jsx"
@@ -114,13 +114,6 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         /* シンボル一覧は除外 / Skip "シンボル一覧" */
         if (artboardName === "シンボル一覧") {
             return [];
-        }
-        /* Doorkeeper は 200% + 100% を白背景で / Doorkeeper: 200% and 100% with white background */
-        if (artboardName === "Doorkeeper") {
-            return [
-                { scale: 200, transparent: false, suffix: "-200" },
-                { scale: 100, transparent: false, suffix: "" }
-            ];
         }
         /* title / title2 系は透明背景で 100% / title / title2 family: 100% with transparent background */
         if (/^(title|title2)(-|$)/.test(artboardName)) {
