@@ -10,7 +10,7 @@ Name=選択オブジェクトを拡大・縮小する常駐パレット
 Name[en]=A persistent palette that scales the selection
 Author=Masahiro Takano (@swwwitch)
 Target-App=Illustrator
-Version=1.2.11
+Version=1.2.12
 Release-Date=2025-08-31
 Tags=transform,変形
 X-com.swwwitch-Script-Name=SmartScalePalette
@@ -71,7 +71,7 @@ var SCRIPT_META = readScriptMeta();
 /* SCRIPTMETA の写し。helpers/sync-scriptmeta.py が SCRIPTMETA から書く（手で直さない）
    A copy of SCRIPTMETA written by helpers/sync-scriptmeta.py; do not edit by hand */
 var SCRIPT_META_COPY = {
-    "Version": "1.2.11",
+    "Version": "1.2.12",
     "Name": "選択オブジェクトを拡大・縮小する常駐パレット",
     "X-com.swwwitch-Script-Name": "SmartScalePalette",
     "X-com.swwwitch-Updated": "2026-12-15",
@@ -1077,6 +1077,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         alert: {
             noDocument: { ja: "ドキュメントが開かれていません。", en: "No document is open." },
             selectObjects: { ja: "オブジェクトを選択してください。", en: "Please select objects." },
+            busy: { ja: "前の処理がまだ終わっていません。終わってからもう一度お試しください。", en: "The previous operation is still running. Try again once it has finished." },
             error: { ja: "エラーが発生しました：{message}", en: "An error has occurred: {message}" }
         }
     };
@@ -1326,19 +1327,33 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         return 'eval(decodeURIComponent("' + encodeURIComponent(source) + '"));';
     }
 
+    /* タイムアウトのあと、遅れて届く結果を待つ上限（ミリ秒）。待つあいだは次の処理を送らない（押し直しで二重に実行しないため）
+       How long to wait for a late result after a timeout (ms); nothing more is sent meanwhile, so pressing again never runs the work twice */
+    var LATE_RESULT_WAIT_MS = 120000;
+    /* 遅れて届く結果を待っている期限（0 なら待っていない）/ Deadline while waiting for a late result (0 = not waiting) */
+    var lateResultDeadline = 0;
+
     /**
-     * メインエンジンへ本文を送って同期実行する
+     * メインエンジンへ本文を送って同期実行する。タイムアウトしたあとは、遅れて結果が届くまで（上限 LATE_RESULT_WAIT_MS）"BUSY" を返して送らない
      * @param {string} callExpression - メインエンジンで評価する呼び出し式
-     * @returns {string} 結果マーカー（"OK…" / "NODOC" / "NOSEL" / "ERR:…"）
+     * @returns {string} 結果マーカー（"OK…" / "NODOC" / "NOSEL" / "BUSY" / "ERR:…"）
      */
     function sendToMainEngine(callExpression) {
-        var resultHolder = { result: "ERR:timeout" };
+        if (lateResultDeadline > (new Date()).getTime()) return "BUSY";
+        lateResultDeadline = 0;
+        var resultHolder = { result: null };
         var bridgeMessage = new BridgeTalk();
         bridgeMessage.target = BridgeTalk.appSpecifier;
         bridgeMessage.body = buildWorkerBody(callExpression);
-        bridgeMessage.onResult = function (message) { resultHolder.result = String(message.body); };
-        bridgeMessage.onError = function (message) { resultHolder.result = "ERR:" + String(message.body); };
+        /* 遅れて届いた結果でも待ちを解く / a late result also ends the wait */
+        bridgeMessage.onResult = function (message) { resultHolder.result = String(message.body); lateResultDeadline = 0; };
+        bridgeMessage.onError = function (message) { resultHolder.result = "ERR:" + String(message.body); lateResultDeadline = 0; };
         bridgeMessage.send(10); /* 完了まで待つ / wait for completion */
+        if (resultHolder.result === null) {
+            /* メインエンジンはまだ処理を続けている / the main engine is still working */
+            lateResultDeadline = (new Date()).getTime() + LATE_RESULT_WAIT_MS;
+            return "ERR:timeout";
+        }
         return resultHolder.result;
     }
 
@@ -1410,12 +1425,13 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
 
     /**
      * 結果マーカーに応じてアラートを出す
-     * @param {string} resultMarker - "NODOC" / "NOSEL" / "ERR:…"（"OK" なら何もしない）
+     * @param {string} resultMarker - "NODOC" / "NOSEL" / "BUSY" / "ERR:…"（"OK" なら何もしない）
      * @returns {void}
      */
     function alertForResult(resultMarker) {
         if (resultMarker.indexOf("OK") === 0) return;
         if (resultMarker === "NODOC") alert(getLabel("alert.noDocument"));
+        else if (resultMarker === "BUSY") alert(getLabel("alert.busy"));
         else if (resultMarker === "NOSEL") alert(getLabel("alert.selectObjects"));
         else alert(getLabel("alert.error", { message: resultMarker.replace(/^ERR:/, "") }));
     }
@@ -3974,7 +3990,11 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
                 return;
             }
             var previewResult = previewScaleOfSelection(collectScaleSettings());
-            isPreviewShown = (previewResult === "OK");
+            /* 送らなかったときはプレビューの状態を変えない / nothing was sent, so the preview state is unchanged */
+            if (previewResult === "BUSY") return;
+            /* タイムアウトでも、遅れてプレビューが作られることがあるので片付けの対象にする /
+               after a timeout the preview may still be made late, so keep it as one to clear */
+            isPreviewShown = (previewResult === "OK" || previewResult === "ERR:timeout");
             /* 選択が無いときは黙って見送る（入力のたびにアラートを出さない） / skip silently without a selection */
             if (previewResult.indexOf("ERR:") === 0) alertForResult(previewResult);
         }
@@ -4073,7 +4093,9 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         /* 閉じるときは DOM に触れない（触ると落ちる）。プレビューが残っていれば、待たずに片付けを頼む
            Do not touch the DOM while closing (it crashes); ask the main engine to clear a leftover preview without waiting */
         scalePalette.onClose = function () {
-            if (isPreviewShown) clearScalePreview(true);
+            /* 常に送る（プレビューが無ければ worker は何もしない）。応答が遅れたプレビューも残さない /
+               Always sent (the worker does nothing without a preview), so a late preview is not left behind */
+            clearScalePreview(true);
             isPreviewShown = false;
             $.global.__smartScalePalette = null;
         };

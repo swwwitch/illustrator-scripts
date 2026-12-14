@@ -10,7 +10,7 @@ Name=［形状に変換］のライブエフェクトを適用するパレット
 Name[en]=Apply the Convert to Shape live effect from a palette
 Author=Masahiro Takano (@swwwitch)
 Target-App=Illustrator
-Version=1.1.12
+Version=1.1.13
 Release-Date=2026-09-19
 Tags=effect,効果
 X-com.swwwitch-Script-Name=LEConvertToShapePalette
@@ -73,7 +73,7 @@ var SCRIPT_META = readScriptMeta();
 /* SCRIPTMETA の写し。helpers/sync-scriptmeta.py が SCRIPTMETA から書く（手で直さない）
    A copy of SCRIPTMETA written by helpers/sync-scriptmeta.py; do not edit by hand */
 var SCRIPT_META_COPY = {
-    "Version": "1.1.12",
+    "Version": "1.1.13",
     "Name": "［形状に変換］のライブエフェクトを適用するパレット",
     "X-com.swwwitch-Script-Name": "LEConvertToShapePalette",
     "X-com.swwwitch-Updated": "2026-12-15",
@@ -238,6 +238,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             applied: { ja: "適用しました", en: "Applied" },
             noDocument: { ja: "ドキュメントが開かれていません。", en: "No document is open." },
             noSelection: { ja: "オブジェクトを選択してください。", en: "Please select an object." },
+            busy: { ja: "前の処理がまだ終わっていません。終わってからもう一度お試しください。", en: "The previous operation is still running. Try again once it has finished." },
             error: { ja: "エラーが発生しました。", en: "An error occurred." }
         }
     };
@@ -295,48 +296,132 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         return '<LiveEffect name="' + effectName + '"/>';
     }
 
-    /* 前回プレビュー分を undo してから選択にシェイプ効果（＋任意のパスファインダー）を適用。結果は "OK:undo回数"
+    /* 参照が生きているか（削除済みの参照は読んだ時点で例外）/ Whether a DOM reference is still alive (a removed one throws when read) */
+    function fxIsItemAlive(pageItem) {
+        try { return !!pageItem.typename; } catch (e) { return false; }
+    }
+
+    /* 選択がプレビューのままか（同じドキュメントで、プレビューのオブジェクトだけを選んでいる）
+       Whether the selection is still the preview's (same document, only the preview objects selected) */
+    function fxIsSelectionOnPreview(previewState) {
+        try {
+            if (app.documents.length === 0 || app.activeDocument !== previewState.doc) { return false; }
+            var currentSelection = app.activeDocument.selection;
+            if (!currentSelection || currentSelection.length !== previewState.selectedItems.length) { return false; }
+            var i = 0;
+            var j = 0;
+            for (i = 0; i < currentSelection.length; i++) {
+                var found = false;
+                for (j = 0; j < previewState.selectedItems.length; j++) {
+                    if (currentSelection[i] === previewState.selectedItems[j]) { found = true; break; }
+                }
+                if (!found) { return false; }
+            }
+            return true;
+        } catch (e) {
+            return false;
+        }
+    }
+
+    /* プレビューを捨てる：作った複製を消し、隠した元を表示する。reselectOriginals なら元を選び直す
+       Discard the preview: remove the duplicates it made and show the hidden originals; reselect them when asked */
+    function fxDiscardPreview(previewState, reselectOriginals) {
+        $.global.__LEConvertToShapePreview = null;
+        var createdItems = previewState.selectedItems.concat(previewState.duplicates);
+        var shownItems = [];
+        var i = 0;
+        for (i = 0; i < createdItems.length; i++) {
+            if (fxIsItemAlive(createdItems[i])) {
+                try { createdItems[i].remove(); } catch (e) { }
+            }
+        }
+        for (i = 0; i < previewState.originals.length; i++) {
+            if (fxIsItemAlive(previewState.originals[i])) {
+                try { previewState.originals[i].hidden = false; shownItems.push(previewState.originals[i]); } catch (e2) { }
+            }
+        }
+        if (reselectOriginals && shownItems.length > 0) {
+            try { previewState.doc.selection = shownItems; } catch (e3) { }
+        }
+    }
+
+    /* 残っているプレビューを取り消す（閉じるとき用）/ Cancel a remaining preview (used when closing) */
+    function fxCancelPreview() {
+        var previewState = $.global.__LEConvertToShapePreview || null;
+        if (!previewState) { return "NONE"; }
+        fxDiscardPreview(previewState, fxIsSelectionOnPreview(previewState));
+        try { app.redraw(); } catch (e) { }
+        return "OK";
+    }
+
+    /* 選択にシェイプ効果（＋任意のパスファインダー）を適用。結果は "OK:適用数"
+       プレビューは app.undo() を使わず、選択の複製に適用して元を一時的に隠す（利用者の操作を取り消さないため）。
+       前のプレビューが残っていれば先に捨てる。isCommit が true なら複製せず、元に直接適用して確定する。
        シェイプ効果は各オブジェクトへ applyEffect。パスファインダーは effect 指定なら各オブジェクトへ applyEffect、
        command 指定なら選択全体へ executeMenuCommand で1回適用する（分割・アウトラインのみ effect 方式）
-       Undo the previous preview, then apply the shape effect (plus an optional pathfinder). Returns "OK:undoSteps".
+       Apply the shape effect (plus an optional pathfinder) to the selection. Returns "OK:count".
+       A preview never uses app.undo(): it works on duplicates and temporarily hides the originals, so the user's
+       own edits are never reverted. A leftover preview is discarded first. With isCommit the originals are changed directly.
        Shape effect: per object via applyEffect. Pathfinder: per object via applyEffect when an effect name is given,
        otherwise once on the whole selection via executeMenuCommand (Divide & Outline use the effect method). */
-    function fxRunShapeEffect(shapeNum, displayString, absolute, width, height, pathfinderCommand, pathfinderEffect, undoCount) {
+    function fxRunShapeEffect(shapeNum, displayString, absolute, width, height, pathfinderCommand, pathfinderEffect, isCommit) {
         if (app.documents.length === 0) { return "NODOC"; }
-        var u = 0;
-        for (u = 0; u < undoCount; u++) { app.undo(); }
-        if (undoCount > 0) { app.redraw(); }
+        var previousState = $.global.__LEConvertToShapePreview || null;
+        if (previousState) { fxDiscardPreview(previousState, fxIsSelectionOnPreview(previousState)); }
         var doc = app.activeDocument;
         var currentSelection = doc.selection;
-        if (!currentSelection || currentSelection.length === 0) { return "NOSEL"; }
+        if (!currentSelection || currentSelection.length === 0 || currentSelection.typename === "TextRange") {
+            app.redraw();
+            return "NOSEL";
+        }
+        var targetItems = [];
+        var i = 0;
+        for (i = 0; i < currentSelection.length; i++) { targetItems.push(currentSelection[i]); }
+        var previewState = null;
+        if (!isCommit) {
+            /* Duplicate first, then hide: a duplicate inherits the hidden state of its source. */
+            var duplicatedItems = [];
+            for (i = 0; i < targetItems.length; i++) {
+                try {
+                    duplicatedItems.push(targetItems[i].duplicate(targetItems[i], ElementPlacement.PLACEBEFORE));
+                } catch (eDup) {
+                    for (var k = 0; k < duplicatedItems.length; k++) { try { duplicatedItems[k].remove(); } catch (eRemove) { } }
+                    app.redraw();
+                    return "ERR:" + eDup;
+                }
+            }
+            for (i = 0; i < targetItems.length; i++) { targetItems[i].hidden = true; }
+            previewState = { doc: doc, originals: targetItems, duplicates: duplicatedItems, selectedItems: [] };
+            $.global.__LEConvertToShapePreview = previewState;
+            doc.selection = duplicatedItems;
+            targetItems = duplicatedItems;
+        }
         var xml = fxBuildShapeXML(shapeNum, displayString, absolute, width, height);
         var pfXml = pathfinderEffect ? fxBuildPathfinderXML(pathfinderEffect) : "";
         var steps = 0;
-        var i = 0;
-        for (i = 0; i < currentSelection.length; i++) {
-            try { currentSelection[i].applyEffect(xml); steps = steps + 1; } catch (e) { }
+        for (i = 0; i < targetItems.length; i++) {
+            try { targetItems[i].applyEffect(xml); steps = steps + 1; } catch (e) { }
             if (pfXml) {
-                try { currentSelection[i].applyEffect(pfXml); steps = steps + 1; } catch (e2) { }
+                try { targetItems[i].applyEffect(pfXml); steps = steps + 1; } catch (e2) { }
             }
         }
         if (!pfXml && pathfinderCommand) {
             try { app.executeMenuCommand(pathfinderCommand); steps = steps + 1; } catch (e3) { }
         }
+        if (previewState) {
+            if (steps === 0) {
+                fxDiscardPreview(previewState, true);
+            } else {
+                var resultSelection = doc.selection;
+                for (i = 0; i < resultSelection.length; i++) { previewState.selectedItems.push(resultSelection[i]); }
+            }
+        }
         app.redraw();
         return "OK:" + steps;
     }
 
-    /* 指定回数だけ undo（プレビュー取り消し用）。ドキュメント確認を先に置く / Undo N times (to cancel a preview); check the document first */
-    function fxUndo(undoCount) {
-        if (app.documents.length === 0) { return "NODOC"; }
-        var i = 0;
-        for (i = 0; i < undoCount; i++) { app.undo(); }
-        app.redraw();
-        return "OK";
-    }
-
     /* 委譲するワーカー関数（追加漏れ防止のため全登録）/ Worker functions to delegate (register all to avoid omissions) */
-    var WORKER_FUNCS = [fxBuildShapeXML, fxBuildPathfinderXML, fxRunShapeEffect, fxUndo];
+    var WORKER_FUNCS = [fxBuildShapeXML, fxBuildPathfinderXML, fxIsItemAlive, fxIsSelectionOnPreview, fxDiscardPreview, fxCancelPreview, fxRunShapeEffect];
 
     // =========================================
     // BridgeTalk 委譲 / BridgeTalk delegation
@@ -345,9 +430,19 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     /* 再入防止フラグ / Reentrancy guard */
     var isBusy = false;
 
-    /* ワーカー関数群＋呼び出し式をメインエンジンへ同期送信し、マーカー文字列を返す
-       Send the worker functions + a call expression to the main engine synchronously; return the marker string */
+    /* タイムアウトのあと、遅れて届く結果を待つ上限（ミリ秒）。待つあいだは次の処理を送らない（押し直しで二重に適用しないため）
+       How long to wait for a late result after a timeout (ms); nothing more is sent meanwhile, so pressing again never applies twice */
+    var LATE_RESULT_WAIT_MS = 120000;
+    /* 遅れて届く結果を待っている期限（0 なら待っていない）/ Deadline while waiting for a late result (0 = not waiting) */
+    var lateResultDeadline = 0;
+
+    /* ワーカー関数群＋呼び出し式をメインエンジンへ同期送信し、マーカー文字列を返す。
+       タイムアウトしたあとは、遅れて結果が届くまで（上限 LATE_RESULT_WAIT_MS）送らずに "BUSY" を返す
+       Send the worker functions + a call expression to the main engine synchronously; return the marker string.
+       After a timeout, return "BUSY" without sending until the late result arrives (up to LATE_RESULT_WAIT_MS) */
     function callWorker(callExpression) {
+        if (lateResultDeadline > (new Date()).getTime()) { return "BUSY"; }
+        lateResultDeadline = 0;
         var source = "";
         for (var i = 0; i < WORKER_FUNCS.length; i++) {
             source += WORKER_FUNCS[i].toString() + "\n";
@@ -355,15 +450,21 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         source += callExpression + ";";
 
         var encoded = encodeURIComponent(source);
-        var holder = { result: "ERR:notrun" };
+        var holder = { result: null };
 
         var bridge = new BridgeTalk();
         bridge.target = BridgeTalk.appSpecifier;
         bridge.body = 'eval(decodeURIComponent("' + encoded + '"));';
-        bridge.onResult = function (resObj) { holder.result = String(resObj.body); };
-        bridge.onError = function (errObj) { holder.result = "ERR:" + String(errObj.body); };
+        /* 遅れて届いた結果でも待ちを解く / a late result also ends the wait */
+        bridge.onResult = function (resObj) { holder.result = String(resObj.body); lateResultDeadline = 0; };
+        bridge.onError = function (errObj) { holder.result = "ERR:" + String(errObj.body); lateResultDeadline = 0; };
         bridge.send(10);
 
+        if (holder.result === null) {
+            /* メインエンジンはまだ処理を続けている / the main engine is still working */
+            lateResultDeadline = (new Date()).getTime() + LATE_RESULT_WAIT_MS;
+            return "ERR:timeout";
+        }
         return holder.result;
     }
 
@@ -421,10 +522,6 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     // 適用 / プレビュー / 取り消し / Apply / Preview / Undo
     // =========================================
 
-    /* プレビュー状態 / Preview state */
-    var previewActive = false;   // 未確定のプレビューが乗っているか / Whether an uncommitted preview is applied
-    var previewCount = 0;        // 直近プレビューで適用した効果数（undo 回数）/ Effects applied last (undo count)
-
     /* 状況表示を更新 / Update the status line */
     function setStatus(message) {
         if (controls.status) { controls.status.text = message; }
@@ -435,48 +532,62 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         if (result.indexOf("OK") === 0) {
             var applied = parseInt(result.split(":")[1], 10);
             if (isNaN(applied)) applied = 0;
-            previewActive = applied > 0;
-            previewCount = applied;
             setStatus(getLabel("status.applied") + " (" + applied + ")");
         } else if (result === "NODOC") {
-            previewActive = false; previewCount = 0;
             setStatus(getLabel("status.noDocument"));
         } else if (result.indexOf("NOSEL") === 0) {
-            previewActive = false; previewCount = 0;
             setStatus(getLabel("status.noSelection"));
+        } else if (result === "BUSY") {
+            setStatus(getLabel("status.busy"));
         } else {
-            previewActive = false; previewCount = 0;
             setStatus(getLabel("status.error") + " " + result);
         }
     }
 
-    /* 現在の設定でプレビュー適用（前回プレビューは undo してから再適用）/ Apply a preview with the current settings (undo the previous preview first) */
+    /**
+     * 現在の設定で、シェイプ効果を適用する呼び出し式を作る
+     * @param {boolean} isCommit - true で確定（元に直接適用）、false でプレビュー（複製に適用）
+     * @returns {string} メインエンジンで評価する呼び出し式
+     */
+    function buildShapeEffectCall(isCommit) {
+        var options = readOptions();
+        var shape = SHAPES[options.shapeKey] || SHAPES.rectangle;
+        var pathfinder = PATHFINDERS[options.pathfinderKey] || PATHFINDERS.none;
+        var rulerUnit = controls.rulerUnit || UNITS[2]; /* 未設定なら pt / pt when not set yet */
+        /* 表示単位の入力値を pt に換算して委譲 / Convert the entered unit values to pt before delegating */
+        return "fxRunShapeEffect(" +
+            shape.shape + ",\"" + shape.displayString + "\"," +
+            (options.absolute ? "true" : "false") + "," +
+            unitToPt(options.width, rulerUnit) + "," + unitToPt(options.height, rulerUnit) + ",\"" +
+            pathfinder.menu + "\",\"" + pathfinder.effect + "\"," + (isCommit ? "true" : "false") + ")";
+    }
+
+    /**
+     * 現在の設定でプレビューする（前のプレビューは worker が捨ててから作り直す）
+     * @returns {void}
+     */
     function runPreview() {
         if (isBusy) return;
         isBusy = true;
         try {
-            var options = readOptions();
-            var shape = SHAPES[options.shapeKey] || SHAPES.rectangle;
-            var pathfinder = PATHFINDERS[options.pathfinderKey] || PATHFINDERS.none;
-            var rulerUnit = controls.rulerUnit || UNITS[2]; /* 未設定なら pt / pt when not set yet */
-            var undoCount = previewActive ? previewCount : 0;
-            // 表示単位の入力値を pt に換算して委譲 / Convert the entered unit values to pt before delegating
-            var call = "fxRunShapeEffect(" +
-                shape.shape + ",\"" + shape.displayString + "\"," +
-                (options.absolute ? "true" : "false") + "," +
-                unitToPt(options.width, rulerUnit) + "," + unitToPt(options.height, rulerUnit) + ",\"" +
-                pathfinder.menu + "\",\"" + pathfinder.effect + "\"," + undoCount + ")";
-            handleResult(callWorker(call));
+            handleResult(callWorker(buildShapeEffectCall(false)));
         } finally {
             isBusy = false;
         }
     }
 
-    /* ［適用］：現在のプレビューを確定（以後 onClose で取り消さない）/ Apply: commit the current preview (onClose won't undo it afterwards) */
+    /**
+     * ［適用］：プレビューを捨て、元のオブジェクトに直接適用して確定する
+     * @returns {void}
+     */
     function commitApply() {
-        runPreview();
-        previewActive = false; // 確定 / committed
-        previewCount = 0;
+        if (isBusy) return;
+        isBusy = true;
+        try {
+            handleResult(callWorker(buildShapeEffectCall(true)));
+        } finally {
+            isBusy = false;
+        }
     }
 
 
@@ -2149,14 +2260,11 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             if (keyEvent.keyName === "Escape") { win.close(); }
         });
 
-        // 未確定のまま閉じたらプレビューを取り消す / Undo the preview if closed while uncommitted
+        // 未確定のまま閉じたらプレビューを取り消す / Cancel an uncommitted preview on close
         win.onClose = function () {
-            if (previewActive) {
-                /* 結果を待たずに送る（閉じる処理を止めない） / send without waiting so closing is never blocked */
-                callWorkerWithoutWaiting("fxUndo(" + previewCount + ")");
-                previewActive = false;
-                previewCount = 0;
-            }
+            /* 結果を待たずに送る（閉じる処理を止めない）。プレビューが無ければ worker は何もしない
+               Send without waiting so closing is never blocked; the worker does nothing when no preview is left */
+            callWorkerWithoutWaiting("fxCancelPreview()");
             $.global[PALETTE_GLOBAL_KEY] = null;
             return true;
         };

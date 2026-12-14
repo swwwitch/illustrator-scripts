@@ -10,11 +10,11 @@ Name=表示の回転と角度の制限を切り替える
 Name[en]=Switch the view rotation and the constrain angle
 Author=Masahiro Takano (@swwwitch)
 Target-App=Illustrator
-Version=1.1.9
+Version=1.1.10
 Release-Date=2026-06-05
 Tags=misc,その他
 X-com.swwwitch-Script-Name=AiSmartRotateViewPalette
-X-com.swwwitch-Updated=2026-12-09
+X-com.swwwitch-Updated=2026-12-15
 X-com.swwwitch-README-JA=https://github.com/swwwitch/illustrator-scripts/blob/master/readme-ja/AiSmartRotateViewPalette.md
 X-com.swwwitch-README-EN=https://github.com/swwwitch/illustrator-scripts/blob/master/readme-en/AiSmartRotateViewPalette.md
 X-com.swwwitch-Source-URL=https://github.com/swwwitch/illustrator-scripts/blob/master/jsx/misc/AiSmartRotateViewPalette.jsx
@@ -71,10 +71,10 @@ var SCRIPT_META = readScriptMeta();
 /* SCRIPTMETA の写し。helpers/sync-scriptmeta.py が SCRIPTMETA から書く（手で直さない）
    A copy of SCRIPTMETA written by helpers/sync-scriptmeta.py; do not edit by hand */
 var SCRIPT_META_COPY = {
-    "Version": "1.1.9",
+    "Version": "1.1.10",
     "Name": "表示の回転と角度の制限を切り替える",
     "X-com.swwwitch-Script-Name": "AiSmartRotateViewPalette",
-    "X-com.swwwitch-Updated": "2026-12-09",
+    "X-com.swwwitch-Updated": "2026-12-15",
     "X-com.swwwitch-README-JA": "https://github.com/swwwitch/illustrator-scripts/blob/master/readme-ja/AiSmartRotateViewPalette.md",
     "X-com.swwwitch-README-EN": "https://github.com/swwwitch/illustrator-scripts/blob/master/readme-en/AiSmartRotateViewPalette.md",
     "X-com.swwwitch-Source-URL": "https://github.com/swwwitch/illustrator-scripts/blob/master/jsx/misc/AiSmartRotateViewPalette.jsx"
@@ -2330,24 +2330,45 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     // メインエンジンへの委譲 / Delegation to the main engine
     // =========================================
 
+    /* オブジェクトを変える処理の結果を待つ上限（ミリ秒）。結果が届くまで次の同じ種類の処理は送らない（二度押しで2回回さないため）
+       How long to wait for the result of an object-changing request (ms); no other such request is sent until it arrives, so a double click never rotates twice */
+    var EXCLUSIVE_REQUEST_WAIT_MS = 60000;
+    /* 結果を待っている期限（0 なら待っていない）/ Deadline while waiting for that result (0 = not waiting) */
+    var exclusiveRequestDeadline = 0;
+
     /**
      * メインエンジンでコードを実行する（常駐パレットの app は DOM 接続を失うため）。
-     * 本文は encodeURIComponent + eval で送り、バックスラッシュ・多バイト文字を無傷で渡す
+     * 本文は encodeURIComponent + eval で送り、バックスラッシュ・多バイト文字を無傷で渡す。
+     * isExclusive なら、前の同じ種類の処理の結果が届くまで（上限 EXCLUSIVE_REQUEST_WAIT_MS）送らずに見送る
      * @param {string} code - 実行するコード
      * @param {Function} onResult - 結果文字列を受け取るコールバック（失敗時は "ERR:" で始まる）
+     * @param {boolean} [isExclusive] - オブジェクトを変える処理なら true（二度押しで2回走らないようにする）
      * @returns {void}
      */
-    function runInMainEngine(code, onResult) {
+    function runInMainEngine(code, onResult, isExclusive) {
+        if (isExclusive) {
+            if (exclusiveRequestDeadline > (new Date()).getTime()) return;
+            exclusiveRequestDeadline = (new Date()).getTime() + EXCLUSIVE_REQUEST_WAIT_MS;
+        }
+        /* 結果が届いたら待ちを解いてから渡す / end the wait before handing over the result */
+        function finish(resultText) {
+            if (isExclusive) exclusiveRequestDeadline = 0;
+            onResult(resultText);
+        }
         var bridgeTalk = new BridgeTalk();
         bridgeTalk.target = BridgeTalk.appSpecifier;
         bridgeTalk.body = 'eval(decodeURIComponent("' + encodeURIComponent(code) + '"));';
         bridgeTalk.onResult = function (response) {
-            onResult(String(response.body));
+            finish(String(response.body));
         };
         bridgeTalk.onError = function (response) {
-            onResult("ERR:" + String(response.body));
+            finish("ERR:" + String(response.body));
         };
-        bridgeTalk.send();
+        try {
+            bridgeTalk.send();
+        } catch (sendError) {
+            finish("ERR:" + sendError);
+        }
     }
 
     /**
@@ -2505,7 +2526,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             "rotatedItem.translate(pivotX+dx*cosAngle-dy*sinAngle-centerX,pivotY+dx*sinAngle+dy*cosAngle-centerY);}" +
             "app.executeMenuCommand('AI Reset Bounding Box');" +
             "return 'OK';"
-        ), onResult);
+        ), onResult, true);
     }
 
     /**
@@ -2520,7 +2541,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             "if(!scriptFile.exists){return 'ERR:NOFILE';}" +
             "$.evalFile(scriptFile);" +
             "return 'OK';"
-        ), onResult);
+        ), onResult, true);
     }
 
     /**
@@ -2538,7 +2559,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             "return 'OK';" +
             "}" +
             "return 'ERR:NOTAG';"
-        ), onResult);
+        ), onResult, true);
     }
 
     // キーボードショートカット（再利用パーツ） / Keyboard shortcuts (reusable)

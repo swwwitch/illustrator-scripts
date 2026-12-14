@@ -46,11 +46,12 @@
 - Negative entries are clamped to 0 and detail fields are rounded to an integer of at least 1;
   the field itself is rewritten so it shows the value that is actually applied.
 - Input that is not a number (`3abc` and the like) is not applied, and the status line says so.
-- Changing a value or recalculating undoes the previous result before applying a new one.
-- Once the palette loses focus the result is finalized and never undone again,
-  so that operations the user performed in the document are never reverted by mistake.
-- After a timeout it is unknown whether the effects were applied, so the automatic undo stops.
-  Undo manually if the effects ended up applied twice.
+- The effects are applied to a duplicate of the selection while the originals are hidden for the moment.
+  Changing a value or recalculating drops the duplicate and starts again from the originals
+  (app.undo() is not used, so nothing the user did in the document is reverted).
+- When the palette loses focus or is closed, the result is finalized and the hidden originals are deleted.
+  Changing a value after that applies the effects on top of the result.
+- Changing a value after a timeout never applies the effects twice.
 
 ### Implementation notes
 
@@ -69,6 +70,7 @@
 
 ### Changelog
 
+- v1.3.10 (2026-12-15) Rebuilding after a value change no longer uses app.undo(), which could revert edits made in the document; the effects now go on a duplicate of the selection while the originals are hidden. Leaving or closing the palette finalizes the result and deletes the hidden originals. Changing a value after a timeout no longer applies the effects twice
 - v1.3.9 (2026-12-09) The stepper buttons are no longer redrawn before the dialog appears, which could slow down opening it (shared part updated)
 - v1.3.8 (2026-12-02) The version, the README and other links, and the name used for saved settings now keep working even when the SCRIPTMETA block at the top is removed for redistribution (shared part updated)
 - v1.3.7 (2026-11-20) Clicking the script name and version at the bottom left opens About This Script (copy the script name, open the README and other links, show in Finder; shared part updated)
@@ -93,6 +95,6 @@
 
 ### Script info
 
-- Version: v1.3.5
+- Version: v1.3.10
 - First release: 2026-04-14
 - Last updated: 2026-10-10

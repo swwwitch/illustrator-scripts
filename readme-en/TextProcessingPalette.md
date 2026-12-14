@@ -261,6 +261,7 @@ Split and merge results are left ungrouped (Option-click a split button to group
 
 ### Update History
 
+- v1.11.6 (2026-12-15) Fixed a quick double click running an action twice, so that Reverse Order and the like were undone (nothing more is sent until the result arrives)
 - v1.11.5 (2026-12-09) The stepper buttons are no longer redrawn before the dialog appears, which could slow down opening it (shared part updated)
 - v1.11.4 (2026-12-07) Fixed the format reset not setting kerning to Metrics and leading to Auto, and skipping the per-character reset
 - v1.11.3 (2026-12-02) The version, the README and other links, and the name used for saved settings now keep working even when the SCRIPTMETA block at the top is removed for redistribution (shared part updated)

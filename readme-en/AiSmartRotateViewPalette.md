@@ -60,12 +60,13 @@ Illustrator stores the actual constraint direction in `constrain/sin` and `const
 
 ## Script info
 
-- Version: v1.1.5
+- Version: v1.1.10
 - First release: 2026-06-05
 - Last updated: 2026-10-10
 
 ### Update History
 
+- v1.1.10 (2026-12-15) Fixed a quick double click on Rotate Selection to Match View and similar buttons running twice and rotating by twice the angle (nothing more is sent until the result arrives)
 - v1.1.9 (2026-12-09) The stepper buttons are no longer redrawn before the dialog appears, which could slow down opening it (shared part updated)
 - v1.1.8 (2026-12-02) The version, the README and other links, and the name used for saved settings now keep working even when the SCRIPTMETA block at the top is removed for redistribution (shared part updated)
 - v1.1.7 (2026-11-20) Clicking the script name and version at the bottom left opens About This Script (copy the script name, open the README and other links, show in Finder; shared part updated)

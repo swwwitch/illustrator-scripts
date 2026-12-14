@@ -10,7 +10,7 @@ Name=グラフィックスタイルを読み込んで適用
 Name[en]=Import a graphic style and apply it
 Author=Masahiro Takano (@swwwitch)
 Target-App=Illustrator
-Version=1.4.11
+Version=1.4.12
 Release-Date=2026-07-01
 Tags=text,テキスト
 X-com.swwwitch-Script-Name=ImportAndApplyGraphicStylePalette
@@ -73,7 +73,7 @@ var SCRIPT_META = readScriptMeta();
 /* SCRIPTMETA の写し。helpers/sync-scriptmeta.py が SCRIPTMETA から書く（手で直さない）
    A copy of SCRIPTMETA written by helpers/sync-scriptmeta.py; do not edit by hand */
 var SCRIPT_META_COPY = {
-    "Version": "1.4.11",
+    "Version": "1.4.12",
     "Name": "グラフィックスタイルを読み込んで適用",
     "X-com.swwwitch-Script-Name": "ImportAndApplyGraphicStylePalette",
     "X-com.swwwitch-Updated": "2026-12-15",
@@ -1816,13 +1816,22 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         return workerSource;
     }
 
+    /* タイムアウトのあと、遅れて届く結果を待つ上限（ミリ秒）。待つあいだは次の処理を送らない（押し直しで二重に実行しないため）
+       How long to wait for a late result after a timeout (ms); nothing more is sent meanwhile, so pressing again never runs the work twice */
+    var LATE_RESULT_WAIT_MS = 120000;
+    /* 遅れて届く結果を待っている期限（0 なら待っていない）/ Deadline while waiting for a late result (0 = not waiting) */
+    var lateResultDeadline = 0;
+
     /**
-     * worker 呼び出し式をメインエンジンへ同期委譲し、戻り値の文字列を返す
+     * worker 呼び出し式をメインエンジンへ同期委譲し、戻り値の文字列を返す。
+     * タイムアウトしたあとは、遅れて結果が届くまで（上限 LATE_RESULT_WAIT_MS）送らずに "ERR:busy" を返す
      * @param {string} callExpr - 文字列を返す式（例: 'workerOpenStylePanel()'）
      * @returns {string} worker の戻り値（失敗時は "ERR:..."）
      */
     function delegate(callExpr) {
         if (isBusy) return MARKER_ERR + ":busy";
+        if (lateResultDeadline > (new Date()).getTime()) return MARKER_ERR + ":busy";
+        lateResultDeadline = 0;
         isBusy = true;
         var resultHolder = { result: null };
         /* BridgeTalk の送信は失敗しうる / Sending through BridgeTalk can fail */
@@ -1833,9 +1842,12 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             /* バックスラッシュ・多バイト・改行の破損を避けるため encodeURIComponent で包む
                Wrap via encodeURIComponent to avoid backslash / multibyte / newline corruption */
             bridgeTalk.body = "eval(decodeURIComponent(\"" + encodeURIComponent(payload) + "\"));";
-            bridgeTalk.onResult = function (message) { resultHolder.result = message.body; };
-            bridgeTalk.onError = function (message) { resultHolder.result = MARKER_ERR + ":" + message.body; };
+            /* 遅れて届いた結果でも待ちを解く / a late result also ends the wait */
+            bridgeTalk.onResult = function (message) { resultHolder.result = message.body; lateResultDeadline = 0; };
+            bridgeTalk.onError = function (message) { resultHolder.result = MARKER_ERR + ":" + message.body; lateResultDeadline = 0; };
             bridgeTalk.send(10); /* 同期送信 / Synchronous send */
+            /* 結果が無い＝タイムアウト。メインエンジンはまだ処理を続けている / no result = timed out; the main engine is still working */
+            if (resultHolder.result === null) lateResultDeadline = (new Date()).getTime() + LATE_RESULT_WAIT_MS;
         } catch (e) {
             resultHolder.result = MARKER_ERR + ":" + e;
         } finally {

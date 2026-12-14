@@ -10,7 +10,7 @@ Name=移動・複製・反転・回転を即時実行するパレット
 Name[en]=Move, duplicate, flip and rotate from a palette
 Author=Masahiro Takano (@swwwitch)
 Target-App=Illustrator
-Version=1.4.12
+Version=1.4.13
 Release-Date=2026-07-03
 Tags=transform,変形
 X-com.swwwitch-Script-Name=QuickTransformPalette
@@ -74,7 +74,7 @@ var SCRIPT_META = readScriptMeta();
 /* SCRIPTMETA の写し。helpers/sync-scriptmeta.py が SCRIPTMETA から書く（手で直さない）
    A copy of SCRIPTMETA written by helpers/sync-scriptmeta.py; do not edit by hand */
 var SCRIPT_META_COPY = {
-    "Version": "1.4.12",
+    "Version": "1.4.13",
     "Name": "移動・複製・反転・回転を即時実行するパレット",
     "X-com.swwwitch-Script-Name": "QuickTransformPalette",
     "X-com.swwwitch-Updated": "2026-12-15",
@@ -1249,24 +1249,39 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     		return source;
     	}
 
+    	/* タイムアウトのあと、遅れて届く結果を待つ上限（ミリ秒）。待つあいだは次の処理を送らない（押し直しで二重に複製・移動しないため）
+    	   How long to wait for a late result after a timeout (ms); nothing more is sent meanwhile, so pressing again never duplicates or moves twice */
+    	var LATE_RESULT_WAIT_MS = 120000;
+    	/* 遅れて届く結果を待っている期限（0 なら待っていない）/ Deadline while waiting for a late result (0 = not waiting) */
+    	var lateResultDeadline = 0;
+
     	/**
     	 * メインエンジン（#targetengine 指定なし）へコードを送って同期実行する
-    	 * 同期 send なので isBusy による再入防止が有効に働く
+    	 * 同期 send なので isBusy による再入防止が有効に働く。タイムアウトしたあとは、遅れて結果が届くまで（上限 LATE_RESULT_WAIT_MS）送らずに "BUSY" を返す
     	 * @param {string} bodyCode - メインエンジンで評価するコード
-    	 * @returns {string} 結果マーカー（"OK" / "NODOC" / "NOSEL" / "NOBOUNDS" / "ERR:..."）
+    	 * @returns {string} 結果マーカー（"OK" / "NODOC" / "NOSEL" / "NOBOUNDS" / "BUSY" / "ERR:..."）
     	 */
     	function sendToMainEngine(bodyCode) {
-    		var resultHolder = { result: "ERR:timeout" };
+    		if (lateResultDeadline > (new Date()).getTime()) { return "BUSY"; }
+    		lateResultDeadline = 0;
+    		var resultHolder = { result: null };
     		try {
     			var bridge = new BridgeTalk();
     			bridge.target = BridgeTalk.appSpecifier;
     			bridge.body = bodyCode;
-    			bridge.onResult = function (message) { resultHolder.result = String(message.body); };
+    			/* 遅れて届いた結果でも待ちを解く / a late result also ends the wait */
+    			bridge.onResult = function (message) { resultHolder.result = String(message.body); lateResultDeadline = 0; };
     			bridge.onError = function (message) {
     				resultHolder.result = "ERR:" + String(message.body);
+    				lateResultDeadline = 0;
     				try { $.writeln(SCRIPT_NAME + " BridgeTalk error: " + message.body); } catch (e) {}
     			};
     			bridge.send(10); /* 完了まで待つ / wait for completion */
+    			if (resultHolder.result === null) {
+    				/* メインエンジンはまだ処理を続けている / the main engine is still working */
+    				lateResultDeadline = (new Date()).getTime() + LATE_RESULT_WAIT_MS;
+    				resultHolder.result = "ERR:timeout";
+    			}
     		} catch (bridgeError) {
     			/* BridgeTalk が使えない環境ではこのエンジンで直接実行。worker の戻り値をそのまま結果にする（値を返さない body は "OK" 扱い）*/
     			/* Fallback: run directly in this engine, keeping the worker's own return value (a body that returns nothing counts as "OK") */
@@ -1317,7 +1332,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     	 * @param {number} marginPt - 変形後に足す余白（pt）
     	 * @param {boolean} usePreviewBounds - true で可視境界、false で幾何境界から基準点を測る
     	 * @param {string} [anchorMode] - "store"＝測った基準点をメインエンジンに控える／"reuse"＝控えた基準点を使う（スライダーのドラッグ用）。省略で毎回測る
-    	 * @returns {void}
+    	 * @returns {string} sendToMainEngine の結果マーカー（"BUSY" なら送っていない）
     	 */
     	function btTransformSelection(matrixCode, duplicate, marginPt, usePreviewBounds, anchorMode) {
     		var dupFlag = duplicate ? 'true' : 'false';
@@ -1358,7 +1373,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     			'if(' + dupFlag + '){try{doc.selection=targets;}catch(e){}}' +
     			'app.redraw();' +
     			'}}}';
-    		sendToMainEngine(body);
+    		return sendToMainEngine(body);
     	}
 
     	/**
@@ -1422,14 +1437,14 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     	 * @param {number} marginPt - 回転後に足す余白（pt）
     	 * @param {boolean} usePreviewBounds - true で可視境界から基準点を測る
     	 * @param {string} [anchorMode] - "store"／"reuse"（btTransformSelection を参照）。省略で毎回測る
-    	 * @returns {void}
+    	 * @returns {string} sendToMainEngine の結果マーカー（"BUSY" なら送っていない）
     	 */
     	function btRotateSelection(angleDegrees, duplicate, marginPt, usePreviewBounds, anchorMode) {
     		var radians = Number(angleDegrees) * Math.PI / 180;
     		var cosAngle = Math.cos(radians);
     		var sinAngle = Math.sin(radians);
     		var oneMinusCos = 1 - cosAngle;   /* 係数は数値化（"1--0.7" のような構文エラーを避ける）/ Precompute to avoid "1--0.7"-style syntax errors */
-    		btTransformSelection(
+    		return btTransformSelection(
     			'matrix.mValueA=' + cosAngle + ';matrix.mValueB=' + sinAngle + ';matrix.mValueC=' + (-sinAngle) + ';matrix.mValueD=' + cosAngle + ';' +
     			'matrix.mValueTX=anchorX*' + oneMinusCos + '+anchorY*' + sinAngle + ';' +
     			'matrix.mValueTY=anchorY*' + oneMinusCos + '-anchorX*' + sinAngle + ';',
@@ -3024,7 +3039,9 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     			if (snapped === previousSnapped) { return; }
     			runExclusive(function () {
     				var settings = getTransformOptions();
-    				btRotateSelection(snapped - previousSnapped, false, 0, settings.usePreviewBounds, sliderAnchorStored ? 'reuse' : 'store');
+    				var rotateResult = btRotateSelection(snapped - previousSnapped, false, 0, settings.usePreviewBounds, sliderAnchorStored ? 'reuse' : 'store');
+    				/* 送らなかったときは進めない（差分は次のティックで取り戻す）/ not sent: keep the baseline so the next tick catches up */
+    				if (rotateResult === "BUSY") { return; }
     				sliderAnchorStored = true;
     				previousSnapped = snapped;
     			});

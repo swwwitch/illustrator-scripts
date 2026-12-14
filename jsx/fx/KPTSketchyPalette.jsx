@@ -10,11 +10,11 @@ Name=ランダムな変形で手書き・スケッチ風にする
 Name[en]=Give the selection a hand-drawn, sketchy look
 Author=Masahiro Takano (@swwwitch)
 Target-App=Illustrator
-Version=1.3.9
+Version=1.3.10
 Release-Date=2026-04-14
 Tags=effect,効果
 X-com.swwwitch-Script-Name=KPTSketchyPalette
-X-com.swwwitch-Updated=2026-12-09
+X-com.swwwitch-Updated=2026-12-15
 X-com.swwwitch-README-JA=https://github.com/swwwitch/illustrator-scripts/blob/master/readme-ja/KPTSketchyPalette.md
 X-com.swwwitch-README-EN=https://github.com/swwwitch/illustrator-scripts/blob/master/readme-en/KPTSketchyPalette.md
 X-com.swwwitch-Article-URL=https://note.com/dtp_tranist/n/na808bac430d9
@@ -74,10 +74,10 @@ var SCRIPT_META = readScriptMeta();
 /* SCRIPTMETA の写し。helpers/sync-scriptmeta.py が SCRIPTMETA から書く（手で直さない）
    A copy of SCRIPTMETA written by helpers/sync-scriptmeta.py; do not edit by hand */
 var SCRIPT_META_COPY = {
-    "Version": "1.3.9",
+    "Version": "1.3.10",
     "Name": "ランダムな変形で手書き・スケッチ風にする",
     "X-com.swwwitch-Script-Name": "KPTSketchyPalette",
-    "X-com.swwwitch-Updated": "2026-12-09",
+    "X-com.swwwitch-Updated": "2026-12-15",
     "X-com.swwwitch-README-JA": "https://github.com/swwwitch/illustrator-scripts/blob/master/readme-ja/KPTSketchyPalette.md",
     "X-com.swwwitch-README-EN": "https://github.com/swwwitch/illustrator-scripts/blob/master/readme-en/KPTSketchyPalette.md",
     "X-com.swwwitch-Article-URL": "https://note.com/dtp_tranist/n/na808bac430d9",
@@ -313,14 +313,16 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         return strokeCopy;
     }
 
-    /* 分離した塗りと線をグループにまとめる / Group the separated fill and stroke */
+    /* 分離した塗りと線をグループにまとめ、作ったグループを返す（失敗は null）/ Group the separated fill and stroke; return the new group (null on failure) */
     function wkGroupFillAndStroke(fillItem, strokeCopy) {
+        var wrapperGroup = null;
         try {
-            var wrapperGroup = fillItem.parent.groupItems.add();
+            wrapperGroup = fillItem.parent.groupItems.add();
             wrapperGroup.move(fillItem, ElementPlacement.PLACEBEFORE);
             strokeCopy.move(wrapperGroup, ElementPlacement.PLACEATEND);
             fillItem.move(wrapperGroup, ElementPlacement.PLACEATEND);
         } catch (e) {}
+        return wrapperGroup;
     }
 
     /* 1オブジェクトに効果を重ねて適用 / Apply the whole effect stack to a single object */
@@ -347,19 +349,29 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         }
     }
 
-    /* 対象すべてに効果を適用（必要なら塗り／線を分離） / Apply the effects to every target, splitting fill and stroke when asked */
-    function wkApplyToTargetItems(targetItems, effectOptions) {
+    /*
+    対象すべてに効果を適用（必要なら塗り／線を分離）。分離で作った線のコピーとグループは createdItems に足す
+    Apply the effects to every target, splitting fill and stroke when asked; the stroke copies and groups
+    made along the way are added to createdItems
+    */
+    function wkApplyToTargetItems(targetItems, effectOptions, createdItems) {
         for (var i = 0; i < targetItems.length; i++) {
             var targetItem = targetItems[i];
             var strokeCopy = null;
             if (effectOptions.splitsFillStroke && wkCanSplitFillStroke(targetItem)) {
                 strokeCopy = wkSplitIntoStrokeCopy(targetItem);
+                if (strokeCopy) {
+                    createdItems.push(strokeCopy);
+                }
             }
             wkApplyEffectStack(targetItem, effectOptions);
             if (strokeCopy) {
                 wkApplyEffectStack(strokeCopy, effectOptions);
                 if (effectOptions.groupsAtEnd && !wkIsInsideClippingGroup(targetItem)) {
-                    wkGroupFillAndStroke(targetItem, strokeCopy);
+                    var wrapperGroup = wkGroupFillAndStroke(targetItem, strokeCopy);
+                    if (wrapperGroup) {
+                        createdItems.push(wrapperGroup);
+                    }
                 }
             }
         }
@@ -391,26 +403,131 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         }
     }
 
-    /*
-    選択オブジェクトへランダム変形を適用。undoFirst が true なら前回のプレビューを取り消す
-    Apply the randomized effects; when undoFirst is true the previous preview is undone first
-    */
-    function wkApplyEffects(effectOptions, undoFirst) {
+    /* 参照が生きているか（削除済みの参照は読んだ時点で例外）/ Whether a DOM reference is still alive (a removed one throws when read) */
+    function wkIsItemAlive(pageItem) {
         try {
-            /* ドキュメント確認は app.undo() より必ず先 / The document check must precede app.undo() */
+            return !!pageItem.typename;
+        } catch (e) {
+            return false;
+        }
+    }
+
+    /*
+    作り直し待ちの結果の控え（メインエンジンの $.global）を返す。キーは worker の中に直接書く（パレット側の定数は届かない）
+    Return the pending-result record kept in the main engine's $.global (the key is inline; palette constants are not sent)
+    */
+    function wkGetPreviewState() {
+        return $.global.__KPTSketchyPreview || null;
+    }
+
+    /*
+    選択が控えた結果のままか（同じドキュメントで、同じオブジェクトだけを選んでいる）
+    Whether the selection is still the recorded result (same document, the same objects only)
+    */
+    function wkIsSelectionOnPreview(previewState) {
+        try {
+            if (app.documents.length === 0 || app.activeDocument !== previewState.doc) {
+                return false;
+            }
+            var currentSelection = app.activeDocument.selection;
+            if (!currentSelection || currentSelection.length !== previewState.selectedItems.length) {
+                return false;
+            }
+            for (var i = 0; i < currentSelection.length; i++) {
+                var found = false;
+                for (var j = 0; j < previewState.selectedItems.length; j++) {
+                    if (currentSelection[i] === previewState.selectedItems[j]) {
+                        found = true;
+                        break;
+                    }
+                }
+                if (!found) {
+                    return false;
+                }
+            }
+            return true;
+        } catch (e) {
+            return false;
+        }
+    }
+
+    /*
+    結果を捨てて元に戻す（作った物を消し、隠した元を表示して選び直す）
+    Discard the result: remove what it created, show the hidden originals and select them again
+    */
+    function wkDiscardPreview(previewState) {
+        $.global.__KPTSketchyPreview = null;
+        var createdItems = previewState.createdItems.concat(previewState.duplicatedItems);
+        var shownItems = [];
+        var i;
+        for (i = 0; i < createdItems.length; i++) {
+            if (wkIsItemAlive(createdItems[i])) {
+                try {
+                    createdItems[i].remove();
+                } catch (eRemove) {}
+            }
+        }
+        for (i = 0; i < previewState.hiddenItems.length; i++) {
+            if (wkIsItemAlive(previewState.hiddenItems[i])) {
+                try {
+                    previewState.hiddenItems[i].hidden = false;
+                    shownItems.push(previewState.hiddenItems[i]);
+                } catch (eShow) {}
+            }
+        }
+        try {
+            wkRestoreSelection(previewState.doc, shownItems.concat(previewState.keptItems));
+        } catch (eSelect) {}
+    }
+
+    /*
+    結果を確定する（隠しておいた元を消し、作った結果を残す）。パレットから離れたとき・閉じたときに呼ぶ
+    Commit the result: delete the hidden originals and keep what was made; called when leaving or closing the palette
+    */
+    function wkCommitPreview() {
+        var previewState = wkGetPreviewState();
+        $.global.__KPTSketchyPreview = null;
+        if (!previewState) {
+            return "NONE";
+        }
+        for (var i = 0; i < previewState.hiddenItems.length; i++) {
+            var hiddenItem = previewState.hiddenItems[i];
+            /* Only delete an original that is still hidden (Show All would have made it the user's again). */
+            if (wkIsItemAlive(hiddenItem) && hiddenItem.hidden === true) {
+                try {
+                    hiddenItem.remove();
+                } catch (eRemove) {}
+            }
+        }
+        return "OK";
+    }
+
+    /*
+    選択オブジェクトへランダム変形を適用する。app.undo() は使わず、選択を複製して元を一時的に隠し、複製に適用する
+    （作り直しで利用者の操作を取り消さないため）。選択が前の結果のままなら、それを捨てて元から作り直す。
+    選択が変わっていれば前の結果を確定してから、いまの選択に適用する
+    Apply the randomized effects. Instead of app.undo(), the selection is duplicated, the originals are hidden for
+    the moment and the duplicates are changed, so a rebuild never reverts the user's own edits. While the previous
+    result is still selected it is discarded and rebuilt from the originals; otherwise it is committed first
+    */
+    function wkApplyEffects(effectOptions) {
+        try {
             if (app.documents.length === 0) {
                 return "NODOC";
             }
-            if (undoFirst) {
-                app.undo();
-                app.redraw();
+            var previousState = wkGetPreviewState();
+            if (previousState) {
+                if (wkIsSelectionOnPreview(previousState)) {
+                    wkDiscardPreview(previousState);
+                } else {
+                    wkCommitPreview();
+                }
             }
             var targetDoc = app.activeDocument;
             if (targetDoc.selection.length === 0) {
                 return "NOSEL";
             }
-            var targetItems = wkGetTargetItems(targetDoc, effectOptions.expandsGroups);
-            if (targetItems.length === 0) {
+            if (wkGetTargetItems(targetDoc, effectOptions.expandsGroups).length === 0) {
                 return "NOTARGET";
             }
             /*
@@ -420,18 +537,60 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             must be captured before the effects are applied
             */
             var stateSuffix = wkSelectionStateSuffix(targetDoc, effectOptions.expandsGroups);
+            var originalSelection = wkSnapshotSelection(targetDoc);
+            var hiddenItems = [];
+            var keptItems = [];
+            var duplicatedItems = [];
+            var i;
+            /* Duplicate everything first, then hide: a duplicate inherits the hidden state of its source. */
+            for (i = 0; i < originalSelection.length; i++) {
+                if (wkIsClippingPathItem(originalSelection[i])) {
+                    keptItems.push(originalSelection[i]);
+                    continue;
+                }
+                try {
+                    duplicatedItems.push(originalSelection[i].duplicate(originalSelection[i], ElementPlacement.PLACEBEFORE));
+                    hiddenItems.push(originalSelection[i]);
+                } catch (eDuplicate) {
+                    for (var k = 0; k < duplicatedItems.length; k++) {
+                        try {
+                            duplicatedItems[k].remove();
+                        } catch (eRemove) {}
+                    }
+                    app.redraw();
+                    return "ERR:" + eDuplicate;
+                }
+            }
+            for (i = 0; i < hiddenItems.length; i++) {
+                hiddenItems[i].hidden = true;
+            }
+            var previewState = {
+                doc: targetDoc,
+                hiddenItems: hiddenItems,
+                keptItems: keptItems,
+                duplicatedItems: duplicatedItems,
+                createdItems: [],
+                selectedItems: []
+            };
+            $.global.__KPTSketchyPreview = previewState;
             /*
             複製・移動・グループ化は選択を動かす。次回の作り直しも同じ選択を対象にするため、
-            処理前の選択を控えて最後に戻す
-            Duplicating, moving and grouping all shift the selection. Snapshot it so the
-            next rebuild works on the same objects
+            複製を選んだ状態を控えて最後に戻す
+            Duplicating, moving and grouping all shift the selection; select the duplicates,
+            keep that list and restore it at the end so the next rebuild sees the same objects
             */
-            var savedSelection = wkSnapshotSelection(targetDoc);
-            wkApplyToTargetItems(targetItems, effectOptions);
-            wkRestoreSelection(targetDoc, savedSelection);
+            var previewSelection = duplicatedItems.concat(keptItems);
+            wkRestoreSelection(targetDoc, previewSelection);
+            wkApplyToTargetItems(wkGetTargetItems(targetDoc, effectOptions.expandsGroups), effectOptions, previewState.createdItems);
+            wkRestoreSelection(targetDoc, previewSelection);
+            previewState.selectedItems = wkSnapshotSelection(targetDoc);
             app.redraw();
             return "OK" + stateSuffix;
         } catch (e) {
+            var failedState = wkGetPreviewState();
+            if (failedState) {
+                wkDiscardPreview(failedState);
+            }
             return "ERR:" + e;
         }
     }
@@ -462,6 +621,11 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         wkApplyToTargetItems,
         wkSelectionStateSuffix,
         wkGetSelectionState,
+        wkIsItemAlive,
+        wkGetPreviewState,
+        wkIsSelectionOnPreview,
+        wkDiscardPreview,
+        wkCommitPreview,
         wkApplyEffects
     ];
 
@@ -695,7 +859,6 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             noTarget: { ja: "処理できるオブジェクトがありません。", en: "There is no object that can be processed." },
             invalidNumber: { ja: "数値入力が不正です。", en: "One or more numeric values are invalid." },
             timeout: { ja: "応答がありません。処理を中止しました。", en: "No response. The operation was cancelled." },
-            undoManually: { ja: "効果が適用済みの場合は手動で取り消してください。", en: "Undo manually if the effects were already applied." },
             error: { ja: "エラー", en: "Error" }
         }
     };
@@ -846,15 +1009,30 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         return bridgeResult.done ? bridgeResult.value : "TIMEOUT";
     }
 
+    /*
+    worker をメインエンジンへ送り、結果を待たない（パレットから離れたとき・閉じるとき用。
+    onClose などの中で完了待ちの send(秒数) を送ると、閉じない・止まることがあるため）
+    Send a worker call to the main engine without waiting (for leaving or closing the palette;
+    a blocking send(seconds) inside onClose and the like can keep the window from closing)
+    */
+    function callMainEngineWithoutWaiting(callExpression) {
+        try {
+            var bridgeMessage = new BridgeTalk();
+            bridgeMessage.target = BridgeTalk.appSpecifier;
+            bridgeMessage.body = 'eval(decodeURIComponent("' + encodeURIComponent(buildWorkerSource() + "\n" + callExpression + ";") + '"));';
+            bridgeMessage.send();
+        } catch (e) {}
+    }
+
     // =========================================
     // 状態とUI参照 / State and UI references
     // =========================================
 
     /*
-    直前の変更がこのスクリプト自身のもので、取り消してよいか
-    Whether the last document change came from this script and may be undone
+    確定していない結果がメインエンジンに残っているかもしれないか（離れたとき・閉じたときに確定を送る）
+    Whether an uncommitted result may be left in the main engine (a commit is sent when leaving or closing)
     */
-    var canUndoLastApply = false;
+    var hasPendingResult = false;
 
     var applyEachCheckbox, splitFillStrokeRadio, keepFillStrokeRadio, groupAtEndCheckbox;
     var scaleRow, moveRow, rotateRow;
@@ -2518,8 +2696,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         } else if (resultMarker === "NOTARGET") {
             setStatus("status.noTarget");
         } else if (resultMarker === "TIMEOUT") {
-            /* 日本語は「。」で切れるので区切りの空白を入れない / Japanese ends on a full stop and needs no separating space */
-            setStatus("status.timeout", (uiLang === "ja" ? "" : " ") + getLabel("status.undoManually"));
+            setStatus("status.timeout");
         } else if (/^(NOTSENT|ERR):/.test(resultMarker)) {
             setStatusText(labelValueText("status.error", resultMarker.replace(/^(NOTSENT|ERR):/, "")));
         } else {
@@ -2587,8 +2764,8 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     // =========================================
 
     /*
-    プレビューを作り直す（前回分は worker 側で取り消す）
-    Rebuild the preview; the previous one is undone inside the worker
+    プレビューを作り直す（前の結果は worker 側で捨てるか確定する）
+    Rebuild the preview; the worker discards or commits the previous result
     */
     function refreshPreview() {
         if (isEngineCallBusy) {
@@ -2604,20 +2781,17 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
 
         isEngineCallBusy = true;
         try {
-            var callExpression = "wkApplyEffects(" + serializeEffectOptions(effectOptions) + ", " +
-                (canUndoLastApply ? "true" : "false") + ")";
+            var callExpression = "wkApplyEffects(" + serializeEffectOptions(effectOptions) + ")";
             var resultMarker = callMainEngine(callExpression);
 
             /*
-            送信できていなければドキュメントは変わっていないので、取り消し状態は据え置く。
-            TIMEOUT / ERR は worker が適用を終えたかどうか判断できないため、
-            ユーザー自身の操作を誤って取り消さないよう自動取り消しを止める
-            A call that never went out left the document untouched, so keep the undo state.
-            After TIMEOUT / ERR it is unknown whether the worker finished, so stop the
-            automatic undo rather than risk reverting the user's own work
+            OK と TIMEOUT（遅れて終わることがある）は、確定していない結果が残っているかもしれない。
+            控えはメインエンジン側にあるので、押し直しても二重に適用されない
+            After OK or TIMEOUT (it may finish late) an uncommitted result may be left. The record
+            lives in the main engine, so pressing again never applies the effects twice
             */
-            if (resultMarker.indexOf("NOTSENT:") !== 0) {
-                canUndoLastApply = (resultMarker.indexOf("OK") === 0);
+            if (resultMarker.indexOf("OK") === 0 || resultMarker === "TIMEOUT") {
+                hasPendingResult = true;
             }
             updateTargetPanelState(resultMarker);
             showResultStatus(resultMarker);
@@ -2627,11 +2801,15 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     }
 
     /*
-    直前の結果を確定し、次回は取り消さないようにする
-    Finalize the last result so that the next run does not undo it
+    直前の結果を確定する（隠しておいた元を消す）。次の作り直しは、いまの結果の上に重ねて適用する
+    Finalize the last result (delete the hidden originals); the next rebuild stacks on top of it
     */
     function commitLastApply() {
-        canUndoLastApply = false;
+        if (!hasPendingResult) {
+            return;
+        }
+        hasPendingResult = false;
+        callMainEngineWithoutWaiting("wkCommitPreview()");
     }
 
     // =========================================
@@ -2859,10 +3037,9 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
 
         /*
         パレットから離れたら、その時点の結果を確定する。
-        こうしておかないと、ユーザーがドキュメント側で行った操作を
-        次の作り直しの app.undo() が取り消してしまう。
-        Finalize the current result when the palette loses focus; otherwise the
-        next app.undo() would revert whatever the user did in the document.
+        こうしておかないと、ドキュメント側で結果に加えた変更が、次の作り直しで元から作り直されて消える。
+        Finalize the current result when the palette loses focus; otherwise edits made to the
+        result in the document would be lost when the next rebuild starts again from the originals.
         */
         targetWindow.onDeactivate = function() {
             if (isEngineCallBusy) {

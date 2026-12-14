@@ -36,7 +36,8 @@ DOM work (selection, move, duplicate, flip, rotate) is delegated to the main eng
 - v1.4.10 (2026-12-03) Fixed the script name and version not showing at the bottom left
 - v1.4.11 (2026-12-09) The stepper buttons are no longer redrawn before the dialog appears, which could slow down opening it (shared part updated)
 - v1.4.12 (2026-12-15) Fixed the rotation slider drifting the pivot every 15° when the anchor point is not the center. The margin is now added once on release instead of at every 15° step
+- v1.4.13 (2026-12-15) While a reply is late (after a timeout) nothing more is sent; pressing again could move, duplicate or rotate twice
 
 ### Script info
 
-- Version: v1.4.12
+- Version: v1.4.13

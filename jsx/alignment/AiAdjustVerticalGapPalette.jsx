@@ -10,7 +10,7 @@ Name=2つのオブジェクトの上下の間隔をそろえる
 Name[en]=Set the vertical gap between two objects
 Author=Masahiro Takano (@swwwitch)
 Target-App=Illustrator
-Version=1.4.13
+Version=1.4.14
 Release-Date=2026-06-28
 Tags=alignment,整列
 X-com.swwwitch-Script-Name=AiAdjustVerticalGapPalette
@@ -74,7 +74,7 @@ var SCRIPT_META = readScriptMeta();
 /* SCRIPTMETA の写し。helpers/sync-scriptmeta.py が SCRIPTMETA から書く（手で直さない）
    A copy of SCRIPTMETA written by helpers/sync-scriptmeta.py; do not edit by hand */
 var SCRIPT_META_COPY = {
-    "Version": "1.4.13",
+    "Version": "1.4.14",
     "Name": "2つのオブジェクトの上下の間隔をそろえる",
     "X-com.swwwitch-Script-Name": "AiAdjustVerticalGapPalette",
     "X-com.swwwitch-Updated": "2026-12-15",
@@ -2197,12 +2197,95 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         return String(upperBounds[3] - lowerBounds[1]);
     }
 
-    /* 直前のプレビューを取り消す（メインエンジンで実行）/ Undo the previous preview (runs in the main engine) */
-    function undoLast() {
-        if (app.documents.length === 0) {
-            return "NODOC";
+    /* 参照が生きているか（削除済みの参照は読んだ時点で例外）/ Whether a DOM reference is still alive (a removed one throws when read) */
+    function isGapItemAlive(targetItem) {
+        try {
+            return !!targetItem.typename;
+        } catch (e) {
+            return false;
         }
-        app.undo();
+    }
+
+    /* 選択がプレビューのままか（同じドキュメントで、プレビューの2点、またはそれを入れたグループを選んでいる）/
+       Whether the selection is still the preview's (same document; the two preview items, or the group holding them) */
+    function isSelectionOnGapPreview(previewState) {
+        try {
+            if (app.documents.length === 0 || app.activeDocument !== previewState.doc) {
+                return false;
+            }
+            var currentSelection = app.activeDocument.selection;
+            if (previewState.group !== null) {
+                return currentSelection.length === 1 && currentSelection[0] === previewState.group;
+            }
+            if (currentSelection.length !== 2) {
+                return false;
+            }
+            var duplicatedA = previewState.duplicates[0];
+            var duplicatedB = previewState.duplicates[1];
+            return (currentSelection[0] === duplicatedA && currentSelection[1] === duplicatedB) ||
+                (currentSelection[0] === duplicatedB && currentSelection[1] === duplicatedA);
+        } catch (e) {
+            return false;
+        }
+    }
+
+    /* プレビューを捨てる：複製を消し、隠した元を表示する。選択がプレビューのままなら元を選び直す /
+       Discard the preview: remove the duplicates and show the hidden originals; reselect them if the preview was selected */
+    function discardGapPreview() {
+        var previewState = $.global.__AiAdjustVerticalGapPreview || null;
+        $.global.__AiAdjustVerticalGapPreview = null;
+        if (!previewState) {
+            return null;
+        }
+        var wasSelected = isSelectionOnGapPreview(previewState);
+        var shownItems = [];
+        var i;
+        for (i = 0; i < previewState.duplicates.length; i++) {
+            if (isGapItemAlive(previewState.duplicates[i])) {
+                try {
+                    previewState.duplicates[i].remove();
+                } catch (eRemove) {}
+            }
+        }
+        for (i = 0; i < previewState.originals.length; i++) {
+            if (isGapItemAlive(previewState.originals[i])) {
+                try {
+                    previewState.originals[i].hidden = false;
+                    shownItems.push(previewState.originals[i]);
+                } catch (eShow) {}
+            }
+        }
+        if (wasSelected && previewState.group === null && shownItems.length === 2) {
+            try {
+                previewState.doc.selection = shownItems;
+            } catch (eSelect) {}
+        }
+        previewState.wasSelected = wasSelected;
+        previewState.restored = (shownItems.length === previewState.originals.length);
+        return previewState;
+    }
+
+    /* 残っているプレビューを取り消す（閉じるとき・自動判定の前）/ Cancel a remaining preview (on close, before key-object detection) */
+    function cancelGapPreview() {
+        if (discardGapPreview() !== null) {
+            app.redraw();
+        }
+        return "OK";
+    }
+
+    /* プレビューを確定する：複製を捨て、元の2点に直接適用する（記録するとき）/
+       Commit the preview: drop the duplicates and apply to the original pair directly (when recording) */
+    function commitGapPreview(adjustOptions) {
+        var previewState = discardGapPreview();
+        if (previewState === null) {
+            return "NONE";
+        }
+        if (!previewState.restored) {
+            app.redraw();
+            return "NOSEL";
+        }
+        adjustOptions.forceJustify = true;
+        applyToPair(previewState.originals[0], previewState.originals[1], adjustOptions);
         app.redraw();
         return "OK";
     }
@@ -2283,27 +2366,70 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         return changed;
     }
 
-    /* ライブプレビュー：選択ペア1組に適用（メインエンジンで実行）/ Live preview: apply to the single selected pair */
+    /* ライブプレビュー：選択ペア1組に適用（メインエンジンで実行）。app.undo() は使わず、2点を複製して元を一時的に隠し、
+       複製に適用する（利用者の操作を取り消さないため）。前のプレビューは捨ててから作り直す /
+       Live preview for the single selected pair. Instead of app.undo(), the pair is duplicated, the originals are
+       hidden for the moment and the duplicates are adjusted, so the user's own edits are never reverted */
     function runAdjustment(adjustOptions) {
-        /* ドキュメント確認を最優先（undo より先）/ Check for a document first, before any undo */
         if (app.documents.length === 0) {
+            discardGapPreview();
             return "NODOC";
         }
-        /* ライブプレビュー：前回適用分を取り消してからやり直す / Live preview: undo the previous apply first */
-        if (adjustOptions.undoFirst === true) {
-            app.undo();
+        var previousState = discardGapPreview();
+        var targetPair = null;
+        var pairGroup = null;
+        if (previousState !== null && previousState.wasSelected && previousState.restored) {
+            targetPair = [previousState.originals[0], previousState.originals[1]];
+            pairGroup = previousState.group;
+        } else {
+            var currentSelection = app.activeDocument.selection;
+            targetPair = resolveTargetPair(currentSelection);
+            if (targetPair !== null && currentSelection.length === 1) {
+                pairGroup = currentSelection[0];
+            }
         }
-        var targetPair = resolveTargetPair(app.activeDocument.selection);
         if (targetPair === null) {
             app.redraw();
             return "NOSEL";
         }
-
-        var changed = applyToPair(targetPair[0], targetPair[1], adjustOptions);
-
+        /* Duplicate both first, then hide: a duplicate inherits the hidden state of its source. */
+        var duplicatedItems = [];
+        try {
+            duplicatedItems.push(targetPair[0].duplicate(targetPair[0], ElementPlacement.PLACEBEFORE));
+            duplicatedItems.push(targetPair[1].duplicate(targetPair[1], ElementPlacement.PLACEBEFORE));
+        } catch (eDuplicate) {
+            for (var i = 0; i < duplicatedItems.length; i++) {
+                try {
+                    duplicatedItems[i].remove();
+                } catch (eRemove) {}
+            }
+            app.redraw();
+            return "ERR:" + eDuplicate;
+        }
+        targetPair[0].hidden = true;
+        targetPair[1].hidden = true;
+        $.global.__AiAdjustVerticalGapPreview = {
+            doc: app.activeDocument,
+            originals: targetPair,
+            duplicates: duplicatedItems,
+            group: pairGroup
+        };
+        if (pairGroup === null) {
+            app.activeDocument.selection = duplicatedItems;
+        }
+        var changed = false;
+        try {
+            changed = applyToPair(duplicatedItems[0], duplicatedItems[1], adjustOptions);
+        } catch (eApply) {
+            discardGapPreview();
+            app.redraw();
+            return "ERR:" + eApply;
+        }
+        /* Nothing changed: drop the duplicates right away so no preview is left behind. */
+        if (!changed) {
+            discardGapPreview();
+        }
         app.redraw();
-        /* 変更があれば OK（undo ステップ1つ）、無ければ NOCHANGE（undo ステップ無し）/
-           OK if something changed (one undo step), otherwise NOCHANGE (no undo step) */
         return changed ? "OK" : "NOCHANGE";
     }
 
@@ -2329,11 +2455,9 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         if (app.documents.length === 0) {
             return "NODOC";
         }
-        /* プレビュー分はここで取り消す（別送信で取り消すとプレビューと条件が変わる）/
-           Undo the preview here, in the same send as the apply */
-        if (adjustOptions.undoFirst === true) {
-            app.undo();
-        }
+        /* プレビューはここで捨てる（元の2点に戻し、選択も元に戻してから適用する）/
+           Discard the preview here, restoring the original pair and its selection before applying */
+        discardGapPreview();
         /* 確定なので行揃えは取得値で判定せず必ず適用する / Commit: always assign the justification */
         adjustOptions.forceJustify = true;
         var targetPairs = collectTargetPairs(app.activeDocument.selection);
@@ -2510,8 +2634,12 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         applyJustification,
         resolveTargetPair,
         measureGap,
-        undoLast,
         applyToPair,
+        isGapItemAlive,
+        isSelectionOnGapPreview,
+        discardGapPreview,
+        cancelGapPreview,
+        commitGapPreview,
         runAdjustment,
         collectTargetPairs,
         runBatchAdjustment
@@ -2532,7 +2660,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
 
     /**
      * 設定を JS のオブジェクトリテラル文字列にする
-     * @param {object} adjustOptions - 設定（anchorTop / gapPoints / align / adjustPoints / justify / usePreviewBounds / undoFirst）
+     * @param {object} adjustOptions - 設定（anchorTop / gapPoints / align / adjustPoints / justify / usePreviewBounds）
      * @returns {string} オブジェクトリテラル
      */
     function optionsToLiteral(adjustOptions) {
@@ -2542,8 +2670,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             + "align:\"" + adjustOptions.align + "\","
             + "adjustPoints:" + (adjustOptions.adjustPoints || 0) + ","
             + "justify:\"" + adjustOptions.justify + "\","
-            + "usePreviewBounds:" + adjustOptions.usePreviewBounds + ","
-            + "undoFirst:" + (adjustOptions.undoFirst === true)
+            + "usePreviewBounds:" + adjustOptions.usePreviewBounds
             + "}";
     }
 
@@ -2561,28 +2688,47 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         return functionSources.join("\n") + "\n" + dispatchExpr + ";";
     }
 
+    /* タイムアウトのあと、遅れて届く結果を待つ上限（ミリ秒）。待つあいだは次の処理を送らない（押し直しで二重に適用しないため）
+       How long to wait for a late result after a timeout (ms); nothing more is sent meanwhile, so pressing again never applies twice */
+    var LATE_RESULT_WAIT_MS = 120000;
+    /* 遅れて届く結果を待っている期限（0 なら待っていない）/ Deadline while waiting for a late result (0 = not waiting) */
+    var lateResultDeadline = 0;
+
     /**
-     * メインエンジンへ同期で委譲する（% エンコードで文字化けを防ぐ）
+     * メインエンジンへ同期で委譲する（% エンコードで文字化けを防ぐ）。
+     * タイムアウトしたあとは、遅れて結果が届くまで（上限 LATE_RESULT_WAIT_MS）送らずに "BUSY" を返す
      * @param {string} workerCode - 評価するコード
-     * @returns {string} 結果の文字列（失敗時は "ERR:" で始まる）
+     * @returns {string} 結果の文字列（失敗時は "ERR:" で始まる。送らなかったときは "BUSY"）
      */
     function delegateToMainEngine(workerCode) {
+        if (lateResultDeadline > (new Date()).getTime()) {
+            return "BUSY";
+        }
+        lateResultDeadline = 0;
         var bridgeTalk = new BridgeTalk();
         bridgeTalk.target = BridgeTalk.appSpecifier;
         bridgeTalk.body = "eval(decodeURIComponent(\"" + encodeURIComponent(workerCode) + "\"));";
         var resultHolder = { value: null };
+        /* 遅れて届いた結果でも待ちを解く / a late result also ends the wait */
         bridgeTalk.onResult = function (response) {
             resultHolder.value = response.body;
+            lateResultDeadline = 0;
         };
         bridgeTalk.onError = function (response) {
             resultHolder.value = "ERR:" + response.body;
+            lateResultDeadline = 0;
         };
         bridgeTalk.send(10); /* 同期送信（最大10秒）/ Synchronous send (up to 10s) */
-        return (resultHolder.value === null) ? "ERR:timeout" : resultHolder.value;
+        if (resultHolder.value === null) {
+            /* メインエンジンはまだ処理を続けている / the main engine is still working */
+            lateResultDeadline = (new Date()).getTime() + LATE_RESULT_WAIT_MS;
+            return "ERR:timeout";
+        }
+        return resultHolder.value;
     }
 
     /**
-     * プレビューを適用する（前回分は worker 側で取り消す）
+     * プレビューを適用する（前のプレビューは worker 側で捨ててから作り直す）
      * @param {object} adjustOptions - 設定
      * @returns {string} OK / NOCHANGE / NODOC / NOSEL / ERR:…
      */
@@ -2618,15 +2764,24 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     }
 
     /**
-     * 直前のプレビューを取り消す
-     * @returns {string} OK / NODOC / ERR:…
+     * 残っているプレビューを取り消す（複製を消し、元の2点を表示する）
+     * @returns {string} OK / ERR:…
      */
     function revertLastPreview() {
-        return delegateToMainEngine(buildWorkerCode(WORKER_FUNCS, "undoLast()"));
+        return delegateToMainEngine(buildWorkerCode(WORKER_FUNCS, "cancelGapPreview()"));
     }
 
     /**
-     * 直前のプレビューを、結果を待たずに取り消す（閉じるとき用。onClose や Esc の keydown の中で
+     * プレビューを確定する（複製を捨て、元の2点に直接適用する）
+     * @param {object} adjustOptions - 設定
+     * @returns {string} OK / NONE / NOSEL / ERR:…
+     */
+    function commitLastPreview(adjustOptions) {
+        return delegateToMainEngine(buildWorkerCode(WORKER_FUNCS, "commitGapPreview(" + optionsToLiteral(adjustOptions) + ")"));
+    }
+
+    /**
+     * 残っているプレビューを、結果を待たずに取り消す（閉じるとき用。onClose や Esc の keydown の中で
      * 完了待ちの send(秒数) を送ると、閉じない・止まることがあるため）
      * @returns {void}
      */
@@ -2634,7 +2789,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         try {
             var bridgeTalk = new BridgeTalk();
             bridgeTalk.target = BridgeTalk.appSpecifier;
-            bridgeTalk.body = "eval(decodeURIComponent(\"" + encodeURIComponent(buildWorkerCode(WORKER_FUNCS, "undoLast()")) + "\"));";
+            bridgeTalk.body = "eval(decodeURIComponent(\"" + encodeURIComponent(buildWorkerCode(WORKER_FUNCS, "cancelGapPreview()")) + "\"));";
             bridgeTalk.send();
         } catch (e) {
         }
@@ -2976,8 +3131,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
                 gapPoints: 0,
                 align: "none",
                 justify: "none",
-                usePreviewBounds: paletteControls.gap.previewBoundsCheckbox.value,
-                undoFirst: false
+                usePreviewBounds: paletteControls.gap.previewBoundsCheckbox.value
             });
             var gapPoints = parseFloat(measureResult);
             if (isNaN(gapPoints)) {
@@ -2991,7 +3145,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         }
 
         /**
-         * ライブプレビューを更新する（前回分は worker 側で取り消す）
+         * ライブプレビューを更新する（前のプレビューは worker 側で捨ててから作り直す）
          * @returns {void}
          */
         function updatePreview() {
@@ -2999,13 +3153,14 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             isBusy = true;
             try {
                 var adjustOptions = readAdjustOptions(paletteControls, rulerUnit);
-                adjustOptions.undoFirst = previewState.active;
                 var previewResult = runAdjustmentPreview(adjustOptions);
-                /* OK＝変更あり（undoステップ1つ）。それ以外（NOCHANGE／エラー）は undo ステップが
-                   無いので active=false にし、次回 app.undo() で直前のユーザー操作を巻き戻さない /
-                   OK = changed (one undo step). Otherwise (NOCHANGE / error) there is no undo step,
-                   so keep active false so the next app.undo() won't revert the user's prior action. */
-                previewState.active = (previewResult === "OK");
+                /* OK＝複製にプレビュー中。NOCHANGE・エラーのときは worker が複製を残さない。
+                   BUSY は送っていないので状態を変えない。タイムアウトは遅れてプレビューができることがある /
+                   OK = a preview is shown on duplicates; on NOCHANGE or an error the worker leaves none.
+                   BUSY sent nothing, so keep the state; after a timeout the preview may still be made late */
+                if (previewResult !== "BUSY") {
+                    previewState.active = (previewResult === "OK" || previewResult === "ERR:timeout");
+                }
             } finally {
                 /* 委譲が例外で抜けても再入ガードを必ず解除 / Always clear the re-entry guard, even on error */
                 isBusy = false;
@@ -3043,9 +3198,16 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         function toggleRecord() {
             if (!isRecordLocked) {
                 recordedOptions = readAdjustOptions(paletteControls, rulerUnit);
-                /* プレビューを確定（取り消さず保持）。active=false にして、次の［適用］で
-                   app.undo() が走り選択が壊れるのを防ぐ / Commit the preview (keep it) and clear
-                   active so the next Apply won't app.undo() and clobber the selection */
+                /* プレビューを確定する（複製を捨て、元の2点に同じ設定を直接適用）/
+                   Commit the preview: drop the duplicates and apply the same settings to the original pair */
+                if (previewState.active && !isBusy) {
+                    isBusy = true;
+                    try {
+                        commitLastPreview(recordedOptions);
+                    } finally {
+                        isBusy = false;
+                    }
+                }
                 previewState.active = false;
                 setLocked(true);
             } else {
@@ -3059,13 +3221,12 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
          */
         function applyBatch() {
             var adjustOptions = recordedOptions ? recordedOptions : readAdjustOptions(paletteControls, rulerUnit);
-            /* プレビュー分の取り消しは worker 側でまとめて行う（二重適用を防ぐ）/
-               The worker undoes the preview in the same send (avoids double-applying it) */
-            adjustOptions.undoFirst = previewState.active;
+            /* プレビューは worker 側で捨ててから適用する（二重適用を防ぐ）/
+               The worker discards the preview before applying (avoids double-applying it) */
             var batchResult = runBatchAdjustmentDelegate(adjustOptions);
             /* 送信に失敗した場合はプレビューが適用されたまま残るので active を維持する /
                On a failed send the preview is still applied, so keep tracking it */
-            if (String(batchResult).indexOf("ERR:") !== 0) {
+            if (String(batchResult).indexOf("ERR:") !== 0 && batchResult !== "BUSY") {
                 previewState.active = false;
             }
         }
@@ -3092,11 +3253,10 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
 
         /* 閉じる時：未確定のプレビューは取り消す（×・Esc 共通）/ On close: revert an uncommitted preview (X and Esc) */
         gapPalette.onClose = function () {
-            /* 結果を待たずに取り消す（閉じる処理を止めない） / revert without waiting so closing is never blocked */
-            if (previewState.active) {
-                revertLastPreviewWithoutWaiting();
-                previewState.active = false;
-            }
+            /* 結果を待たずに取り消す（閉じる処理を止めない）。応答が遅れたプレビューも残さないよう、常に送る /
+               Revert without waiting so closing is never blocked; always sent, so a late-finishing preview is not left behind */
+            revertLastPreviewWithoutWaiting();
+            previewState.active = false;
             $.global[PALETTE_GLOBAL_KEY] = null; /* 常駐エンジンの参照をクリア / Clear the persistent-engine reference */
             return true;
         };

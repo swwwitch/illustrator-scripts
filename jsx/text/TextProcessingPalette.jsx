@@ -10,11 +10,11 @@ Name=テキスト処理
 Name[en]=Text Processing
 Author=Masahiro Takano (@swwwitch)
 Target-App=Illustrator
-Version=1.11.5
+Version=1.11.6
 Release-Date=2026-03-18
 Tags=text,テキスト
 X-com.swwwitch-Script-Name=TextProcessingPalette
-X-com.swwwitch-Updated=2026-12-09
+X-com.swwwitch-Updated=2026-12-15
 X-com.swwwitch-README-JA=https://github.com/swwwitch/illustrator-scripts/blob/master/readme-ja/TextProcessingPalette.md
 X-com.swwwitch-README-EN=https://github.com/swwwitch/illustrator-scripts/blob/master/readme-en/TextProcessingPalette.md
 X-com.swwwitch-Article-URL=https://note.com/dtp_tranist/n/nf6f34559ba46
@@ -74,10 +74,10 @@ var SCRIPT_META = readScriptMeta();
 /* SCRIPTMETA の写し。helpers/sync-scriptmeta.py が SCRIPTMETA から書く（手で直さない）
    A copy of SCRIPTMETA written by helpers/sync-scriptmeta.py; do not edit by hand */
 var SCRIPT_META_COPY = {
-    "Version": "1.11.5",
+    "Version": "1.11.6",
     "Name": "テキスト処理",
     "X-com.swwwitch-Script-Name": "TextProcessingPalette",
-    "X-com.swwwitch-Updated": "2026-12-09",
+    "X-com.swwwitch-Updated": "2026-12-15",
     "X-com.swwwitch-README-JA": "https://github.com/swwwitch/illustrator-scripts/blob/master/readme-ja/TextProcessingPalette.md",
     "X-com.swwwitch-README-EN": "https://github.com/swwwitch/illustrator-scripts/blob/master/readme-en/TextProcessingPalette.md",
     "X-com.swwwitch-Article-URL": "https://note.com/dtp_tranist/n/nf6f34559ba46",
@@ -4866,6 +4866,11 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
                 executeActionThen(actionId, params, null);
             }
 
+            /* 処理の結果を待つ上限（ミリ秒）と、待っている期限（0 なら待っていない）/
+               How long to wait for an action's result (ms), and the deadline while waiting (0 = not waiting) */
+            var ACTION_RESULT_WAIT_MS = 60000;
+            var actionResultDeadline = 0;
+
             /**
              * executeAction と同じだが、成功後に after() を呼ぶ（行リスト再読込などの連鎖用）
              * @param {string} actionId - アクションID
@@ -4874,7 +4879,12 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
              * @returns {void}
              */
             function executeActionThen(actionId, params, after) {
+                /* 前の処理の結果が届くまで次の処理は送らない（二度押しで［反転］などが2回走り、元に戻らないように）/
+                   Send nothing until the previous result arrives, so a double click never runs Reverse Order and the like twice */
+                if (actionResultDeadline > (new Date()).getTime()) return;
+                actionResultDeadline = (new Date()).getTime() + ACTION_RESULT_WAIT_MS;
                 runWorker(actionId, params || {}, function (status, payload) {
+                    actionResultDeadline = 0;
                     if (status === "error") {
                         showError({ message: payload });
                         return;
