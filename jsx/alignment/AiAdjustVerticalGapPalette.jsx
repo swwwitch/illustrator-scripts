@@ -10,11 +10,11 @@ Name=2つのオブジェクトの上下の間隔をそろえる
 Name[en]=Set the vertical gap between two objects
 Author=Masahiro Takano (@swwwitch)
 Target-App=Illustrator
-Version=1.4.12
+Version=1.4.13
 Release-Date=2026-06-28
 Tags=alignment,整列
 X-com.swwwitch-Script-Name=AiAdjustVerticalGapPalette
-X-com.swwwitch-Updated=2026-12-09
+X-com.swwwitch-Updated=2026-12-15
 X-com.swwwitch-README-JA=https://github.com/swwwitch/illustrator-scripts/blob/master/readme-ja/AiAdjustVerticalGapPalette.md
 X-com.swwwitch-README-EN=https://github.com/swwwitch/illustrator-scripts/blob/master/readme-en/AiAdjustVerticalGapPalette.md
 X-com.swwwitch-Article-URL=https://note.com/dtp_tranist/n/n8201294835f9
@@ -74,10 +74,10 @@ var SCRIPT_META = readScriptMeta();
 /* SCRIPTMETA の写し。helpers/sync-scriptmeta.py が SCRIPTMETA から書く（手で直さない）
    A copy of SCRIPTMETA written by helpers/sync-scriptmeta.py; do not edit by hand */
 var SCRIPT_META_COPY = {
-    "Version": "1.4.12",
+    "Version": "1.4.13",
     "Name": "2つのオブジェクトの上下の間隔をそろえる",
     "X-com.swwwitch-Script-Name": "AiAdjustVerticalGapPalette",
-    "X-com.swwwitch-Updated": "2026-12-09",
+    "X-com.swwwitch-Updated": "2026-12-15",
     "X-com.swwwitch-README-JA": "https://github.com/swwwitch/illustrator-scripts/blob/master/readme-ja/AiAdjustVerticalGapPalette.md",
     "X-com.swwwitch-README-EN": "https://github.com/swwwitch/illustrator-scripts/blob/master/readme-en/AiAdjustVerticalGapPalette.md",
     "X-com.swwwitch-Article-URL": "https://note.com/dtp_tranist/n/n8201294835f9",
@@ -2625,6 +2625,21 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         return delegateToMainEngine(buildWorkerCode(WORKER_FUNCS, "undoLast()"));
     }
 
+    /**
+     * 直前のプレビューを、結果を待たずに取り消す（閉じるとき用。onClose や Esc の keydown の中で
+     * 完了待ちの send(秒数) を送ると、閉じない・止まることがあるため）
+     * @returns {void}
+     */
+    function revertLastPreviewWithoutWaiting() {
+        try {
+            var bridgeTalk = new BridgeTalk();
+            bridgeTalk.target = BridgeTalk.appSpecifier;
+            bridgeTalk.body = "eval(decodeURIComponent(\"" + encodeURIComponent(buildWorkerCode(WORKER_FUNCS, "undoLast()")) + "\"));";
+            bridgeTalk.send();
+        } catch (e) {
+        }
+    }
+
     // =========================================
     // パネル生成 / Panel builders
     // =========================================
@@ -3077,7 +3092,11 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
 
         /* 閉じる時：未確定のプレビューは取り消す（×・Esc 共通）/ On close: revert an uncommitted preview (X and Esc) */
         gapPalette.onClose = function () {
-            revertActivePreview();
+            /* 結果を待たずに取り消す（閉じる処理を止めない） / revert without waiting so closing is never blocked */
+            if (previewState.active) {
+                revertLastPreviewWithoutWaiting();
+                previewState.active = false;
+            }
             $.global[PALETTE_GLOBAL_KEY] = null; /* 常駐エンジンの参照をクリア / Clear the persistent-engine reference */
             return true;
         };

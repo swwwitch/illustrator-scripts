@@ -10,11 +10,11 @@ Name=統合文字組みパネル
 Name[en]=Unified Type Panel
 Author=Masahiro Takano (@swwwitch)
 Target-App=Illustrator
-Version=1.5.4
+Version=1.5.5
 Release-Date=2026-03-24
 Tags=text,テキスト
 X-com.swwwitch-Script-Name=UnifiedTypePalette
-X-com.swwwitch-Updated=2026-12-09
+X-com.swwwitch-Updated=2026-12-15
 X-com.swwwitch-README-JA=https://github.com/swwwitch/illustrator-scripts/blob/master/readme-ja/UnifiedTypePalette.md
 X-com.swwwitch-README-EN=https://github.com/swwwitch/illustrator-scripts/blob/master/readme-en/UnifiedTypePalette.md
 X-com.swwwitch-Article-URL=https://note.com/dtp_tranist/n/n4e2b79cf2891
@@ -74,10 +74,10 @@ var SCRIPT_META = readScriptMeta();
 /* SCRIPTMETA の写し。helpers/sync-scriptmeta.py が SCRIPTMETA から書く（手で直さない）
    A copy of SCRIPTMETA written by helpers/sync-scriptmeta.py; do not edit by hand */
 var SCRIPT_META_COPY = {
-    "Version": "1.5.4",
+    "Version": "1.5.5",
     "Name": "統合文字組みパネル",
     "X-com.swwwitch-Script-Name": "UnifiedTypePalette",
-    "X-com.swwwitch-Updated": "2026-12-09",
+    "X-com.swwwitch-Updated": "2026-12-15",
     "X-com.swwwitch-README-JA": "https://github.com/swwwitch/illustrator-scripts/blob/master/readme-ja/UnifiedTypePalette.md",
     "X-com.swwwitch-README-EN": "https://github.com/swwwitch/illustrator-scripts/blob/master/readme-en/UnifiedTypePalette.md",
     "X-com.swwwitch-Article-URL": "https://note.com/dtp_tranist/n/n4e2b79cf2891",
@@ -672,13 +672,17 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         var pos = [frame.position[0], frame.position[1]];
         var matrix = null;
         try { matrix = frame.matrix; } catch (e0) { }
-        try { frame.resize(200, 200); } catch (e1) { }
+        var enlarged = false;
+        try { frame.resize(200, 200); enlarged = true; } catch (e1) { }
         applyJustificationToParagraphs(target.range, Justification.LEFT);
         try { if (frame.story && frame.story.textRange) frame.story.textRange.justification = Justification.LEFT; } catch (e2) { }
         try { if (frame.textRange) frame.textRange.justification = Justification.LEFT; } catch (e3) { }
-        try { frame.resize(50, 50); } catch (e4) { }
-        try { frame.position = pos; } catch (e5) { }
-        try { if (matrix) frame.matrix = matrix; } catch (e6) { }
+        /* Shrink back only when the 200% resize took effect; if shrinking fails, stop with an error instead of leaving the frame doubled. */
+        if (enlarged) {
+            try { frame.resize(50, 50); } catch (e4) { throw new Error("Could not restore the text frame size after the left-justification workaround."); }
+            try { frame.position = pos; } catch (e5) { }
+            try { if (matrix) frame.matrix = matrix; } catch (e6) { }
+        }
         applyJustificationToParagraphs(target.range, Justification.LEFT);
     }
 

@@ -10,11 +10,11 @@ Name=移動・複製・反転・回転を即時実行するパレット
 Name[en]=Move, duplicate, flip and rotate from a palette
 Author=Masahiro Takano (@swwwitch)
 Target-App=Illustrator
-Version=1.4.11
+Version=1.4.12
 Release-Date=2026-07-03
 Tags=transform,変形
 X-com.swwwitch-Script-Name=QuickTransformPalette
-X-com.swwwitch-Updated=2026-12-09
+X-com.swwwitch-Updated=2026-12-15
 X-com.swwwitch-README-JA=https://github.com/swwwitch/illustrator-scripts/blob/master/readme-ja/QuickTransformPalette.md
 X-com.swwwitch-README-EN=https://github.com/swwwitch/illustrator-scripts/blob/master/readme-en/QuickTransformPalette.md
 X-com.swwwitch-Article-URL=https://note.com/dtp_tranist/n/n277bd0865986
@@ -74,10 +74,10 @@ var SCRIPT_META = readScriptMeta();
 /* SCRIPTMETA の写し。helpers/sync-scriptmeta.py が SCRIPTMETA から書く（手で直さない）
    A copy of SCRIPTMETA written by helpers/sync-scriptmeta.py; do not edit by hand */
 var SCRIPT_META_COPY = {
-    "Version": "1.4.11",
+    "Version": "1.4.12",
     "Name": "移動・複製・反転・回転を即時実行するパレット",
     "X-com.swwwitch-Script-Name": "QuickTransformPalette",
-    "X-com.swwwitch-Updated": "2026-12-09",
+    "X-com.swwwitch-Updated": "2026-12-15",
     "X-com.swwwitch-README-JA": "https://github.com/swwwitch/illustrator-scripts/blob/master/readme-ja/QuickTransformPalette.md",
     "X-com.swwwitch-README-EN": "https://github.com/swwwitch/illustrator-scripts/blob/master/readme-en/QuickTransformPalette.md",
     "X-com.swwwitch-Article-URL": "https://note.com/dtp_tranist/n/n277bd0865986",
@@ -122,6 +122,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     	var DEFAULT_MARGIN         = 0;     /* マージン欄の初期値（定規の単位）/ Initial margin value (in ruler units) */
     	var DEFAULT_PREVIEW_BOUNDS = true;  /* プレビュー境界チェックの初期状態 / Initial state of the preview-bounds checkbox */
     	var ROTATE_ANGLE           = 90;    /* 回転アイコンのクリックで回す角度（度）。正＝反時計回り / Angle per rotate-icon click (deg); positive = CCW */
+    	var SLIDER_ANCHOR_KEY      = "__QuickTransformSliderAnchor"; /* スライダーのドラッグ中の基準点を控えるメインエンジンの $.global のキー / Main-engine $.global key that keeps the anchor during a slider drag */
 
     	// =========================================
     	// レイアウト / Layout
@@ -1315,28 +1316,39 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     	 * @param {boolean} duplicate - true で複製してから変形する
     	 * @param {number} marginPt - 変形後に足す余白（pt）
     	 * @param {boolean} usePreviewBounds - true で可視境界、false で幾何境界から基準点を測る
+    	 * @param {string} [anchorMode] - "store"＝測った基準点をメインエンジンに控える／"reuse"＝控えた基準点を使う（スライダーのドラッグ用）。省略で毎回測る
     	 * @returns {void}
     	 */
-    	function btTransformSelection(matrixCode, duplicate, marginPt, usePreviewBounds) {
+    	function btTransformSelection(matrixCode, duplicate, marginPt, usePreviewBounds, anchorMode) {
     		var dupFlag = duplicate ? 'true' : 'false';
     		var boundsProp = usePreviewBounds ? 'visibleBounds' : 'geometricBounds';
     		var anchorIndex = pivotAnchorWidget ? getAnchorWidgetIndex(pivotAnchorWidget) : 4;
     		var col = anchorIndex % 3;
     		var row = Math.floor(anchorIndex / 3);
-    		var margin = Number(marginPt) || 0;
-    		var marginX = ((col === 0) ? -1 : ((col === 2) ? 1 : 0)) * margin;
-    		var marginY = ((row === 0) ? 1 : ((row === 2) ? -1 : 0)) * margin;
+    		var marginOffset = getAnchorMarginOffset(marginPt);
+    		var marginX = marginOffset.x;
+    		var marginY = marginOffset.y;
+    		/* スライダーのドラッグ中は最初の基準点を使い続ける（回すたびに測り直すと、回った境界から基点がずれていく）
+    		   While dragging the slider, keep the anchor measured at drag start (re-measuring the rotated bounds would drift the pivot) */
+    		var anchorKeepCode = '';
+    		var anchorResetCode = '';
+    		if (anchorMode === 'store') {
+    			anchorResetCode = '$.global["' + SLIDER_ANCHOR_KEY + '"]=null;'; /* 測れなかったときに前のドラッグの基準点を使わない / never reuse a previous drag's anchor when measuring fails */
+    			anchorKeepCode = '$.global["' + SLIDER_ANCHOR_KEY + '"]=[anchorX,anchorY];';
+    		} else if (anchorMode === 'reuse') {
+    			anchorKeepCode = 'var keptAnchor=$.global["' + SLIDER_ANCHOR_KEY + '"];if(keptAnchor){anchorX=keptAnchor[0];anchorY=keptAnchor[1];}';
+    		}
     		/* 入れ子三項は ExtendScript が左結合で誤評価するため右結合を括弧で明示（無いと左＝中央・上＝中央になる）/ Parenthesize nested ternaries; ExtendScript misparses them left-associatively (else left==center, top==center) */
     		var anchorXExpr = (col === 0) ? "left" : ((col === 1) ? "((left+right)/2)" : "right");
     		var anchorYExpr = (row === 0) ? "top" : ((row === 1) ? "((top+bottom)/2)" : "bottom");
-    		var body = '' +
+    		var body = anchorResetCode +
     			'if(app.documents.length>0){' +
     			'var doc=app.activeDocument,selection=doc.selection;' +
     			'if(selection&&selection.length>0){' +
     			'var left=Infinity,top=-Infinity,right=-Infinity,bottom=Infinity,measured=false;' +
     			'for(var i=0;i<selection.length;i++){try{var b=selection[i].' + boundsProp + ';if(b[0]<left)left=b[0];if(b[1]>top)top=b[1];if(b[2]>right)right=b[2];if(b[3]<bottom)bottom=b[3];measured=true;}catch(e){}}' +
     			'if(measured){' +
-    			'var anchorX=' + anchorXExpr + ',anchorY=' + anchorYExpr + ';' +
+    			'var anchorX=' + anchorXExpr + ',anchorY=' + anchorYExpr + ';' + anchorKeepCode +
     			'var matrix=app.getIdentityMatrix();' + matrixCode +
     			'var targets=[];' +
     			'if(' + dupFlag + '){for(var i=0;i<selection.length;i++){try{targets.push(selection[i].duplicate());}catch(e){}}}else{for(var i=0;i<selection.length;i++){targets.push(selection[i]);}}' +
@@ -1346,6 +1358,40 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     			'if(' + dupFlag + '){try{doc.selection=targets;}catch(e){}}' +
     			'app.redraw();' +
     			'}}}';
+    		sendToMainEngine(body);
+    	}
+
+    	/**
+    	 * 9軸の基準点から、余白を足す向きの移動量を返す（基準点から中心の反対方向。中心では 0）
+    	 * @param {number} marginPt - 余白（pt）
+    	 * @returns {{x: number, y: number}} 移動量（pt）
+    	 */
+    	function getAnchorMarginOffset(marginPt) {
+    		var anchorIndex = pivotAnchorWidget ? getAnchorWidgetIndex(pivotAnchorWidget) : 4;
+    		var col = anchorIndex % 3;
+    		var row = Math.floor(anchorIndex / 3);
+    		var margin = Number(marginPt) || 0;
+    		return {
+    			x: ((col === 0) ? -1 : ((col === 2) ? 1 : 0)) * margin,
+    			y: ((row === 0) ? 1 : ((row === 2) ? -1 : 0)) * margin
+    		};
+    	}
+
+    	/**
+    	 * 選択を、基準点に応じた向きに余白の分だけ平行移動する（スライダーを離したときに1回だけ足す）
+    	 * @param {number} marginPt - 余白（pt）
+    	 * @returns {void}
+    	 */
+    	function btTranslateSelectionByMargin(marginPt) {
+    		var marginOffset = getAnchorMarginOffset(marginPt);
+    		if (marginOffset.x === 0 && marginOffset.y === 0) { return; }
+    		var body = '' +
+    			'if(app.documents.length>0){' +
+    			'var selection=app.activeDocument.selection;' +
+    			'if(selection&&selection.length>0){' +
+    			'for(var i=0;i<selection.length;i++){try{selection[i].translate(' + marginOffset.x + ',' + marginOffset.y + ');}catch(e){}}' +
+    			'app.redraw();' +
+    			'}}';
     		sendToMainEngine(body);
     	}
 
@@ -1375,9 +1421,10 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     	 * @param {boolean} duplicate - true で複製してから回転する
     	 * @param {number} marginPt - 回転後に足す余白（pt）
     	 * @param {boolean} usePreviewBounds - true で可視境界から基準点を測る
+    	 * @param {string} [anchorMode] - "store"／"reuse"（btTransformSelection を参照）。省略で毎回測る
     	 * @returns {void}
     	 */
-    	function btRotateSelection(angleDegrees, duplicate, marginPt, usePreviewBounds) {
+    	function btRotateSelection(angleDegrees, duplicate, marginPt, usePreviewBounds, anchorMode) {
     		var radians = Number(angleDegrees) * Math.PI / 180;
     		var cosAngle = Math.cos(radians);
     		var sinAngle = Math.sin(radians);
@@ -1386,7 +1433,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     			'matrix.mValueA=' + cosAngle + ';matrix.mValueB=' + sinAngle + ';matrix.mValueC=' + (-sinAngle) + ';matrix.mValueD=' + cosAngle + ';' +
     			'matrix.mValueTX=anchorX*' + oneMinusCos + '+anchorY*' + sinAngle + ';' +
     			'matrix.mValueTY=anchorY*' + oneMinusCos + '-anchorX*' + sinAngle + ';',
-    			duplicate, marginPt, usePreviewBounds
+    			duplicate, marginPt, usePreviewBounds, anchorMode
     		);
     	}
 
@@ -2946,6 +2993,9 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
 
     		/* 前回適用したスナップ角（差分回転の基準。ドラッグ開始時は 0）/ Last applied snapped angle (baseline for delta rotation; 0 at drag start) */
     		var previousSnapped = 0;
+    		/* このドラッグで基準点を控えたか（控えたあとは同じ基点で回し、離したときに余白を1回だけ足す）
+    		   Whether this drag has stored its anchor (later ticks rotate about it; the margin is added once on release) */
+    		var sliderAnchorStored = false;
 
     		/**
     		 * スライダー値を刻み幅（通常15°、Shift 押下中は90°）にスナップする
@@ -2966,6 +3016,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     		/**
     		 * スナップ角まで前回位置との差分だけ回転する（正＝反時計回り）
     		 * isBusy 中はスキップし、差分は次のティックで取り戻す（previousSnapped は適用時のみ進める）
+    		 * 基点はドラッグの最初に測った基準点に固定し、余白はドラッグ中には足さない（離したときに1回）
     		 * @param {number} snapped - スナップ後の角度
     		 * @returns {void}
     		 */
@@ -2973,7 +3024,8 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     			if (snapped === previousSnapped) { return; }
     			runExclusive(function () {
     				var settings = getTransformOptions();
-    				btRotateSelection(snapped - previousSnapped, false, settings.marginPt, settings.usePreviewBounds);
+    				btRotateSelection(snapped - previousSnapped, false, 0, settings.usePreviewBounds, sliderAnchorStored ? 'reuse' : 'store');
+    				sliderAnchorStored = true;
     				previousSnapped = snapped;
     			});
     		}
@@ -2988,6 +3040,13 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     		/* 離した時：最終スナップ角まで回してからスライダーと表示を 0 に戻す（オブジェクトは回った位置のまま）/ On release: finish rotating, then reset the slider and readout to 0 (the object keeps its rotation) */
     		rotateSlider.onChange = function () {
     			applySliderRotation(snapSliderAngle(this.value));
+    			/* 回したドラッグだけ、余白を1回足す / Add the margin once, only when this drag rotated something */
+    			if (sliderAnchorStored) {
+    				runExclusive(function () {
+    					btTranslateSelectionByMargin(getTransformOptions().marginPt);
+    				});
+    			}
+    			sliderAnchorStored = false;
     			previousSnapped = 0;
     			this.value = 0;
     			angleLabel.text = '0°';

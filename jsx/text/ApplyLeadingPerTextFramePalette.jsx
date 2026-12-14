@@ -10,11 +10,11 @@ Name=行頭の文字サイズを基準に行送りを再計算
 Name[en]=Recalculate leading from the size of each line's first characters
 Author=Masahiro Takano (@swwwitch)
 Target-App=Illustrator
-Version=1.2.8
+Version=1.2.9
 Release-Date=2026-07-08
 Tags=text,テキスト
 X-com.swwwitch-Script-Name=ApplyLeadingPerTextFramePalette
-X-com.swwwitch-Updated=2026-12-09
+X-com.swwwitch-Updated=2026-12-15
 X-com.swwwitch-README-JA=https://github.com/swwwitch/illustrator-scripts/blob/master/readme-ja/ApplyLeadingPerTextFramePalette.md
 X-com.swwwitch-README-EN=https://github.com/swwwitch/illustrator-scripts/blob/master/readme-en/ApplyLeadingPerTextFramePalette.md
 X-com.swwwitch-Source-URL=https://github.com/swwwitch/illustrator-scripts/blob/master/jsx/text/ApplyLeadingPerTextFramePalette.jsx
@@ -73,10 +73,10 @@ var SCRIPT_META = readScriptMeta();
 /* SCRIPTMETA の写し。helpers/sync-scriptmeta.py が SCRIPTMETA から書く（手で直さない）
    A copy of SCRIPTMETA written by helpers/sync-scriptmeta.py; do not edit by hand */
 var SCRIPT_META_COPY = {
-    "Version": "1.2.8",
+    "Version": "1.2.9",
     "Name": "行頭の文字サイズを基準に行送りを再計算",
     "X-com.swwwitch-Script-Name": "ApplyLeadingPerTextFramePalette",
-    "X-com.swwwitch-Updated": "2026-12-09",
+    "X-com.swwwitch-Updated": "2026-12-15",
     "X-com.swwwitch-README-JA": "https://github.com/swwwitch/illustrator-scripts/blob/master/readme-ja/ApplyLeadingPerTextFramePalette.md",
     "X-com.swwwitch-README-EN": "https://github.com/swwwitch/illustrator-scripts/blob/master/readme-en/ApplyLeadingPerTextFramePalette.md",
     "X-com.swwwitch-Source-URL": "https://github.com/swwwitch/illustrator-scripts/blob/master/jsx/text/ApplyLeadingPerTextFramePalette.jsx"
@@ -1845,23 +1845,34 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         return AutoLeadingType.TOPTOTOP;
     }
 
-    /* 選択中のテキストフレームに行送りと段落前後のアキを適用し、代表の行送り（pt）を返す / Apply leading and paragraph spacing, then return a representative leading (pt) */
-    function w_applyLeading(autoAmount, directMode, directLeadingPt, spaceBefore, spaceAfter, leadingTypeToken) {
+    /* 選択中のテキストフレームに、変えた項目（applyMask：L=行送り、B=段落前のアキ、A=段落後のアキ、T=行送りの基準）だけを適用し、代表の行送り（pt）を返す。
+       変えていない項目は書き換えない（別のフレームを選んだあとに、前のフレームの値で上書きしない）
+       Apply only the changed items (applyMask: L = leading, B = space before, A = space after, T = leading type) and return a representative leading (pt).
+       Untouched items are left as they are, so values read from another frame never overwrite them */
+    function w_applyLeading(autoAmount, directMode, directLeadingPt, spaceBefore, spaceAfter, leadingTypeToken, applyMask) {
         if (app.documents.length === 0) { return "NODOC"; }
         w_normalizeSelection();
         var textFrames = w_collectTextFrames();
         if (textFrames.length === 0) { return "NOSEL"; }
         var leadingType = w_resolveLeadingType(leadingTypeToken);
         var useDirect = directMode && !isNaN(directLeadingPt);
+        var mask = String(applyMask || "");
+        var appliesLeading = mask.indexOf("L") >= 0;
+        var appliesSpaceBefore = mask.indexOf("B") >= 0;
+        var appliesSpaceAfter = mask.indexOf("A") >= 0;
+        var appliesLeadingType = mask.indexOf("T") >= 0;
         var representativePt = NaN;
         try {
             for (var i = 0; i < textFrames.length; i++) {
                 var textFrame = textFrames[i];
-                textFrame.textRange.characterAttributes.autoLeading = true;
+                if (appliesLeading) { textFrame.textRange.characterAttributes.autoLeading = true; }
                 var frameParagraphs = textFrame.paragraphs;
                 for (var p = 0; p < frameParagraphs.length; p++) {
                     try {
                         var paragraph = frameParagraphs[p];
+                        if (appliesSpaceBefore) { paragraph.paragraphAttributes.spaceBefore = spaceBefore; }
+                        if (appliesSpaceAfter) { paragraph.paragraphAttributes.spaceAfter = spaceAfter; }
+                        if (!appliesLeading) { continue; }
                         var amount;
                         if (useDirect) {
                             var baseFontSize = w_getParagraphBaseFontSize(paragraph);
@@ -1871,12 +1882,12 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
                             amount = autoAmount;
                         }
                         paragraph.characterAttributes.autoLeading = true;
-                        paragraph.paragraphAttributes.spaceBefore = spaceBefore;
-                        paragraph.paragraphAttributes.spaceAfter = spaceAfter;
                         paragraph.paragraphAttributes.autoLeadingAmount = amount;
                     } catch (ep) { }
                 }
-                try { textFrame.textRange.leadingType = leadingType; } catch (et) { }
+                if (appliesLeadingType) {
+                    try { textFrame.textRange.leadingType = leadingType; } catch (et) { }
+                }
             }
             if (useDirect) {
                 representativePt = directLeadingPt;
@@ -2293,16 +2304,18 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     /**
      * 適用オプションから w_applyLeading の呼び出し式を作る
      * @param {Object} applyOptions - readApplyOptions() の戻り値
+     * @param {string} applyMask - 適用する項目（L=行送り、B=段落前のアキ、A=段落後のアキ、T=行送りの基準。変えた項目だけ）
      * @returns {string} 呼び出し式
      */
-    function buildApplyLeadingCall(applyOptions) {
+    function buildApplyLeadingCall(applyOptions, applyMask) {
         return "w_applyLeading(" +
             applyOptions.autoAmount + "," +
             applyOptions.directMode + "," +
             applyOptions.directLeadingPt + "," +
             applyOptions.spaceBefore + "," +
             applyOptions.spaceAfter + ",'" +
-            applyOptions.leadingTypeToken + "'" +
+            applyOptions.leadingTypeToken + "','" +
+            applyMask + "'" +
             ")";
     }
 
@@ -2325,17 +2338,19 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         }
 
         /**
-         * 現在の UI 値を選択中のテキストフレームへ即適用する。
+         * 変えた項目の UI 値を、選択中のテキストフレームへ即適用する。
          * 絶対値で上書きする冪等な処理なので、操作のたびに呼んでも累積しない。
+         * 変えていない項目は送らない（起動時に読んだ別のフレームの値で上書きしないため）。
+         * @param {string} applyMask - 適用する項目（L=行送り、B=段落前のアキ、A=段落後のアキ、T=行送りの基準）
          * @returns {void}
          */
-        function applyToSelection() {
+        function applyToSelection(applyMask) {
             if (isSyncingUI) { return; }
             var applyOptions = readApplyOptions(paletteControls, textUnit);
             if (applyOptions.invalid) { return; }
 
-            var applyResult = parseWorkerResult(runWorker(buildApplyLeadingCall(applyOptions)));
-            if (applyResult.ok && !applyOptions.directMode && applyResult.extra != null) {
+            var applyResult = parseWorkerResult(runWorker(buildApplyLeadingCall(applyOptions, applyMask)));
+            if (applyMask === "L" && applyResult.ok && !applyOptions.directMode && applyResult.extra != null) {
                 var representativePt = parseFloat(applyResult.extra);
                 if (!isNaN(representativePt)) {
                     isSyncingUI = true;
@@ -2348,14 +2363,14 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         /* 自動行送り量を手で変えたらプリセットの選択を外す / Editing the amount clears the preset choice */
         function onAutoAmountEdited() {
             selectLeadingChoice(-1);
-            applyToSelection();
+            applyToSelection("L");
         }
 
         /* 行送り値を手で変えたら［その他］を選ぶ / Editing the leading value selects Other */
         function onLeadingPtEdited() {
             var otherIndex = findOtherChoiceIndex();
             if (otherIndex >= 0) { selectLeadingChoice(otherIndex); }
-            applyToSelection();
+            applyToSelection("L");
         }
 
         for (var rk = 0; rk < leadingRadios.length; rk++) {
@@ -2368,19 +2383,19 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
                         autoInput.text = String(Math.round(ratio * 100));
                         isSyncingUI = false;
                     }
-                    applyToSelection();
+                    applyToSelection("L");
                 };
             })(rk);
         }
 
         for (var tk = 0; tk < paletteControls.typeRadios.length; tk++) {
-            paletteControls.typeRadios[tk].onClick = applyToSelection;
+            paletteControls.typeRadios[tk].onClick = function () { applyToSelection("T"); };
         }
 
         autoInput.onChange = onAutoAmountEdited;
         leadingInput.onChange = onLeadingPtEdited;
-        paletteControls.spaceBeforeInput.onChange = applyToSelection;
-        paletteControls.spaceAfterInput.onChange = applyToSelection;
+        paletteControls.spaceBeforeInput.onChange = function () { applyToSelection("B"); };
+        paletteControls.spaceAfterInput.onChange = function () { applyToSelection("A"); };
 
         /* Esc で閉じる / Close on Esc */
         leadingPalette.addEventListener("keydown", function (kbEvent) {

@@ -10,11 +10,11 @@ Name=テキストのアウトライン化と復元
 Name[en]=Outline text and restore it later
 Author=Masahiro Takano (@swwwitch)
 Target-App=Illustrator
-Version=2.3.2
+Version=2.3.3
 Release-Date=2024-07-23
 Tags=outline,アウトライン
 X-com.swwwitch-Script-Name=AiTextOutlineRestorePalette
-X-com.swwwitch-Updated=2026-12-02
+X-com.swwwitch-Updated=2026-12-15
 X-com.swwwitch-README-JA=https://github.com/swwwitch/illustrator-scripts/blob/master/readme-ja/AiTextOutlineRestorePalette.md
 X-com.swwwitch-README-EN=https://github.com/swwwitch/illustrator-scripts/blob/master/readme-en/AiTextOutlineRestorePalette.md
 X-com.swwwitch-Article-URL=https://note.com/dtp_tranist/n/nc476be8ad43c
@@ -74,10 +74,10 @@ var SCRIPT_META = readScriptMeta();
 /* SCRIPTMETA の写し。helpers/sync-scriptmeta.py が SCRIPTMETA から書く（手で直さない）
    A copy of SCRIPTMETA written by helpers/sync-scriptmeta.py; do not edit by hand */
 var SCRIPT_META_COPY = {
-    "Version": "2.3.2",
+    "Version": "2.3.3",
     "Name": "テキストのアウトライン化と復元",
     "X-com.swwwitch-Script-Name": "AiTextOutlineRestorePalette",
-    "X-com.swwwitch-Updated": "2026-12-02",
+    "X-com.swwwitch-Updated": "2026-12-15",
     "X-com.swwwitch-README-JA": "https://github.com/swwwitch/illustrator-scripts/blob/master/readme-ja/AiTextOutlineRestorePalette.md",
     "X-com.swwwitch-README-EN": "https://github.com/swwwitch/illustrator-scripts/blob/master/readme-en/AiTextOutlineRestorePalette.md",
     "X-com.swwwitch-Article-URL": "https://note.com/dtp_tranist/n/nc476be8ad43c",
@@ -3107,6 +3107,24 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         return value ? "true" : "false";
     }
 
+    /**
+     * ワーカーを非同期で呼び出し、結果を待たない（閉じるときの後始末用）。
+     * Esc の keydown や onClose の中で完了待ちの send(秒数) を送ると、閉じない・止まることがあるため
+     * @param {string} entryCall - メインエンジンで実行する呼び出し式
+     * @param {Function[]} [funcs] - 同梱するワーカー関数（省略時は WORKER_FUNCS）
+     * @returns {void}
+     */
+    function callWorkerWithoutWaiting(entryCall, funcs) {
+        try {
+            var bridge = new BridgeTalk();
+            bridge.target = BridgeTalk.appSpecifier;
+            var code = buildWorkerSource(funcs || WORKER_FUNCS, entryCall);
+            bridge.body = "eval(decodeURIComponent(\"" + encodeURIComponent(code) + "\"));";
+            bridge.send();
+        } catch (e) {
+        }
+    }
+
     /* worker を呼び、送信自体が失敗してもエラー文字列に畳む（isBusy を立てたままにしない）
        Call a worker, folding a send failure into an error string */
     /**
@@ -3248,7 +3266,8 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
      * @returns {void}
      */
     function performCloseCleanup() {
-        callWorkerSafely("workerUnloadTemplateAction();", CLEANUP_FUNCS);
+        /* 結果を待たずに送る（閉じる処理を止めない） / send without waiting so closing is never blocked */
+        callWorkerWithoutWaiting("workerUnloadTemplateAction();", CLEANUP_FUNCS);
         $.global.__textOutlineMemoPalette = null;
     }
 

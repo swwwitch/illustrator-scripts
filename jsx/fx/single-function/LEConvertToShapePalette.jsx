@@ -10,11 +10,11 @@ Name=［形状に変換］のライブエフェクトを適用するパレット
 Name[en]=Apply the Convert to Shape live effect from a palette
 Author=Masahiro Takano (@swwwitch)
 Target-App=Illustrator
-Version=1.1.11
+Version=1.1.12
 Release-Date=2026-09-19
 Tags=effect,効果
 X-com.swwwitch-Script-Name=LEConvertToShapePalette
-X-com.swwwitch-Updated=2026-12-09
+X-com.swwwitch-Updated=2026-12-15
 X-com.swwwitch-README-JA=https://github.com/swwwitch/illustrator-scripts/blob/master/readme-ja/LEConvertToShapePalette.md
 X-com.swwwitch-README-EN=https://github.com/swwwitch/illustrator-scripts/blob/master/readme-en/LEConvertToShapePalette.md
 X-com.swwwitch-Source-URL=https://github.com/swwwitch/illustrator-scripts/blob/master/jsx/fx/single-function/LEConvertToShapePalette.jsx
@@ -73,10 +73,10 @@ var SCRIPT_META = readScriptMeta();
 /* SCRIPTMETA の写し。helpers/sync-scriptmeta.py が SCRIPTMETA から書く（手で直さない）
    A copy of SCRIPTMETA written by helpers/sync-scriptmeta.py; do not edit by hand */
 var SCRIPT_META_COPY = {
-    "Version": "1.1.11",
+    "Version": "1.1.12",
     "Name": "［形状に変換］のライブエフェクトを適用するパレット",
     "X-com.swwwitch-Script-Name": "LEConvertToShapePalette",
-    "X-com.swwwitch-Updated": "2026-12-09",
+    "X-com.swwwitch-Updated": "2026-12-15",
     "X-com.swwwitch-README-JA": "https://github.com/swwwitch/illustrator-scripts/blob/master/readme-ja/LEConvertToShapePalette.md",
     "X-com.swwwitch-README-EN": "https://github.com/swwwitch/illustrator-scripts/blob/master/readme-en/LEConvertToShapePalette.md",
     "X-com.swwwitch-Source-URL": "https://github.com/swwwitch/illustrator-scripts/blob/master/jsx/fx/single-function/LEConvertToShapePalette.jsx"
@@ -367,6 +367,25 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         return holder.result;
     }
 
+    /* ワーカー関数群＋呼び出し式を非同期で送り、結果を待たない（閉じるときの後始末用。
+       onClose や Esc の keydown の中で完了待ちの send(秒数) を送ると、閉じない・止まることがあるため）
+       Send the worker functions + a call expression without waiting for the result (for cleanup while closing;
+       a blocking send(seconds) inside onClose or the Esc keydown can keep the window from closing) */
+    function callWorkerWithoutWaiting(callExpression) {
+        try {
+            var source = "";
+            for (var i = 0; i < WORKER_FUNCS.length; i++) {
+                source += WORKER_FUNCS[i].toString() + "\n";
+            }
+            source += callExpression + ";";
+            var bridge = new BridgeTalk();
+            bridge.target = BridgeTalk.appSpecifier;
+            bridge.body = 'eval(decodeURIComponent("' + encodeURIComponent(source) + '"));';
+            bridge.send();
+        } catch (e) {
+        }
+    }
+
     // =========================================
     // オプション取得 / Options
     // =========================================
@@ -460,18 +479,6 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         previewCount = 0;
     }
 
-    /* 未確定プレビューを取り消す（× / Esc で閉じるとき）/ Undo the uncommitted preview (when closing via × / Esc) */
-    function undoLastPreview() {
-        if (isBusy) return;
-        isBusy = true;
-        try {
-            callWorker("fxUndo(" + previewCount + ")");
-            previewActive = false;
-            previewCount = 0;
-        } finally {
-            isBusy = false;
-        }
-    }
 
     // =========================================
     // 単位 / Units
@@ -2144,7 +2151,13 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
 
         // 未確定のまま閉じたらプレビューを取り消す / Undo the preview if closed while uncommitted
         win.onClose = function () {
-            if (previewActive) { undoLastPreview(); }
+            if (previewActive) {
+                /* 結果を待たずに送る（閉じる処理を止めない） / send without waiting so closing is never blocked */
+                callWorkerWithoutWaiting("fxUndo(" + previewCount + ")");
+                previewActive = false;
+                previewCount = 0;
+            }
+            $.global[PALETTE_GLOBAL_KEY] = null;
             return true;
         };
 

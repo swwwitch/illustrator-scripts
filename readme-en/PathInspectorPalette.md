@@ -32,12 +32,13 @@
 
 ### Script info
 
-- Version: v1.0.7
+- Version: v1.0.11
 - First release: 20260731
 - Last updated: 2026-10-10
 
 ### Update History
 
+- v1.0.11 (2026-12-15) Fixed paths inside compound paths being counted twice in the whole-document totals. Closing no longer redraws the document, which could crash Illustrator
 - v1.0.10 (2026-12-02) The version, the README and other links, and the name used for saved settings now keep working even when the SCRIPTMETA block at the top is removed for redistribution (shared part updated)
 - v1.0.9 (2026-11-20) Clicking the script name and version at the bottom left opens About This Script (copy the script name, open the README and other links, show in Finder; shared part updated)
 - v1.0.8 (2026-11-05) Moved the version from the title bar to the bottom left of the dialog, small and dimmed (shared part added)

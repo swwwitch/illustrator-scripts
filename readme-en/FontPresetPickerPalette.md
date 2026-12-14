@@ -89,6 +89,7 @@ https://note.com/dtp_tranist/n/n3d7f8b58ef88
 
 ### Release Notes
 
+- v1.2.4 (2026-12-15) Fixed saved presets being lost when the preset file could not be read and was then overwritten (an unreadable file is now backed up and not overwritten). An alert now appears when presets cannot be saved
 - v1.2.3 (2026-12-02) The version, the README and other links, and the name used for saved settings now keep working even when the SCRIPTMETA block at the top is removed for redistribution (shared part updated)
 - v1.2.2 (2026-11-20) Clicking the script name and version at the bottom left opens About This Script (copy the script name, open the README and other links, show in Finder; shared part updated)
 - v1.2.0 (2026-10-16) Added support for the document's custom mojikumi sets: they are saved by name and, on apply, matched by name in the target document (mojikumi is left unchanged when no set has that name)
@@ -103,4 +104,4 @@ https://note.com/dtp_tranist/n/n3d7f8b58ef88
 
 ### Script Info
 
-- Version: v1.1.6
+- Version: v1.2.4

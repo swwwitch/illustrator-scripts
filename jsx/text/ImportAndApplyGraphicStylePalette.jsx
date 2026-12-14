@@ -10,11 +10,11 @@ Name=グラフィックスタイルを読み込んで適用
 Name[en]=Import a graphic style and apply it
 Author=Masahiro Takano (@swwwitch)
 Target-App=Illustrator
-Version=1.4.10
+Version=1.4.11
 Release-Date=2026-07-01
 Tags=text,テキスト
 X-com.swwwitch-Script-Name=ImportAndApplyGraphicStylePalette
-X-com.swwwitch-Updated=2026-12-09
+X-com.swwwitch-Updated=2026-12-15
 X-com.swwwitch-README-JA=https://github.com/swwwitch/illustrator-scripts/blob/master/readme-ja/ImportAndApplyGraphicStylePalette.md
 X-com.swwwitch-README-EN=https://github.com/swwwitch/illustrator-scripts/blob/master/readme-en/ImportAndApplyGraphicStylePalette.md
 X-com.swwwitch-Source-URL=https://github.com/swwwitch/illustrator-scripts/blob/master/jsx/text/ImportAndApplyGraphicStylePalette.jsx
@@ -73,10 +73,10 @@ var SCRIPT_META = readScriptMeta();
 /* SCRIPTMETA の写し。helpers/sync-scriptmeta.py が SCRIPTMETA から書く（手で直さない）
    A copy of SCRIPTMETA written by helpers/sync-scriptmeta.py; do not edit by hand */
 var SCRIPT_META_COPY = {
-    "Version": "1.4.10",
+    "Version": "1.4.11",
     "Name": "グラフィックスタイルを読み込んで適用",
     "X-com.swwwitch-Script-Name": "ImportAndApplyGraphicStylePalette",
-    "X-com.swwwitch-Updated": "2026-12-09",
+    "X-com.swwwitch-Updated": "2026-12-15",
     "X-com.swwwitch-README-JA": "https://github.com/swwwitch/illustrator-scripts/blob/master/readme-ja/ImportAndApplyGraphicStylePalette.md",
     "X-com.swwwitch-README-EN": "https://github.com/swwwitch/illustrator-scripts/blob/master/readme-en/ImportAndApplyGraphicStylePalette.md",
     "X-com.swwwitch-Source-URL": "https://github.com/swwwitch/illustrator-scripts/blob/master/jsx/text/ImportAndApplyGraphicStylePalette.jsx"
@@ -1773,6 +1773,10 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             fileNotFound: {
                 ja: "指定されたファイルが見つかりません：\n",
                 en: "The specified file was not found:\n"
+            },
+            fileAlreadyOpen: {
+                ja: "このファイルは開いています。閉じてからもう一度選んでください：\n",
+                en: "This file is open. Close it and choose it again:\n"
             }
         }
     };
@@ -2110,22 +2114,35 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     WORKER_FUNCS.push(workerPruneUnused);
 
     /* worker: 指定 AI ファイルからグラフィックスタイルを現在のドキュメントへ取り込む
-       戻り値: "OK\t" + 実際に登録された名前を \n 連結 / "NOFILE" / "NODOC"
+       開いているファイルは app.open が同じドキュメントを返し、保存せずに閉じてしまうため "ALREADYOPEN" を返して触らない。
+       例外のときも、開いたファイルは閉じて元のドキュメントへ戻す
+       戻り値: "OK\t" + 実際に登録された名前を \n 連結 / "NOFILE" / "NODOC" / "ALREADYOPEN"
        Import graphic styles from the AI file into the current document.
-       Returns "OK\t" + registered names joined by \n, or "NOFILE" / "NODOC" */
+       A file that is already open is left alone ("ALREADYOPEN"): app.open would return it and it would be closed unsaved.
+       Returns "OK\t" + registered names joined by \n, or "NOFILE" / "NODOC" / "ALREADYOPEN" */
     function workerImportStyles(filePath) {
         var styleFile = new File(filePath);
         if (!styleFile.exists) { return "NOFILE"; }
         if (app.documents.length === 0) { return "NODOC"; }
+        var d;
+        for (d = 0; d < app.documents.length; d++) {
+            var openPath = "";
+            try { openPath = app.documents[d].fullName.fsName; } catch (eOpen) { openPath = ""; }
+            if (openPath !== "" && openPath === styleFile.fsName) { return "ALREADYOPEN"; }
+        }
         var destinationDoc = app.activeDocument;
         var styleSourceDoc = app.open(styleFile);
         var sourceStyleNames = [];
         var i;
-        for (i = 1; i < styleSourceDoc.graphicStyles.length; i++) { sourceStyleNames.push(styleSourceDoc.graphicStyles[i].name); }
-        app.executeMenuCommand("selectallinartboard");
-        app.executeMenuCommand("copy");
-        styleSourceDoc.close(SaveOptions.DONOTSAVECHANGES);
-        app.activeDocument = destinationDoc;
+        try {
+            for (i = 1; i < styleSourceDoc.graphicStyles.length; i++) { sourceStyleNames.push(styleSourceDoc.graphicStyles[i].name); }
+            app.executeMenuCommand("selectallinartboard");
+            app.executeMenuCommand("copy");
+        } finally {
+            /* close the source and return to the destination even when copying fails */
+            try { styleSourceDoc.close(SaveOptions.DONOTSAVECHANGES); } catch (eClose) { }
+            app.activeDocument = destinationDoc;
+        }
         var importLayerName = "// _imported";
         var importLayer;
         try { importLayer = destinationDoc.layers.getByName(importLayerName); }
@@ -3482,6 +3499,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             var parsedNames = parseMarkerList(delegate("workerImportStyles(" + jsStringLiteral(filePath) + ")"));
             if (!parsedNames.ok) {
                 if (parsedNames.marker === "NOFILE") alert(getLabel("alert.fileNotFound") + getDisplayFileName(filePath));
+                if (parsedNames.marker === "ALREADYOPEN") alert(getLabel("alert.fileAlreadyOpen") + getDisplayFileName(filePath));
                 return;
             }
             styleState.filePath = filePath;

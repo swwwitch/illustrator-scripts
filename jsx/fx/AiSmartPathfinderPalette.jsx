@@ -10,11 +10,11 @@ Name=パスファインダー
 Name[en]=Pathfinder operations from a palette
 Author=Masahiro Takano (@swwwitch)
 Target-App=Illustrator
-Version=1.1.11
+Version=1.1.12
 Release-Date=2026-07-10
 Tags=effect,効果
 X-com.swwwitch-Script-Name=AiSmartPathfinderPalette
-X-com.swwwitch-Updated=2026-12-03
+X-com.swwwitch-Updated=2026-12-15
 X-com.swwwitch-README-JA=https://github.com/swwwitch/illustrator-scripts/blob/master/readme-ja/AiSmartPathfinderPalette.md
 X-com.swwwitch-README-EN=https://github.com/swwwitch/illustrator-scripts/blob/master/readme-en/AiSmartPathfinderPalette.md
 X-com.swwwitch-Article-URL=https://note.com/dtp_tranist/n/n6909b836221a
@@ -74,10 +74,10 @@ var SCRIPT_META = readScriptMeta();
 /* SCRIPTMETA の写し。helpers/sync-scriptmeta.py が SCRIPTMETA から書く（手で直さない）
    A copy of SCRIPTMETA written by helpers/sync-scriptmeta.py; do not edit by hand */
 var SCRIPT_META_COPY = {
-    "Version": "1.1.11",
+    "Version": "1.1.12",
     "Name": "パスファインダー",
     "X-com.swwwitch-Script-Name": "AiSmartPathfinderPalette",
-    "X-com.swwwitch-Updated": "2026-12-03",
+    "X-com.swwwitch-Updated": "2026-12-15",
     "X-com.swwwitch-README-JA": "https://github.com/swwwitch/illustrator-scripts/blob/master/readme-ja/AiSmartPathfinderPalette.md",
     "X-com.swwwitch-README-EN": "https://github.com/swwwitch/illustrator-scripts/blob/master/readme-en/AiSmartPathfinderPalette.md",
     "X-com.swwwitch-Article-URL": "https://note.com/dtp_tranist/n/n6909b836221a",
@@ -1064,9 +1064,10 @@ function workerStrokeToFill() {
  * 選択パス（グループ・複合パス含む）から直線上の冗長なアンカーポイントを削除する（メインエンジン用エントリ）。
  * PathCleanupTool.jsx の「直線状のアンカーポイント」削除を許容誤差 0.02 固定で実行する。
  * 1回では消しきれない（削除の結果あらたに共線になる）ことがあるため、削除数が 0 になるまで繰り返す。
+ * @param {number} maxPasses - 走査の最大繰り返し回数（パレット側の CLEANUP_MAX_PASSES。メインエンジンには定数が届かないので引数で受け取る）
  * @returns {string} マーカー "OK" / "NODOC" / "NOSEL" / "ERR:..."
  */
-function workerCleanupCollinear() {
+function workerCleanupCollinear(maxPasses) {
     if (app.documents.length === 0) { return "NODOC"; }
     var currentSelection = app.activeDocument.selection;
     if (!currentSelection || currentSelection.length < 1) { return "NOSEL"; }
@@ -1075,7 +1076,7 @@ function workerCleanupCollinear() {
         for (var i = 0; i < currentSelection.length; i++) {
             collectCleanupPathItems(currentSelection[i], targets);
         }
-        for (var pass = 0; pass < CLEANUP_MAX_PASSES; pass++) {
+        for (var pass = 0; pass < maxPasses; pass++) {
             if (removeRedundantAnchorsCollinear(targets, 0.02) === 0) { break; }
         }
         app.redraw();
@@ -2045,7 +2046,7 @@ function delegateStrokeToFill() {
  * @returns {string} マーカー / marker string
  */
 function delegateCleanupCollinear() {
-    return delegateCall('workerCleanupCollinear()');
+    return delegateCall('workerCleanupCollinear(' + CLEANUP_MAX_PASSES + ')');
 }
 
 /**

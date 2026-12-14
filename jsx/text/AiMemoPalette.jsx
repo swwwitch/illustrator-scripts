@@ -10,11 +10,11 @@ Name=メモ入力パレット
 Name[en]=A floating memo palette
 Author=Masahiro Takano (@swwwitch)
 Target-App=Illustrator
-Version=1.1.13
+Version=1.1.14
 Release-Date=2026-06-15
 Tags=text,テキスト
 X-com.swwwitch-Script-Name=AiMemoPalette
-X-com.swwwitch-Updated=2026-12-02
+X-com.swwwitch-Updated=2026-12-15
 X-com.swwwitch-README-JA=https://github.com/swwwitch/illustrator-scripts/blob/master/readme-ja/AiMemoPalette.md
 X-com.swwwitch-README-EN=https://github.com/swwwitch/illustrator-scripts/blob/master/readme-en/AiMemoPalette.md
 X-com.swwwitch-Article-URL=https://note.com/dtp_tranist/n/n41e91e4b1a09
@@ -74,10 +74,10 @@ var SCRIPT_META = readScriptMeta();
 /* SCRIPTMETA の写し。helpers/sync-scriptmeta.py が SCRIPTMETA から書く（手で直さない）
    A copy of SCRIPTMETA written by helpers/sync-scriptmeta.py; do not edit by hand */
 var SCRIPT_META_COPY = {
-    "Version": "1.1.13",
+    "Version": "1.1.14",
     "Name": "メモ入力パレット",
     "X-com.swwwitch-Script-Name": "AiMemoPalette",
-    "X-com.swwwitch-Updated": "2026-12-02",
+    "X-com.swwwitch-Updated": "2026-12-15",
     "X-com.swwwitch-README-JA": "https://github.com/swwwitch/illustrator-scripts/blob/master/readme-ja/AiMemoPalette.md",
     "X-com.swwwitch-README-EN": "https://github.com/swwwitch/illustrator-scripts/blob/master/readme-en/AiMemoPalette.md",
     "X-com.swwwitch-Article-URL": "https://note.com/dtp_tranist/n/n41e91e4b1a09",
@@ -1757,7 +1757,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             '%E3%81%A0', '%E3%81%A2', '%E3%81%A5', '%E3%81%A7', '%E3%81%A9', '%E3%81%B0', '%E3%81%B1', '%E3%81%B3', '%E3%81%B4', '%E3%81%B6', '%E3%81%B7',
             '%E3%81%B9', '%E3%81%BA', '%E3%81%BC', '%E3%81%BD', '%E3%83%B4', '%E3%82%AC', '%E3%82%AE', '%E3%82%B0', '%E3%82%B2', '%E3%82%B4', '%E3%82%B6',
             '%E3%82%B8', '%E3%82%BA', '%E3%82%BC', '%E3%82%BE', '%E3%83%80', '%E3%83%82', '%E3%83%85', '%E3%83%87', '%E3%83%89', '%E3%83%90', '%E3%83%91',
-            '%E3%83%93', '%E3%83%94', '%E3%83%96', '%E3%83%97'
+            '%E3%83%93', '%E3%83%94', '%E3%83%96', '%E3%83%97', '%E3%83%99', '%E3%83%9A', '%E3%83%9C', '%E3%83%9D'
         ];
         for (var i = 0; i < decomposedForms.length; i++) {
             encodedText = encodedText.replace(new RegExp(decomposedForms[i], 'ig'), composedForms[i]);

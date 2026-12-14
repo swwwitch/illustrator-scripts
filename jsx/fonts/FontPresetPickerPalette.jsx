@@ -10,11 +10,11 @@ Name=文字設定を「定番」として登録し、選択テキストへ一括
 Name[en]=Save type settings as presets and apply them to the selected text in one click
 Author=Masahiro Takano (@swwwitch)
 Target-App=Illustrator
-Version=1.2.3
+Version=1.2.4
 Release-Date=2026-09-17
 Tags=font,フォント
 X-com.swwwitch-Script-Name=FontPresetPickerPalette
-X-com.swwwitch-Updated=2026-12-02
+X-com.swwwitch-Updated=2026-12-15
 X-com.swwwitch-README-JA=https://github.com/swwwitch/illustrator-scripts/blob/master/readme-ja/FontPresetPickerPalette.md
 X-com.swwwitch-README-EN=https://github.com/swwwitch/illustrator-scripts/blob/master/readme-en/FontPresetPickerPalette.md
 X-com.swwwitch-Article-URL=https://note.com/dtp_tranist/n/n3d7f8b58ef88
@@ -76,10 +76,10 @@ var SCRIPT_META = readScriptMeta();
 /* SCRIPTMETA の写し。helpers/sync-scriptmeta.py が SCRIPTMETA から書く（手で直さない）
    A copy of SCRIPTMETA written by helpers/sync-scriptmeta.py; do not edit by hand */
 var SCRIPT_META_COPY = {
-    "Version": "1.2.3",
+    "Version": "1.2.4",
     "Name": "文字設定を「定番」として登録し、選択テキストへ一括適用",
     "X-com.swwwitch-Script-Name": "FontPresetPickerPalette",
-    "X-com.swwwitch-Updated": "2026-12-02",
+    "X-com.swwwitch-Updated": "2026-12-15",
     "X-com.swwwitch-README-JA": "https://github.com/swwwitch/illustrator-scripts/blob/master/readme-ja/FontPresetPickerPalette.md",
     "X-com.swwwitch-README-EN": "https://github.com/swwwitch/illustrator-scripts/blob/master/readme-en/FontPresetPickerPalette.md",
     "X-com.swwwitch-Article-URL": "https://note.com/dtp_tranist/n/n3d7f8b58ef88",
@@ -1166,7 +1166,11 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         },
         alert: {
             readFailed: { ja: "選択中のテキストから設定を読み取れませんでした。", en: "Could not read the settings from the selected text." },
-            applyFailed: { ja: "適用に失敗しました。", en: "Apply failed." }
+            applyFailed: { ja: "適用に失敗しました。", en: "Apply failed." },
+            saveFailed: {
+                ja: "定番を保存できませんでした。設定ファイルを読めなかった場合は、登録した定番を守るため保存していません。",
+                en: "Could not save the presets. If the preset file could not be read, nothing is saved so your presets are kept."
+            }
         }
     };
 
@@ -1912,6 +1916,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
      * @returns {boolean} 保存できたら true
      */
     function savePresets(presets) {
+        if (isPresetSaveBlocked) return false;
         var file = getPresetFile();
         try {
             file.encoding = "UTF-8";
@@ -1949,17 +1954,37 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         return true;
     }
 
+    /* 設定ファイルを読めず退避もできなかったとき true。保存すると登録した定番が既定値で消えるので、保存しない
+       true when the preset file could not be read or backed up; saving would replace the user's presets with the defaults */
+    var isPresetSaveBlocked = false;
+
     /**
-     * 壊れた設定ファイルを .bak に退避する（上書きせず原因を追えるように）
+     * 読めない・壊れた設定ファイルを .bak に退避する（前の .bak は残し、日時を付けた名前にする）
      * @param {File} file - 退避したいファイル
-     * @returns {void}
+     * @returns {boolean} 退避できたら true
      */
     function backupCorruptPresetFile(file) {
         try {
             var backup = new File(file.fsName + ".bak");
-            if (backup.exists) backup.remove();
-            file.copy(backup);
-        } catch (e) { }
+            if (backup.exists) {
+                var now = new Date();
+                var stamp = String(now.getFullYear()) + ("0" + (now.getMonth() + 1)).slice(-2) + ("0" + now.getDate()).slice(-2)
+                    + "-" + ("0" + now.getHours()).slice(-2) + ("0" + now.getMinutes()).slice(-2) + ("0" + now.getSeconds()).slice(-2);
+                backup = new File(file.fsName + "-" + stamp + ".bak");
+            }
+            return file.copy(backup.fsName) === true;
+        } catch (e) {
+            return false;
+        }
+    }
+
+    /**
+     * 読めなかった設定ファイルを退避する。退避できなければ、このセッションでは保存しない
+     * @param {File} file - 読めなかったファイル
+     * @returns {void}
+     */
+    function protectUnreadablePresetFile(file) {
+        if (!backupCorruptPresetFile(file)) isPresetSaveBlocked = true;
     }
 
     /**
@@ -1983,8 +2008,9 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
 
     /**
      * プリセットをファイルから読み込む（無ければ既定値）
-     * 復旧方針: (1) 読み込み失敗 → 既定 / (2) 空ファイル → 既定 /
+     * 復旧方針: (1) 読み込み失敗 → .bak へ退避してから既定 / (2) 空ファイル → 既定 /
      * (3) パース失敗・内容不正 → 破損ファイルを .bak へ退避してから既定
+     * 退避できなかったときは、このセッションでは保存しない（isPresetSaveBlocked）
      * @returns {Array<Object>} プリセット配列
      */
     function loadPresets() {
@@ -1995,11 +2021,16 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         var fileText = "";
         try {
             file.encoding = "UTF-8";
-            if (!file.open("r")) return defaultPresets();
+            if (!file.open("r")) {
+                /* 読めないまま既定値を返すと、次の保存で登録した定番が消えるので退避する / back up first; the next save would wipe the presets */
+                protectUnreadablePresetFile(file);
+                return defaultPresets();
+            }
             fileText = file.read();
             file.close();
         } catch (eRead) {
             try { file.close(); } catch (eClose) { }
+            protectUnreadablePresetFile(file);
             return defaultPresets();
         }
 
@@ -2016,7 +2047,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
 
         /* パース失敗・内容不正は破損として .bak 退避のうえ既定へ / Parse failure or invalid shape → back up, then defaults */
         if (!isValidPresetArray(parsed)) {
-            backupCorruptPresetFile(file);
+            protectUnreadablePresetFile(file);
             return defaultPresets();
         }
         return migrateLeadingPercent(parsed);
@@ -2511,7 +2542,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
          * @returns {void}
          */
         function commitPresets(index) {
-            savePresets(presets);
+            if (!savePresets(presets)) alert(getLabel(LABELS.alert.saveFailed) + "\n" + getPresetFile().fsName);
             suppressListEvents = true;
             fillFontList(fontList, presets);
             suppressListEvents = false;

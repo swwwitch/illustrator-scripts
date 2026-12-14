@@ -10,11 +10,11 @@ Name=パスの統計を常駐パレットで表示
 Name[en]=Show path statistics in a palette
 Author=Masahiro Takano (@swwwitch)
 Target-App=Illustrator
-Version=1.0.10
+Version=1.0.11
 Release-Date=2026-07-31
 Tags=misc,その他
 X-com.swwwitch-Script-Name=PathInspectorPalette
-X-com.swwwitch-Updated=2026-12-02
+X-com.swwwitch-Updated=2026-12-15
 X-com.swwwitch-README-JA=https://github.com/swwwitch/illustrator-scripts/blob/master/readme-ja/PathInspectorPalette.md
 X-com.swwwitch-README-EN=https://github.com/swwwitch/illustrator-scripts/blob/master/readme-en/PathInspectorPalette.md
 X-com.swwwitch-Source-URL=https://github.com/swwwitch/illustrator-scripts/blob/master/jsx/misc/single-function/PathInspectorPalette.jsx
@@ -71,10 +71,10 @@ var SCRIPT_META = readScriptMeta();
 /* SCRIPTMETA の写し。helpers/sync-scriptmeta.py が SCRIPTMETA から書く（手で直さない）
    A copy of SCRIPTMETA written by helpers/sync-scriptmeta.py; do not edit by hand */
 var SCRIPT_META_COPY = {
-    "Version": "1.0.10",
+    "Version": "1.0.11",
     "Name": "パスの統計を常駐パレットで表示",
     "X-com.swwwitch-Script-Name": "PathInspectorPalette",
-    "X-com.swwwitch-Updated": "2026-12-02",
+    "X-com.swwwitch-Updated": "2026-12-15",
     "X-com.swwwitch-README-JA": "https://github.com/swwwitch/illustrator-scripts/blob/master/readme-ja/PathInspectorPalette.md",
     "X-com.swwwitch-README-EN": "https://github.com/swwwitch/illustrator-scripts/blob/master/readme-en/PathInspectorPalette.md",
     "X-com.swwwitch-Source-URL": "https://github.com/swwwitch/illustrator-scripts/blob/master/jsx/misc/single-function/PathInspectorPalette.jsx"
@@ -1339,6 +1339,18 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             }
         }
 
+        function wkCountFlatPathStats(it, stats) {
+            /* doc.pageItems is already flat (group contents included): count each item once, never descend into groups. Compound path members are counted with their compound path. ASCII only: this source is sent through toString() */
+            if (it.typename === "PathItem") {
+                var parentTypeName = "";
+                try { parentTypeName = it.parent.typename; } catch (e) { parentTypeName = ""; }
+                if (parentTypeName === "CompoundPathItem") { return; }
+                wkCountPathStats(it, stats);
+            } else if (it.typename === "CompoundPathItem") {
+                wkCountPathStats(it, stats);
+            }
+        }
+
         function wkCollect() {
             if (app.documents.length === 0) { return "NODOC"; }
             var doc = app.activeDocument;
@@ -1369,7 +1381,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             for (var i2 = 0; i2 < currentSelection.length; i2++) { wkCountPathStats(currentSelection[i2], pathStatsSel); }
 
             var pathStatsAll = { pathCount: 0, anchorCount: 0, handleCount: 0, openPath: 0, closedPath: 0 };
-            for (var k2 = 0; k2 < allItems.length; k2++) { wkCountPathStats(allItems[k2], pathStatsAll); }
+            for (var k2 = 0; k2 < allItems.length; k2++) { wkCountFlatPathStats(allItems[k2], pathStatsAll); }
 
             var docName = "";
             try { docName = doc.name; } catch (e3) { docName = ""; }
@@ -1398,6 +1410,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         /* worker 関数は全登録（追加漏れ防止） / Register every worker function */
         var WORKER_FUNCS = [
             wkIsGuidePath,
+            wkCountFlatPathStats,
             wkCountHandles,
             wkCountPathStats,
             wkCollect
@@ -1741,7 +1754,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             $.global.__PathInspectorPalette = win;
             win.onClose = function () {
                 rememberLocation(win);
-                app.redraw();
+                /* onClose で DOM（app.redraw など）に触れると Illustrator が落ちることがあるので触れない / Never touch the DOM in onClose; it can crash Illustrator */
                 $.global.__PathInspectorPalette = null;
             };
 

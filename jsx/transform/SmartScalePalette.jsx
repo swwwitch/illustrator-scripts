@@ -10,11 +10,11 @@ Name=選択オブジェクトを拡大・縮小する常駐パレット
 Name[en]=A persistent palette that scales the selection
 Author=Masahiro Takano (@swwwitch)
 Target-App=Illustrator
-Version=1.2.10
+Version=1.2.11
 Release-Date=2025-08-31
 Tags=transform,変形
 X-com.swwwitch-Script-Name=SmartScalePalette
-X-com.swwwitch-Updated=2026-12-09
+X-com.swwwitch-Updated=2026-12-15
 X-com.swwwitch-README-JA=https://github.com/swwwitch/illustrator-scripts/blob/master/readme-ja/SmartScalePalette.md
 X-com.swwwitch-README-EN=https://github.com/swwwitch/illustrator-scripts/blob/master/readme-en/SmartScalePalette.md
 X-com.swwwitch-Source-URL=https://github.com/swwwitch/illustrator-scripts/blob/master/jsx/transform/SmartScalePalette.jsx
@@ -71,10 +71,10 @@ var SCRIPT_META = readScriptMeta();
 /* SCRIPTMETA の写し。helpers/sync-scriptmeta.py が SCRIPTMETA から書く（手で直さない）
    A copy of SCRIPTMETA written by helpers/sync-scriptmeta.py; do not edit by hand */
 var SCRIPT_META_COPY = {
-    "Version": "1.2.10",
+    "Version": "1.2.11",
     "Name": "選択オブジェクトを拡大・縮小する常駐パレット",
     "X-com.swwwitch-Script-Name": "SmartScalePalette",
-    "X-com.swwwitch-Updated": "2026-12-09",
+    "X-com.swwwitch-Updated": "2026-12-15",
     "X-com.swwwitch-README-JA": "https://github.com/swwwitch/illustrator-scripts/blob/master/readme-ja/SmartScalePalette.md",
     "X-com.swwwitch-README-EN": "https://github.com/swwwitch/illustrator-scripts/blob/master/readme-en/SmartScalePalette.md",
     "X-com.swwwitch-Source-URL": "https://github.com/swwwitch/illustrator-scripts/blob/master/jsx/transform/SmartScalePalette.jsx"
@@ -3508,6 +3508,8 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         });
         scaleInput.helpTip = getLabel("tooltip.scale");
         scaleInput.onChanging = function () { onScaleEdited(); };
+        /* 確定時に計算式（50*2 など）を計算して書き戻した値も拾う（コードで書き換えても onChanging は来ない） / also pick up the value written back after evaluating an expression; assigning text does not fire onChanging */
+        scaleInput.onChange = function () { onScaleEdited(); };
         scaleRowGroup.add("statictext", undefined, getLabel("fieldLabel.percentUnit"));
         return scaleInput;
     }
@@ -3540,6 +3542,8 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         sizeInput.currentSizeText = currentSizeText;
         sizeInput.fieldLabel = sizeLabel;
         sizeInput.onChanging = function () { onSizeEdited(sizeInput); };
+        /* 確定時に計算式を計算して書き戻した値も拾う / also pick up the value written back after evaluating an expression */
+        sizeInput.onChange = function () { onSizeEdited(sizeInput); };
         sizeRowGroup.add("statictext", undefined, unitLabel);
         return sizeInput;
     }
