@@ -24,6 +24,7 @@
 - Brick: offsets every other row horizontally by half a pitch.
 - Honeycomb: used together with Brick, it shifts odd rows by half of (width + horizontal spacing) and scales the row height to 0.75, producing a honeycomb layout (the vertical value still applies).
 - Rows and columns are detected from overlapping extents, so objects of different sizes and shapes (such as headings and captions) stay in their rows and columns.
+- Brick and honeycomb arrangements (rows offset by half a pitch and overlapping vertically) have their staggered columns merged, so a 2 × 2 honeycomb is re-laid out as two columns even with Force Grid off.
 - Force Grid: instead of inferring columns from position, it assigns (row, column) top to bottom and left to right.
 - Align in Cell: a 3×3 picker sets where each object sits within its cell (column width × row height); top left by default.
 - Transpose is a toggle: on, it swaps rows and columns while tolerating gaps; off, it returns to the pre-transpose state. When two objects would land in the same cell, it shows an alert and turns itself off.
@@ -37,6 +38,7 @@ Example with objects of different sizes and shapes (sample text and font names s
 
 ### Update History
 
+- v1.9.2 (2026-12-15) Fixed brick and honeycomb arrangements being detected with twice as many columns, leaving horizontal gaps, when Force Grid is off
 - v1.9.1 (2026-12-09) The stepper buttons are no longer redrawn before the dialog appears, which could slow down opening it (shared part updated)
 - v1.9.0 (2026-12-02)
   - Added a gap slider
@@ -72,4 +74,4 @@ https://note.com/dtp_tranist/n/n08861d0e40c3
 
 ### Script info
 
-- Version: v1.9.0
+- Version: v1.9.2
