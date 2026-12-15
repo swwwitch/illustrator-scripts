@@ -10,11 +10,11 @@ Name=環境設定：変形と整列
 Name[en]=Switch transform and align preferences from a palette
 Author=Masahiro Takano (@swwwitch)
 Target-App=Illustrator
-Version=1.7.8
+Version=1.7.9
 Release-Date=2025-08-04
 Tags=preferences,環境設定
 X-com.swwwitch-Script-Name=PreferenceManagerForTransformAndAlignPalette
-X-com.swwwitch-Updated=2026-12-09
+X-com.swwwitch-Updated=2026-12-15
 X-com.swwwitch-README-JA=https://github.com/swwwitch/illustrator-scripts/blob/master/readme-ja/PreferenceManagerForTransformAndAlignPalette.md
 X-com.swwwitch-README-EN=https://github.com/swwwitch/illustrator-scripts/blob/master/readme-en/PreferenceManagerForTransformAndAlignPalette.md
 X-com.swwwitch-Article-URL=https://note.com/dtp_tranist/n/n41d8dc1961be
@@ -72,10 +72,10 @@ var SCRIPT_META = readScriptMeta();
 /* SCRIPTMETA の写し。helpers/sync-scriptmeta.py が SCRIPTMETA から書く（手で直さない）
    A copy of SCRIPTMETA written by helpers/sync-scriptmeta.py; do not edit by hand */
 var SCRIPT_META_COPY = {
-    "Version": "1.7.8",
+    "Version": "1.7.9",
     "Name": "環境設定：変形と整列",
     "X-com.swwwitch-Script-Name": "PreferenceManagerForTransformAndAlignPalette",
-    "X-com.swwwitch-Updated": "2026-12-09",
+    "X-com.swwwitch-Updated": "2026-12-15",
     "X-com.swwwitch-README-JA": "https://github.com/swwwitch/illustrator-scripts/blob/master/readme-ja/PreferenceManagerForTransformAndAlignPalette.md",
     "X-com.swwwitch-README-EN": "https://github.com/swwwitch/illustrator-scripts/blob/master/readme-en/PreferenceManagerForTransformAndAlignPalette.md",
     "X-com.swwwitch-Article-URL": "https://note.com/dtp_tranist/n/n41d8dc1961be",
@@ -106,7 +106,6 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     // =========================================
 
     var DIALOG_OPACITY = 0.98;   /* パレットの不透明度 / Palette opacity */
-    var SAVE_DEBOUNCE_MS = 40;   /* 保存デバウンス(ms) / Save debounce (ms) */
 
     // UI の明暗（再利用パーツ） / UI theme (reusable)
 
@@ -905,8 +904,8 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         return { code: unitCode, label: label, pointsPerUnit: unit.pointsPerUnit };
     }
 
-    /* 単位ポップアップに並べる単位コード（表示順）。ft/in・m・yd・ft は並べない / Unit codes listed in the unit popup, in order; ft/in, m, yd and ft are left out */
-    var UNIT_POPUP_CODES = [0, 1, 2, 3, 4, 5, 6];
+    /* 単位ポップアップに並べる単位コード（表示順）/ Unit codes listed in the unit popup, in order */
+    var UNIT_POPUP_CODES = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
 
     /* 単位コード → ポップアップのインデックス（未対応コードは -1）/ Unit code -> popup index (-1 if unsupported) */
     function unitCodeToPopupIndex(code) {
@@ -1080,38 +1079,6 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     /* キー増加フィールドの値を保存 / Save the value from the key field */
     function saveCursorKeyLengthFromField(editText) {
         saveCursorKeyLengthInCurrentUnit(parseFloat(editText.text));
-    }
-
-    /* ===== デバウンス保存 / Debounced saving ===== */
-    var __cursorKeyDebounceTaskId = null;
-    var __cursorKeyPendingText = null;
-
-    /* 保留中のテキストを実際に保存（scheduleTask から呼ばれる）/ Save the pending text (called from scheduleTask) */
-    function __runSaveCursorKeyLength() {
-        try {
-            if (__cursorKeyPendingText !== null) {
-                saveCursorKeyLengthInCurrentUnit(parseFloat(__cursorKeyPendingText));
-            }
-        } catch (e) {
-            // no-op on failure
-        }
-        __cursorKeyDebounceTaskId = null;
-    }
-    /* scheduleTask の文字列はグローバルスコープで評価されるため $.global 経由で公開 / scheduleTask strings run in global scope, so expose via $.global */
-    $.global.__aiQuickPrefsRunSave = __runSaveCursorKeyLength;
-
-    /* 一定遅延後に保存をスケジュール（不可時は即時保存）/ Schedule a save after a short delay (immediate if unavailable) */
-    function scheduleSaveCursorKeyLengthDebounced(editText, delayMs) {
-        try {
-            __cursorKeyPendingText = String(editText.text);
-            if (__cursorKeyDebounceTaskId) {
-                app.cancelTask(__cursorKeyDebounceTaskId);
-                __cursorKeyDebounceTaskId = null;
-            }
-            __cursorKeyDebounceTaskId = app.scheduleTask("$.global.__aiQuickPrefsRunSave()", delayMs, false);
-        } catch (e) {
-            saveCursorKeyLengthFromField(editText);
-        }
     }
 
     // =========================================
@@ -2016,15 +1983,20 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         var keyField;
         var keyFieldStepper = addStepper(keyFieldGroup, function () { return keyField; }, {
             min: 0,
-            /* 常に小数第1位で表示し、デバウンス保存 / always show one decimal and save (debounced) */
+            /* 常に小数第1位で表示し、その場で保存 / always show one decimal and save right away */
             onStep: function (numberInput) {
                 numberInput.text = parseFloat(numberInput.text).toFixed(1);
-                scheduleSaveCursorKeyLengthDebounced(numberInput, SAVE_DEBOUNCE_MS);
+                saveCursorKeyLengthFromField(numberInput);
             }
         });
         keyField = keyFieldGroup.add('edittext', undefined, "1.0");
         keyField.helpTip = getLabel('tooltip.keyValue');
         keyField.characters = 4;
+
+        /* 編集中フラグ：入力欄にフォーカスがある間は外部同期で値を上書きしない / Editing flag: don't let external sync overwrite while the field has focus */
+        var isEditingKeyField = false;
+        keyField.onActivate = function () { isEditingKeyField = true; };
+        keyField.onDeactivate = function () { isEditingKeyField = false; };
 
         var suppressUnitChange = false;
         var unitDropdown = keyInputPanel.add('dropdownlist', undefined, []);
@@ -2270,8 +2242,9 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             applyPreferencesToUI(readAllPreferences());
         };
 
-        /* 再アクティブ時：外部変更（環境設定ダイアログ等）へクリックで追従 / On re-activate: follow external changes via click */
+        /* 再アクティブ時：外部変更（環境設定ダイアログボックス等）へクリックで追従。ただし編集中は同期しない（入力値の上書き防止）/ On re-activate: follow external changes via click, but skip while editing (avoid clobbering input) */
         dialog.onActivate = function () {
+            if (isEditingKeyField) return;
             applyPreferencesToUI(readAllPreferences());
         };
 

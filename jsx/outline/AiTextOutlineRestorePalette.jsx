@@ -10,7 +10,7 @@ Name=テキストのアウトライン化と復元
 Name[en]=Outline text and restore it later
 Author=Masahiro Takano (@swwwitch)
 Target-App=Illustrator
-Version=2.3.4
+Version=2.3.5
 Release-Date=2024-07-23
 Tags=outline,アウトライン
 X-com.swwwitch-Script-Name=AiTextOutlineRestorePalette
@@ -74,7 +74,7 @@ var SCRIPT_META = readScriptMeta();
 /* SCRIPTMETA の写し。helpers/sync-scriptmeta.py が SCRIPTMETA から書く（手で直さない）
    A copy of SCRIPTMETA written by helpers/sync-scriptmeta.py; do not edit by hand */
 var SCRIPT_META_COPY = {
-    "Version": "2.3.4",
+    "Version": "2.3.5",
     "Name": "テキストのアウトライン化と復元",
     "X-com.swwwitch-Script-Name": "AiTextOutlineRestorePalette",
     "X-com.swwwitch-Updated": "2026-12-15",
@@ -263,6 +263,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             nosel: { ja: 'オブジェクトが選択されていません', en: 'No objects are selected' },
             notgt: { ja: 'パス／グループを選択してください', en: 'Please select a path or group' },
             nonote: { ja: '有効なメモが見つかりません', en: 'No usable note found' },
+            lockedThread: { ja: '連結したテキストにロック中・非表示のフレームがあるため、処理しませんでした', en: 'Threaded text with locked or hidden frames was skipped' },
             err: { ja: 'エラー', en: 'Error' }
         }
     };
@@ -1597,7 +1598,8 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     function workerGetSelection() {
         if (app.documents.length < 1) { return "NODOC"; }
         var currentSelection = app.activeDocument.selection;
-        if (!currentSelection || currentSelection.length < 1) { return "NOSEL"; }
+        /* text selected with the Type tool is a TextRange, not an array: treat it as no object selection */
+        if (!currentSelection || currentSelection.typename === "TextRange" || currentSelection.length < 1) { return "NOSEL"; }
         return currentSelection;
     }
 
@@ -1615,7 +1617,21 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
 
     /* --- ロック・非表示か（読めないものも対象外にする）/ Locked or hidden --- */
     function workerIsLockedOrHidden(item) {
-        try { return item.locked || item.hidden; } catch (e) { return true; }
+        var isUnusable = true;
+        try { isUnusable = !!(item.locked || item.hidden); } catch (e) { isUnusable = true; }
+        return isUnusable;
+    }
+
+    /* --- 連結の全フレームを書き換えられるか（ロック・非表示・ロック中や非表示のレイヤーがない）/ Whether every frame of a thread can be changed --- */
+    function workerIsChainEditable(chain) {
+        var i;
+        for (i = 0; i < chain.length; i++) {
+            if (workerIsLockedOrHidden(chain[i])) { return false; }
+            var isLayerUsable = false;
+            try { isLayerUsable = !chain[i].layer.locked && chain[i].layer.visible; } catch (e) { isLayerUsable = false; }
+            if (!isLayerUsable) { return false; }
+        }
+        return true;
     }
 
     /* --- テキストフレームか / Whether an item is a text frame --- */
@@ -1691,6 +1707,8 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         var linkStamp = new Date().getTime();
         var linkCounter = 0;
         var pathGuideCounter = 0;
+        /* skip a whole thread that has a locked or hidden frame, so the thread is never half unlinked */
+        var skippedLockedChain = false;
         var frameIndex, chainIndex;
         for (frameIndex = 0; frameIndex < selectedTextFrames.length; frameIndex++) {
             var selectedFrame = selectedTextFrames[frameIndex];
@@ -1712,6 +1730,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
                     continue;
                 }
                 for (chainIndex = 0; chainIndex < chain.length; chainIndex++) { seenFrames.push(chain[chainIndex]); }
+                if (!workerIsChainEditable(chain)) { skippedLockedChain = true; continue; }
                 linkCounter++;
                 var linkId = "T" + linkStamp + "-" + linkCounter;
                 var chainTasks = [];
@@ -1745,9 +1764,12 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
                 if (errorText == null) { errorText = String(eItem); }
             }
         }
-        if (outlineGroups.length < 1) { return errorText ? ("ERR:" + errorText) : "NOSEL"; }
+        if (outlineGroups.length < 1) {
+            if (errorText) { return "ERR:" + errorText; }
+            return skippedLockedChain ? "LOCKEDTHREAD" : "NOSEL";
+        }
         workerSetAttr(app.activeDocument, "selection", outlineGroups);
-        return "OK:" + outlineGroups.length + (errorText ? ":PARTIAL" : "");
+        return "OK:" + outlineGroups.length + ((errorText || skippedLockedChain) ? ":PARTIAL" : "");
     }
 
     /* --- 表示用：禁則の内部名を日本語ラベルへ / Kinsoku internal name to Japanese label (display only) --- */
@@ -2053,12 +2075,14 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
        何か残ったレイヤーは消さない（ユーザーのアートワークを中身ごと消さない） */
     function workerMergeExistingOutlinedLayers(doc, targetLayer) {
         if (!doc || !targetLayer) { return; }
-        var mergePattern = /^outlined_text(_archive\d+|_dup\d+)?$/;
+        /* two plain patterns: an optional alternation group has been misevaluated by ExtendScript */
+        var mergeNamePattern = /^outlined_text$/;
+        var mergeSuffixPattern = /^outlined_text_(archive|dup)\d+$/;
         var mergeIndex;
         for (mergeIndex = doc.layers.length - 1; mergeIndex >= 0; mergeIndex--) {
             var mergeLayer = doc.layers[mergeIndex];
             if (mergeLayer === targetLayer) { continue; }
-            if (!mergeLayer.name || !mergePattern.test(mergeLayer.name)) { continue; }
+            if (!mergeLayer.name || !(mergeNamePattern.test(mergeLayer.name) || mergeSuffixPattern.test(mergeLayer.name))) { continue; }
             workerSetLayerUsable(mergeLayer);
             try { workerMoveLayerContents(mergeLayer, targetLayer); } catch (e1) {}
             if (!workerIsLayerEmpty(mergeLayer)) { continue; }
@@ -2122,7 +2146,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         /* 「レイヤーオプション」イベントのパラメーター（key は FourCC：muid/name/titl/tmpl/show/lock/prvw/prnt/dim./pcnt） */
         var actionParams = [
             { key: 1836411236, valueType: "integer",   value: "4" },
-            { key: 1851878757, valueType: "ustring",   value: "[ 36 e383ace382a4e383a4e383bce38391e3838de383abe382aae38397e382b7e383 a7e383b3 ]" },
+            { key: 1851878757, valueType: "ustring",   value: "[ 36 e383ace382a4e383a4e383bce38391e3838de383abe382aae38397e382b7e383a7e383b3 ]" },
             { key: 1953068140, valueType: "ustring",   value: workerEncodeActionText(layerName || "outlined_text") },
             { key: 1953329260, valueType: "boolean",   value: "1" },
             { key: 1936224119, valueType: "boolean",   value: "1" },
@@ -2700,17 +2724,25 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         var textFrames = [];
         var pendingRestores = [];
         var itemIndex;
-        for (itemIndex = 0; itemIndex < parsedItems.length; itemIndex++) {
-            var linkedFrame = workerCreateRestoredTextFrame(parsedItems[itemIndex].sourceItem, parsedItems[itemIndex].attributes, restoredTextLayer, restoreReport, handleJp, true);
-            textFrames.push(linkedFrame);
-            pendingRestores.push(workerPendingRestore(parsedItems[itemIndex], linkedFrame));
+        /* on failure remove the frames made so far, then rethrow; the source outlines stay as they are */
+        try {
+            for (itemIndex = 0; itemIndex < parsedItems.length; itemIndex++) {
+                var linkedFrame = workerCreateRestoredTextFrame(parsedItems[itemIndex].sourceItem, parsedItems[itemIndex].attributes, restoredTextLayer, restoreReport, handleJp, true);
+                textFrames.push(linkedFrame);
+                pendingRestores.push(workerPendingRestore(parsedItems[itemIndex], linkedFrame));
+            }
+            for (itemIndex = 0; itemIndex + 1 < textFrames.length; itemIndex++) {
+                textFrames[itemIndex].nextFrame = textFrames[itemIndex + 1];
+            }
+            var firstAttributes = parsedItems[0].attributes;
+            textFrames[0].contents = firstAttributes.text;
+            workerApplyTextFormatting(textFrames[0], firstAttributes, restoreReport, jp);
+        } catch (eLinked) {
+            for (itemIndex = textFrames.length - 1; itemIndex >= 0; itemIndex--) {
+                try { textFrames[itemIndex].remove(); } catch (eRemoveFrame) {}
+            }
+            throw eLinked;
         }
-        for (itemIndex = 0; itemIndex + 1 < textFrames.length; itemIndex++) {
-            textFrames[itemIndex].nextFrame = textFrames[itemIndex + 1];
-        }
-        var firstAttributes = parsedItems[0].attributes;
-        textFrames[0].contents = firstAttributes.text;
-        workerApplyTextFormatting(textFrames[0], firstAttributes, restoreReport, jp);
         workerNoteRestoreLayer(restoreReport, textFrames[0]);
         return pendingRestores;
     }
@@ -2895,6 +2927,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         workerRemovePathGuide,
         workerCreatePathGuide,
         workerIsAreaTextChain,
+        workerIsChainEditable,
         workerLinkedFrames,
         workerGetSelection,
         workerFilterByType,
@@ -3083,7 +3116,8 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         NODOC: 'status.nodoc',
         NOSEL: 'status.nosel',
         NOTGT: 'status.notgt',
-        NONOTE: 'status.nonote'
+        NONOTE: 'status.nonote',
+        LOCKEDTHREAD: 'status.lockedThread'
     };
 
     /* コード（NODOC 等）に対応する文言。未知のコードは null */

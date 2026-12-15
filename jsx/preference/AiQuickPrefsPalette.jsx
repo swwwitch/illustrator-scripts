@@ -10,11 +10,11 @@ Name=よく使う環境設定を常駐パレットで切り替える
 Name[en]=Toggle the preferences you use most from a persistent palette
 Author=Masahiro Takano (@swwwitch)
 Target-App=Illustrator
-Version=2.4.6
+Version=2.4.7
 Release-Date=2025-08-04
 Tags=preferences,環境設定
 X-com.swwwitch-Script-Name=AiQuickPrefsPalette
-X-com.swwwitch-Updated=2026-12-09
+X-com.swwwitch-Updated=2026-12-15
 X-com.swwwitch-README-JA=https://github.com/swwwitch/illustrator-scripts/blob/master/readme-ja/AiQuickPrefsPalette.md
 X-com.swwwitch-README-EN=https://github.com/swwwitch/illustrator-scripts/blob/master/readme-en/AiQuickPrefsPalette.md
 X-com.swwwitch-Article-URL=https://note.com/dtp_tranist/n/n41d8dc1961be
@@ -74,10 +74,10 @@ var SCRIPT_META = readScriptMeta();
 /* SCRIPTMETA の写し。helpers/sync-scriptmeta.py が SCRIPTMETA から書く（手で直さない）
    A copy of SCRIPTMETA written by helpers/sync-scriptmeta.py; do not edit by hand */
 var SCRIPT_META_COPY = {
-    "Version": "2.4.6",
+    "Version": "2.4.7",
     "Name": "よく使う環境設定を常駐パレットで切り替える",
     "X-com.swwwitch-Script-Name": "AiQuickPrefsPalette",
-    "X-com.swwwitch-Updated": "2026-12-09",
+    "X-com.swwwitch-Updated": "2026-12-15",
     "X-com.swwwitch-README-JA": "https://github.com/swwwitch/illustrator-scripts/blob/master/readme-ja/AiQuickPrefsPalette.md",
     "X-com.swwwitch-README-EN": "https://github.com/swwwitch/illustrator-scripts/blob/master/readme-en/AiQuickPrefsPalette.md",
     "X-com.swwwitch-Article-URL": "https://note.com/dtp_tranist/n/n41d8dc1961be",
@@ -317,8 +317,8 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         return { code: unitCode, label: label, pointsPerUnit: unit.pointsPerUnit };
     }
 
-    /* 単位ポップアップに並べる単位コード（表示順）。ft/in・m・yd・ft は並べない / Unit codes listed in the unit popup, in order; ft/in, m, yd and ft are left out */
-    var UNIT_POPUP_CODES = [0, 1, 2, 3, 4, 5, 6];
+    /* 単位ポップアップに並べる単位コード（表示順）/ Unit codes listed in the unit popup, in order */
+    var UNIT_POPUP_CODES = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
 
     /**
      * 単位コードを単位ポップアップの位置に変換する
@@ -382,12 +382,28 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     // BridgeTalk 委譲（書き込み）/ BridgeTalk delegation (writes)
     // =========================================
 
+    /* 書き込みを送ってから再読込を控える時間（ミリ秒）。書き込みは非同期なので、直後に読むと古い値が返る
+       Milliseconds to hold off rereading after a write; writes are asynchronous, so an immediate read returns the old value */
+    var PREF_WRITE_SETTLE_MS = 1500;
+
+    /* 最後に書き込みを送った時刻 / Time the last write was sent */
+    var lastPrefWriteTime = 0;
+
+    /**
+     * 書き込みを送った直後で、読み出すと古い値が返るおそれがあるか
+     * @returns {boolean} 書き込みの直後なら true
+     */
+    function isPrefWritePending() {
+        return (new Date().getTime() - lastPrefWriteTime) < PREF_WRITE_SETTLE_MS;
+    }
+
     /**
      * メインエンジン（target="illustrator"）へコードを送って実行する
      * @param {string} bodyCode - 実行するコード
      * @returns {void}
      */
     function runInMainEngine(bodyCode) {
+        lastPrefWriteTime = new Date().getTime();
         try {
             var bridge = new BridgeTalk();
             bridge.target = BridgeTalk.appSpecifier; /* #targetengine 指定なし＝メインエンジン / no engine = main engine */
@@ -2186,6 +2202,8 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         /* 再アクティブ時：外部変更（環境設定ダイアログ等）へクリックで追従。ただし編集中は同期しない（入力値の上書き防止）/ On re-activate: follow external changes via click, but skip while editing (avoid clobbering input) */
         palette.onActivate = function () {
             if (paletteControls.keyInput.isEditing()) return;
+            /* 書き込みの直後は読み直さない（古い値に戻して表示してしまう）/ Skip right after a write; the read would show the old value */
+            if (isPrefWritePending()) return;
             applyPreferencesToControls(paletteControls, readAllPreferences());
         };
 

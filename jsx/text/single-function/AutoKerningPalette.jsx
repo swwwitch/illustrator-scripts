@@ -10,11 +10,11 @@ Name=カーニング設定パレット
 Name[en]=Kerning Settings Palette
 Author=Masahiro Takano (@swwwitch)
 Target-App=Illustrator
-Version=1.1.10
+Version=1.1.11
 Release-Date=2026-06-22
 Tags=text,テキスト
 X-com.swwwitch-Script-Name=AutoKerningPalette
-X-com.swwwitch-Updated=2026-12-02
+X-com.swwwitch-Updated=2026-12-15
 X-com.swwwitch-README-JA=https://github.com/swwwitch/illustrator-scripts/blob/master/readme-ja/AutoKerningPalette.md
 X-com.swwwitch-README-EN=https://github.com/swwwitch/illustrator-scripts/blob/master/readme-en/AutoKerningPalette.md
 X-com.swwwitch-Article-URL=https://note.com/dtp_tranist/n/ne7a198a4f527
@@ -74,10 +74,10 @@ var SCRIPT_META = readScriptMeta();
 /* SCRIPTMETA の写し。helpers/sync-scriptmeta.py が SCRIPTMETA から書く（手で直さない）
    A copy of SCRIPTMETA written by helpers/sync-scriptmeta.py; do not edit by hand */
 var SCRIPT_META_COPY = {
-    "Version": "1.1.10",
+    "Version": "1.1.11",
     "Name": "カーニング設定パレット",
     "X-com.swwwitch-Script-Name": "AutoKerningPalette",
-    "X-com.swwwitch-Updated": "2026-12-02",
+    "X-com.swwwitch-Updated": "2026-12-15",
     "X-com.swwwitch-README-JA": "https://github.com/swwwitch/illustrator-scripts/blob/master/readme-ja/AutoKerningPalette.md",
     "X-com.swwwitch-README-EN": "https://github.com/swwwitch/illustrator-scripts/blob/master/readme-en/AutoKerningPalette.md",
     "X-com.swwwitch-Article-URL": "https://note.com/dtp_tranist/n/ne7a198a4f527",
@@ -192,7 +192,8 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         proportionalMetrics: { ja: "プロポーショナルメトリクス", en: "Proportional Metrics" },
         tipAutoKern: { ja: "自動カーニング方式（和文等幅／0／メトリクス／オプティカル）。選択が触れた段落全体に適用します。", en: "Auto-kerning method (Japanese equal width / 0 / Metrics / Optical), applied to every paragraph the selection touches." },
         tipProportional: { ja: "プロポーショナルメトリクスの ON／OFF。メトリクスを選ぶと自動で ON になります。", en: "Turns proportional metrics on or off. Choosing Metrics turns it on automatically." },
-        applyError: { ja: "適用に失敗しました", en: "Apply failed" }
+        applyError: { ja: "適用に失敗しました", en: "Apply failed" },
+        partialApply: { ja: "{total}件のうち{failed}件に適用できませんでした", en: "Could not apply to {failed} of {total} items" }
     };
 
     /* 並び順がラジオの並び順 / Array order = radio order */
@@ -289,15 +290,20 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         /* メトリクスのときだけプロポーショナルを ON / Proportional ON only for Metrics */
         var kerningMethod = (action === "apply") ? resolveAutoKernType(params.method) : null;
         var useProportional = (action === "apply") ? (kerningMethod === AutoKernType.AUTO) : params.proportionalMetrics;
+        var failedCount = 0;
         for (var j = 0; j < ranges.length; j++) {
             try {
                 var charAttributes = ranges[j].characterAttributes;
                 /* 方式を先に確定させてから上書き / Set the method first, then override */
                 if (kerningMethod !== null) charAttributes.kerningMethod = kerningMethod;
                 charAttributes.proportionalMetrics = useProportional ? true : false;
-            } catch (eApply) { }
+            } catch (eApply) {
+                /* 適用できなかった段落を数える / Count paragraphs that could not be changed */
+                failedCount++;
+            }
         }
         app.redraw();
+        if (failedCount > 0) return "ERR:PART:" + failedCount + "/" + ranges.length;
         return "OK:" + ranges.length;
     }
 
@@ -311,14 +317,63 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         WORKER_LIB_SRC += WORKER_FUNCS[workerFuncIndex].toString() + "\n";
     }
 
-    /* 非同期なので連打による委譲の重複を抑止 / Guard against overlapping async delegations */
+    /* 非同期なので委譲は1件ずつ送る / Async, so delegations go one at a time */
     var workerBusy = false;
+    /* 処理中に来た要求（アクションごとに最新の1件。古い順）/ Requests made while busy: the latest per action, oldest first */
+    var pendingWorkers = [];
 
-    /* BridgeTalk は本文のバックスラッシュをエスケープするため、コード全体を
-       encodeURIComponent で包んで送り、ターゲットで復元する
-       BridgeTalk escapes backslashes, so the code is sent percent-encoded and restored there */
+    /**
+     * 委譲の失敗を alert で知らせる
+     * @param {string} actionId - 失敗したアクション名
+     * @param {string} payload - エラーの内容（一部だけ失敗したときは "ERR:PART:<失敗>/<全体>"）
+     * @returns {void}
+     */
+    function showWorkerError(actionId, payload) {
+        var partMatch = /^ERR:PART:(\d+)\/(\d+)$/.exec(String(payload));
+        if (partMatch) {
+            alert("⚠ " + getLabel(LABELS.partialApply, { failed: partMatch[1], total: partMatch[2] }) + " [" + actionId + "]");
+            return;
+        }
+        alert("⚠ " + getLabel(LABELS.applyError) + " [" + actionId + "]: " + payload);
+    }
+
+    /**
+     * 適用の要求が保留中か（読み取りの結果で、押したばかりの表示を戻さないため）
+     * @returns {boolean} 保留中なら true
+     */
+    function hasPendingApply() {
+        for (var i = 0; i < pendingWorkers.length; i++) {
+            if (pendingWorkers[i].actionId !== "getState") return true;
+        }
+        return false;
+    }
+
+    /**
+     * 委譲が終わったら、保留中の要求があれば続けて送る
+     * @returns {void}
+     */
+    function finishWorker() {
+        workerBusy = false;
+        var nextWorker = pendingWorkers.shift();
+        if (nextWorker) runWorker(nextWorker.actionId, nextWorker.params, nextWorker.onDone);
+    }
+
+    /**
+     * メインエンジンへアクションを委譲する（非同期）。処理中なら、同じアクションの古い要求と差し替えて保留する。
+     * BridgeTalk は本文のバックスラッシュをエスケープするため、コード全体を encodeURIComponent で包んで送り、ターゲットで復元する
+     * @param {string} actionId - dispatch() に渡すアクション名
+     * @param {Object|null} params - パラメータ
+     * @param {Function} onDone - 成功したときに呼ぶ関数（"OK:" のあとの本文を渡す）
+     * @returns {void}
+     */
     function runWorker(actionId, params, onDone) {
-        if (workerBusy) return;
+        if (workerBusy) {
+            for (var i = pendingWorkers.length - 1; i >= 0; i--) {
+                if (pendingWorkers[i].actionId === actionId) pendingWorkers.splice(i, 1);
+            }
+            pendingWorkers.push({ actionId: actionId, params: params, onDone: onDone });
+            return;
+        }
         workerBusy = true;
 
         /* method は自前の ID なのでエスケープ不要 / method is our own ASCII id */
@@ -331,20 +386,25 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         bridge.target = BridgeTalk.appSpecifier;
         bridge.body = "eval(decodeURIComponent(\"" + encodeURIComponent(code) + "\"));";
         bridge.onResult = function (response) {
-            workerBusy = false;
             var payload = response.body || "";
             var colonIndex = payload.indexOf(":");
-            if (payload.substring(0, colonIndex) === "OK") { onDone(payload.substring(colonIndex + 1)); return; }
+            if (payload.substring(0, colonIndex) === "OK") onDone(payload.substring(colonIndex + 1));
             /* ドキュメントなしは異常ではないので黙って無視 / No document is a normal state, not a failure */
-            if (payload === "ERR:nodoc") return;
-            /* 失敗は握りつぶさず可視化 / Surface failures instead of swallowing them */
-            alert("⚠ " + getLabel(LABELS.applyError) + " [" + actionId + "]: " + payload);
+            else if (payload !== "ERR:nodoc") showWorkerError(actionId, payload); /* 失敗は握りつぶさず可視化 / Surface failures instead of swallowing them */
+            finishWorker();
         };
         bridge.onError = function (response) {
-            workerBusy = false;
-            alert("⚠ " + getLabel(LABELS.applyError) + " [" + actionId + "]: " + (response && response.body ? response.body : "BridgeTalk error"));
+            showWorkerError(actionId, (response && response.body ? response.body : "BridgeTalk error"));
+            finishWorker();
         };
-        bridge.send();
+        try {
+            bridge.send();
+        } catch (sendError) {
+            /* 送れなければ処理中を解除する（保留分は捨てる）/ If the send fails, clear the busy flag (dropping pending requests) */
+            workerBusy = false;
+            pendingWorkers = [];
+            showWorkerError(actionId, String(sendError));
+        }
     }
 
     // =========================================
@@ -1262,6 +1322,8 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             runWorker("getState", null, function (payload) {
                 var fields = payload.split("|");
                 if (!fields[0]) return; /* 読み取れなければ現在の表示を維持 / Keep the display when nothing could be read */
+                /* 読み取り中に押した操作は、表示のまま保留から適用する / A click made while reading keeps its display and is applied from the queue */
+                if (hasPendingApply()) return;
                 for (var i = 0; i < kernRadios.length; i++) kernRadios[i].value = (AUTO_KERN_OPTIONS[i].id === fields[0]);
                 proportionalCheck.value = (fields[1] === "1");
             });

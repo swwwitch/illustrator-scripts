@@ -74,7 +74,8 @@
 - v1.2.11 (2026-12-15) Fixed the result of an expression (such as 50*2) typed in the scale or size field sometimes not being applied
 - v1.2.12 (2026-12-15) While a reply is late (after a timeout) nothing more is sent and an alert says so; pressing again could scale twice. A preview that timed out is also cleared when the palette closes
 - v1.2.13 (2026-12-15) Fixed saving while the preview was shown storing the hidden originals together with the preview copies (leaving the palette now clears the preview and returning rebuilds it). A leftover preview is put back the next time the palette is used
+- v1.2.14 (2026-12-15) Fixed the preview sometimes keeping the previous value when a value was changed while the palette was busy (it is now redrawn with the current value afterwards). Clicking Close while busy no longer nests a blocking send. The stroke and corner preferences are now always restored, even when scaling fails. Each time the palette opens it looks for leftover previews again (including one brought back by undoing after Commit)
 
 ### Script info
 
-- Version: v1.2.13
+- Version: v1.2.14

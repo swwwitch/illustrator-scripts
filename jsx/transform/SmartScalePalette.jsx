@@ -10,7 +10,7 @@ Name=選択オブジェクトを拡大・縮小する常駐パレット
 Name[en]=A persistent palette that scales the selection
 Author=Masahiro Takano (@swwwitch)
 Target-App=Illustrator
-Version=1.2.13
+Version=1.2.14
 Release-Date=2025-08-31
 Tags=transform,変形
 X-com.swwwitch-Script-Name=SmartScalePalette
@@ -71,7 +71,7 @@ var SCRIPT_META = readScriptMeta();
 /* SCRIPTMETA の写し。helpers/sync-scriptmeta.py が SCRIPTMETA から書く（手で直さない）
    A copy of SCRIPTMETA written by helpers/sync-scriptmeta.py; do not edit by hand */
 var SCRIPT_META_COPY = {
-    "Version": "1.2.13",
+    "Version": "1.2.14",
     "Name": "選択オブジェクトを拡大・縮小する常駐パレット",
     "X-com.swwwitch-Script-Name": "SmartScalePalette",
     "X-com.swwwitch-Updated": "2026-12-15",
@@ -1314,17 +1314,19 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         scaleSettings.useVisibleBounds = app.preferences.getBooleanPreference("includeStrokeInBounds");
         var originalScaleLineWeight = app.preferences.getBooleanPreference("scaleLineWeight");
         var originalCornerPolicy = app.preferences.getIntegerPreference("policyForPreservingCorners");
-        app.preferences.setBooleanPreference("scaleLineWeight", scaleSettings.scaleStrokes);
-        app.preferences.setIntegerPreference("policyForPreservingCorners", scaleSettings.scaleCorners ? 1 : 2);
         var scaleResult = "OK";
+        /* Switch the preferences inside try and always restore them in finally */
         try {
+            app.preferences.setBooleanPreference("scaleLineWeight", scaleSettings.scaleStrokes);
+            app.preferences.setIntegerPreference("policyForPreservingCorners", scaleSettings.scaleCorners ? 1 : 2);
             workerScaleByMode(pageItems, scaleSettings);
             app.redraw();
         } catch (e) {
             scaleResult = "ERR:" + e;
+        } finally {
+            try { app.preferences.setBooleanPreference("scaleLineWeight", originalScaleLineWeight); } catch (restoreLineError) {};
+            try { app.preferences.setIntegerPreference("policyForPreservingCorners", originalCornerPolicy); } catch (restoreCornerError) {};
         };
-        app.preferences.setBooleanPreference("scaleLineWeight", originalScaleLineWeight);
-        app.preferences.setIntegerPreference("policyForPreservingCorners", originalCornerPolicy);
         return scaleResult;
     };
 
@@ -1462,10 +1464,13 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
 
     /**
      * 選択全体の大きさを測る
+     * @param {boolean} [rescanLeftovers] - true なら、調べ済みのドキュメントも取り残されたプレビューを探し直す（パレットを開いたとき。
+     *     ［確定］のあとの取り消しでプレビューの状態に戻ったものを片付けるため）
      * @returns {{status: string, width: number, height: number}} status は "OK" / "NODOC" / "NOSEL" / "ERR:…"。OK のときだけ幅・高さ（pt）が入る
      */
-    function measureSelection() {
-        var measureResult = sendToMainEngine("workerMeasure()");
+    function measureSelection(rescanLeftovers) {
+        var measureCall = rescanLeftovers ? "($.global.__smartScaleCheckedDocs = [], workerMeasure())" : "workerMeasure()";
+        var measureResult = sendToMainEngine(measureCall);
         if (measureResult.indexOf("OK:") !== 0) return { status: measureResult, width: 0, height: 0 };
         var sizeValues = measureResult.substring(3).split(",");
         return { status: "OK", width: parseFloat(sizeValues[0]), height: parseFloat(sizeValues[1]) };
@@ -3852,6 +3857,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         var isBusy = false;          /* 委譲の再入防止 / re-entrancy guard for delegation */
         var hasPendingScale = false; /* 倍率を変えてから、まだ適用していない / the scale changed and is not applied yet */
         var isPreviewShown = false;  /* プレビューの複製がある / preview copies exist */
+        var isPreviewRedrawPending = false; /* 送信中に捨てたプレビューの更新がある / a preview update was dropped while busy */
 
         /**
          * 倍率に合わせて、スケール・幅・高さの欄を書き直す。縦横の倍率が違うときスケール欄は空にする
@@ -3984,10 +3990,11 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         /**
          * 選択全体の大きさを測り直し、今の幅・高さの表示と目標の欄を更新する。
          * 最後に幅・高さの欄へ値を入れていたときは、その大きさになる倍率を求め直す
+         * @param {boolean} [rescanLeftovers] - true なら取り残されたプレビューを探し直す（measureSelection を参照）
          * @returns {string} 計測の結果マーカー
          */
-        function refreshSelectionSize() {
-            var measureResult = measureSelection(); /* 測る前にプレビューは片付く / measuring clears the preview */
+        function refreshSelectionSize(rescanLeftovers) {
+            var measureResult = measureSelection(rescanLeftovers === true); /* 測る前にプレビューは片付く / measuring clears the preview */
             isPreviewShown = false;
             showMeasuredSize(measureResult);
             var axisPercent = lastEditedSizeInput ? getAxisPercentFromSize(lastEditedSizeInput) : null;
@@ -4078,6 +4085,11 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             } finally {
                 isBusy = false;
             }
+            /* 送信中に捨てたプレビューの更新を、最新の値で1回だけやり直す / Redo a dropped preview update once, with the latest values */
+            if (isPreviewRedrawPending) {
+                isPreviewRedrawPending = false;
+                runWhenIdle(renderPreview);
+            }
         }
 
         /**
@@ -4106,6 +4118,11 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
          * @returns {void}
          */
         function updatePreview() {
+            /* 送信中は捨てずに印を付け、終わったら runWhenIdle が描き直す / While busy, mark it so runWhenIdle redraws afterwards */
+            if (isBusy) {
+                isPreviewRedrawPending = true;
+                return;
+            }
             runWhenIdle(renderPreview);
         }
 
@@ -4154,7 +4171,9 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
          * @returns {void}
          */
         function closePalette() {
-            if (isPreviewShown) clearScalePreview(false);
+            /* 送信中は完了待ちの送信を入れ子にしない（片付けは onClose が待たずに送る）/
+               While busy, do not nest a blocking send; onClose sends the cleanup without waiting */
+            if (isPreviewShown && !isBusy) clearScalePreview(false);
             isPreviewShown = false;
             scalePalette.close();
         }
@@ -4211,11 +4230,15 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
                Always sent (the worker does nothing without a preview), so a late preview is not left behind */
             clearScalePreview(true);
             isPreviewShown = false;
+            /* 閉じたあとにプレビューを作り直さない（送信中に閉じたとき）/ Never rebuild the preview after closing (when closed mid-send) */
+            isPreviewRedrawPending = false;
             $.global.__smartScalePalette = null;
         };
 
         setDefaultValues();
-        refreshSelectionSize();
+        /* 開いたときは、取り残されたプレビューを探し直す（［確定］のあとの取り消しで戻ったものも片付ける）/
+           On open, look for leftover previews again (also ones brought back by undo after Commit) */
+        refreshSelectionSize(true);
         return scalePalette;
     }
 

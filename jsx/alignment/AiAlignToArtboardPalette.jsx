@@ -10,7 +10,7 @@ Name=ガイドやアートボードのエッジに整列
 Name[en]=Align to guides or artboard edges
 Author=Masahiro Takano (@swwwitch)
 Target-App=Illustrator
-Version=1.6.4
+Version=1.6.5
 Release-Date=2026-08-23
 Tags=alignment,整列
 X-com.swwwitch-Script-Name=AiAlignToArtboardPalette
@@ -76,7 +76,7 @@ var SCRIPT_META = readScriptMeta();
 /* SCRIPTMETA の写し。helpers/sync-scriptmeta.py が SCRIPTMETA から書く（手で直さない）
    A copy of SCRIPTMETA written by helpers/sync-scriptmeta.py; do not edit by hand */
 var SCRIPT_META_COPY = {
-    "Version": "1.6.4",
+    "Version": "1.6.5",
     "Name": "ガイドやアートボードのエッジに整列",
     "X-com.swwwitch-Script-Name": "AiAlignToArtboardPalette",
     "X-com.swwwitch-Updated": "2026-12-15",
@@ -4783,16 +4783,19 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             }
             buckets = btGroupItemsByArtboard(doc, selectedItems);
             lastResult = okMarker;
-            for (i = 0; i < buckets.length; i++) {
-                /* 整列も移動も選択を見て動くので、そのアートボードのぶんだけ選び直す */
-                btSelectItems(doc, buckets[i]);
-                bucketResult = runBucket(doc, buckets[i], workerOptions);
-                /* 1つでも失敗したら、そこで止めて理由を返す */
-                if (bucketResult.indexOf(okMarker) !== 0) { return bucketResult; }
-                if (bucketResult !== okMarker) { lastResult = bucketResult; }
+            try {
+                for (i = 0; i < buckets.length; i++) {
+                    /* 整列も移動も選択を見て動くので、そのアートボードのぶんだけ選び直す */
+                    btSelectItems(doc, buckets[i]);
+                    bucketResult = runBucket(doc, buckets[i], workerOptions);
+                    /* 1つでも失敗したら、そこで止めて理由を返す */
+                    if (bucketResult.indexOf(okMarker) !== 0) { return bucketResult; }
+                    if (bucketResult !== okMarker) { lastResult = bucketResult; }
+                }
+            } finally {
+                /* Reselect the original selection, also when a bucket failed or threw */
+                btSelectItems(doc, selectedItems);
             }
-            /* アートボードごとに選び直したので、最後に元の選択へ戻す */
-            btSelectItems(doc, selectedItems);
             return lastResult;
         }
 
@@ -5311,12 +5314,18 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         }
 
         function btGetGuideLayer(doc, layerName) {
-            var guideLayer;
+            var guideLayer, previousActiveLayer;
             try {
                 guideLayer = doc.layers.getByName(layerName);
             } catch (missingLayerError) {
+                /* layers.add() can make the new layer the active one: keep the user's layer active */
+                previousActiveLayer = null;
+                try { previousActiveLayer = doc.activeLayer; } catch (activeLayerError) {}
                 guideLayer = doc.layers.add();
                 guideLayer.name = layerName;
+                if (previousActiveLayer !== null) {
+                    try { doc.activeLayer = previousActiveLayer; } catch (restoreActiveError) {}
+                }
             }
             return guideLayer;
         }
@@ -6351,13 +6360,9 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
                 }
                 return workerResult;
             } catch (bridgeError) {
-                /* BridgeTalk が使えない環境では、このエンジンで直接実行する
-                   Fallback: run in this engine when BridgeTalk is unavailable */
-                try {
-                    return String(eval(workerSource + "\n" + functionCall));
-                } catch (evalError) {
-                    return "ERR:" + evalError;
-                }
+                /* パレットのエンジンでは DOM を当てにできないので、ここで直接実行はせず失敗として返す
+                   The palette engine cannot use the DOM reliably, so do not run the worker here; report the failure */
+                return "ERR:" + bridgeError;
             }
         }
 

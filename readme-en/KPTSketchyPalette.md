@@ -34,7 +34,7 @@
 
 ### Notes
 
-- Round corners, offset and move use the current ruler unit (rulerType).
+- Round corners, offset and move use the ruler unit (rulerType) in effect when the palette opened (reopen the palette after changing it).
 - The three Random transform fields are plus-minus ranges; the `±` in the unit label marks them as such.
 - Roughen: Fine and Roughen: Coarse are both the Roughen effect. Its Points option is pinned to
   Smooth, so the two differ only in size and detail.
@@ -70,6 +70,7 @@
 
 ### Changelog
 
+- v1.3.11 (2026-12-15) With text selected using the Type tool, the palette now shows "Please select an object." (it used to finish without doing anything). Changing the ruler unit after opening the palette no longer makes the shown unit and the conversion disagree (the unit at opening time is kept).
 - v1.3.10 (2026-12-15) Rebuilding after a value change no longer uses app.undo(), which could revert edits made in the document; the effects now go on a duplicate of the selection while the originals are hidden. Leaving or closing the palette finalizes the result and deletes the hidden originals. Changing a value after a timeout no longer applies the effects twice
 - v1.3.9 (2026-12-09) The stepper buttons are no longer redrawn before the dialog appears, which could slow down opening it (shared part updated)
 - v1.3.8 (2026-12-02) The version, the README and other links, and the name used for saved settings now keep working even when the SCRIPTMETA block at the top is removed for redistribution (shared part updated)
@@ -95,6 +96,6 @@
 
 ### Script info
 
-- Version: v1.3.10
+- Version: v1.3.11
 - First release: 2026-04-14
 - Last updated: 2026-10-10

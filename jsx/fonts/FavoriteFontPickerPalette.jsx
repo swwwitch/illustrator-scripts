@@ -10,12 +10,12 @@ Name=よく使うフォントだけを一覧から選んで適用
 Name[en]=Pick from your favorite fonts and apply one
 Author=KOUJI & 相棒（Gem）
 Target-App=Illustrator
-Version=1.2.9
+Version=1.2.10
 Release-Date=2026-10-01
 Tags=font,フォント
 X-com.swwwitch-Script-Name=FavoriteFontPickerPalette
 X-com.swwwitch-Modified-By=Masahiro Takano (@swwwitch)
-X-com.swwwitch-Updated=2026-12-02
+X-com.swwwitch-Updated=2026-12-15
 X-com.swwwitch-README-JA=https://github.com/swwwitch/illustrator-scripts/blob/master/readme-ja/FavoriteFontPickerPalette.md
 X-com.swwwitch-README-EN=https://github.com/swwwitch/illustrator-scripts/blob/master/readme-en/FavoriteFontPickerPalette.md
 X-com.swwwitch-Article-URL=https://note.com/dtp_tranist/n/ncf9ff6feebf0
@@ -75,10 +75,10 @@ var SCRIPT_META = readScriptMeta();
 /* SCRIPTMETA の写し。helpers/sync-scriptmeta.py が SCRIPTMETA から書く（手で直さない）
    A copy of SCRIPTMETA written by helpers/sync-scriptmeta.py; do not edit by hand */
 var SCRIPT_META_COPY = {
-    "Version": "1.2.9",
+    "Version": "1.2.10",
     "Name": "よく使うフォントだけを一覧から選んで適用",
     "X-com.swwwitch-Script-Name": "FavoriteFontPickerPalette",
-    "X-com.swwwitch-Updated": "2026-12-02",
+    "X-com.swwwitch-Updated": "2026-12-15",
     "X-com.swwwitch-README-JA": "https://github.com/swwwitch/illustrator-scripts/blob/master/readme-ja/FavoriteFontPickerPalette.md",
     "X-com.swwwitch-README-EN": "https://github.com/swwwitch/illustrator-scripts/blob/master/readme-en/FavoriteFontPickerPalette.md",
     "X-com.swwwitch-Article-URL": "https://note.com/dtp_tranist/n/ncf9ff6feebf0",
@@ -2045,6 +2045,10 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             exported: { ja: "{count} 件の名前を書き出しました。", en: "Exported {count} names." },
             imported: { ja: "{count} 件の名前を加えました（重複は除く）。", en: "Added {count} names (duplicates skipped)." },
             writeFailed: { ja: "ファイルを書き出せませんでした：{message}", en: "Could not write the file: {message}" },
+            confirmOverwrite: {
+                ja: "同じ名前のファイルがあります。上書きしますか？\n{name}",
+                en: "A file with the same name already exists. Replace it?\n{name}"
+            },
             confirmRemoveCustom: {
                 ja: "カスタムセット {number} から「{names}」を外しますか？\nこの名前で始まるほかのフォントも外れます。",
                 en: "Remove \"{names}\" from Custom set {number}?\nOther fonts starting with this name are removed too."
@@ -2700,11 +2704,18 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
                 });
             }
         }
-        /* 同じ長さなら細い方を先に（並べ替えの結果を環境で変えない）/ Break ties by group so the order is deterministic */
-        termPatterns.sort(function(a, b) {
-            return (b.term.length - a.term.length) || (a.groupIndex - b.groupIndex);
-        });
-        return termPatterns;
+        /* 長い語から順に、同じ長さなら細い方を先に（同じなら元の順）。比較関数つき sort() は並びが狂うので文字列キーで並べる
+           Longest terms first, then the lighter group, then the original order. Comparator sorts misorder, so sort string keys */
+        var sortKeys = [];
+        for (var k = 0; k < termPatterns.length; k++) {
+            sortKeys.push(zeroPad(9999 - termPatterns[k].term.length, 4) + "\u0001" + zeroPad(termPatterns[k].groupIndex, 4) + "\u0001" + zeroPad(k, 6));
+        }
+        sortKeys.sort();
+        var sortedPatterns = [];
+        for (var m = 0; m < sortKeys.length; m++) {
+            sortedPatterns.push(termPatterns[Number(sortKeys[m].split("\u0001").pop())]);
+        }
+        return sortedPatterns;
     })();
 
     /**
@@ -3868,7 +3879,12 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             var setIndex = setDropdown.selection.index;
             var exportFile = File.saveDialog(getLabel("dialog.exportSet", { number: setIndex + 1 }), "*.txt");
             if (!exportFile) return;
-            if (!/\.txt$/i.test(exportFile.name)) exportFile = new File(exportFile.fsName + ".txt");
+            if (!/\.txt$/i.test(exportFile.name)) {
+                exportFile = new File(exportFile.fsName + ".txt");
+                /* .txt を足した名前は保存ダイアログボックスで確かめていないので、あれば上書きしてよいか尋ねる
+                   The save dialog box did not check the name with .txt added: ask before overwriting it */
+                if (exportFile.exists && !confirm(getLabel("alert.confirmOverwrite", { name: decodeURI(exportFile.name) }), true)) return;
+            }
             if (!writeTextFile(exportFile, customFontSets[setIndex].join("\n"))) {
                 alert(getLabel("alert.writeFailed", { message: exportFile.error }));
                 return;

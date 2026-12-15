@@ -33,6 +33,7 @@ Clicking an icon delegates the operation to the main engine and runs it immediat
 
 ### Update History
 
+- v1.1.13 (2026-12-15) [Clear Effects] now also removes effects applied to several objects with Apply as Effect in this palette (they sit on a temporary group). When some objects cannot be cleared, the number is shown (it used to say Applied). [Force] no longer removes a point where the path doubles back (a point not between its neighbors), which changed the shape. When an operation fails after ungrouping, the palette now asks you to undo. After a timeout, reopening the palette no longer lets the next operation start before the previous one finishes.
 - v1.1.12 (2026-12-15) Fixed removing redundant anchor points on straight segments, which failed with an error
 - v1.1.11 (2026-12-03) Fixed the script name and version not showing at the bottom left
 - v1.1.10 (2026-12-02) The version, the README and other links, and the name used for saved settings now keep working even when the SCRIPTMETA block at the top is removed for redistribution (shared part updated)

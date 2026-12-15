@@ -36,7 +36,7 @@ Running the script again while the palette is open brings the existing palette f
 
 A persistent palette cannot touch the DOM directly, so every toggle is delegated to the main engine over BridgeTalk.
 
-The Canvas Color button rewrites `uiCanvasIsWhite` and then repaints the canvas with `zoomout` → `zoomin`.
+The Canvas Color button rewrites `uiCanvasIsWhite` and then repaints the canvas with `zoomout` → `zoomin`, and puts the previous zoom and view position back.
 
 The preferences you toggle most often live in [AiQuickPrefsPalette](AiQuickPrefsPalette.md).
 
@@ -48,4 +48,5 @@ The preferences you toggle most often live in [AiQuickPrefsPalette](AiQuickPrefs
 - v1.0.3 (2026-11-05) Moved the version from the title bar to the bottom left of the dialog, small and dimmed (shared part added)
 - v1.0.4 (2026-11-20) Clicking the script name and version at the bottom left opens About This Script (copy the script name, open the README and other links, show in Finder; shared part updated)
 - v1.0.5 (2026-12-02) The version, the README and other links, and the name used for saved settings now keep working even when the SCRIPTMETA block at the top is removed for redistribution (shared part updated)
+- v1.0.6 (2026-12-15) After switching the canvas color, the zoom and view position are now restored (they did not come back at zoom levels such as 137% or at the minimum zoom)
 

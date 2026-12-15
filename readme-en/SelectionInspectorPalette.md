@@ -56,7 +56,7 @@ A status line at the bottom reports the result ("Selected 3 object(s)") or any e
 A few rules are worth knowing.
 
 - **Object count (All)** includes the contents of groups and compound paths.
-- **Text and path stats** are counted recursively inside groups, so selecting a single group still counts the text and paths within it.
+- **Selection stats** are counted recursively inside groups, so selecting a single group still counts the text, paths, images, groups and so on within it.
 - **Guides** (paths with `guides=true`) are excluded from the path stats; they are counted separately in the Guides panel.
 - **Line breaks** is the number of newline characters in the text contents.
 - **Handles** counts direction lines that sit away from their anchor point (up to two per anchor).
@@ -79,7 +79,7 @@ Guides made from shapes, and anything else that isn't a two-point path, fall int
 
 The Notes tab edits the note (Attributes panel note field) of each selected object.
 
-- One field per selected object.
+- One field per selected object (up to the first 100; the rest are shown only as a count).
 - Fields are ordered by position: top to bottom, then left to right at the same height.
 - Apply writes the note to that object and recounts automatically.
 
@@ -91,7 +91,7 @@ If the document or selection changed after the notes were loaded, Apply writes n
 
 Export saves the stats as a plain text file on the desktop.
 
-- File name: `count-<document>-YYYYMMDD.txt`
+- File name: `count-<document>-YYYYMMDD.txt` (`-2`, `-3` and so on are added when the name is taken)
 - Contents: the same rows as the palette, grouped into sections, plus any non-empty notes.
 
 ## Keyboard shortcuts
@@ -119,6 +119,7 @@ Enter is deliberately unassigned, because it conflicts with editing notes.
 
 ## Changelog
 
+- v1.7.15 (2026-12-15) Selecting a group now also counts the links, embedded images, transparency, groups and so on inside it (before, only paths and text). Fixed an error when counting while editing text (it now counts the whole document as with no selection). Export no longer overwrites a file with the same name; it adds a serial number. The Notes tab now shows up to the first 100 fields (selecting thousands of objects froze the palette)
 - v1.7.14 (2026-12-15) Fixed Apply on the Notes tab writing the note to a different object when the selection changed after the notes were loaded (it now writes nothing, reloads the notes and says so)
 - v1.7.13 (2026-12-15) Closing no longer redraws the document, which could crash Illustrator
 - v1.7.12 (2026-12-02) The version, the README and other links, and the name used for saved settings now keep working even when the SCRIPTMETA block at the top is removed for redistribution (shared part updated)

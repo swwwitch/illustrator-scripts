@@ -10,7 +10,7 @@ Name=ロックしたオブジェクトを履歴に残して戻す
 Name[en]=Keep a history of what you locked and bring it back
 Author=Masahiro Takano (@swwwitch)
 Target-App=Illustrator
-Version=1.0.12
+Version=1.0.13
 Release-Date=2026-09-23
 Tags=selection,選択
 X-com.swwwitch-Script-Name=LockHistoryPalette
@@ -88,7 +88,7 @@ var SCRIPT_META = readScriptMeta();
 /* SCRIPTMETA の写し。helpers/sync-scriptmeta.py が SCRIPTMETA から書く（手で直さない）
    A copy of SCRIPTMETA written by helpers/sync-scriptmeta.py; do not edit by hand */
 var SCRIPT_META_COPY = {
-    "Version": "1.0.12",
+    "Version": "1.0.13",
     "Name": "ロックしたオブジェクトを履歴に残して戻す",
     "X-com.swwwitch-Script-Name": "LockHistoryPalette",
     "X-com.swwwitch-Updated": "2026-12-15",
@@ -1850,7 +1850,25 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         pendingMessages.push(bridgeMessage);
         if (isRead) readIsPending = true;
         statusLabel.text = getLabel("status.working");
-        bridgeMessage.send();
+        /* 送れなかったときは返信が来ないので、読み直し待ちを戻す（戻さないと以後は読み直さない）。
+           send() が false を返したときだけ失敗とみなす（戻り値の無い環境では送れたものとして扱う）
+           / A message that was not sent never replies: undo the pending read, or later reads would be skipped.
+             Only an explicit false counts as a failure (an environment without a return value is treated as sent) */
+        var wasSent = true;
+        try {
+            wasSent = (bridgeMessage.send() !== false);
+        } catch (e) {
+            wasSent = false;
+        }
+        if (wasSent) return;
+        forgetPendingMessage(bridgeMessage);
+        if (isRead) {
+            /* 読み直しは自動で送るので知らせない。「処理中…」だけ消す / Reads are automatic: no alert, just clear "Working..." */
+            readIsPending = false;
+            rebuildEntryList(getSelectedEntryId());
+            return;
+        }
+        applyRemoteFailure("BridgeTalk send failed");
     }
 
     /**

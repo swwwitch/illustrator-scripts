@@ -10,11 +10,11 @@ Name=画像から代表色を抽出してカラーパレットを作成
 Name[en]=Build a color palette from an image
 Author=Masahiro Takano (@swwwitch)
 Target-App=Illustrator
-Version=1.7.16
+Version=1.7.17
 Release-Date=2026-03-05
 Tags=color,カラー
 X-com.swwwitch-Script-Name=ColorPaletteFromImage
-X-com.swwwitch-Updated=2026-12-11
+X-com.swwwitch-Updated=2026-12-15
 X-com.swwwitch-README-JA=https://github.com/swwwitch/illustrator-scripts/blob/master/readme-ja/ColorPaletteFromImage.md
 X-com.swwwitch-README-EN=https://github.com/swwwitch/illustrator-scripts/blob/master/readme-en/ColorPaletteFromImage.md
 X-com.swwwitch-Article-URL=https://note.com/dtp_tranist/n/n8b57cf662462
@@ -74,10 +74,10 @@ var SCRIPT_META = readScriptMeta();
 /* SCRIPTMETA の写し。helpers/sync-scriptmeta.py が SCRIPTMETA から書く（手で直さない）
    A copy of SCRIPTMETA written by helpers/sync-scriptmeta.py; do not edit by hand */
 var SCRIPT_META_COPY = {
-    "Version": "1.7.16",
+    "Version": "1.7.17",
     "Name": "画像から代表色を抽出してカラーパレットを作成",
     "X-com.swwwitch-Script-Name": "ColorPaletteFromImage",
-    "X-com.swwwitch-Updated": "2026-12-11",
+    "X-com.swwwitch-Updated": "2026-12-15",
     "X-com.swwwitch-README-JA": "https://github.com/swwwitch/illustrator-scripts/blob/master/readme-ja/ColorPaletteFromImage.md",
     "X-com.swwwitch-README-EN": "https://github.com/swwwitch/illustrator-scripts/blob/master/readme-en/ColorPaletteFromImage.md",
     "X-com.swwwitch-Article-URL": "https://note.com/dtp_tranist/n/n8b57cf662462",
@@ -522,6 +522,10 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             noSwatchSelected: {
                 ja: "対象のオブジェクトまたはスウォッチが選択されていません。",
                 en: "No applicable objects or swatches are selected."
+            },
+            noColorsExtracted: {
+                ja: "{count}件のオブジェクトから色を取り出せませんでした。",
+                en: "Could not extract colors from {count} object(s)."
             }
         }
     };
@@ -617,12 +621,65 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     }
 
     /**
+     * 特色を、特色の元のプロセスカラーに濃度（tint）を掛けたカラーに置き換える
+     * 特色以外や、元の色を読めないときはそのまま返す
+     * @param {Color} color - 対象のカラー
+     * @returns {Color} 濃度を掛けたプロセスカラー（特色以外は color のまま）
+     */
+    function resolveSpotColor(color) {
+        if (!color || color.typename !== "SpotColor") return color;
+        var baseColor;
+        var tintRatio = 1;
+        try {
+            baseColor = color.spot.color;
+            tintRatio = clampPercent(color.tint) / 100;
+        } catch (e) {
+            logError(e, "spot color");
+            return color;
+        }
+        if (!baseColor || tintRatio >= 1) return baseColor || color;
+
+        /* 濃度を下げると紙の白に近づく / A lower tint moves the color toward paper white */
+        if (baseColor.typename === "CMYKColor") {
+            var tintedCmyk = new CMYKColor();
+            tintedCmyk.cyan = baseColor.cyan * tintRatio;
+            tintedCmyk.magenta = baseColor.magenta * tintRatio;
+            tintedCmyk.yellow = baseColor.yellow * tintRatio;
+            tintedCmyk.black = baseColor.black * tintRatio;
+            return tintedCmyk;
+        }
+        if (baseColor.typename === "RGBColor") {
+            var tintedRgb = new RGBColor();
+            tintedRgb.red = 255 - (255 - baseColor.red) * tintRatio;
+            tintedRgb.green = 255 - (255 - baseColor.green) * tintRatio;
+            tintedRgb.blue = 255 - (255 - baseColor.blue) * tintRatio;
+            return tintedRgb;
+        }
+        if (baseColor.typename === "GrayColor") {
+            var tintedGray = new GrayColor();
+            tintedGray.gray = baseColor.gray * tintRatio;
+            return tintedGray;
+        }
+        if (baseColor.typename === "LabColor") {
+            var tintedLab = new LabColor();
+            tintedLab.l = 100 - (100 - baseColor.l) * tintRatio;
+            tintedLab.a = baseColor.a * tintRatio;
+            tintedLab.b = baseColor.b * tintRatio;
+            return tintedLab;
+        }
+        return baseColor;
+    }
+
+    /**
      * カラーを RGB 値に変換する
      * @param {Color} color - 変換元のカラー
      * @returns {Array<number>} [R, G, B]（0〜255）
      */
     function colorToRGB(color) {
         if (!color) return [0, 0, 0];
+
+        /* 特色は元のプロセスカラーに濃度を掛けてから読む / Read a spot color as its process color with the tint applied */
+        if (color.typename === "SpotColor") color = resolveSpotColor(color);
 
         if (color.typename === "RGBColor") {
             return [clamp255(color.red), clamp255(color.green), clamp255(color.blue)];
@@ -786,7 +843,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             var gradientStops = gradientColor.gradient.gradientStops;
             for (var i = 0; i < gradientStops.length; i++) {
                 var stopColor = gradientStops[i].color;
-                if (stopColor.typename === "SpotColor") stopColor = stopColor.spot.color;
+                if (stopColor.typename === "SpotColor") stopColor = resolveSpotColor(stopColor);
                 if (stopColor.typename === "NoColor" || stopColor.typename === "PatternColor") continue;
                 stopColors.push(stopColor);
             }
@@ -838,8 +895,9 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
                     collectedEntries.push({ color: stopColors[i], area: area / stopColors.length });
                 }
             } else if (fillColor.typename !== "NoColor" &&
-                fillColor.typename !== "PatternColor" &&
-                fillColor.typename !== "SpotColor") {
+                fillColor.typename !== "PatternColor") {
+                /* 特色は元のプロセスカラーに濃度を掛けて使う（グラデーションのストップと同じ） / Use a spot color as its tinted process color, as for gradient stops */
+                if (fillColor.typename === "SpotColor") fillColor = resolveSpotColor(fillColor);
                 /* フリーグラデーションは GrayColor（gray=0）として返るため、本物の白（グレー0%）の塗りと DOM 上は区別できない。
                    このパスだけを控え、あとでラスタライズして色を読み直す（K100% などほかのグレーはそのまま使う）。
                    Illustrator reports a freeform gradient as GrayColor(gray=0), indistinguishable from a real 0% gray.
@@ -906,6 +964,8 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
                 }
                 continue;
             }
+            /* 特色スウォッチは元のプロセスカラーに濃度を掛けて使う / Use a spot swatch as its tinted process color */
+            if (swatchColor.typename === "SpotColor") swatchColor = resolveSpotColor(swatchColor);
             swatchColorEntries.push({ color: swatchColor, area: 1 });
         }
         return swatchColorEntries;
@@ -1243,6 +1303,8 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
      * @returns {void}
      */
     function addSwatchToGroup(doc, swatchGroup, color) {
+        /* 特色は元のプロセスカラーに濃度を掛けた色で登録する / Register a spot color as its tinted process color */
+        if (color.typename === "SpotColor") color = resolveSpotColor(color);
         if (color.typename === "SpotColor" || color.typename === "PatternColor" ||
             color.typename === "GradientColor" || color.typename === "NoColor") {
             return;
@@ -3800,6 +3862,39 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     }
 
     /**
+     * 今の表示位置と倍率を控える
+     * @param {Document} doc - 対象ドキュメント
+     * @returns {object|null} { centerPoint, zoom }（読めなければ null）
+     */
+    function captureViewState(doc) {
+        try {
+            var activeView = doc.activeView;
+            return { centerPoint: activeView.centerPoint, zoom: activeView.zoom };
+        } catch (e) {
+            logError(e, "capture view");
+            return null;
+        }
+    }
+
+    /**
+     * 控えた表示位置と倍率に戻す
+     * @param {Document} doc - 対象ドキュメント
+     * @param {object|null} viewState - captureViewState() の戻り値
+     * @returns {void}
+     */
+    function restoreViewState(doc, viewState) {
+        if (!viewState) return;
+        try {
+            var activeView = doc.activeView;
+            activeView.zoom = viewState.zoom;
+            activeView.centerPoint = viewState.centerPoint;
+            app.redraw();
+        } catch (e) {
+            logError(e, "restore view");
+        }
+    }
+
+    /**
      * プレビューを表示しながら出力オプションを尋ねる
      * @param {Document} doc - 対象ドキュメント
      * @param {Layer} workLayer - 作業用レイヤー
@@ -3811,6 +3906,10 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     function askOutputOptions(doc, workLayer, workTask, rowPlan, progress) {
         var previewGroup = null;
         var isFirstPreview = true;
+
+        /* ［画面にフィット］で変えた表示を、キャンセル・選び直すのときに戻せるよう控える
+           Remember the view so Cancel and Reselect can undo the Fit View change */
+        var savedViewState = captureViewState(doc);
 
         /* トレースした複製が元のオブジェクトに重なって見えないよう、ダイアログの間は作業用レイヤーを隠す
            Hide the work layer so the traced duplicate does not cover the original while the dialog is open */
@@ -3849,6 +3948,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
 
         if (outputOptions === RETRY_OPTIONS_RESULT || !outputOptions) {
             removeGroup(previewGroup);
+            restoreViewState(doc, savedViewState);
             return {
                 result: (outputOptions === RETRY_OPTIONS_RESULT) ? "retry" : "cancel",
                 options: null,
@@ -3872,6 +3972,8 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
      */
     function processPaletteTasks(doc, workLayer, workTasks, progress, tracingPresetName) {
         var outputOptions = null;
+        /* トレースに失敗した・色が0件だった対象の数（最後にまとめて知らせる） / Tasks that yielded no colors, reported at the end */
+        var failedTaskCount = 0;
 
         for (var i = 0; i < workTasks.length; i++) {
             try {
@@ -3881,7 +3983,10 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
                 var colorEntries = extractTaskColors(doc, workTask, tracingPresetName);
 
                 progress.set(i * 2 + 2, getLabel("progress.palette"));
-                if (!colorEntries || colorEntries.length === 0) continue;
+                if (!colorEntries || colorEntries.length === 0) {
+                    failedTaskCount++;
+                    continue;
+                }
 
                 /* 行の選出は出力オプションに依存しないので、1件につき1回だけ求めて描画と登録で使い回す
                    The row selection does not depend on the options: compute it once and reuse it */
@@ -3901,9 +4006,11 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
                 outputPaletteForTask(doc, workTask, i, rowPlan, outputOptions);
                 removeGroup(optionsChoice.previewGroup);
             } catch (e) {
+                failedTaskCount++;
                 logError(e, "per-item processing");
             }
         }
+        if (failedTaskCount > 0) alert(getLabel("alert.noColorsExtracted", { count: failedTaskCount }));
         return "done";
     }
 
@@ -3940,6 +4047,15 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         var progress = createProgressWindow(extractionPlan.tasks.length * 2);
         progress.set(0, getLabel("progress.preparing"));
 
+        /* 作業用レイヤーを足すとアクティブレイヤーが替わるので、元に戻せるよう控える
+           Adding the work layer changes the active layer; remember it to restore afterwards */
+        var savedActiveLayer = null;
+        try {
+            savedActiveLayer = doc.activeLayer;
+        } catch (e) {
+            logError(e, "active layer");
+        }
+
         var workLayer = doc.layers.add();
         workLayer.name = WORK_LAYER_NAME;
 
@@ -3953,6 +4069,13 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
                 workLayer.remove();
             } catch (e) {
                 logError(e, "work layer remove");
+            }
+            if (savedActiveLayer) {
+                try {
+                    doc.activeLayer = savedActiveLayer;
+                } catch (e) {
+                    logError(e, "active layer restore");
+                }
             }
             progress.close();
         }
@@ -3972,7 +4095,20 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         }
 
         var doc = app.activeDocument;
-        var extractionPlan = buildExtractionPlan(buildSourceEntries(doc.selection));
+        var selectedItems = doc.selection;
+        /* 文字ツールで文字を選んでいるときは TextRange が返るので、それを含むテキストフレームを対象にする
+           With characters selected by the Type tool the selection is a TextRange: use its text frame instead */
+        var selectionTypeName = "";
+        try {
+            selectionTypeName = (selectedItems && selectedItems.typename) || "";
+        } catch (e) {
+            logError(e, "selection type");
+        }
+        if (selectionTypeName === "TextRange" || selectionTypeName === "InsertionPoint") {
+            var selectedTextFrame = resolveTextRangeFrame(selectedItems);
+            selectedItems = selectedTextFrame ? [selectedTextFrame] : [];
+        }
+        var extractionPlan = buildExtractionPlan(buildSourceEntries(selectedItems || []));
 
         /* オブジェクト未選択のときはスウォッチパネルの選択を使う / With no objects selected, fall back to the swatch selection */
         if (extractionPlan.tasks.length === 0) {

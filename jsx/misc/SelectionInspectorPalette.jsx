@@ -10,7 +10,7 @@ Name=テキスト数・アンカー数・リンク切れを点検
 Name[en]=Inspect text, anchor and missing-link counts
 Author=Masahiro Takano (@swwwitch)
 Target-App=Illustrator
-Version=1.7.14
+Version=1.7.15
 Release-Date=2025-08-06
 Tags=misc,その他
 X-com.swwwitch-Script-Name=SelectionInspectorPalette
@@ -74,7 +74,7 @@ var SCRIPT_META = readScriptMeta();
 /* SCRIPTMETA の写し。helpers/sync-scriptmeta.py が SCRIPTMETA から書く（手で直さない）
    A copy of SCRIPTMETA written by helpers/sync-scriptmeta.py; do not edit by hand */
 var SCRIPT_META_COPY = {
-    "Version": "1.7.14",
+    "Version": "1.7.15",
     "Name": "テキスト数・アンカー数・リンク切れを点検",
     "X-com.swwwitch-Script-Name": "SelectionInspectorPalette",
     "X-com.swwwitch-Updated": "2026-12-15",
@@ -945,6 +945,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     var VIEW_MARGINS = [10, 15, 10, 10];      /* 表示切り替え（情報／メモ）の各ビューの余白 / Margins of the Info / Notes views */
     var MEMO_PREVIEW_SIZE = [160, 50];        /* 情報タブのメモ表示の寸法 / Note preview size on the Info tab */
     var MEMO_FIELD_SIZE = [340, 44];          /* メモタブの入力欄の寸法 / Note field size on the Notes tab */
+    var MEMO_ROW_LIMIT = 100;                 /* メモタブに入力欄を作る上限（多いと組み立てで固まる）/ Most note fields built on the Notes tab; more would freeze the palette */
     var PALETTE_OPACITY = 0.97;               /* パレットの不透明度 / Palette opacity */
     var BRIDGE_TIMEOUT_SECONDS = 300;         /* 集計の応答を待つ秒数（大きなドキュメント向け）/ Seconds to wait for the count, for large documents */
 
@@ -1303,7 +1304,8 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
                 ja: "複数のメモがあります。\n「メモ」タブで確認",
                 en: "Multiple notes found.\nSee the \"Notes\" tab."
             },
-            none: { ja: "選択オブジェクトがありません", en: "No objects selected" }
+            none: { ja: "選択オブジェクトがありません", en: "No objects selected" },
+            more: { ja: "ほかの %1 件は表示していません", en: "%1 more object(s) not shown" }
         },
         status: {
             ready: { ja: "準備完了", en: "Ready" },
@@ -1620,25 +1622,38 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         progress.progressWindow = null;
     }
 
-    /* グループ・複合パスの中のパスとテキストを集計に足す（選択用）/ Add paths and text inside groups and compound paths (selection only) */
-    function wkAddNestedStats(pageItem, itemType, tally, progress) {
-        var i;
-        if (itemType === "GroupItem") {
-            var childItems = pageItem.pageItems;
-            var childCount = childItems.length;
-            for (i = 0; i < childCount; i++) {
-                var childItem = childItems[i];
-                wkStepProgress(progress);
-                wkAddNestedStats(childItem, childItem.typename, tally, progress);
-            }
+    /* オブジェクト1つを種類別に集計に足す。isFlat でなければグループの中も同じ分類で数える / Classify one item into the tally; when not isFlat, count group contents with the same classification */
+    function wkTallyOneItem(pageItem, tally, artboardSides, isFlat, progress) {
+        var itemType = pageItem.typename;
+        wkStepProgress(progress);
+        wkAddTransparency(pageItem, tally);
+        if (itemType === "PathItem") {
+            wkAddPath(pageItem, tally, artboardSides);
         } else if (itemType === "CompoundPathItem") {
-            var memberPaths = pageItem.pathItems;
-            var memberCount = memberPaths.length;
-            for (i = 0; i < memberCount; i++) { wkAddPath(memberPaths[i], tally, null); }
-        } else if (itemType === "PathItem") {
-            wkAddPath(pageItem, tally, null);
+            tally.cpath++;
+            if (!isFlat) {
+                var memberPaths = pageItem.pathItems;
+                var memberCount = memberPaths.length;
+                for (var j = 0; j < memberCount; j++) { wkAddPath(memberPaths[j], tally, artboardSides); }
+            }
         } else if (itemType === "TextFrame") {
             wkAddText(pageItem, tally.text);
+        } else if (itemType === "GroupItem") {
+            tally.group++;
+            if (pageItem.clipped) { tally.clip++; }
+            if (!isFlat) {
+                var childItems = pageItem.pageItems;
+                var childCount = childItems.length;
+                for (var k = 0; k < childCount; k++) { wkTallyOneItem(childItems[k], tally, artboardSides, false, progress); }
+            }
+        } else if (itemType === "PlacedItem") {
+            if (pageItem.embedded) { tally.embed++; }
+            else {
+                tally.linked++;
+                try { var linkedFile = pageItem.file; if (!linkedFile || !linkedFile.exists) { tally.broken++; } } catch (e) { tally.broken++; }
+            }
+        } else if (itemType === "PluginItem") {
+            try { if (pageItem.name && pageItem.name.indexOf("Compound Shape") !== -1) { tally.cshape++; } } catch (e2) {}
         }
     }
 
@@ -1651,36 +1666,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             text: { textCount: 0, charCount: 0, paraCount: 0, forcedBreakCount: 0, pointText: 0, areaText: 0, pathText: 0 }
         };
         var itemCount = pageItems.length;
-        for (var i = 0; i < itemCount; i++) {
-            var pageItem = pageItems[i];
-            var itemType = pageItem.typename;
-            wkStepProgress(progress);
-            wkAddTransparency(pageItem, tally);
-            if (itemType === "PathItem") {
-                wkAddPath(pageItem, tally, artboardSides);
-            } else if (itemType === "CompoundPathItem") {
-                tally.cpath++;
-                if (!isFlat) {
-                    var memberPaths = pageItem.pathItems;
-                    var memberCount = memberPaths.length;
-                    for (var j = 0; j < memberCount; j++) { wkAddPath(memberPaths[j], tally, artboardSides); }
-                }
-            } else if (itemType === "TextFrame") {
-                wkAddText(pageItem, tally.text);
-            } else if (itemType === "GroupItem") {
-                tally.group++;
-                if (pageItem.clipped) { tally.clip++; }
-                if (!isFlat) { wkAddNestedStats(pageItem, itemType, tally, progress); }
-            } else if (itemType === "PlacedItem") {
-                if (pageItem.embedded) { tally.embed++; }
-                else {
-                    tally.linked++;
-                    try { var linkedFile = pageItem.file; if (!linkedFile || !linkedFile.exists) { tally.broken++; } } catch (e) { tally.broken++; }
-                }
-            } else if (itemType === "PluginItem") {
-                try { if (pageItem.name && pageItem.name.indexOf("Compound Shape") !== -1) { tally.cshape++; } } catch (e2) {}
-            }
-        }
+        for (var i = 0; i < itemCount; i++) { wkTallyOneItem(pageItems[i], tally, artboardSides, isFlat, progress); }
         return tally;
     }
 
@@ -1734,7 +1720,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
 
     /* 今の選択が、控えた選択と同じオブジェクトの同じ並びか / Whether the current selection holds the same objects in the same order as the record */
     function wkIsSameSelection(selectedItems, recordedItems) {
-        if (!selectedItems) { selectedItems = []; }
+        if (!selectedItems || selectedItems.typename === "TextRange") { selectedItems = []; }
         if (selectedItems.length !== recordedItems.length) { return false; }
         try {
             for (var i = 0; i < recordedItems.length; i++) {
@@ -1752,7 +1738,8 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         if (app.documents.length === 0) { return "NODOC"; }
         var doc = app.activeDocument;
         var selectedItems = doc.selection;
-        if (!selectedItems) { selectedItems = []; }
+        /* while editing text the selection is a TextRange, not an array: treat it as no selection */
+        if (!selectedItems || selectedItems.typename === "TextRange") { selectedItems = []; }
         var selCount = selectedItems.length;
         var docItems = doc.pageItems;
         var allCount = docItems.length;
@@ -1846,10 +1833,10 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         wkAddPath,
         wkCountForcedBreaks,
         wkAddText,
-        wkAddNestedStats,
         wkCreateProgress,
         wkStepProgress,
         wkCloseProgress,
+        wkTallyOneItem,
         wkTallyItems,
         wkPadSortKey,
         wkSortSelection,
@@ -1960,8 +1947,14 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         var mm = ("0" + (today.getMonth() + 1)).slice(-2);
         var dd = ("0" + today.getDate()).slice(-2);
 
-        var reportPath = Folder.desktop + "/count-" + baseName + "-" + yyyy + mm + dd + ".txt";
+        /* 同じ名前のファイルがあれば連番を付け、ほかのレポートを上書きしない / Add a serial number when the name is taken, so another report is not overwritten */
+        var reportStem = Folder.desktop + "/count-" + baseName + "-" + yyyy + mm + dd;
+        var reportPath = reportStem + ".txt";
         var reportFile = new File(reportPath);
+        for (var serialNumber = 2; reportFile.exists; serialNumber++) {
+            reportPath = reportStem + "-" + serialNumber + ".txt";
+            reportFile = new File(reportPath);
+        }
         if (!reportFile.open("w")) return null;
 
         reportFile.writeln(getLabel('report.title'));
@@ -2222,7 +2215,9 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
                 return;
             }
 
-            for (var i = 0; i < memoList.length; i++) {
+            /* 入力欄は MEMO_ROW_LIMIT 件まで。残りは件数だけ出す / Build fields up to MEMO_ROW_LIMIT; show only the count of the rest */
+            var shownCount = Math.min(memoList.length, MEMO_ROW_LIMIT);
+            for (var i = 0; i < shownCount; i++) {
                 (function (itemIndex, noteText) {
                     var memoRow = memoTab.add("group");
                     memoRow.orientation = "row";
@@ -2234,6 +2229,9 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
                     btnApply.helpTip = getLabel('tooltip.applyMemo');
                     btnApply.onClick = function () { applyMemo(itemIndex, memoField.text); };
                 })(i, memoList[i]);
+            }
+            if (memoList.length > shownCount) {
+                memoTab.add("statictext", undefined, getLabel('memo.more', [memoList.length - shownCount]));
             }
             relayout();
         }

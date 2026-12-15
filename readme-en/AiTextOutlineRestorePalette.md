@@ -79,7 +79,7 @@ This is the part that is easy to misread, so here is a summary.
 
 **Area type frames are restored as rectangles.** Even for a circle or polygon frame, only the width and height are saved. The frame's fill and stroke, columns and inset spacing are not restored.
 
-**Selecting one frame of linked area type outlines the whole thread.** Each frame's note stores the text of the whole story; on restore the frames are relinked and the text flows through them. If only some frames are selected for restore, only those are linked.
+**Selecting one frame of linked area type outlines the whole thread.** Each frame's note stores the text of the whole story; on restore the frames are relinked and the text flows through them. If only some frames are selected for restore, only those are linked. A thread with a locked or hidden frame is not outlined, so the thread is never half unlinked.
 
 **Older notes skip only the items they do not record.** Outlines created by earlier versions can still be restored, as far as their notes go.
 
@@ -128,6 +128,7 @@ The template-layer attribute cannot be set through the API, so a temporary actio
 
 ## Update history
 
+- v2.3.5 (2026-12-15) A thread of linked area type with a locked or hidden frame is no longer outlined (the thread came half unlinked). When restoring a thread fails partway, the empty frames made so far are no longer left behind. Fixed an error when text is selected with the Type tool. Fixed a typo in the temporary action definition and how existing `outlined_text` layer names are matched
 - v2.3.4 (2026-12-15) Fixed restore deleting sublayers with their contents when it merged existing `outlined_text` layers into one (sublayers are now moved too, and only layers left empty are removed)
 - v2.3.3 (2026-12-15) The cleanup on close (unloading the temporary action) is now sent without waiting for a reply; closing could hang or crash Illustrator
 - v2.3.2 (2026-12-02) The version, the README and other links, and the name used for saved settings now keep working even when the SCRIPTMETA block at the top is removed for redistribution (shared part updated)

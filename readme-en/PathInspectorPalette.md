@@ -32,12 +32,13 @@
 
 ### Script info
 
-- Version: v1.0.11
+- Version: v1.0.12
 - First release: 20260731
 - Last updated: 2026-10-10
 
 ### Update History
 
+- v1.0.12 (2026-12-15) Export no longer overwrites a file with the same name; it adds a serial number. Waits longer for a reply in large documents, and does not resend right after a timeout (counts piled up and froze Illustrator for a long time). Fixed an error when counting while editing text (it now counts the whole document as with no selection)
 - v1.0.11 (2026-12-15) Fixed paths inside compound paths being counted twice in the whole-document totals. Closing no longer redraws the document, which could crash Illustrator
 - v1.0.10 (2026-12-02) The version, the README and other links, and the name used for saved settings now keep working even when the SCRIPTMETA block at the top is removed for redistribution (shared part updated)
 - v1.0.9 (2026-11-20) Clicking the script name and version at the bottom left opens About This Script (copy the script name, open the README and other links, show in Finder; shared part updated)

@@ -10,10 +10,10 @@ Name=「角度の制限」と「キー増加」を変更
 Name[en]=Change the constrain angle and keyboard increment
 Author=Masahiro Takano (@swwwitch)
 Target-App=Illustrator
-Version=1.1.10
+Version=1.1.11
 Tags=misc,その他
 X-com.swwwitch-Script-Name=DirectPrefsPalette
-X-com.swwwitch-Updated=2026-12-09
+X-com.swwwitch-Updated=2026-12-15
 X-com.swwwitch-README-JA=https://github.com/swwwitch/illustrator-scripts/blob/master/readme-ja/DirectPrefsPalette.md
 X-com.swwwitch-README-EN=https://github.com/swwwitch/illustrator-scripts/blob/master/readme-en/DirectPrefsPalette.md
 X-com.swwwitch-Source-URL=https://github.com/swwwitch/illustrator-scripts/blob/master/jsx/misc/DirectPrefsPalette.jsx
@@ -70,10 +70,10 @@ var SCRIPT_META = readScriptMeta();
 /* SCRIPTMETA の写し。helpers/sync-scriptmeta.py が SCRIPTMETA から書く（手で直さない）
    A copy of SCRIPTMETA written by helpers/sync-scriptmeta.py; do not edit by hand */
 var SCRIPT_META_COPY = {
-    "Version": "1.1.10",
+    "Version": "1.1.11",
     "Name": "「角度の制限」と「キー増加」を変更",
     "X-com.swwwitch-Script-Name": "DirectPrefsPalette",
-    "X-com.swwwitch-Updated": "2026-12-09",
+    "X-com.swwwitch-Updated": "2026-12-15",
     "X-com.swwwitch-README-JA": "https://github.com/swwwitch/illustrator-scripts/blob/master/readme-ja/DirectPrefsPalette.md",
     "X-com.swwwitch-README-EN": "https://github.com/swwwitch/illustrator-scripts/blob/master/readme-en/DirectPrefsPalette.md",
     "X-com.swwwitch-Source-URL": "https://github.com/swwwitch/illustrator-scripts/blob/master/jsx/misc/DirectPrefsPalette.jsx"
@@ -1701,7 +1701,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         alert: {
             noDocument: { ja: "ドキュメントが開かれていません。", en: "No document is open." },
             invalidAngle: { ja: "角度には数値を入力してください。", en: "Please enter a numeric angle." },
-            invalidValue: { ja: "0以上の数値を入力してください。", en: "Please enter a number of 0 or greater." },
+            invalidValue: { ja: "0より大きい数値を入力してください。", en: "Please enter a number greater than 0." },
             error: { ja: "エラーが発生しました：", en: "An error occurred:" }
         }
     };
@@ -2285,13 +2285,28 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         /* キー増加のプリセットボタンが押された時点で読む値 / Values the keyboard-increment preset buttons read at click time */
         var keyIncrementPresetValues = KEY_INCREMENT_PRESETS_DEFAULT;
 
+        /* 書き換えの結果を待っている間は true（送信は非同期なので、2回押しで二重に適用しないようにする）
+           / True while waiting for a change to finish (sends are asynchronous; keeps a double click from applying twice) */
+        var isActionBusy = false;
+
         /**
-         * ワーカーの結果を受けるコールバックを作る。失敗ならステータスにエラーを出し、成功なら onSuccess を呼ぶ
+         * 書き換えを始めてよいかを確かめ、始めるなら処理中の印を立てる
+         * @returns {boolean} 始めてよければ true（前の書き換えの結果待ちなら false）
+         */
+        function beginAction() {
+            if (isActionBusy) return false;
+            isActionBusy = true;
+            return true;
+        }
+
+        /**
+         * ワーカーの結果を受けるコールバックを作る。処理中の印を下ろし、失敗ならステータスにエラーを出し、成功なら onSuccess を呼ぶ
          * @param {Function} onSuccess - 成功時の処理
          * @returns {Function} runInMainEngine に渡すコールバック
          */
         function handleWorkerResult(onSuccess) {
             return function (result) {
+                isActionBusy = false;
                 if (result.indexOf("OK") === 0) {
                     onSuccess();
                 } else {
@@ -2316,6 +2331,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
          * @returns {void}
          */
         function commitConstrain(angle) {
+            if (!beginAction()) return;
             applyConstrainAngle(angle, handleWorkerResult(function () {
                 setConstrain(angle);
                 paletteUI.constrainInput.text = roundAngle(angle);
@@ -2338,6 +2354,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
          * @returns {void}
          */
         function commitKeyIncrement(unitValue) {
+            if (!beginAction()) return;
             var lengthPt = unitToPt(unitValue, currentUnit);
             applyKeyIncrement(lengthPt, handleWorkerResult(function () {
                 paletteUI.keyIncrementInput.text = formatKeyIncrement(lengthPt);
@@ -2421,6 +2438,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
          */
         function bindMenuCommand(toggleButton, menuCommand, statusPath) {
             toggleButton.onClick = function () {
+                if (!beginAction()) return;
                 runMenuCommand(menuCommand, handleWorkerResult(function () {
                     paletteUI.statusText.text = getLabel(statusPath);
                 }));
@@ -2436,6 +2454,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
 
         /* リセット：制限角度を0°に戻して入力欄と状態を更新 / Reset: set the constrain angle to 0° and refresh the field and state */
         paletteUI.resetConstrainButton.onClick = function () {
+            if (!beginAction()) return;
             applyConstrainAngle(0, handleWorkerResult(function () {
                 setConstrain(0);
                 paletteUI.constrainInput.text = "0";
@@ -2456,7 +2475,8 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         /* キー増加の適用ボタン：入力値（定規単位）を pt に換算して適用 / Keyboard-increment apply button: convert the entered value (ruler unit) to pt and apply */
         paletteUI.applyKeyIncrementButton.onClick = function () {
             var unitValue = parseFloat(paletteUI.keyIncrementInput.text);
-            if (isNaN(unitValue) || unitValue < 0) {
+            /* 0 ではキー操作で動かなくなるので、0 より大きい値だけ通す / 0 would stop the arrow keys from moving anything, so accept only values above 0 */
+            if (isNaN(unitValue) || unitValue <= 0) {
                 paletteUI.statusText.text = getLabel("alert.invalidValue");
                 return;
             }
@@ -2477,6 +2497,13 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     /* 常駐エンジンにパレット参照を保持するキー（CloseAllPalettes.jsx から閉じるため）
        Key holding the palette reference in the persistent engine (so CloseAllPalettes.jsx can close it) */
     var PALETTE_GLOBAL_KEY = "__directPrefsPalette";
+
+    /* 多重起動防止：既存のパレットがあれば閉じる（前回の実行で無効になっていることがある）
+       / Prevent duplicates: close the existing palette (it may already be invalid) */
+    if ($.global[PALETTE_GLOBAL_KEY]) {
+        try { $.global[PALETTE_GLOBAL_KEY].close(); } catch (e) {}
+        $.global[PALETTE_GLOBAL_KEY] = null;
+    }
 
     var paletteUI = buildPalette();
     bindPaletteHandlers(paletteUI);

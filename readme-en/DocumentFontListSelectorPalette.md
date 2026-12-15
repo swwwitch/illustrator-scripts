@@ -38,17 +38,20 @@ the number of text frames that use the combination (a frame counts once).
   on locked layers) is excluded from the scan and matching selection (ON includes it)
 - The list is sorted by font, then size, leading, auto kerning, Tsume, tracking,
   and prop. metrics (not by count)
-- The list is rescanned when shown, on "Refresh list", and when a checkbox is toggled
+- The list is rescanned when shown, on "Refresh list", when a checkbox is toggled, and when you come back to the palette after switching to another document
+- Matching selection leaves out locked or hidden text frames, because they cannot be selected
+- Running the script while the palette is open brings that palette to the front
 - Runs as a persistent palette (#targetengine). The persistent engine's app
   loses its DOM connection while the palette is shown, so all DOM work is
   delegated to the main engine via BridgeTalk (code wrapped in encodeURIComponent)
 
 ### Script info
 
-- Version: v1.1.10
+- Version: v1.1.14
 
 ### Update History
 
+- v1.1.14 (2026-12-15) Fixed the list order sometimes coming out wrong. Failures in applying, matching selection and loading the list are now reported. Locked or hidden text is left out of the selection. The list reloads after you switch to another document. Running the script again no longer opens another palette
 - v1.1.13 (2026-12-02) The version, the README and other links, and the name used for saved settings now keep working even when the SCRIPTMETA block at the top is removed for redistribution (shared part updated)
 - v1.1.12 (2026-11-20) Clicking the script name and version at the bottom left opens About This Script (copy the script name, open the README and other links, show in Finder; shared part updated)
 - v1.1.11 (2026-11-05) Moved the version from the title bar to the bottom left of the dialog, small and dimmed (shared part added)

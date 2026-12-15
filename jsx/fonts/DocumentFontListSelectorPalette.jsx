@@ -10,10 +10,10 @@ Name=使用中の文字組み合わせを一覧から選択
 Name[en]=Pick from the text-composition combinations in use
 Author=Masahiro Takano (@swwwitch)
 Target-App=Illustrator
-Version=1.1.13
+Version=1.1.14
 Tags=font,フォント
 X-com.swwwitch-Script-Name=DocumentFontListSelectorPalette
-X-com.swwwitch-Updated=2026-12-02
+X-com.swwwitch-Updated=2026-12-15
 X-com.swwwitch-README-JA=https://github.com/swwwitch/illustrator-scripts/blob/master/readme-ja/DocumentFontListSelectorPalette.md
 X-com.swwwitch-README-EN=https://github.com/swwwitch/illustrator-scripts/blob/master/readme-en/DocumentFontListSelectorPalette.md
 X-com.swwwitch-Source-URL=https://github.com/swwwitch/illustrator-scripts/blob/master/jsx/fonts/DocumentFontListSelectorPalette.jsx
@@ -72,10 +72,10 @@ var SCRIPT_META = readScriptMeta();
 /* SCRIPTMETA の写し。helpers/sync-scriptmeta.py が SCRIPTMETA から書く（手で直さない）
    A copy of SCRIPTMETA written by helpers/sync-scriptmeta.py; do not edit by hand */
 var SCRIPT_META_COPY = {
-    "Version": "1.1.13",
+    "Version": "1.1.14",
     "Name": "使用中の文字組み合わせを一覧から選択",
     "X-com.swwwitch-Script-Name": "DocumentFontListSelectorPalette",
-    "X-com.swwwitch-Updated": "2026-12-02",
+    "X-com.swwwitch-Updated": "2026-12-15",
     "X-com.swwwitch-README-JA": "https://github.com/swwwitch/illustrator-scripts/blob/master/readme-ja/DocumentFontListSelectorPalette.md",
     "X-com.swwwitch-README-EN": "https://github.com/swwwitch/illustrator-scripts/blob/master/readme-en/DocumentFontListSelectorPalette.md",
     "X-com.swwwitch-Source-URL": "https://github.com/swwwitch/illustrator-scripts/blob/master/jsx/fonts/DocumentFontListSelectorPalette.jsx"
@@ -224,7 +224,13 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         status: {
             needSelection: { ja: "適用先のテキストを選択してください。", en: "Select the text to apply to." },
             needCondition: { ja: "一覧から条件を選択してください。", en: "Select a condition from the list." },
-            noMatch: { ja: "一致するテキストが見つかりませんでした。", en: "No matching text was found." }
+            noMatch: { ja: "一致するテキストが見つかりませんでした。", en: "No matching text was found." },
+            noDocument: { ja: "ドキュメントが開かれていません。", en: "No document is open." },
+            matchNotSelectable: {
+                ja: "一致するテキストは、ロックか非表示のため選択できませんでした。",
+                en: "The matching text is locked or hidden, so it could not be selected."
+            },
+            actionFailed: { ja: "処理できませんでした。", en: "The operation could not be completed." }
         }
     };
 
@@ -433,7 +439,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
                     comboData[dedupeKey] = { combo: combo, count: 0 };
                     comboOrder.push(dedupeKey);
                 }
-                // 同じフレーム内で同じ組み合わせを複数回使っても使用数は1だけ増やす / Count each frame once per combo
+                /* Count each frame once per combo, however often it appears in the frame */
                 if (!seenInFrame[dedupeKey]) {
                     seenInFrame[dedupeKey] = true;
                     comboData[dedupeKey].count++;
@@ -460,8 +466,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         var kernType = resolveAutoKernType(combo.kernId);
         var appliedCount = 0;
         for (var i = 0; i < selectedRanges.length; i++) {
-            // 属性は同じ characterAttributes に連続代入するので try は1範囲につき1つ
-            // All attributes go on the same characterAttributes, so one try per range
+            /* All attributes go on the same characterAttributes, so one try per range */
             try {
                 var charAttributes = selectedRanges[i].characterAttributes;
                 if (textFont) charAttributes.textFont = textFont;
@@ -483,7 +488,8 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     }
 
     /* 組み合わせに一致する文字を含むテキストフレームを選択 / Select text frames containing characters that match the combo
-       戻り値: 選択したフレーム数 / Returns the number of selected frames */
+       ロック・非表示のフレームは選択できないので除く / Locked or hidden frames cannot be selected, so they are left out
+       戻り値: 選択したフレーム数（一致したがすべて選択できないときは "locked"）/ Returns the number of selected frames ("locked" when none of the matches can be selected) */
     function selectFramesMatchingCombo(documentRef, combo, currentArtboardOnly, includeHidden, includeLocked) {
         var targetKey = comboKey(combo);
         var artboardRect = currentArtboardOnly ? getActiveArtboardRect(documentRef) : null;
@@ -500,11 +506,17 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
                 if (charCombo && comboKey(charCombo) === targetKey) { matchedFrames.push(textFrames[f]); break; }
             }
         }
-        // 一致0件のときは現在の選択を保持（消してから「なし」と出さない）/ Keep the current selection when nothing matched
+        /* Keep the current selection when nothing matched */
         if (matchedFrames.length === 0) return 0;
-        // 配列を直接代入すれば既存選択を一括置換できる / Assigning the array replaces the current selection wholesale
-        documentRef.selection = matchedFrames;
-        return matchedFrames.length;
+        /* Locked or hidden frames cannot be selected: leave them out of the selection */
+        var selectableFrames = [];
+        for (var m = 0; m < matchedFrames.length; m++) {
+            if (isItemVisible(matchedFrames[m]) && isItemUnlocked(matchedFrames[m])) selectableFrames.push(matchedFrames[m]);
+        }
+        if (selectableFrames.length === 0) return "locked";
+        /* Assigning the array replaces the current selection wholesale */
+        documentRef.selection = selectableFrames;
+        return selectableFrames.length;
     }
 
     // =========================================
@@ -533,14 +545,17 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     }
 
     /* メインエンジンで実行されるディスパッチャ / Dispatcher executed on the main engine
-       getCombos: 組み合わせ一覧 / applyCombo: 選択へ適用 / selectMatching: 条件一致フレームを選択
+       getCombos: 組み合わせ一覧（"<文書名>:<一覧>"、どちらも符号化）/ getDocKey: 文書名 / applyCombo: 選択へ適用 / selectMatching: 条件一致フレームを選択
        結果は "OK:<payload>" または "ERR:<msg>" の文字列で返す */
     function dispatch(actionId, params) {
         if (app.documents.length === 0) return "ERR:nodoc";
         try { app.activeDocument; } catch (e) { return "ERR:nodoc"; }
 
         if (actionId === "getCombos") {
-            return "OK:" + encodeURIComponent(collectDocumentCombosRaw(app.activeDocument, params && params.currentArtboardOnly, params && params.includeHidden, params && params.includeLocked));
+            return "OK:" + encodeURIComponent(app.activeDocument.name) + ":" + encodeURIComponent(collectDocumentCombosRaw(app.activeDocument, params && params.currentArtboardOnly, params && params.includeHidden, params && params.includeLocked));
+        }
+        if (actionId === "getDocKey") {
+            return "OK:" + encodeURIComponent(app.activeDocument.name);
         }
         if (actionId === "applyCombo") {
             var selectedRanges = getSelectedTextRanges();
@@ -555,7 +570,12 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             return "OK:" + appliedCount;
         }
         if (actionId === "selectMatching") {
-            var matchedCount = selectFramesMatchingCombo(app.activeDocument, params, params && params.currentArtboardOnly, params && params.includeHidden, params && params.includeLocked);
+            var matchedCount = 0;
+            try {
+                matchedCount = selectFramesMatchingCombo(app.activeDocument, params, params && params.currentArtboardOnly, params && params.includeHidden, params && params.includeLocked);
+            } catch (errSelect) {
+                return "ERR:" + (errSelect && errSelect.message ? errSelect.message : String(errSelect));
+            }
             app.redraw();
             return "OK:" + matchedCount;
         }
@@ -665,17 +685,44 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             combos.push(combo);
         }
         // フォント名→サイズ→行送り→自動カーニング→ツメ→トラッキング→プロポーショナル の順で並べる / Sort by font, size, leading, kerning, Tsume, tracking, prop-metrics
-        combos.sort(function (a, b) {
-            if (a.displayName !== b.displayName) return a.displayName < b.displayName ? -1 : 1;
-            if ((a.size || 0) !== (b.size || 0)) return (a.size || 0) - (b.size || 0);
-            if ((a.leading || 0) !== (b.leading || 0)) return (a.leading || 0) - (b.leading || 0);
-            if (a.kernId !== b.kernId) return a.kernId < b.kernId ? -1 : 1;
-            if ((a.tsume || 0) !== (b.tsume || 0)) return (a.tsume || 0) - (b.tsume || 0);
-            if ((a.tracking || 0) !== (b.tracking || 0)) return (a.tracking || 0) - (b.tracking || 0);
-            if (a.proportionalMetrics !== b.proportionalMetrics) return a.proportionalMetrics ? 1 : -1;
-            return 0;
-        });
-        return combos;
+        // 比較関数つきの sort() は並びが狂うことがあるので、文字列キーを引数なしの sort() で並べる（同じ並びは元の順）
+        // A comparator sort() can misorder in ExtendScript: sort string keys with a plain sort() (ties keep the original order)
+        var sortKeys = [];
+        for (var k = 0; k < combos.length; k++) {
+            var keyCombo = combos[k];
+            sortKeys.push([
+                keyCombo.displayName,
+                numberSortKey(keyCombo.size),
+                numberSortKey(keyCombo.leading),
+                keyCombo.kernId,
+                numberSortKey(keyCombo.tsume),
+                numberSortKey(keyCombo.tracking),
+                keyCombo.proportionalMetrics ? "1" : "0",
+                ("000000" + k).slice(-6)
+            ].join(TAB));
+        }
+        sortKeys.sort();
+        var sortedCombos = [];
+        for (var n = 0; n < sortKeys.length; n++) {
+            var keyFields = sortKeys[n].split(TAB);
+            sortedCombos.push(combos[parseInt(keyFields[keyFields.length - 1], 10)]);
+        }
+        return sortedCombos;
+    }
+
+    /* 並べ替えのキーで負の数を正にずらす量 / Offset that shifts negative numbers above zero in sort keys */
+    var SORT_KEY_OFFSET = 1000000;
+
+    /**
+     * 並べ替え用に、数値を同じ桁数の文字列にする（空・NaN は 0。負の数も大小の順を保つ）
+     * Turn a number into a fixed-width string for sorting (empty or NaN is 0; negative numbers keep their order)
+     * @param {number} numericValue - 数値
+     * @returns {string} 12桁の文字列
+     */
+    function numberSortKey(numericValue) {
+        var shiftedValue = Math.round(((numericValue || 0) + SORT_KEY_OFFSET) * 1000);
+        if (shiftedValue < 0) shiftedValue = 0;
+        return ("000000000000" + shiftedValue).slice(-12);
     }
 
     /* 組み合わせを適用パラメータへ / Convert a combo to apply params */
@@ -1623,12 +1670,37 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         // BridgeTalk は非同期なので、連打による委譲の重複を抑止 / Guard against overlapping async delegations
         var applyInProgress = false;
         var currentCombos = [];
+        /* 一覧を読んだドキュメントの名前（符号化したまま）/ Name of the document the list was read from (still encoded) */
+        var loadedDocKey = null;
 
-        /* 組み合わせ一覧を読み直して listbox に反映 / Reload the combos into the listbox */
-        function refreshCombos() {
+        /**
+         * 失敗を知らせる（ドキュメントが無いときは専用の文言）/ Report a failure (a dedicated message when no document is open)
+         * @param {string} payload - ワーカーが返した "ERR:" のあとの文字列
+         * @returns {void}
+         */
+        function alertWorkerFailure(payload) {
+            if (payload === "nodoc") {
+                alert(getLabel(LABELS.status.noDocument));
+                return;
+            }
+            var detailText = payload ? "\n" + payload : "";
+            alert(getLabel(LABELS.status.actionFailed) + detailText);
+        }
+
+        /* 組み合わせ一覧を読み直して listbox に反映 / Reload the combos into the listbox
+           reportErrors が true（ボタン・チェックボックスの操作）のときだけ失敗を知らせる / Report failures only for user actions */
+        function refreshCombos(reportErrors) {
             runWorker("getCombos", { currentArtboardOnly: paletteUI.currentArtboardCheckbox.value, includeHidden: paletteUI.includeHiddenCheckbox.value, includeLocked: paletteUI.includeLockedCheckbox.value }, function (status, payload) {
                 paletteUI.comboListBox.removeAll();
-                currentCombos = (status === "ok") ? parseCombosPayload(decodeURIComponent(payload)) : [];
+                currentCombos = [];
+                loadedDocKey = null;
+                if (status === "ok") {
+                    var separatorIndex = payload.indexOf(":");
+                    loadedDocKey = payload.substring(0, separatorIndex);
+                    currentCombos = parseCombosPayload(decodeURIComponent(payload.substring(separatorIndex + 1)));
+                } else if (reportErrors) {
+                    alertWorkerFailure(payload);
+                }
                 for (var i = 0; i < currentCombos.length; i++) {
                     var cells = currentCombos[i].cells;
                     var listItem = paletteUI.comboListBox.add("item", cells[0]);
@@ -1653,9 +1725,13 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             applyInProgress = true;
             runWorker("applyCombo", comboToParams(combo), function (status, payload) {
                 applyInProgress = false;
-                // 選択が無いときだけ警告（適用0件＝ロック範囲などとは区別）/ Warn only when nothing was selected (distinct from 0 applied)
-                if (status === "ok" && payload === "nosel") {
+                // 選択が無いとき・1つも適用できなかったとき・失敗したときに知らせる / Report no selection, nothing applied, or a failure
+                if (status !== "ok") {
+                    alertWorkerFailure(payload);
+                } else if (payload === "nosel") {
                     alert(getLabel(LABELS.status.needSelection));
+                } else if (payload === "0") {
+                    alert(getLabel(LABELS.status.actionFailed));
                 }
             });
         };
@@ -1675,26 +1751,39 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             matchingParams.includeHidden = paletteUI.includeHiddenCheckbox.value;
             matchingParams.includeLocked = paletteUI.includeLockedCheckbox.value;
             runWorker("selectMatching", matchingParams, function (status, payload) {
-                if (status === "ok" && payload === "0") {
+                if (status !== "ok") {
+                    alertWorkerFailure(payload);
+                } else if (payload === "0") {
                     alert(getLabel(LABELS.status.noMatch));
+                } else if (payload === "locked") {
+                    alert(getLabel(LABELS.status.matchNotSelectable));
                 }
             });
         };
 
         // 「リストを更新」で一覧を再走査 / Rescan the list on demand
-        paletteUI.refreshButton.onClick = function () { refreshCombos(); };
+        paletteUI.refreshButton.onClick = function () { refreshCombos(true); };
 
         // 「現在のアートボードに限定」を切り替えたら一覧を再走査 / Rescan when the artboard-only toggle changes
-        paletteUI.currentArtboardCheckbox.onClick = function () { refreshCombos(); };
+        paletteUI.currentArtboardCheckbox.onClick = function () { refreshCombos(true); };
 
         // 「非表示のテキストを含む」を切り替えたら一覧を再走査 / Rescan when the include-hidden toggle changes
-        paletteUI.includeHiddenCheckbox.onClick = function () { refreshCombos(); };
+        paletteUI.includeHiddenCheckbox.onClick = function () { refreshCombos(true); };
 
         // 「ロックされたテキストを含む」を切り替えたら一覧を再走査 / Rescan when the include-locked toggle changes
-        paletteUI.includeLockedCheckbox.onClick = function () { refreshCombos(); };
+        paletteUI.includeLockedCheckbox.onClick = function () { refreshCombos(true); };
 
         // 表示のたびに一覧を再走査 / Rescan the combos whenever the palette is shown
-        paletteUI.palette.onShow = function () { refreshCombos(); };
+        paletteUI.palette.onShow = function () { refreshCombos(false); };
+
+        // パレットに戻ったとき、ドキュメントが切り替わっていれば一覧を読み直す（同じドキュメントなら選択を保つため読み直さない）
+        // On activation, reload the list only when the document has changed (the same document keeps the row selection)
+        paletteUI.palette.onActivate = function () {
+            runWorker("getDocKey", null, function (status, payload) {
+                var currentDocKey = (status === "ok") ? payload : null;
+                if (currentDocKey !== loadedDocKey) refreshCombos(false);
+            });
+        };
 
         // Esc でパレットを閉じる / Close the palette on Esc
         paletteUI.palette.addEventListener("keydown", function (keyEvent) {
@@ -1710,6 +1799,18 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     var PALETTE_GLOBAL_KEY = "__documentFontListSelectorPalette";
 
     function main() {
+        /* 二重起動ガード：開いているパレットがあれば前面に出すだけ / Single-instance guard: bring an open palette to the front */
+        var existingPalette = $.global[PALETTE_GLOBAL_KEY];
+        if (existingPalette) {
+            try {
+                existingPalette.show();
+                existingPalette.active = true;
+                return;
+            } catch (existingError) {
+                /* 参照が切れていたら作り直す / A stale reference: build a new palette */
+                $.global[PALETTE_GLOBAL_KEY] = null;
+            }
+        }
         var paletteUI = createPaletteUI();
         bindPaletteEvents(paletteUI);
         /* 閉じたら常駐エンジンの参照をクリア / Clear the persistent-engine reference on close */

@@ -45,7 +45,7 @@ The 5-color rows can also be registered as swatch groups.
 | All rows / 5-color rows only | "5-color rows only" skips the 16, 11, and 8 color rows ("5-color rows only" is the default) |
 | Rows to Output | Selects the rows to output (16 / 11 / 8 / 5 / 5 with CMYK rounding) |
 | Color Info | Shows HEX under the 5-color row and CMYK under the CMYK-rounded row |
-| Fit View | When checked, refits the view to the source object and the preview every time a setting changes (on by default) |
+| Fit View | When checked, refits the view to the source object and the preview every time a setting changes (on by default). Cancel and Reselect restore the previous view |
 | Reselect | Starts over from the image trace preset selection |
 
 The buttons sit in a single row at the bottom of the dialog: "Reselect" on the left, "Cancel" and "OK" on the right.
@@ -110,4 +110,5 @@ The buttons sit in a single row at the bottom of the dialog: "Reselect" on the l
 - v1.7.14 (2026-11-20) Clicking the script name and version at the bottom left opens About This Script (copy the script name, open the README and other links, show in Finder; shared part updated)
 - v1.7.15 (2026-12-02) The version, the README and other links, and the name used for saved settings now keep working even when the SCRIPTMETA block at the top is removed for redistribution (shared part updated)
 - v1.7.16 (2026-12-11) Fixed vector art yielding only 5 or 6 colors in the 16, 11 and 8 color rows as well. A single gray fill, such as K100%, made the whole selection get rasterized and traced with "[6 Colors]". Now only the paths whose fill cannot be read are traced, and their colors are added to the ones that were read; among grays, only gray=0 is treated as unreadable
+- v1.7.17 (2026-12-15) Fixed spot-color fills and spot swatches missing from the palette (their label read #000000 and they were left out of the swatch group); they are now used as their process color with the tint applied. Fixed the script stopping when characters were selected with the Type tool; their text frame is used instead. An alert now tells you when colors could not be extracted from some objects. The active layer is restored afterwards, and Cancel and Reselect also undo the view change made by Fit View
 

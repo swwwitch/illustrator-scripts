@@ -70,6 +70,7 @@ https://note.com/yukifurushima/n/n9f2078dc156f
 
 ### Update History
 
+- v1.2.19 (2026-12-15) An alert now tells you when a move fails (no document, an error, and so on). Holding down a button or key no longer queues up move animations that play back later
 - v1.2.18 (2026-12-15) Fixed moving to the wrong artboard by list number after switching documents or adding, removing or reordering artboards (now it does not move; the list is reloaded and an alert tells you). Fixed the label layer being left behind in the previous document
 - v1.2.17 (2026-12-02) The version, the README and other links, and the name used for saved settings now keep working even when the SCRIPTMETA block at the top is removed for redistribution (shared part updated)
 - v1.2.16 (2026-11-22) Removed the version from the window title; the script name and version now show at the bottom left (click for About This Script)

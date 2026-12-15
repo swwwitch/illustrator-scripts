@@ -10,7 +10,7 @@ Name=文字設定を「定番」として登録し、選択テキストへ一括
 Name[en]=Save type settings as presets and apply them to the selected text in one click
 Author=Masahiro Takano (@swwwitch)
 Target-App=Illustrator
-Version=1.2.4
+Version=1.2.5
 Release-Date=2026-09-17
 Tags=font,フォント
 X-com.swwwitch-Script-Name=FontPresetPickerPalette
@@ -76,7 +76,7 @@ var SCRIPT_META = readScriptMeta();
 /* SCRIPTMETA の写し。helpers/sync-scriptmeta.py が SCRIPTMETA から書く（手で直さない）
    A copy of SCRIPTMETA written by helpers/sync-scriptmeta.py; do not edit by hand */
 var SCRIPT_META_COPY = {
-    "Version": "1.2.4",
+    "Version": "1.2.5",
     "Name": "文字設定を「定番」として登録し、選択テキストへ一括適用",
     "X-com.swwwitch-Script-Name": "FontPresetPickerPalette",
     "X-com.swwwitch-Updated": "2026-12-15",
@@ -1167,6 +1167,10 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         alert: {
             readFailed: { ja: "選択中のテキストから設定を読み取れませんでした。", en: "Could not read the settings from the selected text." },
             applyFailed: { ja: "適用に失敗しました。", en: "Apply failed." },
+            fontNotInstalled: {
+                ja: "フォントが見つからないため、フォント以外の設定だけを適用しました。",
+                en: "The font was not found, so only the other settings were applied."
+            },
             saveFailed: {
                 ja: "定番を保存できませんでした。設定ファイルを読めなかった場合は、登録した定番を守るため保存していません。",
                 en: "Could not save the presets. If the preset file could not be read, nothing is saved so your presets are kept."
@@ -1343,13 +1347,14 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         return Math.round(value * 100) / 100;
     }
 
-    /* 未インストールのフォントは何もしない（getByName は見つからないと例外）
-       Skip fonts that are not installed; getByName throws when there is no match */
+    /* 未インストールのフォントは何もせず false を返す（getByName は見つからないと例外）
+       Skip fonts that are not installed and return false; getByName throws when there is no match */
     function applyFontToRanges(ranges, psName) {
         var font = null;
-        try { font = app.textFonts.getByName(psName); } catch (e) { return; }
-        if (!font) return;
+        try { font = app.textFonts.getByName(psName); } catch (e) { return false; }
+        if (!font) return false;
         forEachRange(ranges, function (range) { range.characterAttributes.textFont = font; });
+        return true;
     }
 
     /* フォントサイズ（pt）/ Font size in points */
@@ -1474,10 +1479,13 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     /* 自動行送りはサイズから算出されるので、サイズ→行送りの順に流す
        持っていないプロパティは飛ばすので、「適用する設定」で絞ったプリセットもそのまま渡せる
        Auto leading follows the size, so apply size first; absent properties are skipped,
-       so a preset narrowed by the "properties to apply" panel can be passed as is */
+       so a preset narrowed by the "properties to apply" panel can be passed as is
+       戻り値: 入っていなかったフォントの PostScript 名（すべて入っていれば空文字）
+       Returns the PostScript name of a font that is not installed ("" when it is) */
     function applyPresetToRanges(ranges, preset) {
-        if (!ranges.length || !preset) return;
-        if (preset.psName) applyFontToRanges(ranges, preset.psName);
+        var missingFont = "";
+        if (!ranges.length || !preset) return missingFont;
+        if (preset.psName && !applyFontToRanges(ranges, preset.psName)) missingFont = preset.psName;
         if (preset.size !== undefined && preset.size !== null) applySizeToRanges(ranges, preset.size);
         if (preset.leadingType) applyLeadingTypeToRanges(ranges, resolveLeadingType(preset.leadingType));
         if (preset.leadingPercent !== undefined && preset.leadingPercent !== null) applyLeadingToRanges(ranges, preset.leadingPercent);
@@ -1493,6 +1501,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         } else if (preset.mojikumi !== undefined && preset.mojikumi !== null) {
             applyMojikumiToRanges(ranges, preset.mojikumi);
         }
+        return missingFont;
     }
 
     /* 行送りは「自動」前提で％として読む。自動なら段落の自動行送り量、固定値なら
@@ -1665,9 +1674,10 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
 
         if (actionId === "applyPreset") {
             clearRangeAttributes(ranges, params.clear);
-            applyPresetToRanges(ranges, params.preset);
+            var missingFont = applyPresetToRanges(ranges, params.preset);
             app.redraw();
-            return "OK:" + ranges.length;
+            /* A font that is not installed is reported after a tab: "count<TAB>encoded PostScript name" */
+            return "OK:" + ranges.length + (missingFont ? TAB + encodeURIComponent(missingFont) : "");
         }
 
         return "OK:0";
@@ -2410,6 +2420,20 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         }
 
         /**
+         * 適用の戻り値（"範囲の数" か "範囲の数<TAB>入っていなかったフォント名"）を反映し、フォントが無ければ知らせる
+         * Reflect the apply result ("count" or "count<TAB>missing font") and report a font that is not installed
+         * @param {string} payload - dispatch が返した文字列
+         * @returns {void}
+         */
+        function reflectApplyResult(payload) {
+            var resultFields = String(payload).split(String.fromCharCode(9));
+            reflectTextSelectionCount(resultFields[0]);
+            if (resultFields.length > 1 && resultFields[1] !== "") {
+                alert(getLabel(LABELS.alert.fontNotInstalled) + "\n" + fontDisplayName(decodeURIComponent(resultFields[1])));
+            }
+        }
+
+        /**
          * フォント一覧の選択位置を返す
          * @returns {number} 選択中のインデックス。未選択は -1
          */
@@ -2611,7 +2635,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             runWorker("applyPreset", {
                 preset: presetForApply(presets[index]),
                 clear: clearedAttributes()
-            }, reflectTextSelectionCount);
+            }, reflectApplyResult);
         }
 
         /* フォント一覧のクリックで内訳を出し、そのまま一括適用 / A click shows the settings and applies them */
@@ -2642,9 +2666,17 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         btnOverwrite.onClick = function () {
             var index = selectedPresetIndex();
             if (index < 0) return;
+            /* 返事を待つ間に［削除］されても別の定番を上書きしないよう、番号ではなく定番そのものを控える
+               Remember the preset itself, not its index, so a Delete while waiting cannot redirect the overwrite */
+            var targetPreset = presets[index];
             readCurrentPreset(function (newPreset) {
-                presets[index] = newPreset;
-                commitPresets(index);
+                var currentIndex = -1;
+                for (var i = 0; i < presets.length; i++) {
+                    if (presets[i] === targetPreset) { currentIndex = i; break; }
+                }
+                if (currentIndex < 0) return;
+                presets[currentIndex] = newPreset;
+                commitPresets(currentIndex);
             });
         };
 

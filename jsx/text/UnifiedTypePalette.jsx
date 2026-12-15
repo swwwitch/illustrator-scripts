@@ -10,7 +10,7 @@ Name=統合文字組みパネル
 Name[en]=Unified Type Panel
 Author=Masahiro Takano (@swwwitch)
 Target-App=Illustrator
-Version=1.5.6
+Version=1.5.7
 Release-Date=2026-03-24
 Tags=text,テキスト
 X-com.swwwitch-Script-Name=UnifiedTypePalette
@@ -74,7 +74,7 @@ var SCRIPT_META = readScriptMeta();
 /* SCRIPTMETA の写し。helpers/sync-scriptmeta.py が SCRIPTMETA から書く（手で直さない）
    A copy of SCRIPTMETA written by helpers/sync-scriptmeta.py; do not edit by hand */
 var SCRIPT_META_COPY = {
-    "Version": "1.5.6",
+    "Version": "1.5.7",
     "Name": "統合文字組みパネル",
     "X-com.swwwitch-Script-Name": "UnifiedTypePalette",
     "X-com.swwwitch-Updated": "2026-12-15",
@@ -366,6 +366,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         },
         msg: {
             applyError: { ja: "適用に失敗しました", en: "Apply failed" },
+            presetSaveError: { ja: "プリセットを保存できませんでした", en: "Could not save the presets" },
             stepReloaded: { ja: "選択が変わったので読み直しました", en: "Selection changed; reloaded" }
         }
     };
@@ -853,9 +854,21 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
 
     /* AutoLeadingType を ID 文字列へ / Convert an AutoLeadingType value to an id string */
     function leadingTypeToId(typeValue) {
-        if (typeValue === AutoLeadingType.BOTTOMTOBOTTOM) return "baseline";
-        if (typeValue === AutoLeadingType.TOPTOTOP) return "top";
+        /* compare as strings, like kernMethodToId */
+        var typeText = String(typeValue);
+        if (typeText === String(AutoLeadingType.BOTTOMTOBOTTOM)) return "baseline";
+        if (typeText === String(AutoLeadingType.TOPTOTOP)) return "top";
         return "";
+    }
+
+    /* 行送りの基準を読む（段落属性を先に、無ければテキスト範囲から）/ Read the leading basis: the paragraph attribute first, then the text range */
+    function readLeadingType(textFrame) {
+        var typeValue;
+        try { typeValue = textFrame.textRange.paragraphAttributes.leadingType; } catch (e) { typeValue = undefined; }
+        if (typeValue === undefined || typeValue === null) {
+            try { typeValue = textFrame.textRange.leadingType; } catch (e2) { typeValue = undefined; }
+        }
+        return typeValue;
     }
 
     /* 段落に自動行送りを設定：自動行送り量（%）を段落属性に、各文字を autoLeading=true に
@@ -877,7 +890,9 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
        Set only the leading basis (leadingType); leaves the leading values untouched */
     function applyLeadingBasisToFrames(frames, leadingType) {
         for (var i = 0; i < frames.length; i++) {
-            try { frames[i].textRange.leadingType = leadingType; } catch (e) { }
+            /* write both places; whichever the build exposes takes it */
+            try { frames[i].textRange.paragraphAttributes.leadingType = leadingType; } catch (e) { }
+            try { frames[i].textRange.leadingType = leadingType; } catch (e2) { }
         }
     }
 
@@ -1053,7 +1068,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
                         mojikumiId = mojikumiToId(paragraphs[0]);
                         kinsokuId = kinsokuToId(paragraphs[0]);
                     }
-                    leadingTypeId = leadingTypeToId(frames[i].textRange.leadingType);
+                    leadingTypeId = leadingTypeToId(readLeadingType(frames[i]));
                     break;
                 }
             } catch (e) { }
@@ -1340,7 +1355,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         resolveAlignment, alignmentToId, getAlignmentCharAttrs, getFirstAlignmentCharAttrs, applyStyleRunAlignment,
         getLineSampleFontSizes, getMostFrequentNumber, getBaseFontSizeFromLine,
         getProcessableTextFrame, collectLeadingFrames, collectLeadingFramesFromItem, addLeadingFrame,
-        resolveLeadingType, leadingTypeToId,
+        resolveLeadingType, leadingTypeToId, readLeadingType,
         applyLeadingBasisToFrames, applyAutoLeadingToParagraphs, applyHyphenationToRanges, applyAlignmentToSelection,
         applyMojikumiToTextFrame, applyMojikumiToItem, applyMojikumiToSelection, matchMojikumiName, readCustomMojikumiNames, mojikumiToId,
         applyKinsokuToTextFrame, applyKinsokuToItem, applyKinsokuToSelection, kinsokuToId,
@@ -1542,8 +1557,19 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             return "OK:" + ranges.length;
         }
         if (action === "applyMojikumi") {
+            /* custom sets come by name: look up the index in this document */
+            var mojikumiIndex = params.mojikumiIndex;
+            if (params.mojikumiName !== undefined) {
+                mojikumiIndex = matchMojikumiName(params.mojikumiName);
+                if (mojikumiIndex < MOJIKUMI_BUILTIN_COUNT) return "ERR:mojikumi set not found: " + params.mojikumiName;
+            }
+            if (mojikumiIndex !== -1) {
+                var mojikumiSetCount = 0;
+                try { mojikumiSetCount = app.activeDocument.mojikumiSet.length; } catch (eMojikumiSet) { mojikumiSetCount = 0; }
+                if (mojikumiIndex < 0 || mojikumiIndex >= mojikumiSetCount) return "ERR:mojikumi set not found: " + mojikumiIndex;
+            }
             try {
-                applyMojikumiToSelection(app.activeDocument.selection, params.mojikumiIndex);
+                applyMojikumiToSelection(app.activeDocument.selection, mojikumiIndex);
             } catch (errMojikumi) {
                 return "ERR:" + errMessage(errMojikumi);
             }
@@ -1619,7 +1645,8 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         var parts = [];
         if (params.method !== undefined) parts.push('method:decodeURIComponent("' + encodeURIComponent(params.method) + '")');
         if (params.value !== undefined) parts.push("value:" + parseInt(params.value, 10));
-        if (params.tracking !== undefined) parts.push("tracking:" + parseInt(params.tracking, 10));
+        /* 文字ツメ・トラッキングは照合のキー（comboKey）と同じく四捨五入する / Tsume and tracking are rounded, the same as the match key (comboKey) */
+        if (params.tracking !== undefined) parts.push("tracking:" + Math.round(Number(params.tracking)));
         if (params.sizePt !== undefined) parts.push("sizePt:" + params.sizePt);
         if (params.scale !== undefined) parts.push("scale:" + params.scale);
         if (params.align !== undefined) parts.push('align:decodeURIComponent("' + encodeURIComponent(params.align) + '")');
@@ -1627,13 +1654,14 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         if (params.psName !== undefined) parts.push('psName:decodeURIComponent("' + encodeURIComponent(params.psName) + '")');
         if (params.psList !== undefined) parts.push('psList:decodeURIComponent("' + encodeURIComponent(params.psList) + '")');
         if (params.kern !== undefined) parts.push('kern:decodeURIComponent("' + encodeURIComponent(params.kern) + '")');
-        if (params.tsume !== undefined) parts.push("tsume:" + parseInt(params.tsume, 10));
+        if (params.tsume !== undefined) parts.push("tsume:" + Math.round(Number(params.tsume)));
         // 行送り：自動行送り量（%）／プロファイル用の行送り%（いずれも数値）/ Leading: auto-leading amount (%) and the profile leading % (both numeric)
         if (params.percent !== undefined) parts.push("percent:" + params.percent);
         if (params.leadingPercent !== undefined) parts.push("leadingPercent:" + params.leadingPercent);
         if (params.leadingType !== undefined) parts.push('leadingType:"' + params.leadingType + '"');
         if (params.hyphenation !== undefined) parts.push("hyphenation:" + (params.hyphenation ? "true" : "false"));
         if (params.mojikumiIndex !== undefined) parts.push("mojikumiIndex:" + parseInt(params.mojikumiIndex, 10));
+        if (params.mojikumiName !== undefined) parts.push('mojikumiName:decodeURIComponent("' + encodeURIComponent(params.mojikumiName) + '")');
         if (params.kinsoku !== undefined) parts.push('kinsoku:decodeURIComponent("' + encodeURIComponent(params.kinsoku) + '")');
         if (params.clearAki !== undefined) parts.push("clearAki:" + (params.clearAki ? "true" : "false"));
         // 使用フォント一覧（combo 適用・走査）用フィールド / Fields for the used-fonts list (combo apply / scan)
@@ -1672,7 +1700,12 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             else onDone("error", rest);
         };
         bridge.onError = function (response) { onDone("error", response && response.body ? response.body : "BridgeTalk error"); };
-        bridge.send();
+        try {
+            bridge.send();
+        } catch (sendError) {
+            /* 送れなければ失敗として返す（処理中のままにしない）/ Report a failed send as an error so nothing stays busy */
+            onDone("error", String(sendError));
+        }
     }
 
     /* メインエンジンへアクションを委譲（非同期）/ Delegate an action to the main engine (async) */
@@ -1730,17 +1763,39 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             combos.push(combo);
         }
         // フォント名→サイズ→行送り→自動カーニング→ツメ→トラッキング→プロポーショナル の順 / Sort by font, size, leading, kerning, Tsume, tracking, prop-metrics
-        combos.sort(function (a, b) {
-            if (a.displayName !== b.displayName) return a.displayName < b.displayName ? -1 : 1;
-            if ((a.size || 0) !== (b.size || 0)) return (a.size || 0) - (b.size || 0);
-            if ((a.leading || 0) !== (b.leading || 0)) return (a.leading || 0) - (b.leading || 0);
-            if (a.kernId !== b.kernId) return a.kernId < b.kernId ? -1 : 1;
-            if ((a.tsume || 0) !== (b.tsume || 0)) return (a.tsume || 0) - (b.tsume || 0);
-            if ((a.tracking || 0) !== (b.tracking || 0)) return (a.tracking || 0) - (b.tracking || 0);
-            if (a.proportionalMetrics !== b.proportionalMetrics) return a.proportionalMetrics ? 1 : -1;
-            return 0;
-        });
-        return combos;
+        /* 比較関数つきの sort() は並びが狂うことがあるため、文字列キーを引数なしの sort() で並べる / A comparator sort() can misorder, so sort string keys with a plain sort() */
+        var TAB_KEY = String.fromCharCode(9);
+        var sortKeys = [];
+        for (var keyIndex = 0; keyIndex < combos.length; keyIndex++) {
+            var keyCombo = combos[keyIndex];
+            sortKeys.push([
+                keyCombo.displayName,
+                sortableNumberKey(keyCombo.size || 0),
+                sortableNumberKey(keyCombo.leading || 0),
+                keyCombo.kernId,
+                sortableNumberKey(keyCombo.tsume || 0),
+                sortableNumberKey(keyCombo.tracking || 0),
+                keyCombo.proportionalMetrics ? "1" : "0",
+                ("000000" + keyIndex).slice(-6)
+            ].join(TAB_KEY));
+        }
+        sortKeys.sort();
+        var sortedCombos = [];
+        for (var sortIndex = 0; sortIndex < sortKeys.length; sortIndex++) {
+            var keyFields = sortKeys[sortIndex].split(TAB_KEY);
+            sortedCombos.push(combos[parseInt(keyFields[keyFields.length - 1], 10)]);
+        }
+        return sortedCombos;
+    }
+
+    /**
+     * 数値を、文字列の並びが数値の並びと同じになるキーにする（-1000000〜1000000、小数4桁まで）
+     * @param {number} numericValue - 数値
+     * @returns {string} 12桁のゼロ埋めの文字列
+     */
+    function sortableNumberKey(numericValue) {
+        var clampedValue = Math.max(-1000000, Math.min(1000000, numericValue));
+        return ("000000000000" + Math.round((clampedValue + 1000000) * 10000)).slice(-12);
     }
 
     /* 組み合わせを適用パラメータへ / Convert a combo to apply params */
@@ -1767,8 +1822,17 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             seen[combo.psName] = true;
             fonts.push({ psName: combo.psName, displayName: combo.displayName });
         }
-        fonts.sort(function (a, b) { return a.displayName < b.displayName ? -1 : (a.displayName > b.displayName ? 1 : 0); });
-        return fonts;
+        /* 表示名の文字列キーを引数なしの sort() で並べる（同じ名前は元の順）/ Sort display-name keys with a plain sort() (equal names keep their order) */
+        var TAB_KEY = String.fromCharCode(9);
+        var sortKeys = [];
+        for (var keyIndex = 0; keyIndex < fonts.length; keyIndex++) sortKeys.push(fonts[keyIndex].displayName + TAB_KEY + ("000000" + keyIndex).slice(-6));
+        sortKeys.sort();
+        var sortedFonts = [];
+        for (var sortIndex = 0; sortIndex < sortKeys.length; sortIndex++) {
+            var keyFields = sortKeys[sortIndex].split(TAB_KEY);
+            sortedFonts.push(fonts[parseInt(keyFields[keyFields.length - 1], 10)]);
+        }
+        return sortedFonts;
     }
 
     // =========================================
@@ -2821,9 +2885,10 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     }
 
     /* パース結果がプリセット配列として妥当か / Whether a parsed value is a valid preset array
-       各要素が psName（文字列）を持つ配列であることを要求 / Requires an array whose items each have a string psName */
+       各要素が psName（文字列）を持つ配列であることを要求（空の配列は全部消したときの正常な状態）
+       Requires an array whose items each have a string psName (an empty array is the normal state after deleting them all) */
     function isValidPresetArray(parsed) {
-        if (!parsed || typeof parsed.length !== "number" || parsed.length === 0) return false;
+        if (!parsed || typeof parsed.length !== "number") return false;
         for (var i = 0; i < parsed.length; i++) {
             var entry = parsed[i];
             if (!entry || typeof entry.psName !== "string" || entry.psName === "") return false;
@@ -2841,6 +2906,19 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         } catch (eBackup) { }
     }
 
+    /**
+     * 既定のプリセットの複製を返す（追加・削除で DEFAULT_PRESETS そのものを変えないため）
+     * @returns {Object[]} 既定のプリセットの複製
+     */
+    function cloneDefaultPresets() {
+        var presets = [];
+        for (var i = 0; i < DEFAULT_PRESETS.length; i++) {
+            var defaultPreset = DEFAULT_PRESETS[i];
+            presets.push({ psName: defaultPreset.psName, kern: defaultPreset.kern, tsume: defaultPreset.tsume, tracking: defaultPreset.tracking });
+        }
+        return presets;
+    }
+
     /* プリセットをファイルから読み込み（無ければ既定）/ Load presets (fall back to defaults)
        復旧方針を明示: (1) 読み込み失敗 → 既定 / (2) 空ファイル → 既定 /
        (3) パース失敗・内容不正 → 破損ファイルを .bak に退避してから既定へ復帰
@@ -2848,22 +2926,22 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
        (3) parse failure or invalid shape → move the file to .bak, then defaults */
     function loadPresets() {
         var file = getPresetFile();
-        if (!file.exists) return DEFAULT_PRESETS;
+        if (!file.exists) return cloneDefaultPresets();
 
         /* 読み込み / Read */
         var fileText = "";
         try {
             file.encoding = "UTF-8";
-            if (!file.open("r")) return DEFAULT_PRESETS;
+            if (!file.open("r")) return cloneDefaultPresets();
             fileText = file.read();
             file.close();
         } catch (eRead) {
             try { file.close(); } catch (eClose) { }
-            return DEFAULT_PRESETS;
+            return cloneDefaultPresets();
         }
 
         /* 空ファイルは既定へ（破損扱いにしない）/ Empty file → defaults (not treated as corrupt) */
-        if (!fileText || fileText.replace(/^\s+|\s+$/g, "") === "") return DEFAULT_PRESETS;
+        if (!fileText || fileText.replace(/^\s+|\s+$/g, "") === "") return cloneDefaultPresets();
 
         /* パース（自前ファイルなので eval を許容）/ Parse (eval is acceptable for our own file) */
         var parsed = null;
@@ -2876,7 +2954,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         /* パース失敗・内容不正は破損として .bak 退避のうえ既定へ / Parse failure or invalid shape → back up and use defaults */
         if (!isValidPresetArray(parsed)) {
             backupCorruptPresetFile(file);
-            return DEFAULT_PRESETS;
+            return cloneDefaultPresets();
         }
         return parsed;
     }
@@ -4627,7 +4705,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
 
     /* パレットにイベントを接続 / Wire palette events */
     function bindPaletteEvents(ui, autoKernOptions, alignOptions, justifyOptions) {
-        // BridgeTalk は非同期なので、連打による委譲の重複を抑止 / Guard against overlapping async delegations
+        /* BridgeTalk は非同期なので、委譲は1件ずつ送る（処理中の要求は pendingApplies に保留）/ Async, so delegations go one at a time (requests made while busy wait in pendingApplies) */
         var workerBusy = false;
         var textUnit = ui.textUnit;
         var suppressUiEvents = false; // 反映中のドロップダウン onChange を抑止 / Suppress dropdown onChange while reflecting state
@@ -4659,18 +4737,55 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             }
         }
 
-        // 委譲する共通処理（連打抑止）/ Delegate an apply action (guarded against overlap)
-        function runApply(actionId, params, onDone) {
-            if (workerBusy) return;
+        /* 処理中に来た適用の要求（古い順）/ Apply requests made while busy, oldest first */
+        var pendingApplies = [];
+
+        /* 2つのパラメータが同じキーの組か（どちらかが null なら false）/ Whether two param objects have the same set of keys (false when either is null) */
+        function hasSameParamKeys(paramsA, paramsB) {
+            if (!paramsA || !paramsB) return false;
+            var key;
+            for (key in paramsA) { if (paramsA.hasOwnProperty(key) && !paramsB.hasOwnProperty(key)) return false; }
+            for (key in paramsB) { if (paramsB.hasOwnProperty(key) && !paramsA.hasOwnProperty(key)) return false; }
+            return true;
+        }
+
+        /* メインエンジンへ委譲し、完了後に保留中の要求があれば続けて送る / Delegate, then send the next pending request when done */
+        function sendApply(actionId, params, onDone) {
             workerBusy = true;
-            params = attachStepToken(params);
             runWorker(actionId, params, function (status, payload) {
                 workerBusy = false;
                 // BridgeTalk エラーや dispatch の "ERR:<msg>" はここで可視化 / BridgeTalk errors and dispatch "ERR:<msg>" become visible here
                 if (status === "error") showWorkerError(actionId, payload);
+                if (status === "stale" && params && params.stepToken !== undefined) {
+                    /* 同じ古い値からの増減は送らない / Drop pending steps computed from the same stale values */
+                    var keptApplies = [];
+                    for (var i = 0; i < pendingApplies.length; i++) {
+                        var pendingParams = pendingApplies[i].params;
+                        if (pendingParams && pendingParams.stepToken === params.stepToken) continue;
+                        keptApplies.push(pendingApplies[i]);
+                    }
+                    pendingApplies = keptApplies;
+                }
                 reflectApplyStatus(status);
                 if (onDone) onDone(status, payload);
+                /* onDone が次の要求を送ったときは、保留分はその完了後に送る / When onDone already sent a request, pending ones follow it */
+                if (workerBusy) return;
+                var nextApply = pendingApplies.shift();
+                if (nextApply) sendApply(nextApply.actionId, nextApply.params, nextApply.onDone);
             });
+        }
+
+        /* 委譲する共通処理。処理中は捨てずに保留し、順に送る（直前の保留が同じ操作・同じ項目なら最新に差し替える）
+           Delegate an apply action. While busy, queue it instead of dropping it (replace the last pending one when it is the same action with the same keys) */
+        function runApply(actionId, params, onDone) {
+            params = attachStepToken(params);
+            if (workerBusy) {
+                var lastApply = pendingApplies.length > 0 ? pendingApplies[pendingApplies.length - 1] : null;
+                if (lastApply && lastApply.actionId === actionId && hasSameParamKeys(lastApply.params, params)) pendingApplies.pop();
+                pendingApplies.push({ actionId: actionId, params: params, onDone: onDone });
+                return;
+            }
+            sendApply(actionId, params, onDone);
         }
 
         // ---- プリセット / Presets（フォント＋カーニング・ツメ・トラッキングをまとめて適用）----
@@ -4732,7 +4847,11 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
 
         // プリセット保存後にリストと表示名を更新 / Persist, then refresh the list and labels
         function commitPresets(presets) {
-            savePresets(presets);
+            /* 保存できなければ知らせ、一覧は変えない / If saving fails, say so and leave the lists as they are */
+            if (!savePresets(presets)) {
+                alert("⚠ " + getLabel(LABELS.msg.presetSaveError));
+                return;
+            }
             fillPresetLists(ui.presetFontOnlyListBox, ui.presetDetailedListBox, presets);
             presetLabelsResolved = false; // 追加・更新直後も表示名を再解決する / Re-resolve labels after add/update
             refreshPresetLabels();
@@ -5202,16 +5321,11 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             };
         }
 
+        /* 行送りを適用する（ほかの適用と同じく保留・失敗の知らせはキューに任せる）/ Apply the leading (queued and error-reported like the other applies) */
         function applyLeading() {
             var params = currentLeadingParams();
             if (!params) return;
-            if (workerBusy) return;
-            workerBusy = true;
-            params = attachStepToken(params);
-            runWorker("applyLeading", params, function (status, payload) {
-                workerBusy = false;
-                reflectApplyStatus(status);
-            });
+            runApply("applyLeading", params);
         }
 
         // 行送り（%）入力：実質表示を更新して適用 / Leading (%) input: refresh the effective display and apply
@@ -5251,7 +5365,15 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         // 文字組みアキ量設定（ポップアップ）/ Mojikumi spacing set (popup)
         ui.mojikumiDropdown.onChange = function () {
             if (suppressUiEvents || !this.selection) return;
-            runApply("applyMojikumi", { mojikumiIndex: ui.mojikumiChoices[this.selection.index].index });
+            var mojikumiChoice = ui.mojikumiChoices[this.selection.index];
+            var mojikumiParams = { mojikumiIndex: mojikumiChoice.index };
+            /* カスタムは名前で送り、メインエンジン側で番号を引く（一覧が別の書類のままでも取り違えない）
+               Custom sets go by name and the main engine looks up the index (safe even if the list still shows another document's sets) */
+            if (mojikumiChoice.index >= MOJIKUMI_BUILTIN_COUNT) mojikumiParams.mojikumiName = mojikumiChoice.label;
+            runApply("applyMojikumi", mojikumiParams, function (status) {
+                /* 見つからなければ一覧を読み直す / Reload the list when the set was not found */
+                if (status === "error") refreshState();
+            });
         };
 
         // 禁則（ポップアップ）/ Kinsoku (popup)
@@ -5394,6 +5516,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             comboApplyInProgress = true;
             runWorker("applyCombo", comboToParams(combo), function (status, payload) {
                 comboApplyInProgress = false;
+                if (status === "error") { showWorkerError("applyCombo", payload); return; }
                 // 選択が無いときだけ警告 / Warn only when nothing was selected
                 if (status === "ok" && payload === "nosel") alert(getLabel(LABELS.usedFonts.status.needSelection));
             });
@@ -5406,6 +5529,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             comboApplyInProgress = true;
             runWorker("applyFont", { psName: ui.fontOnlyListBox.selection.psName }, function (status, payload) {
                 comboApplyInProgress = false;
+                if (status === "error") showWorkerError("applyFont", payload);
             });
         };
 
@@ -5420,6 +5544,8 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         function refreshCombos() {
             runWorker("getCombos", { currentArtboardOnly: ui.currentArtboardCheckbox.value, includeHidden: ui.includeHiddenCheckbox.value, includeLocked: ui.includeLockedCheckbox.value }, function (status, payload) {
                 currentCombos = (status === "ok") ? parseCombosPayload(decodeURIComponent(payload)) : [];
+                /* 走査の失敗は空の一覧と区別して知らせる（ドキュメントなしは除く）/ Report a failed scan so it is not mistaken for an empty list (except when there is no document) */
+                if (status === "error" && payload !== "nodoc") showWorkerError("getCombos", payload);
                 currentFonts = combosToFonts(currentCombos);
                 // 詳細（8列）/ Detailed (8 columns)
                 ui.comboListBox.removeAll();
@@ -5459,6 +5585,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             matchingParams.includeHidden = ui.includeHiddenCheckbox.value;
             matchingParams.includeLocked = ui.includeLockedCheckbox.value;
             runWorker("selectMatching", matchingParams, function (status, payload) {
+                if (status === "error") { showWorkerError("selectMatching", payload); return; }
                 if (status === "ok" && payload === "0") alert(getLabel(LABELS.usedFonts.status.noMatch));
             });
         };

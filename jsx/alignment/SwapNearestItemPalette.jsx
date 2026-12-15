@@ -10,11 +10,11 @@ Name=オブジェクトを入れ替え（常駐パレット版）
 Name[en]=Swap objects (floating palette)
 Author=Masahiro Takano (@swwwitch)
 Target-App=Illustrator
-Version=1.1.1
+Version=1.1.2
 Release-Date=2025-07-06
 Tags=alignment,整列
 X-com.swwwitch-Script-Name=SwapNearestItemPalette
-X-com.swwwitch-Updated=2026-12-02
+X-com.swwwitch-Updated=2026-12-15
 X-com.swwwitch-README-JA=https://github.com/swwwitch/illustrator-scripts/blob/master/readme-ja/SwapNearestItemPalette.md
 X-com.swwwitch-README-EN=https://github.com/swwwitch/illustrator-scripts/blob/master/readme-en/SwapNearestItemPalette.md
 X-com.swwwitch-Source-URL=https://github.com/swwwitch/illustrator-scripts/blob/master/jsx/alignment/SwapNearestItemPalette.jsx
@@ -71,10 +71,10 @@ var SCRIPT_META = readScriptMeta();
 /* SCRIPTMETA の写し。helpers/sync-scriptmeta.py が SCRIPTMETA から書く（手で直さない）
    A copy of SCRIPTMETA written by helpers/sync-scriptmeta.py; do not edit by hand */
 var SCRIPT_META_COPY = {
-    "Version": "1.1.1",
+    "Version": "1.1.2",
     "Name": "オブジェクトを入れ替え（常駐パレット版）",
     "X-com.swwwitch-Script-Name": "SwapNearestItemPalette",
-    "X-com.swwwitch-Updated": "2026-12-02",
+    "X-com.swwwitch-Updated": "2026-12-15",
     "X-com.swwwitch-README-JA": "https://github.com/swwwitch/illustrator-scripts/blob/master/readme-ja/SwapNearestItemPalette.md",
     "X-com.swwwitch-README-EN": "https://github.com/swwwitch/illustrator-scripts/blob/master/readme-en/SwapNearestItemPalette.md",
     "X-com.swwwitch-Source-URL": "https://github.com/swwwitch/illustrator-scripts/blob/master/jsx/alignment/SwapNearestItemPalette.jsx"
@@ -121,6 +121,10 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     /* 共通エンジンの $.global に載せるパレットの参照名（CloseAllPalettes と同じ名前）
        Palette reference name on the shared engine's $.global (the same name as in CloseAllPalettes) */
     var PALETTE_GLOBAL_KEY = "__swapNearestItemPalette";
+
+    /* 返事がこの時間（ミリ秒）届かなければ、返事待ちを解いて次の入れ替えを受け付ける
+       If no reply arrives within this time (ms), stop waiting and accept the next swap */
+    var SWAP_REPLY_TIMEOUT_MS = 10000;
 
     // =========================================
     // レイアウト / Layout
@@ -605,7 +609,9 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         },
         status: {
             prompt: { ja: "矢印キーで入れ替え", en: "Press an arrow key to swap" },
-            notFound: { ja: "見つかりません", en: "Nothing found" }
+            notFound: { ja: "見つかりません", en: "Nothing found" },
+            selectOne: { ja: "1つ選択してください", en: "Select one object" },
+            failed: { ja: "入れ替えられません", en: "Could not swap" }
         },
         button: {
             close: { ja: "閉じる", en: "Close" }
@@ -1383,6 +1389,18 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     // =========================================
 
     /**
+     * ワーカーの戻り値から、ステータスに出す文言のキーを返す
+     * @param {string} swapResult - "swapped" / "notFound" / "noSelection" / "noDocument" / "error"
+     * @returns {string} LABELS のパス
+     */
+    function getSwapStatusKey(swapResult) {
+        if (swapResult === "swapped") return "status.prompt";
+        if (swapResult === "notFound") return "status.notFound";
+        if (swapResult === "noSelection" || swapResult === "noDocument") return "status.selectOne";
+        return "status.failed";
+    }
+
+    /**
      * 矢印キーで入れ替えを実行する常駐パレットを表示する
      * @returns {void}
      */
@@ -1393,6 +1411,16 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         var statusText = swapPalette.add("statictext", undefined, getLabel("status.prompt"));
         statusText.alignment = "center";
         statusText.helpTip = getLabel("tooltip.prompt");
+        /* 表示する文言のうち最も長いものの幅を確保する（ScriptUI のコントロールはあとから広がらない）/
+           Reserve the width of the longest status text (ScriptUI controls do not grow afterwards) */
+        var statusKeys = ["status.prompt", "status.notFound", "status.selectOne", "status.failed"];
+        var statusWidth = 0;
+        for (var statusIndex = 0; statusIndex < statusKeys.length; statusIndex++) {
+            try {
+                statusWidth = Math.max(statusWidth, statusText.graphics.measureString(getLabel(statusKeys[statusIndex]))[0]);
+            } catch (eMeasure) {}
+        }
+        if (statusWidth > 0) statusText.preferredSize.width = Math.ceil(statusWidth) + 4;
 
         var arrowPadGroup = swapPalette.add("group");
         arrowPadGroup.alignment = "center";
@@ -1407,6 +1435,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         var swapWorkerSource = getSwapWorkerSource();
         var isWorkerInstalled = false; /* パレットを開くたびに登録し直す（修正後のワーカーを使う）/ Re-register on every open so edits take effect */
         var pendingSwapJob = null;     /* 返事待ちの BridgeTalk（届くまで GC されないよう持っておく）/ BridgeTalk awaiting its reply (kept so it is not collected) */
+        var pendingSwapSentAt = 0;     /* 返事待ちの BridgeTalk を送った時刻（ミリ秒）/ When the pending BridgeTalk was sent (ms) */
         var isArrowKeyHeld = false;    /* キーリピートで続けて入れ替えないための門 / Gate out key repeats while a key is held */
 
         /**
@@ -1419,7 +1448,8 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             swapJob.target = BridgeTalk.appSpecifier; /* 自分のバージョンのメインエンジン / this version's main engine */
             swapJob.body = buildSwapRequestBody(isWorkerInstalled ? null : swapWorkerSource, searchDirection);
             swapJob.onResult = function (resultMessage) {
-                pendingSwapJob = null;
+                /* 待ちを解いたあとに遅れて届いた返事は、新しい返事待ちを解かない / A late reply must not clear a newer pending job */
+                if (pendingSwapJob === swapJob) pendingSwapJob = null;
                 if (resultMessage.body === "missingWorker") {
                     /* メインエンジン側の登録が消えていたら、登録し直して送り直す / Re-register and resend when the worker is gone */
                     isWorkerInstalled = false;
@@ -1427,18 +1457,31 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
                     return;
                 }
                 isWorkerInstalled = true;
-                /* 見つからないときはメッセージを差し替えて知らせる。連打を邪魔しないようアラートは出さない
-                   Report a miss by swapping the message; an alert would interrupt repeated key presses */
-                statusText.text = (resultMessage.body === "swapped") ? getLabel("status.prompt") : getLabel("status.notFound");
+                /* 結果はメッセージを差し替えて知らせる。連打を邪魔しないようアラートは出さない
+                   Report the result by swapping the message; an alert would interrupt repeated key presses */
+                statusText.text = getLabel(getSwapStatusKey(resultMessage.body));
             };
             swapJob.onError = function (errorMessage) {
-                pendingSwapJob = null;
-                statusText.text = getLabel("status.notFound");
+                if (pendingSwapJob === swapJob) pendingSwapJob = null;
+                statusText.text = getLabel("status.failed");
                 /* 常駐パレットなのでアラートは出さず、デバッグ用に残す / No alert in a persistent palette; log for debugging */
                 $.writeln(SCRIPT_NAME + " BridgeTalk error: " + errorMessage.body);
             };
             pendingSwapJob = swapJob;
+            pendingSwapSentAt = (new Date()).getTime();
             swapJob.send();
+        }
+
+        /**
+         * 返事待ちか（返事が SWAP_REPLY_TIMEOUT_MS を過ぎても届かなければ、待ちを解いて false）
+         * @returns {boolean} 返事待ちなら true
+         */
+        function isWaitingForSwap() {
+            if (!pendingSwapJob) return false;
+            if ((new Date()).getTime() - pendingSwapSentAt < SWAP_REPLY_TIMEOUT_MS) return true;
+            /* 返事が届かないまま残ったら、矢印が効かなくならないよう待ちを解く / Drop a reply that never came, so the arrows keep working */
+            pendingSwapJob = null;
+            return false;
         }
 
         /**
@@ -1447,14 +1490,14 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
          * @returns {void}
          */
         function handleArrowKey(searchDirection) {
-            if (isArrowKeyHeld || pendingSwapJob) return;
+            if (isArrowKeyHeld || isWaitingForSwap()) return;
             isArrowKeyHeld = true;
             requestSwap(searchDirection);
         }
 
         /* ▲▼◀▶ ボタン（返事待ちのあいだは受け付けない）/ Arrow buttons (ignored while a reply is pending) */
         addArrowPad(arrowPadGroup, function (searchDirection) {
-            if (pendingSwapJob) return;
+            if (isWaitingForSwap()) return;
             requestSwap(searchDirection);
         });
 
@@ -1491,6 +1534,14 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         swapPalette.addEventListener("keyup", function () {
             isArrowKeyHeld = false;
         }, false);
+        /* キーを放す前にフォーカスが外れると keyup が届かないので、前面に出入りするときにも解く /
+           Focus can leave before the key is released (no keyup), so also clear the gate when the palette is activated or deactivated */
+        swapPalette.onActivate = function () {
+            isArrowKeyHeld = false;
+        };
+        swapPalette.onDeactivate = function () {
+            isArrowKeyHeld = false;
+        };
 
         /* 閉じたら参照を外す（DOM には触れない）/ Drop the reference on close (never touch the DOM here) */
         swapPalette.onClose = function () {

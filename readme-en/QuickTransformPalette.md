@@ -37,7 +37,8 @@ DOM work (selection, move, duplicate, flip, rotate) is delegated to the main eng
 - v1.4.11 (2026-12-09) The stepper buttons are no longer redrawn before the dialog appears, which could slow down opening it (shared part updated)
 - v1.4.12 (2026-12-15) Fixed the rotation slider drifting the pivot every 15° when the anchor point is not the center. The margin is now added once on release instead of at every 15° step
 - v1.4.13 (2026-12-15) While a reply is late (after a timeout) nothing more is sent; pressing again could move, duplicate or rotate twice
+- v1.4.14 (2026-12-15) The palette now tells you when nothing is selected or the change failed (it used to look as if nothing happened), and how many objects could not be changed. A Margin entry such as "2+3" that was not committed yet is now calculated before it is used
 
 ### Script info
 
-- Version: v1.4.13
+- Version: v1.4.14

@@ -10,7 +10,7 @@ Name=移動・複製・反転・回転を即時実行するパレット
 Name[en]=Move, duplicate, flip and rotate from a palette
 Author=Masahiro Takano (@swwwitch)
 Target-App=Illustrator
-Version=1.4.13
+Version=1.4.14
 Release-Date=2026-07-03
 Tags=transform,変形
 X-com.swwwitch-Script-Name=QuickTransformPalette
@@ -74,7 +74,7 @@ var SCRIPT_META = readScriptMeta();
 /* SCRIPTMETA の写し。helpers/sync-scriptmeta.py が SCRIPTMETA から書く（手で直さない）
    A copy of SCRIPTMETA written by helpers/sync-scriptmeta.py; do not edit by hand */
 var SCRIPT_META_COPY = {
-    "Version": "1.4.13",
+    "Version": "1.4.14",
     "Name": "移動・複製・反転・回転を即時実行するパレット",
     "X-com.swwwitch-Script-Name": "QuickTransformPalette",
     "X-com.swwwitch-Updated": "2026-12-15",
@@ -1077,6 +1077,11 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     			},
     			stepUpInteger: { ja: "値を増やす（shift＋クリックで10の倍数へ）", en: "Increase (Shift-click to snap to 10s)" },
     			stepDownInteger: { ja: "値を減らす（shift＋クリックで10の倍数へ）", en: "Decrease (Shift-click to snap to 10s)" }
+    		},
+    		alert: {
+    			selectObjects: { ja: "オブジェクトを選択してください。", en: "Select one or more objects." },
+    			partial: { ja: "%1 個のオブジェクトを変更できませんでした。", en: "%1 object(s) could not be changed." },
+    			failed: { ja: "変更できませんでした。", en: "Could not change the selection." }
     		}
     	};
 
@@ -1154,13 +1159,15 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     			/* 選択はあるが1つも境界を測れなかった場合は何もせず抜ける / Bail out when there is a selection but nothing could be measured */
     			if (!selectionSize) { return "NOBOUNDS"; };
     			var offset = workerOffset(options.direction, selectionSize.width, selectionSize.height, options.marginPt);
-    			var createdItems = workerBuild(docSelection, offset, options.duplicate);
+    			var buildResult = workerBuild(docSelection, offset, options.duplicate);
+    			var createdItems = buildResult.items;
     			/* 複製時は元の選択を外し、生成した複製だけを選択状態にする / On duplicate, deselect the originals and select only the created copies */
     			if (options.duplicate && createdItems.length > 0) {
     				try { app.activeDocument.selection = createdItems; } catch (selectionError) {};
     			};
     			app.redraw();
-    			return "OK";
+    			/* Report how many items could not be duplicated or moved */
+    			return (buildResult.failedCount > 0) ? ("PARTIAL:" + buildResult.failedCount) : "OK";
     		} catch (e) {
     			return "ERR:" + e;
     		};
@@ -1192,20 +1199,21 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     		return [0, 0];
     	};
 
-    	/* 複製（またはそのまま）を1つ分だけ移動し、対象になった項目の配列を返す。複製・移動できない項目は読み飛ばす */
-    	/* Move by one step (duplicating or not) and return the affected items; skip items that cannot be duplicated or moved */
+    	/* 複製（またはそのまま）を1つ分だけ移動し、対象になった項目の配列と失敗した数を返す。複製・移動できない項目は読み飛ばす */
+    	/* Move by one step (duplicating or not) and return the affected items and the failure count; skip items that cannot be duplicated or moved */
     	/* 複製できた項目は移動に失敗しても配列へ入れる（選択から漏れて置き去りにならないように）*/
     	/* A copy that was created is kept in the array even if the move fails, so it is not left behind outside the selection */
     	function workerBuild(items, offset, shouldDuplicate) {
     		var createdItems = [];
+    		var failedCount = 0;
     		for (var i = 0; i < items.length; i++) {
     			try {
     				var target = shouldDuplicate ? items[i].duplicate() : items[i];
     				createdItems.push(target);
     				target.translate(offset[0], offset[1]);
-    			} catch (buildError) {};
+    			} catch (buildError) { failedCount++; };
     		};
-    		return createdItems;
+    		return { items: createdItems, failedCount: failedCount };
     	};
 
     	/* 委譲する worker 関数の全登録（追加漏れ防止）/ All worker functions to delegate (avoid missing registrations) */
@@ -1312,7 +1320,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     	/**
     	 * 移動・複製の即時実行をメインエンジンへ委譲する
     	 * @param {{direction: string, marginPt: number, duplicate: boolean, usePreviewBounds: boolean}} options - 実行オプション
-    	 * @returns {string} 結果マーカー（"OK" / "NODOC" / "NOSEL" / "NOBOUNDS" / "ERR:..."）
+    	 * @returns {string} 結果マーカー（"OK" / "NODOC" / "NOSEL" / "NOBOUNDS" / "PARTIAL:数" / "BUSY" / "ERR:..."）
     	 */
     	function delegateApply(options) {
     		var payload = buildWorkerSource() + "workerApply(" + optionsLiteral(options) + ");";
@@ -1356,23 +1364,28 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     		/* 入れ子三項は ExtendScript が左結合で誤評価するため右結合を括弧で明示（無いと左＝中央・上＝中央になる）/ Parenthesize nested ternaries; ExtendScript misparses them left-associatively (else left==center, top==center) */
     		var anchorXExpr = (col === 0) ? "left" : ((col === 1) ? "((left+right)/2)" : "right");
     		var anchorYExpr = (row === 0) ? "top" : ((row === 1) ? "((top+bottom)/2)" : "bottom");
+    		/* 最後の式 transformResult が結果マーカーになる（OK / NODOC / NOSEL / NOBOUNDS / PARTIAL:失敗数）
+    		   The trailing expression transformResult is the result marker (OK / NODOC / NOSEL / NOBOUNDS / PARTIAL:count) */
     		var body = anchorResetCode +
+    			'var transformResult="NODOC",transformFailed=0;' +
     			'if(app.documents.length>0){' +
-    			'var doc=app.activeDocument,selection=doc.selection;' +
+    			'var doc=app.activeDocument,selection=doc.selection;transformResult="NOSEL";' +
     			'if(selection&&selection.length>0){' +
-    			'var left=Infinity,top=-Infinity,right=-Infinity,bottom=Infinity,measured=false;' +
+    			'var left=Infinity,top=-Infinity,right=-Infinity,bottom=Infinity,measured=false;transformResult="NOBOUNDS";' +
     			'for(var i=0;i<selection.length;i++){try{var b=selection[i].' + boundsProp + ';if(b[0]<left)left=b[0];if(b[1]>top)top=b[1];if(b[2]>right)right=b[2];if(b[3]<bottom)bottom=b[3];measured=true;}catch(e){}}' +
     			'if(measured){' +
     			'var anchorX=' + anchorXExpr + ',anchorY=' + anchorYExpr + ';' + anchorKeepCode +
     			'var matrix=app.getIdentityMatrix();' + matrixCode +
     			'var targets=[];' +
-    			'if(' + dupFlag + '){for(var i=0;i<selection.length;i++){try{targets.push(selection[i].duplicate());}catch(e){}}}else{for(var i=0;i<selection.length;i++){targets.push(selection[i]);}}' +
-    			'for(var i=0;i<targets.length;i++){try{targets[i].transform(matrix,true,true,true,true,1,Transformation.DOCUMENTORIGIN);}catch(e){}}' +
+    			'if(' + dupFlag + '){for(var i=0;i<selection.length;i++){try{targets.push(selection[i].duplicate());}catch(e){transformFailed++;}}}else{for(var i=0;i<selection.length;i++){targets.push(selection[i]);}}' +
+    			'for(var i=0;i<targets.length;i++){try{targets[i].transform(matrix,true,true,true,true,1,Transformation.DOCUMENTORIGIN);}catch(e){transformFailed++;}}' +
     			'var marginX=' + marginX + ',marginY=' + marginY + ';' +
     			'if(marginX!==0||marginY!==0){for(var i=0;i<targets.length;i++){try{targets[i].translate(marginX,marginY);}catch(e){}}}' +
     			'if(' + dupFlag + '){try{doc.selection=targets;}catch(e){}}' +
     			'app.redraw();' +
-    			'}}}';
+    			'transformResult=(transformFailed>0)?("PARTIAL:"+transformFailed):"OK";' +
+    			'}}}' +
+    			'transformResult;';
     		return sendToMainEngine(body);
     	}
 
@@ -1418,12 +1431,12 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     	 * @param {boolean} duplicate - true で複製してから反転する
     	 * @param {number} marginPt - 反転後に足す余白（pt）
     	 * @param {boolean} usePreviewBounds - true で可視境界から基準点を測る
-    	 * @returns {void}
+    	 * @returns {string} sendToMainEngine の結果マーカー
     	 */
     	function btFlipSelection(scaleX, scaleY, duplicate, marginPt, usePreviewBounds) {
     		var scaleFractionX = Number(scaleX) / 100; /* -1 or 1 */
     		var scaleFractionY = Number(scaleY) / 100;
-    		btTransformSelection(
+    		return btTransformSelection(
     			'matrix.mValueA=' + scaleFractionX + ';matrix.mValueD=' + scaleFractionY + ';' +
     			'matrix.mValueTX=anchorX*' + (1 - scaleFractionX) + ';matrix.mValueTY=anchorY*' + (1 - scaleFractionY) + ';',
     			duplicate, marginPt, usePreviewBounds
@@ -1911,16 +1924,37 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     	function runIconAction(actionName, duplicate) {
     		runExclusive(function () {
     			var settings = getTransformOptions();
+    			var actionResult = "OK";
     			if (actionName === "FLIP_HORIZONTAL") {
-    				btFlipSelection(-100, 100, duplicate, settings.marginPt, settings.usePreviewBounds);
+    				actionResult = btFlipSelection(-100, 100, duplicate, settings.marginPt, settings.usePreviewBounds);
     			} else if (actionName === "FLIP_VERTICAL") {
-    				btFlipSelection(100, -100, duplicate, settings.marginPt, settings.usePreviewBounds);
+    				actionResult = btFlipSelection(100, -100, duplicate, settings.marginPt, settings.usePreviewBounds);
     			} else if (actionName === "ROTATE") {
-    				btRotateSelection(ROTATE_ANGLE, duplicate, settings.marginPt, settings.usePreviewBounds);    /* 反時計回り / counterclockwise */
+    				actionResult = btRotateSelection(ROTATE_ANGLE, duplicate, settings.marginPt, settings.usePreviewBounds);    /* 反時計回り / counterclockwise */
     			} else if (actionName === "ROTATE_FLIP") {
-    				btRotateSelection(-ROTATE_ANGLE, duplicate, settings.marginPt, settings.usePreviewBounds);   /* 時計回り / clockwise */
+    				actionResult = btRotateSelection(-ROTATE_ANGLE, duplicate, settings.marginPt, settings.usePreviewBounds);   /* 時計回り / clockwise */
     			}
+    			reportActionResult(actionResult);
     		});
+    	}
+
+    	/**
+    	 * ボタンで実行した処理の結果が失敗なら知らせる（OK・送っていない BUSY・処理が続いているタイムアウトは黙る）
+    	 * @param {string} actionResult - 結果マーカー（"OK" / "NODOC" / "NOSEL" / "NOBOUNDS" / "PARTIAL:数" / "BUSY" / "ERR:..."）
+    	 * @returns {void}
+    	 */
+    	function reportActionResult(actionResult) {
+    		var resultText = String(actionResult);
+    		if (resultText === "OK" || resultText === "BUSY" || resultText === "ERR:timeout") { return; }
+    		if (resultText === "NODOC" || resultText === "NOSEL" || resultText === "NOBOUNDS") {
+    			alert(getLabel("alert.selectObjects"));
+    			return;
+    		}
+    		if (resultText.indexOf("PARTIAL:") === 0) {
+    			alert(getLabel("alert.partial", [resultText.substring("PARTIAL:".length)]));
+    			return;
+    		}
+    		alert(getLabel("alert.failed"));
     	}
 
     	/**
@@ -1931,12 +1965,12 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     	function runDirectionAction(directionKey) {
     		runExclusive(function () {
     			var settings = getTransformOptions();
-    			delegateApply({
+    			reportActionResult(delegateApply({
     				direction: directionKey,
     				marginPt: settings.marginPt,
     				usePreviewBounds: settings.usePreviewBounds,
     				duplicate: isAltPressed()
-    			});
+    			}));
     		});
     	}
 
@@ -1946,7 +1980,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     	 */
     	function runDuplicateInPlace() {
     		runExclusive(function () {
-    			delegateApply({ direction: 'none', marginPt: 0, usePreviewBounds: false, duplicate: true });
+    			reportActionResult(delegateApply({ direction: 'none', marginPt: 0, usePreviewBounds: false, duplicate: true }));
     		});
     	}
 
@@ -3175,8 +3209,13 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     		function readSettings() {
     			var rulerUnit = getUnitInfo();
     			unitLabel.text = rulerUnit.label; /* 単位表示を更新 / refresh the unit label */
-    			var marginValue = parseFloat(marginInput.text);
+    			/* 確定前の式（2+3 など）も、欄の change と同じく計算してから使う / Evaluate an uncommitted expression (2+3 etc.) the same way the field's change handler does */
+    			var marginValue = evaluateArithmetic(marginInput.text, marginStepper.stepOptions ? marginStepper.stepOptions.unit : undefined);
+    			var leadingNumber = parseFloat(marginInput.text);
+    			if (isNaN(marginValue)) { marginValue = leadingNumber; } /* 計算できなければ先頭の数値 / fall back to the leading number */
     			if (isNaN(marginValue)) { marginValue = 0; } /* 負値は許容（マイナスで重なり方向へ）/ Negatives allowed (moves toward overlap) */
+    			/* 式を計算したときは change と同じく丸める（ただの数値はそのまま）/ Round a computed expression like the change handler does (plain numbers stay as typed) */
+    			if (marginValue !== leadingNumber) { marginValue = Number(formatStepperNumber(marginValue)); }
     			marginInput.text = String(marginValue);
     			return {
     				marginPt: unitToPt(marginValue, rulerUnit),

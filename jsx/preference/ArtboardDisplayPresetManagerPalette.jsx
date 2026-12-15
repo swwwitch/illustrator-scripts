@@ -10,7 +10,7 @@ Name=アートボード関連の環境設定マネージャー
 Name[en]=Manage artboard display preferences
 Author=Masahiro Takano (@swwwitch)
 Target-App=Illustrator
-Version=1.3.10
+Version=1.3.11
 Release-Date=2026-03-23
 Tags=preferences,環境設定
 X-com.swwwitch-Script-Name=ArtboardDisplayPresetManagerPalette
@@ -74,7 +74,7 @@ var SCRIPT_META = readScriptMeta();
 /* SCRIPTMETA の写し。helpers/sync-scriptmeta.py が SCRIPTMETA から書く（手で直さない）
    A copy of SCRIPTMETA written by helpers/sync-scriptmeta.py; do not edit by hand */
 var SCRIPT_META_COPY = {
-    "Version": "1.3.10",
+    "Version": "1.3.11",
     "Name": "アートボード関連の環境設定マネージャー",
     "X-com.swwwitch-Script-Name": "ArtboardDisplayPresetManagerPalette",
     "X-com.swwwitch-Updated": "2026-12-15",
@@ -2107,10 +2107,14 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
        True from a STALE reload request until its result arrives, so a burst of STALE results is reported once */
     var isStaleReloadPending = false;
 
+    /* 表示中の幅・高さの元の pt 値と、そのときの表示文字列・単位コード。変えていない側は丸めた表示ではなく元の値を送る
+       The original pt values behind the shown width and height, with the shown text and unit code; an unchanged side is sent as the original value, not the rounded text */
+    var loadedArtboardSize = null;
+
     /**
      * メインエンジンへコードを委譲し、結果文字列をコールバックへ渡す
      * @param {string} bodyCode - メインエンジンで実行するコード
-     * @param {function} [onResult] - 結果文字列を受け取るコールバック（失敗時は空文字）
+     * @param {function} [onResult] - 結果文字列を受け取るコールバック（送信の失敗は "ERR:" と詳細）
      * @returns {void}
      */
     function delegateToMainEngine(bodyCode, onResult) {
@@ -2119,7 +2123,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         bridge.target = BridgeTalk.appSpecifier; /* #targetengine 指定なし＝メインエンジン / no engine = main engine */
         bridge.body = bodyCode;
         bridge.onResult = function (response) { onResult(String(response.body)); };
-        bridge.onError = function () { onResult(""); };
+        bridge.onError = function (errorResponse) { onResult("ERR:" + ((errorResponse && errorResponse.body) ? errorResponse.body : "BridgeTalk")); };
         bridge.send();
     }
 
@@ -2132,7 +2136,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
      * @param {number} [heightPoint] - resize 時の高さ（pt）
      * @param {number} [anchorIndex] - resize 時の基準点（0=左上〜8=右下の行優先）
      * @param {string|null} [guardSig] - 照合する目印（read では null）
-     * @returns {string} メインエンジンへ送るコード（結果は 番号<|>名前<|>幅pt<|>高さpt<|>目印、または "STALE"）
+     * @returns {string} メインエンジンへ送るコード（結果は 番号<|>名前<|>幅pt<|>高さpt<|>目印、"STALE"、ドキュメントなしは空文字、例外は "ERR:" と詳細）
      */
     function buildArtboardBridgeCode(operation, widthPoint, heightPoint, anchorIndex, guardSig) {
         var mutationCode = "";
@@ -2156,6 +2160,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         var separatorCode = "+\"" + ARTBOARD_FIELD_SEPARATOR + "\"+";
         return "" +
             "(function(){try{" +
+            "if(app.documents.length===0)return \"\";" +
             "var doc=app.activeDocument;" +
             "var artboardIndex=doc.artboards.getActiveArtboardIndex();" +
             "var artboard=doc.artboards[artboardIndex];var rect=artboard.artboardRect;" +
@@ -2163,7 +2168,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             guardCode +
             mutationCode +
             "return (artboardIndex+1)" + separatorCode + "artboard.name" + separatorCode + "(rect[2]-rect[0])" + separatorCode + "(rect[1]-rect[3])" + separatorCode + "artboardSig;" +
-            "}catch(e){return \"\";}})();";
+            "}catch(e){return \"ERR:\"+e;}})();";
     }
 
     // =========================================
@@ -2553,6 +2558,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         var resultFields = result ? result.split(ARTBOARD_FIELD_SEPARATOR) : [];
         /* 目印は最後のフィールド（名前に区切りが入っていてもずれない）/ The signature is the last field */
         loadedArtboardSig = (resultFields.length >= 5) ? resultFields[resultFields.length - 1] : "";
+        loadedArtboardSize = null;
         if (resultFields.length < 4) {
             paletteUI.artboardInfoText.text = "—";
             paletteUI.widthInput.text = "";
@@ -2564,6 +2570,13 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         paletteUI.artboardInfoText.text = "#" + resultFields[0] + infoSeparator + resultFields[1];
         paletteUI.widthInput.text = pointToUnitText(parseFloat(resultFields[2]), rulerUnit);
         paletteUI.heightInput.text = pointToUnitText(parseFloat(resultFields[3]), rulerUnit);
+        loadedArtboardSize = {
+            unitCode: rulerUnit.code,
+            widthPoint: parseFloat(resultFields[2]),
+            heightPoint: parseFloat(resultFields[3]),
+            widthText: paletteUI.widthInput.text,
+            heightText: paletteUI.heightInput.text
+        };
     }
 
     /**
@@ -2582,6 +2595,12 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         delegateToMainEngine(buildArtboardBridgeCode(operation, widthPoint, heightPoint, anchorIndex, guardSig), function (result) {
             if (result === "STALE") {
                 handleStaleArtboardResult(paletteUI);
+                return;
+            }
+            /* メインエンジンの例外は「ドキュメントなし」と分けて知らせ、表示を読み込み直す / Report main-engine errors apart from "no document" and reload the values */
+            if (result.indexOf("ERR:") === 0) {
+                if (alertOnEmpty) alert(getLabel("alert.operationFailed") + "\n" + result.substring(4));
+                if (operation !== "read") refreshArtboardInfo(paletteUI);
                 return;
             }
             applyArtboardResult(paletteUI, result, alertOnEmpty);
@@ -2625,7 +2644,14 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             refreshArtboardInfo(paletteUI);
             return;
         }
-        runArtboardOperation(paletteUI, "resize", unitToPt(widthValue, rulerUnit), unitToPt(heightValue, rulerUnit), true);
+        /* 表示を変えていない側は、丸めた表示からではなく元の pt 値を送る（黙って縮まないように）/ Send the original pt value for an unchanged side, not the rounded text */
+        var widthPoint = unitToPt(widthValue, rulerUnit);
+        var heightPoint = unitToPt(heightValue, rulerUnit);
+        if (loadedArtboardSize && loadedArtboardSize.unitCode === rulerUnit.code) {
+            if (paletteUI.widthInput.text === loadedArtboardSize.widthText) widthPoint = loadedArtboardSize.widthPoint;
+            if (paletteUI.heightInput.text === loadedArtboardSize.heightText) heightPoint = loadedArtboardSize.heightPoint;
+        }
+        runArtboardOperation(paletteUI, "resize", widthPoint, heightPoint, true);
     }
 
     // =========================================
@@ -2872,6 +2898,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         },
         alert: {
             noDocument: { ja: "ドキュメントが開かれていません。", en: "No document is open." },
+            operationFailed: { ja: "アートボードを変更できませんでした。", en: "Could not change the artboard." },
             staleReloaded: {
                 ja: "ドキュメントかアートボードが変更されていたため、表示を読み込み直しました。もう一度操作してください。",
                 en: "The document or artboard had changed, so the values were reloaded. Please try again."

@@ -10,10 +10,10 @@ Name=常駐パレットをまとめて閉じる
 Name[en]=Close every floating palette at once
 Author=Masahiro Takano (@swwwitch)
 Target-App=Illustrator
-Version=1.1.4
+Version=1.1.5
 Tags=misc,その他
 X-com.swwwitch-Script-Name=CloseAllPalettes
-X-com.swwwitch-Updated=2026-12-02
+X-com.swwwitch-Updated=2026-12-15
 X-com.swwwitch-README-JA=https://github.com/swwwitch/illustrator-scripts/blob/master/readme-ja/CloseAllPalettes.md
 X-com.swwwitch-README-EN=https://github.com/swwwitch/illustrator-scripts/blob/master/readme-en/CloseAllPalettes.md
 X-com.swwwitch-Source-URL=https://github.com/swwwitch/illustrator-scripts/blob/master/jsx/misc/CloseAllPalettes.jsx
@@ -98,10 +98,10 @@ var SCRIPT_META = readScriptMeta();
 /* SCRIPTMETA の写し。helpers/sync-scriptmeta.py が SCRIPTMETA から書く（手で直さない）
    A copy of SCRIPTMETA written by helpers/sync-scriptmeta.py; do not edit by hand */
 var SCRIPT_META_COPY = {
-    "Version": "1.1.4",
+    "Version": "1.1.5",
     "Name": "常駐パレットをまとめて閉じる",
     "X-com.swwwitch-Script-Name": "CloseAllPalettes",
-    "X-com.swwwitch-Updated": "2026-12-02",
+    "X-com.swwwitch-Updated": "2026-12-15",
     "X-com.swwwitch-README-JA": "https://github.com/swwwitch/illustrator-scripts/blob/master/readme-ja/CloseAllPalettes.md",
     "X-com.swwwitch-README-EN": "https://github.com/swwwitch/illustrator-scripts/blob/master/readme-en/CloseAllPalettes.md",
     "X-com.swwwitch-Source-URL": "https://github.com/swwwitch/illustrator-scripts/blob/master/jsx/misc/CloseAllPalettes.jsx"
@@ -279,10 +279,10 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     function closePalette(globalName) {
         var paletteRef = $.global[globalName];
         if (!paletteRef) return false;
-        /* Window を直接保持する形式と { window: Window } のラッパー形式の両対応 / Accept both a bare Window and a { window: Window } wrapper */
-        var paletteWindow = paletteRef.close ? paletteRef : paletteRef.window;
         var wasOpen = false;
         try {
+            /* Window を直接保持する形式と { window: Window } のラッパー形式の両対応。古い参照の読み取りも try の中で行う / Accept both a bare Window and a { window: Window } wrapper; read a stale reference inside the try too */
+            var paletteWindow = paletteRef.close ? paletteRef : paletteRef.window;
             if (paletteWindow && paletteWindow.visible) {
                 wasOpen = true;
                 paletteWindow.close();

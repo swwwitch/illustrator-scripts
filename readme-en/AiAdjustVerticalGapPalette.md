@@ -34,10 +34,11 @@ with a live preview that updates as you change the settings.
 
 ### Script info
 
-- Version: v1.4.14
+- Version: v1.4.15
 
 ### Update History
 
+- v1.4.15 (2026-12-15) Running the script again now closes the open palette first (two palettes could open). Apply and Record report pairs that could not be adjusted. Text selected with the Type tool counts as no target
 - v1.4.14 (2026-12-15) The preview no longer uses app.undo(), which could revert edits made in the document; it now works on duplicates of the two objects while the originals are hidden. Record and Apply change the original objects directly. While a reply is late nothing more is sent, so nothing is applied twice
 - v1.4.13 (2026-12-15) Undoing the preview when the palette is closed during a preview is now sent without waiting for a reply; closing could hang or crash Illustrator
 - v1.4.12 (2026-12-09) The stepper buttons are no longer redrawn before the dialog appears, which could slow down opening it (shared part updated)

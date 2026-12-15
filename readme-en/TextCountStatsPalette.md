@@ -16,7 +16,7 @@
 
 ### Main Features
 
-- Shows a summary of various counts in a palette
+- Shows a summary of various counts in a palette (text inside selected groups is included)
 - Automatically switches between selected objects and all content
 - Delegates DOM counting to the main engine via BridgeTalk (avoids palette DOM disconnection)
 - UI supports Japanese and English
@@ -41,7 +41,8 @@
 - v1.1.8 (2026-11-05) Moved the version from the title bar to the bottom left of the dialog, small and dimmed (shared part added)
 - v1.1.9 (2026-11-20) Clicking the script name and version at the bottom left opens About This Script (copy the script name, open the README and other links, show in Finder; shared part updated)
 - v1.1.10 (2026-12-02) The version, the README and other links, and the name used for saved settings now keep working even when the SCRIPTMETA block at the top is removed for redistribution (shared part updated)
+- v1.1.11 (2026-12-15) Selecting a group now counts the text inside it. While editing text, the frames of that text are counted (this was an error). Fonts Used now counts fonts changed partway through a frame, not only the first one. Waits longer for a reply in large documents, and does not resend right after a timeout (counts piled up and froze Illustrator for a long time)
 
 ### Script info
 
-- Version: v1.1.7
+- Version: v1.1.11

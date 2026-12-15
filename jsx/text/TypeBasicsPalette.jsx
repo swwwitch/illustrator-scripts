@@ -10,7 +10,7 @@ Name=基本的な文字組み設定を調整するパネル
 Name[en]=Set the basic text-composition attributes from a palette
 Author=Masahiro Takano (@swwwitch)
 Target-App=Illustrator
-Version=1.2.3
+Version=1.2.4
 Release-Date=2026-07-07
 Tags=text,テキスト
 X-com.swwwitch-Script-Name=TypeBasicsPalette
@@ -73,7 +73,7 @@ var SCRIPT_META = readScriptMeta();
 /* SCRIPTMETA の写し。helpers/sync-scriptmeta.py が SCRIPTMETA から書く（手で直さない）
    A copy of SCRIPTMETA written by helpers/sync-scriptmeta.py; do not edit by hand */
 var SCRIPT_META_COPY = {
-    "Version": "1.2.3",
+    "Version": "1.2.4",
     "Name": "基本的な文字組み設定を調整するパネル",
     "X-com.swwwitch-Script-Name": "TypeBasicsPalette",
     "X-com.swwwitch-Updated": "2026-12-15",
@@ -1113,7 +1113,8 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             stepReloaded: { ja: "選択が変わったので読み直しました", en: "Selection changed; reloaded" }
         },
         alert: {
-            applyError: { ja: "適用に失敗しました", en: "Apply failed" }
+            applyError: { ja: "適用に失敗しました", en: "Apply failed" },
+            partialApply: { ja: "{total}件のうち{failed}件に適用できませんでした", en: "Could not apply to {failed} of {total} items" }
         }
     };
 
@@ -1266,48 +1267,60 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     /* 選択範囲にカーニング方式を適用 / Apply a kerning method to the given ranges
        メトリクスのときのみプロポーショナルメトリクスをON、それ以外はOFF */
     function applyKerningToRanges(textRanges, kerningMethod) {
+        var failedCount = 0;
         var useProportionalMetrics = (kerningMethod === AutoKernType.AUTO);
         for (var i = 0; i < textRanges.length; i++) {
             try {
                 textRanges[i].characterAttributes.kerningMethod = kerningMethod;
                 textRanges[i].characterAttributes.proportionalMetrics = useProportionalMetrics;
             } catch (e) {
-                /* 適用できない範囲はスキップ / Skip ranges that can't take these attributes */
+                /* 適用できない範囲はスキップして数える / Skip and count ranges that can't take these attributes */
+                failedCount++;
             }
         }
+        return failedCount;
     }
 
     /* 選択範囲にプロポーショナルメトリクスを適用 / Apply proportional metrics to the given ranges */
     function applyPropMetricsToRanges(textRanges, useProportionalMetrics) {
+        var failedCount = 0;
         for (var i = 0; i < textRanges.length; i++) {
             try {
                 textRanges[i].characterAttributes.proportionalMetrics = useProportionalMetrics;
             } catch (e) {
-                /* 適用できない範囲はスキップ / Skip ranges that can't take this attribute */
+                /* 適用できない範囲はスキップして数える / Skip and count ranges that can't take this attribute */
+                failedCount++;
             }
         }
+        return failedCount;
     }
 
     /* 選択範囲に文字ツメを適用 / Apply Tsume to the given ranges（0〜100 の百分率）*/
     function applyTsumeToRanges(textRanges, tsumePercent) {
+        var failedCount = 0;
         for (var i = 0; i < textRanges.length; i++) {
             try {
                 textRanges[i].characterAttributes.Tsume = tsumePercent;
             } catch (e) {
-                /* 適用できない範囲はスキップ / Skip ranges that can't take this attribute */
+                /* 適用できない範囲はスキップして数える / Skip and count ranges that can't take this attribute */
+                failedCount++;
             }
         }
+        return failedCount;
     }
 
     /* 選択範囲にトラッキングを適用 / Apply tracking to the given ranges（1/1000 em 単位）*/
     function applyTrackingToRanges(textRanges, trackingValue) {
+        var failedCount = 0;
         for (var i = 0; i < textRanges.length; i++) {
             try {
                 textRanges[i].characterAttributes.tracking = trackingValue;
             } catch (e) {
-                /* 適用できない範囲はスキップ / Skip ranges that can't take this attribute */
+                /* 適用できない範囲はスキップして数える / Skip and count ranges that can't take this attribute */
+                failedCount++;
             }
         }
+        return failedCount;
     }
 
     /* 自動カーニング method を ID 文字列へ / Convert a kerning method (AutoKernType) to an id string */
@@ -1388,14 +1401,17 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     /* 段落に自動行送りを設定：自動行送り量（%）を段落属性に、各文字を autoLeading=true に
        これにより Illustrator 上は常に「自動」表示となり、行送りはフォントサイズに追従する */
     function applyAutoLeadingToParagraphs(paragraphRanges, percent) {
+        var failedCount = 0;
         for (var i = 0; i < paragraphRanges.length; i++) {
             try {
                 paragraphRanges[i].paragraphAttributes.autoLeadingAmount = percent;
                 paragraphRanges[i].characterAttributes.autoLeading = true;
             } catch (e) {
-                /* 適用できない範囲はスキップ / Skip ranges that can't take these attributes */
+                /* 適用できない範囲はスキップして数える / Skip and count ranges that can't take these attributes */
+                failedCount++;
             }
         }
+        return failedCount;
     }
 
     /* 選択の現在値を読み取り、初期表示用にエンコード / Read the selection's current state for reflection
@@ -1444,11 +1460,14 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         return leadingPt + "|" + sizePt;
     }
 
-    /* 選択範囲へ作用する定型アクションの共通処理（空チェック→try→redraw→件数返却）/ Shared wrapper for range actions */
+    /* 選択範囲へ作用する定型アクションの共通処理（空チェック→try→redraw→件数返却）/ Shared wrapper for range actions
+       applyToRanges は適用できなかった件数を返す。1件でもあれば "ERR:PART:<失敗>/<全体>" / applyToRanges returns the failed count; any failure gives "ERR:PART:<failed>/<total>" */
     function runRangeAction(textRanges, applyToRanges) {
         if (textRanges.length === 0) return "OK:0";
-        try { applyToRanges(); } catch (e) { return "ERR:" + errMessage(e); }
+        var failedCount = 0;
+        try { failedCount = applyToRanges() || 0; } catch (e) { return "ERR:" + errMessage(e); }
         app.redraw();
+        if (failedCount > 0) return "ERR:PART:" + failedCount + "/" + textRanges.length;
         return "OK:" + textRanges.length;
     }
 
@@ -1560,25 +1579,28 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             return "OK:" + readLeadingAbs(collectLeadingFrames(app.activeDocument.selection));
         }
         /* 自動カーニング・文字ツメは段落単位（選択が触れた段落全体へ）/ Auto-kerning & Tsume apply per paragraph */
-        if (actionId === "apply") { var kernParas = getSelectedParagraphRanges(); return runRangeAction(kernParas, function () { applyKerningToRanges(kernParas, resolveAutoKernType(params.method)); }); }
-        if (actionId === "applyPropMetrics") { var propParas = getSelectedParagraphRanges(); return runRangeAction(propParas, function () { applyPropMetricsToRanges(propParas, params.propMetrics === 1); }); }
-        if (actionId === "applyTsume") { var tsumeParas = getSelectedParagraphRanges(); return runRangeAction(tsumeParas, function () { applyTsumeToRanges(tsumeParas, params.value); }); }
+        if (actionId === "apply") { var kernParas = getSelectedParagraphRanges(); return runRangeAction(kernParas, function () { return applyKerningToRanges(kernParas, resolveAutoKernType(params.method)); }); }
+        if (actionId === "applyPropMetrics") { var propParas = getSelectedParagraphRanges(); return runRangeAction(propParas, function () { return applyPropMetricsToRanges(propParas, params.propMetrics === 1); }); }
+        if (actionId === "applyTsume") { var tsumeParas = getSelectedParagraphRanges(); return runRangeAction(tsumeParas, function () { return applyTsumeToRanges(tsumeParas, params.value); }); }
         /* トラッキングはラン（選択）単位のまま / Tracking stays per selection (run) */
-        if (actionId === "applyTracking") return runRangeAction(textRanges, function () { applyTrackingToRanges(textRanges, params.tracking); });
+        if (actionId === "applyTracking") return runRangeAction(textRanges, function () { return applyTrackingToRanges(textRanges, params.tracking); });
         if (actionId === "applyFontSize") return runRangeAction(textRanges, function () {
             for (var rangeIndex = 0; rangeIndex < textRanges.length; rangeIndex++) textRanges[rangeIndex].characterAttributes.size = params.sizePt;
         });
         if (actionId === "applyLeading") {
             var leadingFrames = collectLeadingFrames(app.activeDocument.selection);
             if (leadingFrames.length === 0) return "OK:0";
+            var leadingParas = getSelectedParagraphRanges();
+            var leadingFailed = 0;
             try {
                 /* 自動行送り量（%）を段落ごとに設定し、常に自動行送りに / Set the auto-leading amount (%) per paragraph; always auto-leading
                    行送りの基準（leadingType）はUIで扱わないため触らない / The leading basis is not exposed in the UI, so leave it alone */
-                applyAutoLeadingToParagraphs(getSelectedParagraphRanges(), params.percent);
+                leadingFailed = applyAutoLeadingToParagraphs(leadingParas, params.percent);
             } catch (errLeading) {
                 return "ERR:" + errMessage(errLeading);
             }
             app.redraw();
+            if (leadingFailed > 0) return "ERR:PART:" + leadingFailed + "/" + leadingParas.length;
             return "OK:" + leadingFrames.length;
         }
         return "OK:0";
@@ -2794,14 +2816,15 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
 
     /**
      * 適用要求をメインエンジンへ順に送るキューを作る
-     * BridgeTalk は非同期なので、実行中に来た要求は最新の1件だけ保持し、完了後に投げ直す。
+     * BridgeTalk は非同期なので、実行中に来た要求はアクションごとに最新の1件を保持し、完了後に来た順に投げ直す。
      * ∧∨・↑↓の増減の中で呼ばれた要求には、欄の値を読んだ選択の番号（stepGuard.token）を添える
      * @param {{token: number, isStepping: boolean, onStale: Function, onApplied: Function}} stepGuard - 増減の照合の状態
      * @returns {Function} runApply(actionId, params, onDone)
      */
     function createApplyQueue(stepGuard) {
         var workerBusy = false;
-        var pendingApply = null;
+        /* 保留中の要求（アクションごとに最新の1件。古い順）/ Pending requests: the latest per action, oldest first */
+        var pendingApplies = [];
 
         /**
          * 適用の失敗を alert で知らせる
@@ -2810,6 +2833,12 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
          * @returns {void}
          */
         function showWorkerError(actionId, payload) {
+            /* 一部だけ失敗したときは "PART:<失敗>/<全体>" / "PART:<failed>/<total>" when only some failed */
+            var partMatch = /^PART:(\d+)\/(\d+)$/.exec(String(payload));
+            if (partMatch) {
+                alert("⚠ " + getLabel(LABELS.alert.partialApply, { failed: partMatch[1], total: partMatch[2] }) + " [" + actionId + "]");
+                return;
+            }
             var detail = payload ? (": " + String(payload)) : "";
             alert("⚠ " + getLabel(LABELS.alert.applyError) + " [" + actionId + "]" + detail);
         }
@@ -2828,13 +2857,20 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
                 if (status === "error") showWorkerError(actionId, payload);
                 if (status === "ok") stepGuard.onApplied();
                 if (onDone) onDone(status, payload);
-                var nextApply = pendingApply;
-                pendingApply = null;
                 if (status === "stale") {
-                    /* 同じ古い値からの増減は送らない / drop a pending step computed from the same stale values */
-                    if (nextApply && nextApply.params && params && nextApply.params.stepToken === params.stepToken) nextApply = null;
+                    /* 同じ古い値からの増減は送らない / drop pending steps computed from the same stale values */
+                    var keptApplies = [];
+                    for (var i = 0; i < pendingApplies.length; i++) {
+                        var pendingParams = pendingApplies[i].params;
+                        if (pendingParams && params && pendingParams.stepToken !== undefined && pendingParams.stepToken === params.stepToken) continue;
+                        keptApplies.push(pendingApplies[i]);
+                    }
+                    pendingApplies = keptApplies;
                     stepGuard.onStale();
                 }
+                /* onDone が次の要求を送ったときは、保留分はその完了後に送る / When onDone already sent a request, pending ones follow it */
+                if (workerBusy) return;
+                var nextApply = pendingApplies.shift();
                 if (nextApply) sendApply(nextApply.actionId, nextApply.params, nextApply.onDone);
             });
         }
@@ -2845,7 +2881,14 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
                 params = params || {};
                 params.stepToken = stepGuard.token;
             }
-            if (workerBusy) { pendingApply = { actionId: actionId, params: params, onDone: onDone }; return; }
+            if (workerBusy) {
+                /* 同じアクションの古い要求は外し、最新を末尾に置く / Replace an older request for the same action and queue the latest last */
+                for (var i = pendingApplies.length - 1; i >= 0; i--) {
+                    if (pendingApplies[i].actionId === actionId) pendingApplies.splice(i, 1);
+                }
+                pendingApplies.push({ actionId: actionId, params: params, onDone: onDone });
+                return;
+            }
             sendApply(actionId, params, onDone);
         };
     }
@@ -2987,7 +3030,8 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         /* 自動計算のアイコン：現在の行送り（絶対値）から % を逆算して行送り（%）へ反映し適用
            Auto-calc button: back-calculate the % from the current (absolute) leading, set Leading (%), and apply */
         paletteControls.leadingAutoButton.onClick = function () {
-            runWorker("getLeadingAbs", null, function (status, payload) {
+            /* 適用キューを通し、保留中の適用のあとで読む（失敗はキューが知らせる）/ Go through the apply queue so it reads after pending applies; the queue reports failures */
+            runApply("getLeadingAbs", null, function (status, payload) {
                 if (status !== "ok") return;
                 var leadingParts = String(payload).split("|");
                 var leadingPt = parseFloat(leadingParts[0]);

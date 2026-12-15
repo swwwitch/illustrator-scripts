@@ -10,7 +10,7 @@ Name=パスの統計を常駐パレットで表示
 Name[en]=Show path statistics in a palette
 Author=Masahiro Takano (@swwwitch)
 Target-App=Illustrator
-Version=1.0.11
+Version=1.0.12
 Release-Date=2026-07-31
 Tags=misc,その他
 X-com.swwwitch-Script-Name=PathInspectorPalette
@@ -71,7 +71,7 @@ var SCRIPT_META = readScriptMeta();
 /* SCRIPTMETA の写し。helpers/sync-scriptmeta.py が SCRIPTMETA から書く（手で直さない）
    A copy of SCRIPTMETA written by helpers/sync-scriptmeta.py; do not edit by hand */
 var SCRIPT_META_COPY = {
-    "Version": "1.0.11",
+    "Version": "1.0.12",
     "Name": "パスの統計を常駐パレットで表示",
     "X-com.swwwitch-Script-Name": "PathInspectorPalette",
     "X-com.swwwitch-Updated": "2026-12-15",
@@ -1299,7 +1299,9 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
              各文は必ずセミコロンで終える
            ============================================================ */
         function wkIsGuidePath(pi) {
-            try { return (pi && pi.typename === "PathItem" && pi.guides === true); } catch (e) { return false; }
+            var isGuide = false;
+            try { isGuide = !!(pi && pi.typename === "PathItem" && pi.guides === true); } catch (e) { isGuide = false; }
+            return isGuide;
         }
 
         function wkCountHandles(pi) {
@@ -1355,7 +1357,8 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             if (app.documents.length === 0) { return "NODOC"; }
             var doc = app.activeDocument;
             var currentSelection = doc.selection;
-            if (!currentSelection) { currentSelection = []; }
+            /* while editing text the selection is a TextRange, not an array: treat it as no selection */
+            if (!currentSelection || currentSelection.typename === "TextRange") { currentSelection = []; }
             var selCount = currentSelection.length;
 
             var allItems = doc.pageItems;
@@ -1421,6 +1424,13 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
            ============================================================ */
         var isBusy = false;
 
+        /* 応答を待つ秒数（大きな書類の全体の集計に時間がかかる）/ Seconds to wait for a reply; counting a large document takes a while */
+        var BRIDGE_TIMEOUT_SECONDS = 60;
+        /* タイムアウトのあと送り直さない時間（ミリ秒）。メインエンジンはまだ集計している / Milliseconds to hold off after a timeout; the main engine is still counting */
+        var BRIDGE_RETRY_WAIT_MS = 60000;
+        /* 最後にタイムアウトした時刻（0 = なし）/ Time of the last timeout (0 = none) */
+        var lastBridgeTimeoutTime = 0;
+
         /**
          * worker 関数群をメインエンジンへ送り、指定した式を評価して結果を得る
          * @param {string} callExpr メインエンジンで評価する式（例: "wkCollect()"）
@@ -1428,6 +1438,8 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
          */
         function callMainEngine(callExpr) {
             if (isBusy) { return "ERR:BUSY"; }
+            /* タイムアウトの直後は送り直さない（同じ集計が積み重なる）/ Do not resend right after a timeout; the same count would pile up */
+            if (lastBridgeTimeoutTime && new Date().getTime() - lastBridgeTimeoutTime < BRIDGE_RETRY_WAIT_MS) { return "ERR:BUSY"; }
             isBusy = true;
 
             var holder = { value: null };
@@ -1441,18 +1453,23 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
                 bt.body = "eval(decodeURIComponent(\"" + encodeURIComponent(src) + "\"));";
                 bt.onResult = function (res) {
                     holder.value = (res && res.body != null) ? String(res.body) : "";
+                    /* 遅れて応答が届いたら、メインエンジンは空いている / A late reply means the main engine is free again */
+                    lastBridgeTimeoutTime = 0;
                 };
                 bt.onError = function (err) {
                     holder.value = "ERR:" + ((err && err.body) ? err.body : "bridge");
                 };
-                bt.send(10);
+                bt.send(BRIDGE_TIMEOUT_SECONDS);
             } catch (e) {
                 holder.value = "ERR:" + e;
             } finally {
                 isBusy = false;
             }
 
-            if (holder.value === null) { return "ERR:TIMEOUT"; }
+            if (holder.value === null) {
+                lastBridgeTimeoutTime = new Date().getTime();
+                return "ERR:TIMEOUT";
+            }
             return holder.value;
         }
 
@@ -1613,8 +1630,14 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
                     var dd = ("0" + today.getDate()).slice(-2);
                     var dateStr = yyyy + mm + dd;
 
-                    var path = Folder.desktop + "/path-" + baseName + "-" + dateStr + ".txt";
+                    /* 同じ名前のファイルがあれば連番を付け、ほかのレポートを上書きしない / Add a serial number when the name is taken, so another report is not overwritten */
+                    var pathStem = Folder.desktop + "/path-" + baseName + "-" + dateStr;
+                    var path = pathStem + ".txt";
                     var file = new File(path);
+                    for (var serialNumber = 2; file.exists; serialNumber++) {
+                        path = pathStem + "-" + serialNumber + ".txt";
+                        file = new File(path);
+                    }
 
                     /**
                      * 「選択 / 全体」形式で 1 行書き出す

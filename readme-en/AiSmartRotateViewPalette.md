@@ -33,7 +33,7 @@ You can also read the angle of a selected object and rotate the view to it, or r
   - Shows the selected path's angle (slope of the line between the first two anchor points)
   - [Rotate view to match selection]
   - [Rotate selection to match view] (dimmed while the view rotation is 0°)
-  - [Reset selection rotation] (undoes the accumulated rotation stored in the `BBAccumRotation` tag)
+  - [Reset selection rotation] (undoes the accumulated rotation stored in the `BBAccumRotation` tag, then removes the tag)
 - **Reset**
   - [Reset text tilt] (runs `transform/ResetTransform.jsx`)
   - [Reset image tilt] (runs `transform/ResetRotation.jsx`)
@@ -60,12 +60,13 @@ Illustrator stores the actual constraint direction in `constrain/sin` and `const
 
 ## Script info
 
-- Version: v1.1.10
+- Version: v1.1.11
 - First release: 2026-06-05
 - Last updated: 2026-10-10
 
 ### Update History
 
+- v1.1.11 (2026-12-15) [Reset selection rotation] now finds the `BBAccumRotation` tag even when it is not the first tag, and removes it after restoring, so a second click does not rotate back again. External scripts now run even when their path contains ' or \. Fixed the display sometimes going back to an old angle when a slider was moved right after the palette came to the front.
 - v1.1.10 (2026-12-15) Fixed a quick double click on Rotate Selection to Match View and similar buttons running twice and rotating by twice the angle (nothing more is sent until the result arrives)
 - v1.1.9 (2026-12-09) The stepper buttons are no longer redrawn before the dialog appears, which could slow down opening it (shared part updated)
 - v1.1.8 (2026-12-02) The version, the README and other links, and the name used for saved settings now keep working even when the SCRIPTMETA block at the top is removed for redistribution (shared part updated)

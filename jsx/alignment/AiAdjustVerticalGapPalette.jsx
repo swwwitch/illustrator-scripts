@@ -10,7 +10,7 @@ Name=2つのオブジェクトの上下の間隔をそろえる
 Name[en]=Set the vertical gap between two objects
 Author=Masahiro Takano (@swwwitch)
 Target-App=Illustrator
-Version=1.4.14
+Version=1.4.15
 Release-Date=2026-06-28
 Tags=alignment,整列
 X-com.swwwitch-Script-Name=AiAdjustVerticalGapPalette
@@ -74,7 +74,7 @@ var SCRIPT_META = readScriptMeta();
 /* SCRIPTMETA の写し。helpers/sync-scriptmeta.py が SCRIPTMETA から書く（手で直さない）
    A copy of SCRIPTMETA written by helpers/sync-scriptmeta.py; do not edit by hand */
 var SCRIPT_META_COPY = {
-    "Version": "1.4.14",
+    "Version": "1.4.15",
     "Name": "2つのオブジェクトの上下の間隔をそろえる",
     "X-com.swwwitch-Script-Name": "AiAdjustVerticalGapPalette",
     "X-com.swwwitch-Updated": "2026-12-15",
@@ -1991,6 +1991,9 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
                 ja: "記録した設定を、選択中のすべての対象（各グループの2点／2点選択）に一括適用します（ショートカット: A）。未記録なら現在の設定を使います。",
                 en: "Batch-apply the recorded settings to every target in the selection (each group of two, or two selected objects) (shortcut: A). Falls back to current settings if nothing is recorded."
             }
+        },
+        alert: {
+            applyFailed: { ja: "適用できなかった組があります。", en: "Some pairs could not be adjusted." }
         }
     };
 
@@ -2158,6 +2161,10 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     /* 対象2点を選択から解決（2個選択 or 2点入りグループ1個）。解決不可は null /
        Resolve the two target items (two selected, or a single non-clip group of two). Null if unresolved */
     function resolveTargetPair(currentSelection) {
+        /* Text selected with the Type tool: selection is a TextRange, not objects. */
+        if (!currentSelection || currentSelection.typename === "TextRange") {
+            return null;
+        }
         if (currentSelection.length === 2) {
             return [currentSelection[0], currentSelection[1]];
         }
@@ -2285,7 +2292,12 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             return "NOSEL";
         }
         adjustOptions.forceJustify = true;
-        applyToPair(previewState.originals[0], previewState.originals[1], adjustOptions);
+        try {
+            applyToPair(previewState.originals[0], previewState.originals[1], adjustOptions);
+        } catch (eApply) {
+            app.redraw();
+            return "ERR:" + eApply;
+        }
         app.redraw();
         return "OK";
     }
@@ -2437,6 +2449,10 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
        Collect target pairs for batch apply (each group's two children; or two loose items as one pair) */
     function collectTargetPairs(currentSelection) {
         var targetPairs = [];
+        /* Text selected with the Type tool: selection is a TextRange, not objects. */
+        if (!currentSelection || currentSelection.typename === "TextRange") {
+            return targetPairs;
+        }
         for (var i = 0; i < currentSelection.length; i++) {
             if (currentSelection[i].constructor.name === "GroupItem" && currentSelection[i].clipped !== true && currentSelection[i].pageItems.length === 2) {
                 targetPairs.push([currentSelection[i].pageItems[0], currentSelection[i].pageItems[1]]);
@@ -2465,11 +2481,17 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             app.redraw();
             return "NOSEL";
         }
+        /* Keep going when one pair fails; report how many failed. */
+        var failedCount = 0;
         for (var i = 0; i < targetPairs.length; i++) {
-            applyToPair(targetPairs[i][0], targetPairs[i][1], adjustOptions);
+            try {
+                applyToPair(targetPairs[i][0], targetPairs[i][1], adjustOptions);
+            } catch (eApply) {
+                failedCount++;
+            }
         }
         app.redraw();
-        return "OK";
+        return (failedCount > 0) ? ("FAILED:" + failedCount) : "OK";
     }
 
     /* オブジェクトの位置を [x, y] で返す（取得できなければ null）/ Return the item position as [x, y], or null */
@@ -2607,7 +2629,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         var currentSelection = app.activeDocument.selection;
         /* 整列コマンドは選択に対して働くため、2点選択のときだけ判定する /
            Align commands act on the selection, so only exactly two selected items qualify */
-        if (!currentSelection || currentSelection.length !== 2) {
+        if (!currentSelection || currentSelection.typename === "TextRange" || currentSelection.length !== 2) {
             return "NOSEL";
         }
         var keyItem = findKeyObject(currentSelection);
@@ -2739,7 +2761,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     /**
      * 設定を選択中の全対象ペアへ一括適用・確定する
      * @param {object} adjustOptions - 設定
-     * @returns {string} OK / NODOC / NOSEL / ERR:…
+     * @returns {string} OK / FAILED:件数 / NODOC / NOSEL / ERR:…
      */
     function runBatchAdjustmentDelegate(adjustOptions) {
         return delegateToMainEngine(buildWorkerCode(WORKER_FUNCS, "runBatchAdjustment(" + optionsToLiteral(adjustOptions) + ")"));
@@ -3057,14 +3079,17 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
      * @returns {Window} 表示したパレット
      */
     function showPalette() {
-        /* 多重起動を防ぐ：既存パレットがあれば閉じる / Prevent duplicates: close any existing palette */
-        if (paletteWindow) {
+        /* 多重起動を防ぐ：常駐エンジンに残る既存パレットがあれば閉じる（IIFE の変数は実行のたびに null から始まるため）/
+           Prevent duplicates: close any existing palette kept in the persistent engine (IIFE variables start as null on every run) */
+        var existingPalette = $.global[PALETTE_GLOBAL_KEY];
+        if (existingPalette) {
             /* 破棄済みのウィンドウは close() が失敗することがある / close() may fail on a disposed window */
             try {
-                paletteWindow.close();
+                existingPalette.close();
             } catch (e) {}
-            paletteWindow = null;
+            $.global[PALETTE_GLOBAL_KEY] = null;
         }
+        paletteWindow = null;
 
         var rulerUnit = getUnitInfo();
 
@@ -3203,7 +3228,12 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
                 if (previewState.active && !isBusy) {
                     isBusy = true;
                     try {
-                        commitLastPreview(recordedOptions);
+                        var commitResult = String(commitLastPreview(recordedOptions));
+                        /* 確定できなかったら知らせる（タイムアウトは処理が続いているので出さない）/
+                           Report a failed commit (not on a timeout: the main engine is still working) */
+                        if (commitResult.indexOf("ERR:") === 0 && commitResult !== "ERR:timeout") {
+                            alert(getLabel("alert.applyFailed"));
+                        }
                     } finally {
                         isBusy = false;
                     }
@@ -3223,11 +3253,16 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             var adjustOptions = recordedOptions ? recordedOptions : readAdjustOptions(paletteControls, rulerUnit);
             /* プレビューは worker 側で捨ててから適用する（二重適用を防ぐ）/
                The worker discards the preview before applying (avoids double-applying it) */
-            var batchResult = runBatchAdjustmentDelegate(adjustOptions);
+            var batchResult = String(runBatchAdjustmentDelegate(adjustOptions));
             /* 送信に失敗した場合はプレビューが適用されたまま残るので active を維持する /
                On a failed send the preview is still applied, so keep tracking it */
-            if (String(batchResult).indexOf("ERR:") !== 0 && batchResult !== "BUSY") {
+            if (batchResult.indexOf("ERR:") !== 0 && batchResult !== "BUSY") {
                 previewState.active = false;
+            }
+            /* 適用できなかった組があれば知らせる（タイムアウトはメインエンジンで処理が続いているので出さない）/
+               Report pairs that could not be adjusted (not on a timeout: the main engine is still working) */
+            if (batchResult.indexOf("FAILED:") === 0 || (batchResult.indexOf("ERR:") === 0 && batchResult !== "ERR:timeout")) {
+                alert(getLabel("alert.applyFailed"));
             }
         }
 

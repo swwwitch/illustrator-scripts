@@ -10,7 +10,7 @@ Name=テキスト処理
 Name[en]=Text Processing
 Author=Masahiro Takano (@swwwitch)
 Target-App=Illustrator
-Version=1.11.7
+Version=1.11.8
 Release-Date=2026-03-18
 Tags=text,テキスト
 X-com.swwwitch-Script-Name=TextProcessingPalette
@@ -74,7 +74,7 @@ var SCRIPT_META = readScriptMeta();
 /* SCRIPTMETA の写し。helpers/sync-scriptmeta.py が SCRIPTMETA から書く（手で直さない）
    A copy of SCRIPTMETA written by helpers/sync-scriptmeta.py; do not edit by hand */
 var SCRIPT_META_COPY = {
-    "Version": "1.11.7",
+    "Version": "1.11.8",
     "Name": "テキスト処理",
     "X-com.swwwitch-Script-Name": "TextProcessingPalette",
     "X-com.swwwitch-Updated": "2026-12-15",
@@ -2411,29 +2411,54 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             mutateMatchingChars(objects, isForcedBreak, null);
         }
 
-        /* 元配列を変更せずに並べ替えた配列を返す */
-        function sortedCopy(items, comparator) {
-            var sorted = items.slice(0);
-            sorted.sort(comparator);
+        /* 数値を、文字列のまま大小を比べられるキーにする（0.001 単位・ゼロ埋め。isDescending なら大きい順）
+           Turn a number into a key that sorts as a string (0.001 steps, zero-padded; largest first when isDescending) */
+        function numberSortKey(value, isDescending) {
+            var scaled = Math.round(Number(value) * 1000);
+            if (isNaN(scaled)) scaled = 0;
+            var keyNumber = isDescending ? (1000000000000 - scaled) : (1000000000000 + scaled);
+            return ("0000000000000" + keyNumber).slice(-13);
+        }
+
+        /* キーの配列を引数なしの sort() で並べ、元の番号の並びを返す（同じキーは元の順）。比較関数つきの sort は順が狂うことがあるため使わない
+           Sort the keys with a plain sort() and return the original indexes in order (ties keep the original order).
+           A comparator sort can misorder in ExtendScript, so it is not used */
+        function sortedIndexesByKeys(sortKeys) {
+            var taggedKeys = [];
+            for (var i = 0; i < sortKeys.length; i++) taggedKeys.push(sortKeys[i] + "\t" + ("000000" + i).slice(-6));
+            taggedKeys.sort();
+            var order = [];
+            for (var j = 0; j < taggedKeys.length; j++) {
+                order.push(Number(taggedKeys[j].substring(taggedKeys[j].lastIndexOf("\t") + 1)));
+            }
+            return order;
+        }
+
+        /* 元配列を変更せずに、keyOf(item) の文字列キーの順に並べ替えた配列を返す（同じキーは元の順）*/
+        function sortedCopy(items, keyOf) {
+            var sortKeys = [];
+            for (var i = 0; i < items.length; i++) sortKeys.push(keyOf(items[i]));
+            var order = sortedIndexesByKeys(sortKeys);
+            var sorted = [];
+            for (var j = 0; j < order.length; j++) sorted.push(items[order[j]]);
             return sorted;
         }
 
         /* 上から順にソート（Y降順、同じYならX昇順） */
         function sortByPosition(items) {
-            return sortedCopy(items, function (a, b) {
-                if (b.position[1] !== a.position[1]) return b.position[1] - a.position[1];
-                return a.position[0] - b.position[0];
+            return sortedCopy(items, function (item) {
+                return numberSortKey(item.position[1], true) + numberSortKey(item.position[0], false);
             });
         }
 
         /* Y座標で降順ソート */
         function sortByY(items) {
-            return sortedCopy(items, function (a, b) { return b.position[1] - a.position[1]; });
+            return sortedCopy(items, function (item) { return numberSortKey(item.position[1], true); });
         }
 
         /* X座標で昇順ソート */
         function sortByX(items) {
-            return sortedCopy(items, function (a, b) { return a.position[0] - b.position[0]; });
+            return sortedCopy(items, function (item) { return numberSortKey(item.position[0], false); });
         }
 
         /* Y位置で行グループ化 */
@@ -3019,8 +3044,12 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         function sortByLength(objects) {
             transformContents(objects, function (txt) {
                 var lines = splitParagraphLines(txt);
-                lines.sort(function (a, b) { return a.length - b.length; });
-                return lines.join("\r");
+                var lengthKeys = [];
+                for (var i = 0; i < lines.length; i++) lengthKeys.push(numberSortKey(lines[i].length, false));
+                var order = sortedIndexesByKeys(lengthKeys);
+                var sortedLines = [];
+                for (var j = 0; j < order.length; j++) sortedLines.push(lines[order[j]]);
+                return sortedLines.join("\r");
             });
         }
 
@@ -3961,13 +3990,15 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
 
             var rowThreshold = estimateCharRowThreshold(glyphRecords);
 
-            glyphRecords.sort(function (a, b) {
-                var dy = b.centerY - a.centerY;
-                if (Math.abs(dy) > 0.001) return (dy < 0) ? -1 : 1;
-                var dx = a.left - b.left;
-                if (Math.abs(dx) > 0.001) return (dx < 0) ? -1 : 1;
-                return a.order - b.order;
-            });
+            /* top to bottom (centerY descending), then left to right; differences under 0.001 tie and keep the original order */
+            var recordKeys = [];
+            for (var r = 0; r < glyphRecords.length; r++) {
+                recordKeys.push(numberSortKey(glyphRecords[r].centerY, true) + numberSortKey(glyphRecords[r].left, false));
+            }
+            var recordOrder = sortedIndexesByKeys(recordKeys);
+            var sortedRecords = [];
+            for (var ro = 0; ro < recordOrder.length; ro++) sortedRecords.push(glyphRecords[recordOrder[ro]]);
+            glyphRecords = sortedRecords;
 
             /* Y中心が近いものを同じ行にまとめ、行の代表Yは平均で更新する */
             var rows = [];
@@ -3984,17 +4015,21 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
                 if (!placed) rows.push({ centerY: record.centerY, items: [record] });
             }
 
-            rows.sort(function (a, b) { return b.centerY - a.centerY; });
+            var rowKeys = [];
+            for (var rk = 0; rk < rows.length; rk++) rowKeys.push(numberSortKey(rows[rk].centerY, true));
+            var rowOrder = sortedIndexesByKeys(rowKeys);
 
             var sortedItems = [];
-            for (var rowIndex = 0; rowIndex < rows.length; rowIndex++) {
-                rows[rowIndex].items.sort(function (a, b) {
-                    var dx = a.left - b.left;
-                    if (Math.abs(dx) > 0.5) return (dx < 0) ? -1 : 1;
-                    return a.order - b.order;
-                });
-                for (var glyphIndex = 0; glyphIndex < rows[rowIndex].items.length; glyphIndex++) {
-                    sortedItems.push(rows[rowIndex].items[glyphIndex].item);
+            for (var rowIndex = 0; rowIndex < rowOrder.length; rowIndex++) {
+                var rowItems = rows[rowOrder[rowIndex]].items;
+                /* left to right within a row; left is snapped to 0.5 steps so nearly equal positions keep the original order */
+                var itemKeys = [];
+                for (var ik = 0; ik < rowItems.length; ik++) {
+                    itemKeys.push(numberSortKey(Math.round(rowItems[ik].left * 2) / 2, false) + ("000000" + rowItems[ik].order).slice(-6));
+                }
+                var itemOrder = sortedIndexesByKeys(itemKeys);
+                for (var glyphIndex = 0; glyphIndex < itemOrder.length; glyphIndex++) {
+                    sortedItems.push(rowItems[itemOrder[glyphIndex]].item);
                 }
             }
 
@@ -4012,7 +4047,12 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             }
             if (heights.length === 0) return 8;
 
-            heights.sort(function (a, b) { return a - b; });
+            var heightKeys = [];
+            for (var h = 0; h < heights.length; h++) heightKeys.push(numberSortKey(heights[h], false));
+            var heightOrder = sortedIndexesByKeys(heightKeys);
+            var sortedHeights = [];
+            for (var ho = 0; ho < heightOrder.length; ho++) sortedHeights.push(heights[heightOrder[ho]]);
+            heights = sortedHeights;
             var medianHeight = heights[Math.floor(heights.length / 2)] || heights[0];
             var rowThreshold = medianHeight * 0.6;
             return (rowThreshold < 2) ? 2 : rowThreshold;
@@ -4361,31 +4401,41 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             if (rows.length === 1) return concatHorizontalSingleLine(rows[0], textMode);
 
             /* 行ごとにX順で連結して中間フレームを作る */
+            /* the original frames are removed only after the output is made */
             var mergedFrames = [];
-            for (var i = 0; i < rows.length; i++) {
-                var row = concatRowText(rows[i]);
-                var mergedFrame = row.sorted[0].duplicate();
-                mergedFrame.contents = row.text;
-                mergedFrame.position = row.sorted[0].position;
-                mergedFrames.push(mergedFrame);
-                removeItems(row.sorted);
-            }
+            var sourceFrames = [];
+            var outputFrame;
+            try {
+                for (var i = 0; i < rows.length; i++) {
+                    var row = concatRowText(rows[i]);
+                    var mergedFrame = row.sorted[0].duplicate();
+                    mergedFrames.push(mergedFrame);
+                    mergedFrame.contents = row.text;
+                    mergedFrame.position = row.sorted[0].position;
+                    sourceFrames = sourceFrames.concat(row.sorted);
+                }
 
-            var baseAttrs = mergedFrames[0].textRange.characterAttributes;
-            var baseFont = baseAttrs.textFont;
-            var baseFontSize = baseAttrs.size;
-            var outputFrame = createConcatOutputText(textMode, buildJoinedParagraphText(mergedFrames),
-                getUnionBounds(mergedFrames), baseFont, baseFontSize, false);
+                var baseAttrs = mergedFrames[0].textRange.characterAttributes;
+                var baseFont = baseAttrs.textFont;
+                var baseFontSize = baseAttrs.size;
+                outputFrame = createConcatOutputText(textMode, buildJoinedParagraphText(mergedFrames),
+                    getUnionBounds(mergedFrames), baseFont, baseFontSize, false);
 
-            /* 行送りは連結前の行間から復元する */
-            if (mergedFrames.length >= 2) {
-                var leading = Math.abs(mergedFrames[0].position[1] - mergedFrames[1].position[1]);
-                if (leading < baseFontSize) leading = baseFontSize * MIN_LEADING_RATIO;
-                outputFrame.textRange.characterAttributes.autoLeading = false;
-                outputFrame.textRange.characterAttributes.leading = leading;
+                /* 行送りは連結前の行間から復元する */
+                if (mergedFrames.length >= 2) {
+                    var leading = Math.abs(mergedFrames[0].position[1] - mergedFrames[1].position[1]);
+                    if (leading < baseFontSize) leading = baseFontSize * MIN_LEADING_RATIO;
+                    outputFrame.textRange.characterAttributes.autoLeading = false;
+                    outputFrame.textRange.characterAttributes.leading = leading;
+                }
+            } catch (err) {
+                /* on failure remove only the intermediate frames and keep the originals */
+                removeItems(mergedFrames);
+                throw err;
             }
 
             removeItems(mergedFrames);
+            removeItems(sourceFrames);
             app.redraw();
             return [outputFrame];
         }
@@ -4412,7 +4462,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             getTextFrames, countTextFrameTypes, detectTextFrameType, countBreakTypes, transformContents,
             transformContentsKeepingFormat, rewriteFrameKeepingFormat, matchSubsequence, removeUnkeptCharacters, insertAddedText, replaceDifferingPart,
             hasMultipleLines, hasSpacesOrTabs, computeSelectionState, encodeSelectionState,
-            mutateMatchingChars, removeForcedLineBreaks, removeItems, sortedCopy, sortByPosition, sortByY, sortByX,
+            mutateMatchingChars, removeForcedLineBreaks, removeItems, numberSortKey, sortedIndexesByKeys, sortedCopy, sortByPosition, sortByY, sortByX,
             groupByLineY, getUnionBounds, groupTextFrames, registerPaletteGroup, isPaletteGroup, applySplitGrouping,
             removeLineBreaks, removeAllBreaks, joinBreaksToOneLine, flattenToOneLine, removeEmptyLines, removeTabs, tabsToSpaces,
             trimSpaces, collapseSpaces, removeLinePrefix, toHalfWidthAlnumText, toFullWidthKanaText,
@@ -4779,7 +4829,9 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             bridge.onError = function (bridgeResult) {
                 onDone("error", (bridgeResult && bridgeResult.body) ? bridgeResult.body : "BridgeTalk error");
             };
-            bridge.send();
+            /* 送れなければ結果は届かないので、その場で失敗を返す（「更新中」のフラグを残さず、Esc でも閉じられるように）
+               If sending fails no result will come, so report the failure now (no busy flag is left behind, and Esc still closes) */
+            if (!bridge.send()) onDone("error", "BridgeTalk send failed");
         }
 
         /**
@@ -5023,8 +5075,11 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
                 btnRemoveAllSpaces.enabled = state.hasSpTab;
             }
 
-            /* 制御文字の表示状態 */
+            /* 制御文字の表示状態（開いたときの表示は読み取れないため、OFF とみなす）
+               Hidden-character display; the state at launch cannot be read, so it is assumed off */
             var hiddenCharOn = false;
+            /* 閉じる前の後始末を送ったか（Esc で送ったあとの close() で、二重に送らないため）/ Whether the close cleanup was sent (so close() after Esc does not send it twice) */
+            var isFinalizingClose = false;
             var hiddenCharLabel = getLabel(LABELS.button.showHiddenChar);
 
             var tabbedPanel = paletteWindow.add("tabbedpanel");
@@ -5709,6 +5764,8 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
              * @returns {void}
              */
             function closePalette() {
+                if (isFinalizingClose) return;
+                isFinalizingClose = true;
                 runWorker("finalizeClose", { turnOffHidden: hiddenCharOn }, function () {
                     paletteWindow.close();
                 });
@@ -5755,6 +5812,12 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             /* パレットが GC で破棄されないよう参照を保持 */
             $.global.__TextBreakSplitMergePalette = paletteWindow;
             paletteWindow.onClose = function () {
+                /* × で閉じたときも、制御文字の表示などを戻す。onClose では待たずに送るだけにする
+                   Closing with the close box also restores hidden characters and the rest; onClose only sends without waiting */
+                if (!isFinalizingClose) {
+                    isFinalizingClose = true;
+                    try { runWorker("finalizeClose", { turnOffHidden: hiddenCharOn }, function () { }); } catch (e) { debugLog("onClose: finalizeClose", e); }
+                }
                 $.global.__TextBreakSplitMergePalette = null;
             };
 

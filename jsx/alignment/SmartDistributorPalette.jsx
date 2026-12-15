@@ -9,10 +9,10 @@ Name=行送りと配置を上下方向に調整するパレット
 Name[en]=Adjust leading and placement up or down from a palette
 Author=Masahiro Takano (@swwwitch)
 Target-App=Illustrator
-Version=1.1.11
+Version=1.1.12
 Tags=alignment,整列
 X-com.swwwitch-Script-Name=SmartDistributorPalette
-X-com.swwwitch-Updated=2026-12-09
+X-com.swwwitch-Updated=2026-12-15
 X-com.swwwitch-README-JA=https://github.com/swwwitch/illustrator-scripts/blob/master/readme-ja/SmartDistributorPalette.md
 X-com.swwwitch-README-EN=https://github.com/swwwitch/illustrator-scripts/blob/master/readme-en/SmartDistributorPalette.md
 X-com.swwwitch-Source-URL=https://github.com/swwwitch/illustrator-scripts/blob/master/jsx/alignment/SmartDistributorPalette.jsx
@@ -71,10 +71,10 @@ var SCRIPT_META = readScriptMeta();
 /* SCRIPTMETA の写し。helpers/sync-scriptmeta.py が SCRIPTMETA から書く（手で直さない）
    A copy of SCRIPTMETA written by helpers/sync-scriptmeta.py; do not edit by hand */
 var SCRIPT_META_COPY = {
-    "Version": "1.1.11",
+    "Version": "1.1.12",
     "Name": "行送りと配置を上下方向に調整するパレット",
     "X-com.swwwitch-Script-Name": "SmartDistributorPalette",
-    "X-com.swwwitch-Updated": "2026-12-09",
+    "X-com.swwwitch-Updated": "2026-12-15",
     "X-com.swwwitch-README-JA": "https://github.com/swwwitch/illustrator-scripts/blob/master/readme-ja/SmartDistributorPalette.md",
     "X-com.swwwitch-README-EN": "https://github.com/swwwitch/illustrator-scripts/blob/master/readme-en/SmartDistributorPalette.md",
     "X-com.swwwitch-Source-URL": "https://github.com/swwwitch/illustrator-scripts/blob/master/jsx/alignment/SmartDistributorPalette.jsx"
@@ -1636,6 +1636,13 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             },
             stepUpInteger: { ja: "値を増やす（shift＋クリックで10の倍数へ）", en: "Increase (Shift-click to snap to 10s)" },
             stepDownInteger: { ja: "値を減らす（shift＋クリックで10の倍数へ）", en: "Decrease (Shift-click to snap to 10s)" }
+        },
+        alert: {
+            selectObjects: {
+                ja: "オブジェクトを2つ以上（行送りはテキストを1つ）選択してください。",
+                en: "Select two or more objects (or one text object for leading)."
+            },
+            failed: { ja: "調整できませんでした。", en: "Could not adjust the selection." }
         }
     };
 
@@ -2808,11 +2815,14 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
 
     /**
      * 現在の選択を返す
-     * @returns {Array|null} 選択（ドキュメントが無ければ null）
+     * @returns {Array|null} 選択（ドキュメントが無いとき・文字を選んでいるときは null）
      */
     function getCurrentSelection() {
         if (app.documents.length < 1) return null;
-        return app.activeDocument.selection;
+        var currentSelection = app.activeDocument.selection;
+        /* 文字ツールで文字を選んでいるときは TextRange で、オブジェクトの配列ではない / Text selected with the Type tool is a TextRange, not objects */
+        if (currentSelection && currentSelection.typename === "TextRange") return null;
+        return currentSelection;
     }
 
     /**
@@ -2920,7 +2930,8 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
      */
     function installWorker() {
         var bridgeTalk = createIllustratorBridgeTalk();
-        bridgeTalk.body = "$.global.smartDistributorWorker = (" + getWorkerSource() + ");";
+        /* 改行や日本語のコメントが転送で化けないよう、% エンコードして送る / Percent-encode so newlines and Japanese comments survive the transfer */
+        bridgeTalk.body = "$.global.smartDistributorWorker = eval(decodeURIComponent(\"" + encodeURIComponent("(" + getWorkerSource() + ")") + "\"));";
         bridgeTalk.onResult = function () { removePendingJob(bridgeTalk); };
         bridgeTalk.onError = function () { removePendingJob(bridgeTalk); };
         $.global.smartDistributorJobs.push(bridgeTalk);
@@ -2951,7 +2962,10 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     function sendWorkerCall(callBody, allowReinstall) {
         var bridgeTalk = createIllustratorBridgeTalk();
         bridgeTalk.body = callBody;
-        bridgeTalk.onResult = function () { removePendingJob(bridgeTalk); };
+        bridgeTalk.onResult = function (response) {
+            removePendingJob(bridgeTalk);
+            reportWorkerResult(String(response.body));
+        };
         bridgeTalk.onError = function () {
             removePendingJob(bridgeTalk);
             if (allowReinstall) {
@@ -2963,6 +2977,20 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         $.global.smartDistributorJobs.push(bridgeTalk);
         trimPendingJobs();
         bridgeTalk.send();
+    }
+
+    /**
+     * ワーカーの戻り値が失敗なら知らせる（"ok" と、横ボタンをディムしている "h disabled for text" は黙る）
+     * @param {string} workerResult - ワーカーの戻り値
+     * @returns {void}
+     */
+    function reportWorkerResult(workerResult) {
+        if (workerResult === "ok" || workerResult === "h disabled for text") return;
+        if (workerResult === "no selection" || workerResult === "need 2+" || workerResult === "no document") {
+            alert(getLabel("alert.selectObjects"));
+            return;
+        }
+        alert(getLabel("alert.failed"));
     }
 
     /**
@@ -3009,11 +3037,22 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     function adjustSelectionWorker(workerAction, dx, dy, step, anchor) {
         var selectedItems;
 
-        /* 配列へ写してから並べ替える / Copy into an array, then sort */
-        function sortItemsBy(targetItems, compareItems) {
+        /* 値の小さい順に並べる。比較関数つきの sort() は並びが狂うことがあるので、0詰めした文字列キー＋元の順番で並べる /
+           Sort by ascending value. A comparator sort() can misorder in ExtendScript, so sort zero-padded string keys
+           (value, then original index for ties) with a plain sort() */
+        function sortItemsBy(targetItems, readSortValue) {
+            var sortKeys = [];
+            for (var i = 0; i < targetItems.length; i++) {
+                /* Shift by 1e8 pt and keep 0.0001 pt so every key is a non-negative integer */
+                var scaledValue = Math.round((readSortValue(targetItems[i]) + 100000000) * 10000);
+                if (!(scaledValue > 0)) scaledValue = 0;
+                sortKeys.push(("0000000000000000" + scaledValue).slice(-16) + "|" + ("000000" + i).slice(-6));
+            }
+            sortKeys.sort();
             var sortedItems = [];
-            for (var i = 0; i < targetItems.length; i++) sortedItems.push(targetItems[i]);
-            sortedItems.sort(compareItems);
+            for (var j = 0; j < sortKeys.length; j++) {
+                sortedItems.push(targetItems[Number(sortKeys[j].split("|")[1])]);
+            }
             return sortedItems;
         }
 
@@ -3021,12 +3060,12 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
            指すため、position で並べると上端側の固定要素が見た目の最上段とずれる（top / left の分配が崩れる原因） */
         /* 上→下（geometricBounds[1] = 上端 y）/ top to bottom */
         function sortTopToBottom(targetItems) {
-            return sortItemsBy(targetItems, function (itemA, itemB) { return itemB.geometricBounds[1] - itemA.geometricBounds[1]; });
+            return sortItemsBy(targetItems, function (targetItem) { return -targetItem.geometricBounds[1]; });
         }
 
         /* 左→右（geometricBounds[0] = 左端 x）/ left to right */
         function sortLeftToRight(targetItems) {
-            return sortItemsBy(targetItems, function (itemA, itemB) { return itemA.geometricBounds[0] - itemB.geometricBounds[0]; });
+            return sortItemsBy(targetItems, function (targetItem) { return targetItem.geometricBounds[0]; });
         }
 
         /* 詰める向きを決める（中央は position の広がりが大きい軸）/ Pick the axis; center uses the wider spread */
@@ -3125,7 +3164,8 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         try {
             if (!app.documents || app.documents.length < 1) return "no document";
             selectedItems = app.activeDocument.selection;
-            if (!selectedItems || selectedItems.length < 1) return "no selection";
+            /* Text selected with the Type tool is a TextRange, not objects */
+            if (!selectedItems || selectedItems.typename === "TextRange" || selectedItems.length < 1) return "no selection";
 
             var workerResult;
             if (workerAction === "collapse") {

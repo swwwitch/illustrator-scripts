@@ -10,7 +10,7 @@ Name=メモ入力パレット
 Name[en]=A floating memo palette
 Author=Masahiro Takano (@swwwitch)
 Target-App=Illustrator
-Version=1.1.14
+Version=1.1.15
 Release-Date=2026-06-15
 Tags=text,テキスト
 X-com.swwwitch-Script-Name=AiMemoPalette
@@ -74,7 +74,7 @@ var SCRIPT_META = readScriptMeta();
 /* SCRIPTMETA の写し。helpers/sync-scriptmeta.py が SCRIPTMETA から書く（手で直さない）
    A copy of SCRIPTMETA written by helpers/sync-scriptmeta.py; do not edit by hand */
 var SCRIPT_META_COPY = {
-    "Version": "1.1.14",
+    "Version": "1.1.15",
     "Name": "メモ入力パレット",
     "X-com.swwwitch-Script-Name": "AiMemoPalette",
     "X-com.swwwitch-Updated": "2026-12-15",
@@ -1187,19 +1187,47 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         '        if (pageItem.typename === "SymbolItem") { if (readSymbolItem) readSymbolItem(pageItem); return; }' +
         '        if (pageItem.pageItems) { for (var i = 0; i < pageItem.pageItems.length; i++) collectFrom(pageItem.pageItems[i]); }' +
         '    }' +
-        // カンバス上の位置で上から順（同じ高さは左から右）に並べて連結する
+        // 座標を、文字列のまま大小を比べられるキーにする（0.01pt 単位・ゼロ埋め。比較関数つきの sort は使わない）
+        '    function coordinateKey(value, isDescending) {' +
+        '        var scaled = Math.round(value * 100);' +
+        '        var keyNumber = isDescending ? (1000000000 - scaled) : (1000000000 + scaled);' +
+        '        return ("00000000000" + keyNumber).slice(-11);' +
+        '    }' +
+        // キー＋タブ＋元の番号を並べ替え、元の番号を取り出す（同じ値は元の順）
+        '    function sortedIndexes(indexes, keyOf) {' +
+        '        var sortKeys = [];' +
+        '        for (var i = 0; i < indexes.length; i++) sortKeys.push(keyOf(collectedEntries[indexes[i]]) + "\t" + ("000000" + indexes[i]).slice(-6));' +
+        '        sortKeys.sort();' +
+        '        var result = [];' +
+        '        for (var j = 0; j < sortKeys.length; j++) result.push(Number(sortKeys[j].split("\t")[1]));' +
+        '        return result;' +
+        '    }' +
+        // カンバス上の位置で上から順に並べ、上端の差が許容値以内のものを1行として左から右に並べて連結する
         '    function joinCollected(dedupe) {' +
-        '        collectedEntries.sort(function (entryA, entryB) {' +
-        '            if (Math.abs(entryB.top - entryA.top) <= ' + SAME_ROW_TOLERANCE_PT + ') return entryA.left - entryB.left;' +
-        '            return entryB.top - entryA.top;' +
-        '        });' +
+        '        var allIndexes = [];' +
+        '        for (var a = 0; a < collectedEntries.length; a++) allIndexes.push(a);' +
+        '        var byTop = sortedIndexes(allIndexes, function (entry) { return coordinateKey(entry.top, true); });' +
+        '        var orderedIndexes = [];' +
+        '        var rowIndexes = [];' +
+        '        var rowTop = 0;' +
+        '        for (var t = 0; t <= byTop.length; t++) {' +
+        '            var isRowEnd = (t === byTop.length) || (rowIndexes.length > 0 && Math.abs(rowTop - collectedEntries[byTop[t]].top) > ' + SAME_ROW_TOLERANCE_PT + ');' +
+        '            if (isRowEnd) {' +
+        '                orderedIndexes = orderedIndexes.concat(sortedIndexes(rowIndexes, function (entry) { return coordinateKey(entry.left, false); }));' +
+        '                rowIndexes = [];' +
+        '            }' +
+        '            if (t === byTop.length) break;' +
+        '            if (rowIndexes.length === 0) rowTop = collectedEntries[byTop[t]].top;' +
+        '            rowIndexes.push(byTop[t]);' +
+        '        }' +
         '        var seenTexts = {};' +
         '        var orderedTexts = [];' +
-        '        for (var i = 0; i < collectedEntries.length; i++) {' +
-        '            var seenKey = "k_" + collectedEntries[i].text;' +
+        '        for (var i = 0; i < orderedIndexes.length; i++) {' +
+        '            var entryText = collectedEntries[orderedIndexes[i]].text;' +
+        '            var seenKey = "k_" + entryText;' +
         '            if (dedupe && seenTexts[seenKey]) continue;' +
         '            seenTexts[seenKey] = true;' +
-        '            orderedTexts.push(collectedEntries[i].text);' +
+        '            orderedTexts.push(entryText);' +
         '        }' +
         '        return orderedTexts.join(String.fromCharCode(10));' +
         '    }';
@@ -1208,11 +1236,24 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     var WORKER_READ_SELECTION =
         '(function () {' +
         WORKER_TARGET_DOC +
-        '    if (!targetDoc.selection || targetDoc.selection.length === 0) return "NOSEL:";' +
         WORKER_SELECTION +
         WORKER_COLLECTOR +
+        // 文字ツールで編集中は TextRange が返るため、そのテキストのフレームを読む（選択は変えない）
+        '    var sourceItems = [];' +
+        '    var isEditingText = false;' +
+        '    try { isEditingText = (targetDoc.selection.typename === "TextRange"); } catch (err) {}' +
+        '    if (isEditingText) {' +
+        '        try {' +
+        '            var editedFrames = targetDoc.selection.story.textFrames;' +
+        '            for (var f = 0; f < editedFrames.length; f++) sourceItems.push(editedFrames[f]);' +
+        '        } catch (err) {}' +
+        '        if (sourceItems.length === 0) return "NOSEL:";' +
+        '    } else if (!targetDoc.selection || targetDoc.selection.length === 0) return "NOSEL:";' +
         // シンボルは一時レイヤーへ複製してから展開する（元のシンボルには触れない）
         '    var symbolReadLayer = null;' +
+        // layers.add() で変わるアクティブレイヤーを、あとで戻す
+        '    var savedActiveLayer = null;' +
+        '    try { savedActiveLayer = targetDoc.activeLayer; } catch (err) {}' +
         '    function getSymbolReadLayer() {' +
         '        if (!symbolReadLayer) {' +
         '            symbolReadLayer = targetDoc.layers.add();' +
@@ -1240,11 +1281,15 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         '    readSymbolItem = function (symbolItem) {' +
         '        harvestDuplicate(symbolItem.duplicate(getSymbolReadLayer(), ElementPlacement.PLACEATBEGINNING));' +
         '    };' +
-        '    saveSelection();' +
-        '    for (var i = 0; i < savedSelection.length; i++) collectFrom(savedSelection[i]);' +
-        // 一時レイヤーは中身ごと削除する
-        '    if (symbolReadLayer) { try { symbolReadLayer.remove(); } catch (err) {} }' +
-        '    restoreSelection();' +
+        '    if (!isEditingText) { saveSelection(); sourceItems = savedSelection; }' +
+        // 途中で例外が出ても、一時レイヤー（中身ごと）を削除し、アクティブレイヤーと選択を戻す
+        '    try {' +
+        '        for (var i = 0; i < sourceItems.length; i++) collectFrom(sourceItems[i]);' +
+        '    } finally {' +
+        '        if (symbolReadLayer) { try { symbolReadLayer.remove(); } catch (err) {} }' +
+        '        if (savedActiveLayer) { try { targetDoc.activeLayer = savedActiveLayer; } catch (err) {} }' +
+        '        if (!isEditingText) restoreSelection();' +
+        '    }' +
         '    if (collectedEntries.length === 0) return "NOTF:";' +
         '    return "OK:" + encodeURIComponent(joinCollected(false));' +
         '})();';
@@ -1258,6 +1303,20 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         // 貼り付け前に必ず選択解除する（解除しないと、貼り付かなかったときに元の選択を削除してしまう）
         '    saveSelection();' +
         '    targetDoc.selection = null;' +
+        // 貼り付けで増えたレイヤー（「ペースト時にレイヤーを保持」がオンのとき）を見分けるため、今のレイヤーを控える
+        '    var layersBefore = [];' +
+        '    for (var b = 0; b < targetDoc.layers.length; b++) layersBefore.push(targetDoc.layers[b]);' +
+        // ロック／非表示のアクティブレイヤーには貼り付けられないため、一時的に解除する
+        '    var pasteLayer = null;' +
+        '    var pasteLayerWasLocked = false;' +
+        '    var pasteLayerWasHidden = false;' +
+        '    try {' +
+        '        pasteLayer = targetDoc.activeLayer;' +
+        '        pasteLayerWasLocked = pasteLayer.locked;' +
+        '        pasteLayerWasHidden = !pasteLayer.visible;' +
+        '        pasteLayer.locked = false;' +
+        '        pasteLayer.visible = true;' +
+        '    } catch (err) {}' +
         '    var pastedItems = [];' +
         '    try {' +
         '        app.executeMenuCommand("pasteInAllArtboard");' +
@@ -1266,9 +1325,22 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         '            if (targetDoc.selection[i].typename !== "TextRange") pastedItems.push(targetDoc.selection[i]);' +
         '        }' +
         '    } catch (err) {}' +
-        '    for (var j = 0; j < pastedItems.length; j++) collectFrom(pastedItems[j]);' +
-        '    for (var k = 0; k < pastedItems.length; k++) { try { pastedItems[k].remove(); } catch (err) {} }' +
-        '    restoreSelection();' +
+        '    try {' +
+        '        for (var j = 0; j < pastedItems.length; j++) collectFrom(pastedItems[j]);' +
+        '    } finally {' +
+        '        for (var k = 0; k < pastedItems.length; k++) { try { pastedItems[k].remove(); } catch (err) {} }' +
+        // 貼り付けで増えた空のレイヤーを消す（元からあったレイヤーには触れない）
+        '        for (var n = targetDoc.layers.length - 1; n >= 0; n--) {' +
+        '            try {' +
+        '                var layerNow = targetDoc.layers[n];' +
+        '                var existedBefore = false;' +
+        '                for (var m = 0; m < layersBefore.length; m++) { if (layersBefore[m] === layerNow) { existedBefore = true; break; } }' +
+        '                if (!existedBefore && layerNow.pageItems.length === 0 && layerNow.layers.length === 0) layerNow.remove();' +
+        '            } catch (err) {}' +
+        '        }' +
+        '        if (pasteLayer) { try { pasteLayer.visible = !pasteLayerWasHidden; pasteLayer.locked = pasteLayerWasLocked; } catch (err) {} }' +
+        '        restoreSelection();' +
+        '    }' +
         '    if (collectedEntries.length === 0) return "NOTX:";' +
         // pasteInAllArtboard はアートボードごとに複製を作るため重複を除く
         '    return "OK:" + encodeURIComponent(joinCollected(true));' +
@@ -1342,7 +1414,8 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         bridgeMessage.onError = function (response) {
             onComplete('error', response ? response.body : '');
         };
-        bridgeMessage.send();
+        /* 送れなければ結果は届かないので、その場で失敗として返す / If sending fails no result will come, so report the failure now */
+        if (!bridgeMessage.send()) onComplete('error', '');
     }
 
     /**
@@ -1527,11 +1600,24 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     // =========================================
     // ボタンアクション / Button actions
     // =========================================
-    /* 選択オブジェクト（無ければクリップボード）のテキストを読み込む / Load text from the selection, falling back to the clipboard */
+    /* 選択オブジェクト（無ければクリップボード）のテキストを読み込む。終わるまで［読み込む］を無効にする（二度押しで2回入らないように）
+       Load text from the selection, falling back to the clipboard. Load stays disabled until it finishes, so a double click does not add the text twice */
     btnLoad.onClick = function () {
+        if (!btnLoad.enabled) return;
+        btnLoad.enabled = false;
+        loadSelectedOrClipboardText(function () { btnLoad.enabled = true; });
+    };
+
+    /**
+     * 選択オブジェクト（無ければクリップボード）のテキストを読み込み、テキスト欄へ反映する
+     * @param {function} onFinished - 成否にかかわらず、終わったら呼ぶ
+     * @returns {void}
+     */
+    function loadSelectedOrClipboardText(onFinished) {
         fetchSelectedText(function (status, loadedText) {
             if (status === 'nosel' || status === 'nodoc') {
                 fetchClipboardText(function (clipboardStatus, clipboardText) {
+                    onFinished();
                     if (clipboardStatus === 'nodoc') {
                         alert(getLabel(LABELS.alert.noDocument));
                         return;
@@ -1544,6 +1630,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
                 });
                 return;
             }
+            onFinished();
             if (status === 'notextframe') {
                 alert(getLabel(LABELS.alert.noTextFrame));
                 return;
@@ -1554,7 +1641,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             }
             applyLoadedText(loadedText);
         });
-    };
+    }
 
     /* メモをテキストファイルへ保存（パレットは開いたまま）/ Save the memo to a text file (the palette stays open) */
     btnSave.onClick = function () {
@@ -1776,7 +1863,12 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         if (SAVE_LOCATION_MODE === 'desktop') {
             // B: 常にデスクトップへ memo-<ドキュメント名>-<yyyymmdd>.txt（日本語名対応で encodeURI）
             var fileName = 'memo-' + getDocumentBaseName() + '-' + getTimeStamp().substring(0, 8) + '.txt';
-            return new File(Folder.desktop + '/' + encodeURI(fileName));
+            var desktopFile = new File(Folder.desktop + '/' + encodeURI(fileName));
+            /* 同じ日に保存済みなら上書きせず、時刻まで付けた名前にする / If already saved today, do not overwrite: add the time to the name */
+            if (desktopFile.exists) {
+                desktopFile = new File(Folder.desktop + '/' + encodeURI('memo-' + getDocumentBaseName() + '-' + getTimeStamp() + '.txt'));
+            }
+            return desktopFile;
         }
         // A: 保存ダイアログで場所と名前を選ぶ
         var suggestedName = getDocumentBaseName() + '_' + getTimeStamp() + '.txt';

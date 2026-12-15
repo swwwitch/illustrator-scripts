@@ -28,6 +28,7 @@ The leading percentage is chosen in a dialog.
 
 ### Update History
 
+- v1.2.10 (2026-12-15) Failures to apply (no document, no selection, or an error partway) are now reported. Fixed rapid stepper clicks sometimes leaving the last value unapplied, and the amount field showing 175 while 110% was selected when opened with nothing selected
 - v1.2.9 (2026-12-15) Fixed changing one of leading, space before, space after or the leading type also overwriting the others with the palette values (only the changed item is applied)
 - v1.2.8 (2026-12-09) The stepper buttons are no longer redrawn before the dialog appears, which could slow down opening it (shared part updated)
 - v1.2.7 (2026-12-02) The version, the README and other links, and the name used for saved settings now keep working even when the SCRIPTMETA block at the top is removed for redistribution (shared part updated)

@@ -119,10 +119,11 @@ Arrow buttons:
 
 ### Script info
 
-- Version: v1.6.4
+- Version: v1.6.5
 
 ### Changelog
 
+- v1.6.5 (2026-12-15) When aligning per artboard fails partway, the original selection is now restored. Creating the guide layer now keeps the layer you were working on active
 - v1.6.4 (2026-12-15) A multiple selection is no longer grouped temporarily when aligning or moving it (that packed the stacking order together and could change the structure of clipping groups); a selection spanning layers can now be aligned as well. Fixed the duplicates made to measure glyphs sometimes being left behind when something failed. Fixed Optical Adjustment resetting kerning set by hand at the start of a line to 0 (it now takes back only what it added)
 - v1.6.3 (2026-12-12) With Align to Glyph Bounds on, type inside a group is now measured by its glyphs too. Aligning no longer measures the same symbol twice
 - v1.6.2 (2026-12-12) Symbols inside a group are now measured by their visible edges too (by the glyphs with Align to Glyph Bounds on), the same as a symbol on its own

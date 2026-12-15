@@ -9,7 +9,7 @@ Name=アートボードナビゲーター
 Name[en]=Move between artboards from a palette
 Author=Masahiro Takano (@swwwitch)
 Target-App=Illustrator
-Version=1.2.18
+Version=1.2.19
 Tags=artboard,アートボード
 X-com.swwwitch-Script-Name=ArtboardNavigatorPalette
 X-com.swwwitch-Updated=2026-12-15
@@ -72,7 +72,7 @@ var SCRIPT_META = readScriptMeta();
 /* SCRIPTMETA の写し。helpers/sync-scriptmeta.py が SCRIPTMETA から書く（手で直さない）
    A copy of SCRIPTMETA written by helpers/sync-scriptmeta.py; do not edit by hand */
 var SCRIPT_META_COPY = {
-    "Version": "1.2.18",
+    "Version": "1.2.19",
     "Name": "アートボードナビゲーター",
     "X-com.swwwitch-Script-Name": "ArtboardNavigatorPalette",
     "X-com.swwwitch-Updated": "2026-12-15",
@@ -1046,7 +1046,8 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             staleReloaded: {
                 ja: "ドキュメントかアートボードが変更されていたため、一覧を読み込み直しました。もう一度操作してください。",
                 en: "The document or its artboards had changed, so the list was reloaded. Please try again."
-            }
+            },
+            moveFailed: { ja: "アートボードへ移動できませんでした。", en: "Could not move to the artboard." }
         },
         tooltip: {
             first: { ja: "最初のアートボードへ", en: "First artboard" },
@@ -1664,8 +1665,13 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     // 画面いっぱいに対する余白率（92% に収める）/ Fit ratio against the full view (fit within 92%)
     var fitMarginRatio = 0.92;
 
-    // 保持する BridgeTalk ジョブの上限 / Max BridgeTalk jobs kept alive
-    var MAX_PENDING_JOBS = 12;
+    // ボタン・キーでの移動を、返事待ちのものが何件あるあいだ受け付けないか（押し続けてもアニメーションを溜めない）
+    // Ignore button/key moves while this many are awaiting a result (holding a key does not queue up animations)
+    var MAX_PENDING_NAVIGATIONS = 2;
+
+    // 返事がこの時間（ミリ秒）より長く来なければ、返事待ちの件数を数え直す（返事が届かずに止まったままにしない）
+    // When no result has come for this long (ms), reset the pending count so navigation never stays blocked
+    var NAVIGATION_STUCK_MS = 10000;
 
     // =========================================
     // パレットの状態 / Palette state
@@ -1689,6 +1695,10 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     // 一覧を作り直した回数。送信後に作り直していれば、その STALE は読み込み直し済みとして扱う
     // Times the list was rebuilt; a STALE result for an older list is already handled
     var listGeneration = 0;
+
+    // 返事待ちの移動の件数と、最後に送った時刻 / Moves awaiting a result, and when the last one was sent
+    var pendingNavigationCount = 0;
+    var lastNavigationSentAt = 0;
 
     // 一覧表示時のウィンドウ高さ（再表示でこの値へ正確に戻す）/ Palette height with the list shown (restored when it reappears)
     var shownWindowHeight = null;
@@ -2427,6 +2437,11 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         if (typeof BridgeTalk === "undefined") {
             return;
         }
+        // ボタン・キーの連打や押し続けでは、返事待ちが溜まっていれば受け付けない（一覧のクリックは常に送る）
+        // Drop button/key presses while moves are piling up; list clicks (explicit indices) are always sent
+        if (isNaN(parseInt(navCommand, 10)) && isNavigationBusy()) {
+            return;
+        }
         if (!workerInstalled) {
             installNavigationWorker();
         }
@@ -2444,6 +2459,22 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         var sentGeneration = listGeneration;
         selectArtboardInList(targetIndex);
         sendNavigation(String(targetIndex), true, guardExpr, sentGeneration);
+    }
+
+    /**
+     * 返事待ちの移動が上限に達しているかを返す（長く返事が来なければ数え直す）
+     * Whether pending moves have reached the limit (the count is reset when no result comes for a long time)
+     * @returns {boolean} 受け付けないなら true
+     */
+    function isNavigationBusy() {
+        if (pendingNavigationCount < MAX_PENDING_NAVIGATIONS) {
+            return false;
+        }
+        if (new Date().getTime() - lastNavigationSentAt > NAVIGATION_STUCK_MS) {
+            pendingNavigationCount = 0;
+            return false;
+        }
+        return true;
     }
 
     /**
@@ -2510,12 +2541,26 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     /**
      * ワーカーの結果を受ける。STALE なら、ワーカーが返した今のドキュメントの一覧で作り直して知らせる（移動はしていない）
      * Handle a worker result: on STALE, rebuild the list from the data the worker returned and tell the user (nothing moved)
-     * @param {string} resultText - ワーカーの戻り値（"STALE\n名前\n番号\n目印" / "ok" / メッセージ）
+     * 移動できなかったとき（ドキュメントがない・アートボードが足りない・範囲外・エラー）はアラートで知らせる
+     * Alert when the move failed (no document, too few artboards, out of range, error)
+     * @param {string} resultText - ワーカーの戻り値（"STALE\n名前\n番号\n目印" / "ok" / "NODOC" / "FEW" / "RANGE" / "ERROR\nメッセージ"）
      * @param {number} sentGeneration - 送ったときの listGeneration
      * @returns {void}
      */
     function handleNavigationResult(resultText, sentGeneration) {
         var resultLines = String(resultText).split("\n");
+        if (resultLines[0] === "NODOC" || resultLines[0] === "FEW") {
+            alert(getLabel("alert.needArtboards"));
+            return;
+        }
+        if (resultLines[0] === "RANGE" || resultLines[0] === "ERROR") {
+            var failureText = getLabel("alert.moveFailed");
+            if (resultLines.length > 1 && resultLines[1] !== "") {
+                failureText += "\n" + resultLines.slice(1).join("\n");
+            }
+            alert(failureText);
+            return;
+        }
         if (resultLines[0] !== "STALE" || resultLines.length < 4) {
             return;
         }
@@ -2651,16 +2696,16 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
      * @returns {void}
      */
     function refreshArtboardList() {
-        if (app.documents.length === 0) {
-            return;
-        }
-
         var activeIndex;
         var docKey;
         var artboardNames = [];
 
         // 常駐パレットからはドキュメントを一時的に参照できないことがある。そのときは現状維持
+        // Documents can be briefly unreachable from a palette; keep the list as it is then
         try {
+            if (app.documents.length === 0) {
+                return;
+            }
             var doc = app.activeDocument;
             docKey = encodeGuardText(doc.name);
             activeIndex = doc.artboards.getActiveArtboardIndex();
@@ -2749,7 +2794,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     // =========================================
 
     /**
-     * BridgeTalk ジョブを保持して送信する（完了・失敗で配列から外す。送信完了前に GC されないため）
+     * BridgeTalk ジョブを保持して送信する（完了・失敗で配列から外す。送信完了前に GC されないため。途中で外さない）
      * 送るだけで待たない（send() に秒数を渡さない）ので、onClose からも呼べる
      * Fire-and-forget: send() without a timeout, so it is safe to call from onClose
      * @param {BridgeTalk} bridgeTalk - 送るジョブ
@@ -2771,7 +2816,6 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             }
         };
         $.global.artboardNavigatorJobs.push(bridgeTalk);
-        trimNavigationJobs();
         bridgeTalk.send();
     }
 
@@ -2832,16 +2876,33 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     function sendNavigation(navCommand, allowReinstall, guardExpr, sentGeneration) {
         var bridgeTalk = newIllustratorBridgeTalk();
         bridgeTalk.body = buildNavigationCall(navCommand, guardExpr);
+        pendingNavigationCount++;
+        lastNavigationSentAt = new Date().getTime();
         sendTrackedJob(bridgeTalk, function () {
-            // ワーカー未登録などで失敗したら、登録し直して1回だけ再試行
+            finishPendingNavigation();
+            // ワーカー未登録などで失敗したら、登録し直して1回だけ再試行。再試行も失敗したら知らせる
+            // On failure (e.g. the worker is missing), reinstall and retry once; alert when the retry fails too
             if (allowReinstall) {
                 workerInstalled = false;
                 installNavigationWorker();
                 sendNavigation(navCommand, false, guardExpr, sentGeneration);
+            } else {
+                alert(getLabel("alert.moveFailed"));
             }
         }, function (resultText) {
+            finishPendingNavigation();
             handleNavigationResult(resultText, sentGeneration);
         });
+    }
+
+    /**
+     * 返事の来た移動を、返事待ちの件数から引く / Count down a move whose result has come back
+     * @returns {void}
+     */
+    function finishPendingNavigation() {
+        if (pendingNavigationCount > 0) {
+            pendingNavigationCount--;
+        }
     }
 
     /**
@@ -2909,17 +2970,6 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     }
 
     /**
-     * 保留中の BridgeTalk ジョブを一定数に保つ / Keep pending BridgeTalk jobs under a limit
-     * @returns {void}
-     */
-    function trimNavigationJobs() {
-        var pendingJobs = $.global.artboardNavigatorJobs;
-        while (pendingJobs.length > MAX_PENDING_JOBS) {
-            pendingJobs.shift();
-        }
-    }
-
-    /**
      * 完了したジョブを配列から取り除く / Remove a finished job from the array
      * @param {BridgeTalk} bridgeTalk - 取り除くジョブ
      * @returns {void}
@@ -2944,7 +2994,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     function navigationWorker(navCommand, stepCount, delayMs, marginRatio, useEasing, preziMode, animate, preziDipRatio, labelFontRatio, labelBackgroundOpacity, labelTextOpacity, showLabel, listGuard) {
         try {
             if (!app.documents || app.documents.length < 1) {
-                return "ドキュメントが開かれていません。";
+                return "NODOC";
             }
 
             var doc = app.activeDocument;
@@ -2961,7 +3011,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             }
 
             if (doc.artboards.length < 2) {
-                return "アートボードが2つ以上必要です。";
+                return "FEW";
             }
 
             var activeView = doc.views[0];
@@ -2982,7 +3032,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             } else {
                 var targetIndex = resolveWorkerTargetIndex(navCommand);
                 if (targetIndex < 0) {
-                    return "範囲外のアートボード: " + navCommand;
+                    return "RANGE\n" + navCommand;
                 }
                 targetView = measureArtboardView(targetIndex);
                 doc.artboards.setActiveArtboardIndex(targetIndex);
@@ -3369,7 +3419,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
                 return backgroundRect;
             }
         } catch (e) {
-            return "エラー: " + e.message;
+            return "ERROR\n" + e.message;
         }
         /* @@navigation-worker-end@@ */
     }

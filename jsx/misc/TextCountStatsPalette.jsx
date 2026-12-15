@@ -10,11 +10,11 @@ Name=テキストの文字情報を統計的に可視化
 Name[en]=Visualize statistics about the text in a document
 Author=Masahiro Takano (@swwwitch)
 Target-App=Illustrator
-Version=1.1.10
+Version=1.1.11
 Release-Date=2025-08-06
 Tags=misc,その他
 X-com.swwwitch-Script-Name=TextCountStatsPalette
-X-com.swwwitch-Updated=2026-12-02
+X-com.swwwitch-Updated=2026-12-15
 X-com.swwwitch-README-JA=https://github.com/swwwitch/illustrator-scripts/blob/master/readme-ja/TextCountStatsPalette.md
 X-com.swwwitch-README-EN=https://github.com/swwwitch/illustrator-scripts/blob/master/readme-en/TextCountStatsPalette.md
 X-com.swwwitch-Source-URL=https://github.com/swwwitch/illustrator-scripts/blob/master/jsx/misc/TextCountStatsPalette.jsx
@@ -71,10 +71,10 @@ var SCRIPT_META = readScriptMeta();
 /* SCRIPTMETA の写し。helpers/sync-scriptmeta.py が SCRIPTMETA から書く（手で直さない）
    A copy of SCRIPTMETA written by helpers/sync-scriptmeta.py; do not edit by hand */
 var SCRIPT_META_COPY = {
-    "Version": "1.1.10",
+    "Version": "1.1.11",
     "Name": "テキストの文字情報を統計的に可視化",
     "X-com.swwwitch-Script-Name": "TextCountStatsPalette",
-    "X-com.swwwitch-Updated": "2026-12-02",
+    "X-com.swwwitch-Updated": "2026-12-15",
     "X-com.swwwitch-README-JA": "https://github.com/swwwitch/illustrator-scripts/blob/master/readme-ja/TextCountStatsPalette.md",
     "X-com.swwwitch-README-EN": "https://github.com/swwwitch/illustrator-scripts/blob/master/readme-en/TextCountStatsPalette.md",
     "X-com.swwwitch-Source-URL": "https://github.com/swwwitch/illustrator-scripts/blob/master/jsx/misc/TextCountStatsPalette.jsx"
@@ -1297,10 +1297,29 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         var doc = app.activeDocument;
         var currentSelection = doc.selection;
         if (!currentSelection) { currentSelection = []; }
+        /* while editing text the selection is a TextRange: count the frames of its story */
+        if (currentSelection.typename === "TextRange") {
+            var storyFrames = [];
+            try {
+                var storyFrameList = currentSelection.story.textFrames;
+                for (var sf = 0; sf < storyFrameList.length; sf++) { storyFrames.push(storyFrameList[sf]); }
+            } catch (eStory) { storyFrames = []; }
+            currentSelection = storyFrames;
+        }
         var fontSet = {};
 
+        /* collect text frames, looking inside groups */
+        function collectTextFrames(items, frames) {
+            for (var i = 0; i < items.length; i++) {
+                var item = items[i];
+                if (item.typename === "TextFrame") { frames.push(item); }
+                else if (item.typename === "GroupItem") { collectTextFrames(item.pageItems, frames); }
+            }
+            return frames;
+        }
+
         /* テキストフレームを種別・文字数などで集計し、フォント名を fontSet に集める / Tally text frames and collect font names */
-        function tallyTextFrames(items) {
+        function tallyTextFrames(items, collectFonts) {
             var tally = { chars: 0, paras: 0, lines: 0, words: 0, fullwidth: 0, kana: 0, point: 0, area: 0, path: 0 };
             for (var i = 0; i < items.length; i++) {
                 var frame = items[i];
@@ -1308,10 +1327,17 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
                 if (frame.kind === TextType.POINTTEXT) { tally.point++; }
                 else if (frame.kind === TextType.AREATEXT) { tally.area++; }
                 else if (frame.kind === TextType.PATHTEXT) { tally.path++; }
-                try {
-                    var frameRange = frame.textRange || frame.textRanges[0];
-                    fontSet[frameRange.characterAttributes.textFont.name] = true;
-                } catch (e) {}
+                /* collect the font of every text run, not only the first one */
+                if (collectFonts) {
+                    try {
+                        var frameRuns = frame.textRanges;
+                        for (var r = 0; r < frameRuns.length; r++) {
+                            try { fontSet[frameRuns[r].characterAttributes.textFont.name] = true; } catch (eRun) {}
+                        }
+                    } catch (e) {
+                        try { fontSet[frame.textRange.characterAttributes.textFont.name] = true; } catch (eFirst) {}
+                    }
+                }
                 try { tally.chars += frame.characters.length; } catch (e2) {}
                 /* 末尾の空段落は読むと例外になることがある / Reading a trailing empty paragraph can throw */
                 try {
@@ -1335,8 +1361,8 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             return tally;
         }
 
-        var selectionTally = tallyTextFrames(currentSelection);
-        var allTally = tallyTextFrames(doc.pageItems);
+        var selectionTally = tallyTextFrames(collectTextFrames(currentSelection, []), false);
+        var allTally = tallyTextFrames(doc.pageItems, true);
 
         var fontCount = 0;
         for (var fontName in fontSet) { if (fontSet.hasOwnProperty(fontName)) { fontCount++; } }
@@ -1374,6 +1400,13 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     // =========================================
     var isBridgeBusy = false;
 
+    /* 応答を待つ秒数（大きな書類の全体の集計に時間がかかる）/ Seconds to wait for a reply; counting a large document takes a while */
+    var BRIDGE_TIMEOUT_SECONDS = 60;
+    /* タイムアウトのあと送り直さない時間（ミリ秒）。メインエンジンはまだ集計している / Milliseconds to hold off after a timeout; the main engine is still counting */
+    var BRIDGE_RETRY_WAIT_MS = 60000;
+    /* 最後にタイムアウトした時刻（0 = なし）/ Time of the last timeout (0 = none) */
+    var lastBridgeTimeoutTime = 0;
+
     /**
      * worker 関数を連結してメインエンジンで評価し、結果の文字列を返す
      * @param {string} callExpression - 評価させる呼び出し式（例: "wkCountTextStats()"）
@@ -1382,6 +1415,8 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     function callMainEngine(callExpression) {
         /* 再入防止 / Re-entrancy guard */
         if (isBridgeBusy) { return "ERR:BUSY"; }
+        /* タイムアウトの直後は送り直さない（同じ集計が積み重なる）/ Do not resend right after a timeout; the same count would pile up */
+        if (lastBridgeTimeoutTime && new Date().getTime() - lastBridgeTimeoutTime < BRIDGE_RETRY_WAIT_MS) { return "ERR:BUSY"; }
         isBridgeBusy = true;
 
         var resultHolder = { value: null };
@@ -1398,18 +1433,23 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             bridgeTalk.body = "eval(decodeURIComponent(\"" + encodeURIComponent(workerSource) + "\"));";
             bridgeTalk.onResult = function (response) {
                 resultHolder.value = (response && response.body != null) ? String(response.body) : "";
+                /* 遅れて応答が届いたら、メインエンジンは空いている / A late reply means the main engine is free again */
+                lastBridgeTimeoutTime = 0;
             };
             bridgeTalk.onError = function (errorResponse) {
                 resultHolder.value = "ERR:" + ((errorResponse && errorResponse.body) ? errorResponse.body : "bridge");
             };
-            bridgeTalk.send(10);
+            bridgeTalk.send(BRIDGE_TIMEOUT_SECONDS);
         } catch (e) {
             resultHolder.value = "ERR:" + e;
         } finally {
             isBridgeBusy = false;
         }
 
-        if (resultHolder.value === null) { return "ERR:TIMEOUT"; }
+        if (resultHolder.value === null) {
+            lastBridgeTimeoutTime = new Date().getTime();
+            return "ERR:TIMEOUT";
+        }
         return resultHolder.value;
     }
 

@@ -54,10 +54,11 @@ Flow:
 
 ### Script info
 
-- Version: v1.4.12
+- Version: v1.4.13
 
 ### Update History
 
+- v1.4.13 (2026-12-15) Failures in converting, applying, importing or deleting unused styles (missing style, still busy, late reply, some items not converted) are now reported. A failed conversion leaves no empty frame and keeps the original text. While editing text you are asked to select objects. The temporary action sets now have a script-specific prefix, so action sets with the same name are no longer unloaded
 - v1.4.12 (2026-12-15) While a reply is late (after a timeout) nothing more is sent; pressing again could run the operation twice
 - v1.4.11 (2026-12-15) Fixed an open document being closed without saving when it was chosen as the file to import (an alert now asks you to close it first). The source file is now closed and the original document reactivated even when importing fails
 - v1.4.10 (2026-12-09) The stepper buttons are no longer redrawn before the dialog appears, which could slow down opening it (shared part updated)

@@ -41,14 +41,15 @@ Every button carries a tooltip (`helpTip`), and buttons dim automatically when t
 
 - Text inside groups, clip groups and symbols is included, expanding nested levels.
 - Multiple texts are ordered by their position on the canvas, top to bottom (left to right at the same height).
+- While you are editing with the Type tool, the text of that text frame is loaded.
 - Effectively empty text frames are ignored.
 - Decomposed voiced / semi-voiced marks are normalized to their composed form on import.
-- With nothing selected, the clipboard is pasted into the document (`pasteInAllArtboard`), the text is read, and the pasted objects are removed. Per-artboard duplicates are dropped.
+- With nothing selected, the clipboard is pasted into the document (`pasteInAllArtboard`), the text is read, and the pasted objects are removed. Per-artboard duplicates are dropped. Layers created by pasting (when Paste Remembers Layers is on) are removed too.
 
 ### Saving
 
 - A footer with the source document name and the save timestamp is appended to the file.
-- By default the file goes to the Desktop as `memo-<document name>-<yyyymmdd>.txt` (`SAVE_LOCATION_MODE`).
+- By default the file goes to the Desktop as `memo-<document name>-<yyyymmdd>.txt` (`SAVE_LOCATION_MODE`). If that file already exists, it is not overwritten: the name becomes `memo-<document name>-<yyyymmdd_hhmmss>.txt`.
 - Saving does not close the palette: the content and window position are preserved.
 
 ### Settings (top of the script)
@@ -83,6 +84,7 @@ https://note.com/nice_lotus120/n/n6291a432b30d
 
 ### Change log
 
+- v1.1.15 (2026-12-15) Saving to the Desktop no longer overwrites a file saved the same day (the time is added to the name). Clicking Load while editing with the Type tool now reads that text frame. Reading the clipboard now works with a locked or hidden layer and leaves no layer created by pasting. Reading symbols no longer leaves the temporary layer behind on failure, and restores the active layer and the selection. Fixed a double click on Load adding the same text twice. Reworked how the texts are put in order
 - v1.1.14 (2026-12-15) Fixed decomposed "ベ", "ペ", "ボ" and "ポ" (with a separate voiced mark) turning into "undefined" when text is loaded
 - v1.1.13 (2026-12-02) The version, the README and other links, and the name used for saved settings now keep working even when the SCRIPTMETA block at the top is removed for redistribution (shared part updated)
 - v1.1.12 (2026-11-20) Clicking the script name and version at the bottom left opens About This Script (copy the script name, open the README and other links, show in Finder; shared part updated)
@@ -96,7 +98,7 @@ https://note.com/nice_lotus120/n/n6291a432b30d
 
 ### Script info
 
-- Version: v1.1.14
+- Version: v1.1.15
 - First release: 2026-06-15
 - Last updated: 2026-10-10
 - Article: https://note.com/dtp_tranist/n/n41e91e4b1a09

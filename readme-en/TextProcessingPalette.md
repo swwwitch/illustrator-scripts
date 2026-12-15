@@ -261,6 +261,7 @@ Split and merge results are left ungrouped (Option-click a split button to group
 
 ### Update History
 
+- v1.11.8 (2026-12-15) Closing with the close box now also turns hidden characters back off when this button turned them on. Fixed *Merge Horizontally (Merge Rows)* losing the original text when the output could not be made. Fixed the palette staying busy and not closing with Esc when a request could not be sent to the main engine. Reworked how items are sorted
 - v1.11.7 (2026-12-15) Fixed Line Edit replacing the contents of a different text frame with the listed lines when the selection or the text changed after the list was loaded (the list is now reloaded, with a notice). Fixed *Bullet List* and *Number List* resetting character and paragraph formatting along with the markers. Fixed closing the palette ungrouping groups you made yourself (only groups this palette created are ungrouped)
 - v1.11.6 (2026-12-15) Fixed a quick double click running an action twice, so that Reverse Order and the like were undone (nothing more is sent until the result arrives)
 - v1.11.5 (2026-12-09) The stepper buttons are no longer redrawn before the dialog appears, which could slow down opening it (shared part updated)

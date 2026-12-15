@@ -70,7 +70,7 @@ The palette stays open, so you can keep changing the selection and applying pres
 - The palette's position is saved to `FontPresetPicker_location.txt` each time it moves, and restored on the next launch.
 - Presets are stored in `FontPresetPicker_presets.json`, directly under `Folder.userData`. This is a separate file from UnifiedTypePalette.jsx's `UnifiedTypePanel_presets.json`.
 - A corrupt preset file is moved aside to `.bak` before the defaults are restored.
-- If a preset's font is not installed, the list shows its PostScript name and clicking it applies no font (the other settings still apply).
+- If a preset's font is not installed, the list shows its PostScript name and clicking it applies no font (the other settings still apply, and an alert tells you).
 - Justification, kinsoku, mojikumi and paragraph spacing are paragraph settings. Applying a preset to part of a line still changes the whole paragraph.
 - Presets saved with v1.0.0 hold no paragraph spacing, so applying them leaves the target's space before/after as it is (the detail rows stay blank). **Overwrite** them to store it.
 - Kinsoku "None" cannot be set from a script (an Illustrator limitation), so a preset set to None leaves the text's kinsoku untouched.
@@ -89,6 +89,7 @@ https://note.com/dtp_tranist/n/n3d7f8b58ef88
 
 ### Release Notes
 
+- v1.2.5 (2026-12-15) An alert now tells you when a preset's font is not installed. Fixed Overwrite possibly replacing another preset when Delete was pressed while it was waiting for the reply
 - v1.2.4 (2026-12-15) Fixed saved presets being lost when the preset file could not be read and was then overwritten (an unreadable file is now backed up and not overwritten). An alert now appears when presets cannot be saved
 - v1.2.3 (2026-12-02) The version, the README and other links, and the name used for saved settings now keep working even when the SCRIPTMETA block at the top is removed for redistribution (shared part updated)
 - v1.2.2 (2026-11-20) Clicking the script name and version at the bottom left opens About This Script (copy the script name, open the README and other links, show in Finder; shared part updated)
@@ -104,4 +105,4 @@ https://note.com/dtp_tranist/n/n3d7f8b58ef88
 
 ### Script Info
 
-- Version: v1.2.4
+- Version: v1.2.5

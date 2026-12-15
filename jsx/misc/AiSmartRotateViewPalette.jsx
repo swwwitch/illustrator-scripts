@@ -10,7 +10,7 @@ Name=表示の回転と角度の制限を切り替える
 Name[en]=Switch the view rotation and the constrain angle
 Author=Masahiro Takano (@swwwitch)
 Target-App=Illustrator
-Version=1.1.10
+Version=1.1.11
 Release-Date=2026-06-05
 Tags=misc,その他
 X-com.swwwitch-Script-Name=AiSmartRotateViewPalette
@@ -71,7 +71,7 @@ var SCRIPT_META = readScriptMeta();
 /* SCRIPTMETA の写し。helpers/sync-scriptmeta.py が SCRIPTMETA から書く（手で直さない）
    A copy of SCRIPTMETA written by helpers/sync-scriptmeta.py; do not edit by hand */
 var SCRIPT_META_COPY = {
-    "Version": "1.1.10",
+    "Version": "1.1.11",
     "Name": "表示の回転と角度の制限を切り替える",
     "X-com.swwwitch-Script-Name": "AiSmartRotateViewPalette",
     "X-com.swwwitch-Updated": "2026-12-15",
@@ -2537,7 +2537,8 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
      */
     function runScriptFile(scriptPath, onResult) {
         runInMainEngine(wrapWorkerBody(
-            "var scriptFile=new File('" + scriptPath + "');" +
+            /* パスに ' や \ があっても壊れないように、エンコードして渡す / Encode the path so a ' or \ in it cannot break the code */
+            "var scriptFile=new File(decodeURIComponent(\"" + encodeURIComponent(scriptPath) + "\"));" +
             "if(!scriptFile.exists){return 'ERR:NOFILE';}" +
             "$.evalFile(scriptFile);" +
             "return 'OK';"
@@ -2553,12 +2554,15 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         runInMainEngine(wrapWorkerBody(
             WORKER_REQUIRE_DOCUMENT + WORKER_REQUIRE_SELECTION +
             "var targetItem=selectedItems[0];" +
-            "if(targetItem.tags.length>0&&targetItem.tags[0].name==='BBAccumRotation'){" +
-            "var accumDegrees=180*parseFloat(targetItem.tags[0].value)/Math.PI;" +
+            /* タグは先頭とは限らないので名前で探す / The tag is not always the first one, so look it up by name */
+            "var accumTag=null;" +
+            "try{for(var i=0;i<targetItem.tags.length;i++){if(targetItem.tags[i].name==='BBAccumRotation'){accumTag=targetItem.tags[i];break;}}}catch(e){}" +
+            "if(!accumTag){return 'ERR:NOTAG';}" +
+            "var accumDegrees=180*parseFloat(accumTag.value)/Math.PI;" +
             "targetItem.rotate(accumDegrees);" +
-            "return 'OK';" +
-            "}" +
-            "return 'ERR:NOTAG';"
+            /* 戻したあとはタグを消し、2回押しても2回戻らないようにする / Remove the tag afterwards so a second click does not rotate back again */
+            "try{accumTag.remove();}catch(e){}" +
+            "return 'OK';"
         ), onResult, true);
     }
 
@@ -2932,6 +2936,9 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         /* 現在の状態（各リセットボタンのディム判定に使用）/ Current state (used to dim each Reset button) */
         var currentRotation = 0;
         var currentConstrain = 0;
+        /* パレットから回転・制限角度を変えるたびに増やす番号（先に送った状態の取得の結果を捨てる判定に使う）
+           / Serial number bumped whenever the palette changes the rotation or constrain angle (used to drop an older state fetch) */
+        var localChangeSerial = 0;
 
         /**
          * 押しても値が変わらないボタンをディムする。ビューの回転が0°ならリセットと「ビューの回転に合わせて回転」、
@@ -3011,6 +3018,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
          * @returns {void}
          */
         function commitConstrain(angle) {
+            localChangeSerial++;
             applyConstrainAngle(angle, handleWorkerResult(function () {
                 setConstrain(angle);
                 showConstrain(angle);
@@ -3034,7 +3042,11 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
          * @returns {void}
          */
         function refreshState() {
+            var requestSerial = localChangeSerial;
             fetchState(function (result) {
+                /* 取得を送ったあとにパレットで値を変えていたら、古い値で表示を戻さないように捨てる
+                   / If a value was changed in the palette after this request, drop the result so the display does not go back to the old value */
+                if (requestSerial !== localChangeSerial) { return; }
                 if (result.indexOf("OK:") === 0) {
                     var stateValues = result.substring(3).split(",");
                     setRotation(parseFloat(stateValues[0]));
@@ -3085,6 +3097,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         /* スライダー確定：ビューの回転を適用 / On release: apply the view rotation */
         paletteUI.rotationSlider.onChange = function () {
             var angle = readSnappedSliderAngle(paletteUI.rotationSlider);
+            localChangeSerial++;
             setRotation(angle);
             applyViewRotation(angle, handleWorkerResult(function () {
                 paletteUI.statusText.text = "";
@@ -3114,6 +3127,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
 
         /* 選択に合わせてビューを回転：選択パスの角度を取得し、表示とビュー回転へ反映 / Rotate view to match selection: measure the path angle and reflect it in the display and view */
         paletteUI.rotateViewButton.onClick = function () {
+            localChangeSerial++;
             rotateViewToSelection(handleWorkerResult(function (result) {
                 var angle = parseFloat(result.substring(3));
                 paletteUI.selectionAngleValue.text = formatAngle(normalizeAngle(angle));
@@ -3149,6 +3163,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
 
         /* リセット（ビューの回転だけ）：0°に戻して表示を更新 / Reset (view rotation only): set it to 0° and refresh the display */
         paletteUI.resetRotationButton.onClick = function () {
+            localChangeSerial++;
             resetViewRotation(handleWorkerResult(function () {
                 setRotation(0);
                 paletteUI.statusText.text = getLabel("status.resetRotation");

@@ -81,6 +81,7 @@ Illustrator application preferences, plus the active document's artboard (pixel-
 
 ### Update History
 
+- v1.3.11 (2026-12-15) Fixed the unchanged side shrinking by the display rounding when only the width (or height) was changed. When the artboard cannot be changed, the alert now gives the actual error instead of "No document is open."
 - v1.3.10 (2026-12-15) Fixed Optimize to Pixel Grid and resizing applying to another artboard after you switched documents or the active artboard (now nothing is changed; the values are reloaded and an alert tells you)
 - v1.3.9 (2026-12-09) The stepper buttons are no longer redrawn before the dialog appears, which could slow down opening it (shared part updated)
 - v1.3.8 (2026-12-02) The version, the README and other links, and the name used for saved settings now keep working even when the SCRIPTMETA block at the top is removed for redistribution (shared part updated)

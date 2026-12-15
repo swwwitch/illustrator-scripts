@@ -10,11 +10,11 @@ Name=ビデオ定規・境界線などの表示を常駐パレットで切り替
 Name[en]=Toggle the video ruler, edges and other view items from a persistent palette
 Author=Masahiro Takano (@swwwitch)
 Target-App=Illustrator
-Version=1.0.5
+Version=1.0.6
 Release-Date=2026-10-03
 Tags=preferences,環境設定
 X-com.swwwitch-Script-Name=ViewTogglePalette
-X-com.swwwitch-Updated=2026-12-02
+X-com.swwwitch-Updated=2026-12-15
 X-com.swwwitch-README-JA=https://github.com/swwwitch/illustrator-scripts/blob/master/readme-ja/ViewTogglePalette.md
 X-com.swwwitch-README-EN=https://github.com/swwwitch/illustrator-scripts/blob/master/readme-en/ViewTogglePalette.md
 X-com.swwwitch-Source-URL=https://github.com/swwwitch/illustrator-scripts/blob/master/jsx/preference/ViewTogglePalette.jsx
@@ -71,10 +71,10 @@ var SCRIPT_META = readScriptMeta();
 /* SCRIPTMETA の写し。helpers/sync-scriptmeta.py が SCRIPTMETA から書く（手で直さない）
    A copy of SCRIPTMETA written by helpers/sync-scriptmeta.py; do not edit by hand */
 var SCRIPT_META_COPY = {
-    "Version": "1.0.5",
+    "Version": "1.0.6",
     "Name": "ビデオ定規・境界線などの表示を常駐パレットで切り替える",
     "X-com.swwwitch-Script-Name": "ViewTogglePalette",
-    "X-com.swwwitch-Updated": "2026-12-02",
+    "X-com.swwwitch-Updated": "2026-12-15",
     "X-com.swwwitch-README-JA": "https://github.com/swwwitch/illustrator-scripts/blob/master/readme-ja/ViewTogglePalette.md",
     "X-com.swwwitch-README-EN": "https://github.com/swwwitch/illustrator-scripts/blob/master/readme-en/ViewTogglePalette.md",
     "X-com.swwwitch-Source-URL": "https://github.com/swwwitch/illustrator-scripts/blob/master/jsx/preference/ViewTogglePalette.jsx"
@@ -1157,12 +1157,20 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
            反映には画面の強制再描画が必要。redraw() だけでは足りないため、ズーム操作で描き直す（PresetManager と同じ手当て）
            Canvas Color: flip uiCanvasIsWhite between 0 (Match Brightness) and 1 (White).
            Read, flip, save, and repaint all in the main engine so the two engines can't disagree on the value.
-           Applying it needs a forced repaint; redraw() alone is not enough, so toggle the zoom (same workaround as PresetManager) */
+           Applying it needs a forced repaint; redraw() alone is not enough, so toggle the zoom (same workaround as PresetManager)
+           ズーム操作の前の倍率と表示位置を控えて戻す（137% などの倍率や最小倍率では、ズーム操作だけでは元に戻らない）
+           / Save the zoom and center before the zoom toggle and restore them (an odd zoom such as 137%, or the minimum zoom, does not come back by itself) */
         var canvasColorCode =
             'var isWhite = 0; ' +
             'try { isWhite = app.preferences.getIntegerPreference("uiCanvasIsWhite"); } catch (e) {} ' +
             'app.preferences.setIntegerPreference("uiCanvasIsWhite", (isWhite === 1) ? 0 : 1); ' +
-            'try { app.redraw(); app.executeMenuCommand("zoomout"); app.executeMenuCommand("zoomin"); } catch (e) {}';
+            'try { app.redraw(); ' +
+            'var canvasView = (app.documents.length > 0) ? app.activeDocument.activeView : null; ' +
+            'var canvasZoom = canvasView ? canvasView.zoom : 0; ' +
+            'var canvasCenter = canvasView ? canvasView.centerPoint : null; ' +
+            'app.executeMenuCommand("zoomout"); app.executeMenuCommand("zoomin"); ' +
+            'if (canvasView) { canvasView.zoom = canvasZoom; canvasView.centerPoint = canvasCenter; } ' +
+            '} catch (e) {}';
 
         /* すべてのドキュメントで定規を表示：useGlobalRulers を反転。読み出しから保存までメインエンジン側で完結
            Show Rulers in All Documents: flip useGlobalRulers, read and saved in the main engine */

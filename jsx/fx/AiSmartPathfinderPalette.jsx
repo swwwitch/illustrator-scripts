@@ -10,7 +10,7 @@ Name=パスファインダー
 Name[en]=Pathfinder operations from a palette
 Author=Masahiro Takano (@swwwitch)
 Target-App=Illustrator
-Version=1.1.12
+Version=1.1.13
 Release-Date=2026-07-10
 Tags=effect,効果
 X-com.swwwitch-Script-Name=AiSmartPathfinderPalette
@@ -74,7 +74,7 @@ var SCRIPT_META = readScriptMeta();
 /* SCRIPTMETA の写し。helpers/sync-scriptmeta.py が SCRIPTMETA から書く（手で直さない）
    A copy of SCRIPTMETA written by helpers/sync-scriptmeta.py; do not edit by hand */
 var SCRIPT_META_COPY = {
-    "Version": "1.1.12",
+    "Version": "1.1.13",
     "Name": "パスファインダー",
     "X-com.swwwitch-Script-Name": "AiSmartPathfinderPalette",
     "X-com.swwwitch-Updated": "2026-12-15",
@@ -471,7 +471,9 @@ var LABELS = {
         noCompound: { ja: "複合シェイプを選択してください", en: "Select a compound shape." },
         timeout: { ja: "タイムアウトしました",            en: "Timed out." },
         timeoutPending: { ja: "前回の処理がまだ続いている可能性があります。完了していれば［OK］で続行します。", en: "The previous operation may still be running. Click OK to continue once it has finished." },
-        error:   { ja: "エラー: ",                        en: "Error: " }
+        error:   { ja: "エラー: ",                        en: "Error: " },
+        partial: { ja: "{count}個のオブジェクトは変更できませんでした", en: "{count} object(s) could not be changed." },
+        undoHint: { ja: "グループが解除されたままです。［取り消し］で戻してください。", en: "Groups were left ungrouped. Use Undo to restore them." }
     },
     tip: {
         esc:             { ja: "Esc: パレットを閉じる",     en: "Esc: close the palette" },
@@ -692,18 +694,24 @@ function ungroupSelectedGroups(currentDocument) {
  * 選択オブジェクトを複合シェイプ化する（メインエンジン用エントリ）。
  * 複合シェイプのまま残す（拡張は［複合シェイプを拡張］ボタンの担当）。
  * 選択にグループが含まれる場合は先に解除し、その中身を対象にする。
+ * グループを解除したあとで失敗したときは、解除は戻せないので "ERRUNDO:..." を返し、取り消しを促す。
  * @param {number} shapeModeValue enumerated 値 / enumerated value
  * @param {string} shapeModeName parameter-1 の /name / recorded parameter name
- * @returns {string} マーカー "OK" / "NODOC" / "NOSEL"（1つも未選択）/ "NEEDTWO"（2つ未満）/ "ERR:..."
+ * @returns {string} マーカー "OK" / "NODOC" / "NOSEL"（1つも未選択）/ "NEEDTWO"（2つ未満）/ "ERR:..." / "ERRUNDO:..."
  */
 function workerApplyCompoundShape(shapeModeValue, shapeModeName) {
     if (app.documents.length === 0) { return "NODOC"; }
     var currentDocument = app.activeDocument;
     var currentSelection = currentDocument.selection;
     if (!currentSelection || currentSelection.length < 1) { return "NOSEL"; }
-    if (ungroupSelectedGroups(currentDocument)) { currentSelection = currentDocument.selection; }
+    var ungroupedUserGroups = false;
+    if (ungroupSelectedGroups(currentDocument)) {
+        ungroupedUserGroups = true;
+        currentSelection = currentDocument.selection;
+    }
     if (!currentSelection || currentSelection.length < 1) { return "NOSEL"; }
     if (currentSelection.length < 2) { return "NEEDTWO"; }
+    var errorPrefix = ungroupedUserGroups ? "ERRUNDO:" : "ERR:";
     var uniqueToken = "AiSmartPathfinder_"
         + (new Date()).getTime()
         + "_"
@@ -720,11 +728,11 @@ function workerApplyCompoundShape(shapeModeValue, shapeModeName) {
     };
     try {
         var actionSource = buildActionSource(actionConfig);
-        if (!workerRunTemporaryAction(actionSource, actionConfig.setName, actionConfig.actionName)) { return "ERR:Temporary action failed."; }
+        if (!workerRunTemporaryAction(actionSource, actionConfig.setName, actionConfig.actionName)) { return errorPrefix + "Temporary action failed."; }
         app.redraw();
         return "OK";
     } catch (applyError) {
-        return "ERR:" + applyError;
+        return errorPrefix + applyError;
     }
 }
 
@@ -736,19 +744,23 @@ function workerApplyCompoundShape(shapeModeValue, shapeModeName) {
  * expandStyle は拡張結果を一時グループの中でさらにグループへ包むため、解除は ungroupAll で行う
  * （destructive のときは冒頭の ungroupSelectedGroups で利用者のグループは既に無い）。
  * エラー時は作成した一時グループだけを選択し直して解除する（他の階層・選択には触れない）。
+ * 利用者のグループを解除したあとで失敗したときは、解除は戻せないので "ERRUNDO:..." を返し、取り消しを促す。
+ * 効果のまま（destructive=false）一時グループに掛けたときは、［効果のみを消去］で外せるようにグループに印を付ける。
  * ※ この関数は BridgeTalk 委譲で toString 送信されるため、本体にコメントを書かず説明はこの JSDoc に集約する。
  * @param {number} command ライブ効果の Command 番号 / live effect Command index
  * @param {boolean} removeUnpainted 塗りのないアートワークを削除（分割・アウトラインのみ有効）/ remove unpainted (Divide/Outline only)
  * @param {boolean} removePoints 余分なポイントを削除 / remove redundant points
  * @param {boolean} destructive 実際にパスへ変換するか（true: 拡張＋グループ解除 / false: ライブ効果のまま）/ bake to paths
- * @returns {string} マーカー "OK" / "NODOC" / "NOSEL"（1つも未選択）/ "NEEDTWO"（実行モードで2つ未満）/ "ERR:..."
+ * @returns {string} マーカー "OK" / "NODOC" / "NOSEL"（1つも未選択）/ "NEEDTWO"（実行モードで2つ未満）/ "ERR:..." / "ERRUNDO:..."
  */
 function workerApplyPathfinder(command, removeUnpainted, removePoints, destructive) {
     if (app.documents.length === 0) { return "NODOC"; }
     var currentDocument = app.activeDocument;
     var currentSelection = currentDocument.selection;
     if (!currentSelection || currentSelection.length < 1) { return "NOSEL"; }
+    var ungroupedUserGroups = false;
     if (destructive && ungroupSelectedGroups(currentDocument)) {
+        ungroupedUserGroups = true;
         currentSelection = currentDocument.selection;
     }
     if (!currentSelection || currentSelection.length < 1) { return "NOSEL"; }
@@ -768,6 +780,7 @@ function workerApplyPathfinder(command, removeUnpainted, removePoints, destructi
         }
 
         targetItem.applyEffect(buildPathfinderXML(command, removeUnpainted, removePoints));
+        if (!destructive && temporaryGroup) { markEffectGroupForClear(temporaryGroup); }
         app.redraw();
 
         if (destructive) {
@@ -790,7 +803,7 @@ function workerApplyPathfinder(command, removeUnpainted, removePoints, destructi
                 }
             } catch (rollbackError) { }
         }
-        return "ERR:" + pathfinderError;
+        return (ungroupedUserGroups ? "ERRUNDO:" : "ERR:") + pathfinderError;
     }
 }
 
@@ -979,6 +992,7 @@ function workerShowAppearancePanel() {
  * expandStyle は拡張結果を一時グループの中でさらにグループへ包むため、解除は ungroupAll で行う
  * （合体済みなので利用者のグループは残っていない）。
  * expand が false のときはライブ効果（アピアランス）のまま残す（グループのまま）。単一で解除が失敗しても握りつぶす。
+ * そのグループには、［効果のみを消去］で外せるように印を付ける。
  * 途中で失敗したときは、作成した一時グループだけを選択し直して解除する。
  * なお noCompoundPath による複合パスの解除は元に戻せないため、失敗時は取り消しが必要になる。
  * @param {boolean} expand 拡張して実パスにするか（false ならライブ効果のまま）
@@ -1001,6 +1015,8 @@ function workerFillHoles(expand) {
                 app.executeMenuCommand("ungroupAll");
             } catch (ungroupError) { }
             temporaryGroup = null;
+        } else if (temporaryGroup) {
+            markEffectGroupForClear(temporaryGroup);
         }
         app.redraw();
         return "OK";
@@ -1181,9 +1197,12 @@ function isCleanupPointOnLine(lineStart, lineEnd, testPoint, tolerance) {
  * @param {number[]} pointB 中間点 [x,y]
  * @param {number[]} pointC 端点2 [x,y]
  * @param {number} tolerance 許容誤差（pt）
- * @returns {boolean} 一直線上なら true
+ * B が A と C の間にあること（(B-A)・(C-B) が0以上）も条件にする。折り返し（C が A と B の間に戻る）の B を消すと形が変わるため。
+ * @returns {boolean} 一直線上で、B が A と C の間にあれば true
  */
 function isCleanupCollinear(pointA, pointB, pointC, tolerance) {
+    var dotProduct = (pointB[0] - pointA[0]) * (pointC[0] - pointB[0]) + (pointB[1] - pointA[1]) * (pointC[1] - pointB[1]);
+    if (dotProduct < 0) { return false; }
     return isCleanupPointOnLine(pointA, pointC, pointB, tolerance);
 }
 
@@ -1375,7 +1394,8 @@ function playClearAppearanceAction() {
  * 選択オブジェクトのアピアランスを消去したうえで、元の塗り・線（テキストは文字塗り）だけを再適用する。
  * 結果として見た目上はライブ効果だけが消える（ClearAppearance.jsx の「復元する」既定と同等の固定オプション）。
  * 消去はオブジェクト単位で行うため、いったん個別選択→消去→復元を繰り返し、最後に元の選択へ戻す。
- * @returns {string} マーカー "OK" / "NODOC" / "NOSEL" / "ERR:..."
+ * 一部のオブジェクトで失敗したときは、その数を "PARTIAL:件数" で返す。
+ * @returns {string} マーカー "OK" / "PARTIAL:n" / "NODOC" / "NOSEL" / "ERR:..."
  */
 function workerClearEffectsOnly() {
     if (app.documents.length === 0) { return "NODOC"; }
@@ -1393,13 +1413,15 @@ function workerClearEffectsOnly() {
     };
     try {
         var originalSelection = snapshotItemsForClear(currentSelection);
-        processClearEffectsItems(originalSelection, restoreOptions);
+        var releasedChildren = [];
+        var failedCount = processClearEffectsItems(originalSelection, restoreOptions, releasedChildren);
+        var reselectItems = originalSelection.concat(releasedChildren);
         currentDocument.selection = null;
-        for (var r = 0; r < originalSelection.length; r++) {
-            try { if (originalSelection[r]) { originalSelection[r].selected = true; } } catch (reselectError) { }
+        for (var r = 0; r < reselectItems.length; r++) {
+            try { if (reselectItems[r]) { reselectItems[r].selected = true; } } catch (reselectError) { }
         }
         app.redraw();
-        return "OK";
+        return (failedCount > 0) ? ("PARTIAL:" + failedCount) : "OK";
     } catch (clearEffectsError) {
         return "ERR:" + clearEffectsError;
     }
@@ -1421,37 +1443,92 @@ function snapshotItemsForClear(items) {
 /**
  * 選択項目を再帰的にたどり、種類ごとに効果のみ消去を適用する。
  * グループ（クリップ以外）は展開して再帰、クリップグループ・複合パスは消去のみ、パスは塗り・線を復元、テキストは文字塗りを復元。
+ * このパレットが「効果として適用」で作った一時グループ（印付き）は、グループ自体に効果が付いているので解除して外す
+ * （グループ自体にアピアランスの消去を掛けると中身の塗り・線まで消える恐れがあるため、印のないグループには掛けない）。
  * 上記以外（配置画像・ラスター・シンボル・メッシュ・プラグインアイテムなど）も、
  * 素通りさせると効果が残ったまま "OK" になるため、不透明度・描画モードだけ残して消去する。
  * @param {object[]} items 対象項目配列 / target items
  * @param {object} restoreOptions 復元オプション / restore options
- * @returns {void}
+ * @param {object[]|null} releasedChildren 最上位で解除したグループの中身を足す配列（選択し直す用。再帰では null）/ collects children of released top-level groups
+ * @returns {number} 失敗したオブジェクトの数 / number of items that could not be changed
  */
-function processClearEffectsItems(items, restoreOptions) {
+function processClearEffectsItems(items, restoreOptions, releasedChildren) {
+    var failedCount = 0;
     for (var i = 0; i < items.length; i++) {
         var item = items[i];
         if (!item) { continue; }
         switch (item.typename) {
             case "GroupItem":
                 if (item.clipped) {
-                    clearEffectsAppearanceOnly(item, restoreOptions);
+                    if (!clearEffectsAppearanceOnly(item, restoreOptions)) { failedCount++; }
                 } else {
-                    processClearEffectsItems(snapshotItemsForClear(item.pageItems), restoreOptions);
+                    var childItems = snapshotItemsForClear(item.pageItems);
+                    if (isEffectGroupForClear(item)) {
+                        if (releaseEffectGroupForClear(item)) {
+                            if (releasedChildren) { for (var c = 0; c < childItems.length; c++) { releasedChildren.push(childItems[c]); } }
+                        } else {
+                            failedCount++;
+                        }
+                    }
+                    failedCount += processClearEffectsItems(childItems, restoreOptions, null);
                 }
                 break;
             case "PathItem":
-                clearEffectsPreserveFillStroke(item, restoreOptions);
+                if (!clearEffectsPreserveFillStroke(item, restoreOptions)) { failedCount++; }
                 break;
             case "CompoundPathItem":
-                clearEffectsAppearanceOnly(item, restoreOptions);
+                if (!clearEffectsAppearanceOnly(item, restoreOptions)) { failedCount++; }
                 break;
             case "TextFrame":
-                clearEffectsTextPreserveFill(item, restoreOptions);
+                if (!clearEffectsTextPreserveFill(item, restoreOptions)) { failedCount++; }
                 break;
             default:
-                clearEffectsAppearanceOnly(item, restoreOptions);
+                if (!clearEffectsAppearanceOnly(item, restoreOptions)) { failedCount++; }
                 break;
         }
+    }
+    return failedCount;
+}
+
+/**
+ * 「効果として適用」で作った一時グループに印（タグ）を付ける。［効果のみを消去］はこの印でグループごと外せると判断する。
+ * @param {object} groupItem 一時グループ / temporary group
+ * @returns {void}
+ */
+function markEffectGroupForClear(groupItem) {
+    try {
+        var effectTag = groupItem.tags.add();
+        effectTag.name = "AiSmartPathfinderEffectGroup";
+        effectTag.value = "1";
+    } catch (tagError) { }
+}
+
+/**
+ * 「効果として適用」で作った一時グループ（印付き）かを返す。
+ * @param {object} groupItem グループ / group
+ * @returns {boolean} 印があれば true
+ */
+function isEffectGroupForClear(groupItem) {
+    try {
+        for (var i = 0; i < groupItem.tags.length; i++) {
+            if (groupItem.tags[i].name === "AiSmartPathfinderEffectGroup") { return true; }
+        }
+    } catch (tagReadError) { }
+    return false;
+}
+
+/**
+ * 印付きの一時グループを解除して、グループ自体に付いた効果を外す（中身はそのまま残る）。
+ * @param {object} groupItem 印付きの一時グループ / marked temporary group
+ * @returns {boolean} 解除できたら true
+ */
+function releaseEffectGroupForClear(groupItem) {
+    try {
+        selectOnlyForClear(groupItem);
+        app.executeMenuCommand("ungroup");
+        try { return !groupItem.typename; } catch (deadGroupError) { return true; }
+    } catch (releaseError) {
+        return false;
     }
 }
 
@@ -1470,7 +1547,7 @@ function selectOnlyForClear(targetItem) {
  * クリップグループ・複合パス向け：アピアランスを消去し、不透明度・描画モードだけ戻す（塗り・線は戻さない）。
  * @param {object} item 対象項目 / target item
  * @param {object} restoreOptions 復元オプション / restore options
- * @returns {void}
+ * @returns {boolean} 消去できたら true（例外で失敗したら false）
  */
 function clearEffectsAppearanceOnly(item, restoreOptions) {
     try {
@@ -1486,7 +1563,10 @@ function clearEffectsAppearanceOnly(item, restoreOptions) {
         playClearAppearanceAction();
         try { if (savedOpacity !== null) { item.opacity = savedOpacity; } } catch (opacityWriteError) { }
         try { if (savedBlendingMode !== null) { item.blendingMode = savedBlendingMode; } } catch (blendWriteError) { }
-    } catch (clearOnlyError) { }
+        return true;
+    } catch (clearOnlyError) {
+        return false;
+    }
 }
 
 /**
@@ -1495,7 +1575,7 @@ function clearEffectsAppearanceOnly(item, restoreOptions) {
  * NoColor で潰すと元の色を失うため何も書き戻さず、アクション直後の状態をそのまま残す。
  * @param {object} item PathItem
  * @param {object} restoreOptions 復元オプション / restore options
- * @returns {void}
+ * @returns {boolean} 消去できたら true（例外で失敗したら false）
  */
 function clearEffectsPreserveFillStroke(item, restoreOptions) {
     try {
@@ -1571,14 +1651,17 @@ function clearEffectsPreserveFillStroke(item, restoreOptions) {
 
         try { if (savedOpacity !== null) { item.opacity = savedOpacity; } } catch (opacityWriteError) { }
         try { if (savedBlendingMode !== null) { item.blendingMode = savedBlendingMode; } } catch (blendWriteError) { }
-    } catch (preserveError) { }
+        return true;
+    } catch (preserveError) {
+        return false;
+    }
 }
 
 /**
  * テキスト向け：アピアランスを消去し、文字単位の塗りと線（textFillPerChar）を復元する。
  * @param {object} textFrame TextFrame
  * @param {object} restoreOptions 復元オプション / restore options
- * @returns {void}
+ * @returns {boolean} 消去できたら true（例外で失敗したら false）
  */
 function clearEffectsTextPreserveFill(textFrame, restoreOptions) {
     try {
@@ -1634,7 +1717,10 @@ function clearEffectsTextPreserveFill(textFrame, restoreOptions) {
 
         try { if (savedOpacity !== null) { textFrame.opacity = savedOpacity; } } catch (opacityWriteError) { }
         try { if (savedBlendingMode !== null) { textFrame.blendingMode = savedBlendingMode; } } catch (blendWriteError) { }
-    } catch (textPreserveError) { }
+        return true;
+    } catch (textPreserveError) {
+        return false;
+    }
 }
 
 /**
@@ -1768,6 +1854,9 @@ var WORKER_FUNCS = [
     workerClearEffectsOnly,
     playClearAppearanceAction,
     processClearEffectsItems,
+    markEffectGroupForClear,
+    isEffectGroupForClear,
+    releaseEffectGroupForClear,
     snapshotItemsForClear,
     selectOnlyForClear,
     clearEffectsAppearanceOnly,
@@ -1858,10 +1947,12 @@ function getWorkerSource() {
     return workerSourceCache;
 }
 
-/* 直近の委譲がタイムアウトしたか。タイムアウトしてもメインエンジン側の処理は走り続けるため、
+/* 直近の委譲がタイムアウトしたかを置く $.global のキー。タイムアウトしてもメインエンジン側の処理は走り続けるため、
  * これを立てたまま次の委譲をブロックし、選択の奪い合いで結果が壊れるのを防ぐ。
- * whether the last delegation timed out; the main engine keeps working, so block the next call */
-var hasPendingTimeout = false;
+ * パレットを閉じて開き直しても印が消えないよう、実行ごとの変数ではなく常駐エンジンの $.global に置く。
+ * $.global key for "the last delegation timed out"; the main engine keeps working, so block the next call.
+ * Kept on the persistent engine's $.global so reopening the palette does not clear it */
+var PENDING_TIMEOUT_GLOBAL_KEY = "__AiSmartPathfinderPendingTimeout";
 
 /**
  * worker 関数群と呼び出し式をメインエンジンで同期実行し、マーカー文字列を返す。
@@ -1881,7 +1972,7 @@ function delegateCall(callExpression) {
     bridge.send(DELEGATE_TIMEOUT_SECONDS);
     /* 上限を過ぎてもメインエンジンは処理を続けている。次の委譲を止めるため印を残す
      * the main engine is still working past the cap; latch it so the next call is blocked */
-    if (resultHolder.value === "TIMEOUT") { hasPendingTimeout = true; }
+    if (resultHolder.value === "TIMEOUT") { $.global[PENDING_TIMEOUT_GLOBAL_KEY] = true; }
     return resultHolder.value;
 }
 
@@ -2062,6 +2153,9 @@ function markerToStatus(marker, mode) {
     if (marker === "NEEDTWO") { return getLabel("status.needTwo"); }
     if (marker === "NOCS") { return getLabel("status.noCompound"); }
     if (marker === "TIMEOUT") { return getLabel("status.timeout"); }
+    if (marker.indexOf("PARTIAL:") === 0) { return getLabel("status.partial", { count: marker.substring(8) }); }
+    /* 欄は中ほどを省くので、取り消しの案内を先頭に置く / the status line truncates in the middle, so put the undo hint first */
+    if (marker.indexOf("ERRUNDO:") === 0) { return getLabel("status.undoHint") + " " + getLabel("status.error") + marker.substring(8); }
     if (marker.indexOf("ERR:") === 0) { return getLabel("status.error") + marker.substring(4); }
     return marker;
 }
@@ -3376,12 +3470,12 @@ function showPalette() {
         /* タイムアウトしてもメインエンジン側の処理は走り続ける。完了前に次を投げると
          * 選択を奪い合って結果が壊れるため、ユーザーの確認が取れるまでブロックする
          * the main engine keeps working past a timeout; block until the user confirms */
-        if (hasPendingTimeout) {
+        if ($.global[PENDING_TIMEOUT_GLOBAL_KEY]) {
             if (!confirm(getLabel("status.timeoutPending"))) {
                 setStatus(getLabel("status.timeoutPending"));
                 return;
             }
-            hasPendingTimeout = false;
+            $.global[PENDING_TIMEOUT_GLOBAL_KEY] = false;
         }
         isBusy = true;
         var status = "";
@@ -3521,7 +3615,7 @@ function showPalette() {
      * @returns {void}
      */
     function updateExpandEnabled() {
-        if (isBusy || hasPendingTimeout) { return; }
+        if (isBusy || $.global[PENDING_TIMEOUT_GLOBAL_KEY]) { return; }
         var probeResult = delegateProbe(HAS_COMPOUND_SHAPE_PROBE);
         expandButton.enabled = (probeResult !== "NO");
     }

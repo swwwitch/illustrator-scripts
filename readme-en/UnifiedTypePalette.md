@@ -237,6 +237,7 @@ The two lists on each tab (Font only / Details) are stacked at the same position
 
 ### Update History
 
+- v1.5.7 (2026-12-15) Changes made while another change is still being applied are now queued and applied in order instead of being dropped. Failures to load, apply or select in the used-fonts list, and failures to save presets, are now reported. Custom mojikumi sets are now applied by name (right after switching documents, another set could be applied). The leading basis is now read and written through the paragraph attributes. Fixed the presets coming back as the defaults after you delete them all
 - v1.5.6 (2026-12-15) Fixed stepping the size, scale or leading right after selecting other text sometimes applying a value computed from the previously selected text (nothing is applied; the values are reloaded and the footer says so)
 - v1.5.5 (2026-12-15) Fixed left justification sometimes shrinking the text to half its size when the temporary enlargement step failed
 - v1.5.4 (2026-12-09) The stepper buttons are no longer redrawn before the dialog appears, which could slow down opening it (shared part updated)

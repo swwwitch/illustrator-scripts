@@ -10,7 +10,7 @@ Name=グラフィックスタイルを読み込んで適用
 Name[en]=Import a graphic style and apply it
 Author=Masahiro Takano (@swwwitch)
 Target-App=Illustrator
-Version=1.4.12
+Version=1.4.13
 Release-Date=2026-07-01
 Tags=text,テキスト
 X-com.swwwitch-Script-Name=ImportAndApplyGraphicStylePalette
@@ -73,7 +73,7 @@ var SCRIPT_META = readScriptMeta();
 /* SCRIPTMETA の写し。helpers/sync-scriptmeta.py が SCRIPTMETA から書く（手で直さない）
    A copy of SCRIPTMETA written by helpers/sync-scriptmeta.py; do not edit by hand */
 var SCRIPT_META_COPY = {
-    "Version": "1.4.12",
+    "Version": "1.4.13",
     "Name": "グラフィックスタイルを読み込んで適用",
     "X-com.swwwitch-Script-Name": "ImportAndApplyGraphicStylePalette",
     "X-com.swwwitch-Updated": "2026-12-15",
@@ -1777,7 +1777,18 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             fileAlreadyOpen: {
                 ja: "このファイルは開いています。閉じてからもう一度選んでください：\n",
                 en: "This file is open. Close it and choose it again:\n"
-            }
+            },
+            styleNotFound: {
+                ja: "このドキュメントにグラフィックスタイル「{name}」がありません。",
+                en: "This document has no graphic style “{name}”."
+            },
+            itemsFailed: { ja: "{count} 個のオブジェクトを処理できませんでした。", en: "{count} objects could not be processed." },
+            busy: {
+                ja: "前の処理がまだ終わっていません。終わってからもう一度お試しください。",
+                en: "The previous operation is still running. Try again once it has finished."
+            },
+            noResult: { ja: "処理に時間がかかっています。終わるまでお待ちください。", en: "This is taking a while. Please wait until it finishes." },
+            failed: { ja: "処理できませんでした。\n{message}", en: "The operation failed.\n{message}" }
         }
     };
 
@@ -1877,18 +1888,41 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     }
 
     /**
-     * worker の "OK\t<改行連結>" 形式の戻り値を解析する
+     * worker の "OK:<改行で連結して encodeURIComponent した一覧>" 形式の戻り値を解析する
+     * （タブや改行が転送で化けても読めるよう、一覧は worker 側で encodeURIComponent してある）
      * @param {string} resultText - worker の戻り値
-     * @returns {{ok: boolean, marker: string, items: string[]}} 解析結果
+     * @returns {{ok: boolean, marker: string, items: string[], text: string}} 解析結果（text は戻り値そのもの）
      */
     function parseMarkerList(resultText) {
-        if (!resultText) return { ok: false, marker: MARKER_ERR, items: [] };
-        var tabIndex = resultText.indexOf("\t");
-        var marker = (tabIndex >= 0) ? resultText.substring(0, tabIndex) : resultText;
-        if (marker !== MARKER_OK) return { ok: false, marker: marker, items: [] };
-        var listText = (tabIndex >= 0) ? resultText.substring(tabIndex + 1) : "";
+        if (!resultText) return { ok: false, marker: MARKER_ERR, items: [], text: MARKER_ERR + ":noresult" };
+        var colonIndex = resultText.indexOf(":");
+        var marker = (colonIndex >= 0) ? resultText.substring(0, colonIndex) : resultText;
+        if (marker !== MARKER_OK) return { ok: false, marker: marker, items: [], text: resultText };
+        var listText = (colonIndex >= 0) ? resultText.substring(colonIndex + 1) : "";
+        /* 不正なエスケープは decodeURIComponent が例外を投げる / decodeURIComponent throws on malformed escapes */
+        try { listText = decodeURIComponent(listText); } catch (e) { return { ok: false, marker: MARKER_ERR, items: [], text: resultText }; }
         var listItems = listText.length ? listText.split("\n") : [];
-        return { ok: true, marker: MARKER_OK, items: listItems };
+        return { ok: true, marker: MARKER_OK, items: listItems, text: resultText };
+    }
+
+    /**
+     * worker の戻り値が失敗なら、その内容をアラートで知らせる
+     * @param {string} resultText - worker の戻り値
+     * @param {string} [styleName] - 適用しようとしたスタイル名（NOSTYLE のとき表示する）
+     * @returns {boolean} 成功（"OK" か "OK:…"）なら true
+     */
+    function alertIfWorkerFailed(resultText, styleName) {
+        var text = (resultText == null) ? (MARKER_ERR + ":noresult") : String(resultText);
+        if (text === MARKER_OK || text.indexOf(MARKER_OK + ":") === 0) return true;
+        if (text === MARKER_NODOC) alert(getLabel("alert.noDocument"));
+        else if (text === MARKER_NOSEL || text === "NOTEXT") alert(getLabel("alert.selectText"));
+        else if (text === "RECTONLY") alert(getLabel("alert.rectangleOnly"));
+        else if (text === "NOSTYLE") alert(getLabel("alert.styleNotFound", { name: styleName || "" }));
+        else if (text.indexOf("FAILED:") === 0) alert(getLabel("alert.itemsFailed", { count: text.substring(7) }));
+        else if (text === MARKER_ERR + ":busy") alert(getLabel("alert.busy"));
+        else if (text === MARKER_ERR + ":noresult") alert(getLabel("alert.noResult"));
+        else alert(getLabel("alert.failed", { message: text }));
+        return false;
     }
 
     // ---- worker 関数 / Worker functions（メインエンジンで実行 / run in the main engine）----
@@ -2059,11 +2093,11 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     }
     WORKER_FUNCS.push(workerBuildPruneAction);
 
-    /* worker: 未使用グラフィックスタイルをアクションで削除し、削除件数を返す / Prune unused graphic styles, return the count */
+    /* worker: 未使用グラフィックスタイルをアクションで削除し、削除件数を返す（アクションを実行できなければ -1）/ Prune unused graphic styles, return the count (-1 when the action could not run) */
     function workerPruneUnusedCore(doc) {
         var countBefore = doc.graphicStyles.length;
-        var source = workerBuildPruneAction("TemporaryActionSet", "TemporaryActionName");
-        workerRunTemporaryAction(source, "TemporaryActionSet", "TemporaryActionName");
+        var source = workerBuildPruneAction("ImportAndApplyGraphicStyle_Prune", "TemporaryActionName");
+        if (!workerRunTemporaryAction(source, "ImportAndApplyGraphicStyle_Prune", "TemporaryActionName")) { return -1; }
         try { app.redraw(); } catch (e) { /* ignore */ }
         var removed = countBefore - doc.graphicStyles.length;
         if (removed < 0) { removed = 0; }
@@ -2096,9 +2130,9 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     WORKER_FUNCS.push(workerComputeUnusedSet);
 
     /* worker: 現在のドキュメントのグラフィックスタイル名を返す（既定と temp_style を除外、usedOnly で未使用も除外）
-       戻り値: "OK\t" + 名前を \n 連結 / "NODOC"
+       戻り値: "OK:" + 名前を \n 連結して encodeURIComponent したもの / "NODOC"
        Return the document's graphic-style names (skip default and temp_style; usedOnly also skips unused).
-       Returns "OK\t" + names joined by \n, or "NODOC" */
+       Returns "OK:" + the names joined by \n and percent-encoded, or "NODOC" */
     function workerGetStyleNames(usedOnly) {
         if (app.documents.length === 0) { return "NODOC"; }
         var doc = app.activeDocument;
@@ -2112,26 +2146,27 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             if (usedOnly && unusedNames[styleName]) { continue; }
             styleNames.push(styleName);
         }
-        return "OK\t" + styleNames.join("\n");
+        return "OK:" + encodeURIComponent(styleNames.join("\n"));
     }
     WORKER_FUNCS.push(workerGetStyleNames);
 
-    /* worker: 未使用グラフィックスタイルを削除。戻り値: "OK\t" + 件数 / "NODOC"
-       Prune unused graphic styles. Returns "OK\t" + count, or "NODOC" */
+    /* worker: 未使用グラフィックスタイルを削除。戻り値: "OK:" + 件数 / "NODOC" / "ERR:action"
+       Prune unused graphic styles. Returns "OK:" + count, or "NODOC" / "ERR:action" */
     function workerPruneUnused() {
         if (app.documents.length === 0) { return "NODOC"; }
         var removed = workerPruneUnusedCore(app.activeDocument);
-        return "OK\t" + removed;
+        if (removed < 0) { return "ERR:action"; }
+        return "OK:" + removed;
     }
     WORKER_FUNCS.push(workerPruneUnused);
 
     /* worker: 指定 AI ファイルからグラフィックスタイルを現在のドキュメントへ取り込む
        開いているファイルは app.open が同じドキュメントを返し、保存せずに閉じてしまうため "ALREADYOPEN" を返して触らない。
        例外のときも、開いたファイルは閉じて元のドキュメントへ戻す
-       戻り値: "OK\t" + 実際に登録された名前を \n 連結 / "NOFILE" / "NODOC" / "ALREADYOPEN"
+       戻り値: "OK:" + 実際に登録された名前を \n 連結して encodeURIComponent したもの / "NOFILE" / "NODOC" / "ALREADYOPEN"
        Import graphic styles from the AI file into the current document.
        A file that is already open is left alone ("ALREADYOPEN"): app.open would return it and it would be closed unsaved.
-       Returns "OK\t" + registered names joined by \n, or "NOFILE" / "NODOC" / "ALREADYOPEN" */
+       Returns "OK:" + the registered names joined by \n and percent-encoded, or "NOFILE" / "NODOC" / "ALREADYOPEN" */
     function workerImportStyles(filePath) {
         var styleFile = new File(filePath);
         if (!styleFile.exists) { return "NOFILE"; }
@@ -2172,7 +2207,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             try { destinationDoc.graphicStyles.getByName(sourceStyleNames[k]); styleExists = true; } catch (e4) { styleExists = false; }
             if (styleExists) { importedNames.push(sourceStyleNames[k]); }
         }
-        return "OK\t" + importedNames.join("\n");
+        return "OK:" + encodeURIComponent(importedNames.join("\n"));
     }
     WORKER_FUNCS.push(workerImportStyles);
 
@@ -2187,9 +2222,10 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
 
     /* worker: 選択オブジェクトに指定グラフィックスタイルを適用
        undoFirst=true なら直前のプレビューを app.undo() で取り消してから再適用（★ドキュメント確認を先に）
-       戻り値: "OK" / "NODOC" / "NOSEL" / "NOSTYLE"
+       戻り値: "OK" / "NODOC" / "NOSEL"（文字の編集中も）/ "NOSTYLE" / "FAILED:" + 適用できなかった数
        Apply the named graphic style to the current selection. When undoFirst is true, undo the previous
-       preview first, then re-apply (doc check comes before app.undo()). Returns OK/NODOC/NOSEL/NOSTYLE */
+       preview first, then re-apply (doc check comes before app.undo()).
+       Returns OK/NODOC/NOSEL (also while editing text)/NOSTYLE, or "FAILED:" + the number of items that failed */
     function workerApplyStyleToSelection(styleName, undoFirst) {
         if (app.documents.length === 0) { return "NODOC"; }
         if (undoFirst) {
@@ -2198,14 +2234,17 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         var doc = app.activeDocument;
         var currentSelection = doc.selection;
         if (!currentSelection || currentSelection.length === 0) { return "NOSEL"; }
+        if (currentSelection.typename === "TextRange") { return "NOSEL"; }
         var graphicStyle = null;
         try { graphicStyle = doc.graphicStyles.getByName(styleName); } catch (e2) { graphicStyle = null; }
         if (!graphicStyle) { return "NOSTYLE"; }
+        var failedCount = 0;
         var i;
         for (i = 0; i < currentSelection.length; i++) {
-            try { graphicStyle.applyTo(currentSelection[i]); } catch (e3) { /* ignore */ }
+            try { graphicStyle.applyTo(currentSelection[i]); } catch (e3) { failedCount++; }
         }
         try { app.redraw(); } catch (e4) { /* ignore */ }
+        if (failedCount > 0) { return "FAILED:" + failedCount; }
         return "OK";
     }
     WORKER_FUNCS.push(workerApplyStyleToSelection);
@@ -2255,7 +2294,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     /* worker: フレーム整列アクション（AlignTop/Center/Bottom/Justify）を読み込む / Load frame-alignment actions */
     function workerLoadAreaTextActions() {
         var aiaText = workerBuildActionSetAIA(
-            "AreaText",
+            "ImportAndApplyGraphicStyle_AreaText",
             "adobe_frameAlignment",
             "39 e382a8e383aae382a2e58685e69687e5ad97e381aee38395e383ace383bce383a0e695b4e58897",
             1717660782,
@@ -2266,13 +2305,13 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
                 { name: "AlignJustify", value: 3 }
             ]
         );
-        workerLoadTemporaryActionSet(aiaText, "AreaText");
+        workerLoadTemporaryActionSet(aiaText, "ImportAndApplyGraphicStyle_AreaText");
     }
     WORKER_FUNCS.push(workerLoadAreaTextActions);
 
     /* worker: フレーム整列アクションを破棄 / Unload frame-alignment actions */
     function workerUnloadAreaTextActions() {
-        workerUnloadTemporaryActionSet("AreaText");
+        workerUnloadTemporaryActionSet("ImportAndApplyGraphicStyle_AreaText");
     }
     WORKER_FUNCS.push(workerUnloadAreaTextActions);
 
@@ -2280,7 +2319,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     function workerRunFrameAlignment(valueInt) {
         var actionNames = ["AlignTop", "AlignCenter", "AlignBottom", "AlignJustify"];
         if (valueInt !== 0 && valueInt !== 1 && valueInt !== 2 && valueInt !== 3) { return; }
-        try { app.doScript(actionNames[valueInt], "AreaText", false); } catch (e) { /* ignore */ }
+        try { app.doScript(actionNames[valueInt], "ImportAndApplyGraphicStyle_AreaText", false); } catch (e) { /* ignore */ }
     }
     WORKER_FUNCS.push(workerRunFrameAlignment);
 
@@ -2307,8 +2346,8 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         doc.selection = null;
         try { textFrame.selected = true; } catch (selErr) { return null; }
         var countBefore = graphicStyles.length;
-        var aiaText = '/version 3 /name [ 12 477261706869635374796c65 ] /isOpen 1 /actionCount 1 /action-1 { /name [ 17 4164644e6577576974686f75744e616d65 ] /keyIndex 0 /colorIndex 0 /isOpen 1 /eventCount 1 /event-1 { /useRulersIn1stQuadrant 0 /internalName (ai_plugin_styles) /localizedName [ 30 e382b0e383a9e38395e382a3e38383e382afe382b9e382bfe382a4e383ab ] /isOpen 1 /isOn 1 /hasDialog 1 /showDialog 0 /parameterCount 1 /parameter-1 { /key 1835363957 /showInPalette 4294967295 /type (enumerated) /name [ 36 e696b0e8a68fe382b0e383a9e38395e382a3e38383e382afe382b9e382bfe382a4e383ab ] /value 1 } } }';
-        workerRunTemporaryAction(aiaText, "GraphicStyle", "AddNewWithoutName");
+        var aiaText = '/version 3 /name [ 39 496d706f7274416e644170706c79477261706869635374796c655f477261706869635374796c65 ] /isOpen 1 /actionCount 1 /action-1 { /name [ 17 4164644e6577576974686f75744e616d65 ] /keyIndex 0 /colorIndex 0 /isOpen 1 /eventCount 1 /event-1 { /useRulersIn1stQuadrant 0 /internalName (ai_plugin_styles) /localizedName [ 30 e382b0e383a9e38395e382a3e38383e382afe382b9e382bfe382a4e383ab ] /isOpen 1 /isOn 1 /hasDialog 1 /showDialog 0 /parameterCount 1 /parameter-1 { /key 1835363957 /showInPalette 4294967295 /type (enumerated) /name [ 36 e696b0e8a68fe382b0e383a9e38395e382a3e38383e382afe382b9e382bfe382a4e383ab ] /value 1 } } }';
+        workerRunTemporaryAction(aiaText, "ImportAndApplyGraphicStyle_GraphicStyle", "AddNewWithoutName");
         if (graphicStyles.length <= countBefore) { return null; }
         graphicStyles[graphicStyles.length - 1].name = "temp_style";
         return "temp_style";
@@ -2438,7 +2477,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     }
     WORKER_FUNCS.push(workerApplyKerningMojikumi);
 
-    /* worker: 図形パスをエリア内文字にして内容・書式・スタイルを移す / Turn a path into area type carrying text */
+    /* worker: 図形パスをエリア内文字にして内容・書式・スタイルを移す（スタイルを適用できなければ消して例外）/ Turn a path into area type carrying text (removes it and throws when the style cannot be applied) */
     function workerFillAreaType(doc, framePath, sourceText, graphicStyleName) {
         var sourceFont = null, sourceSize = 0;
         try {
@@ -2454,7 +2493,11 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             if (sourceSize > 0) { areaType.textRange.characterAttributes.size = sourceSize; }
         } catch (e2) { /* ignore */ }
         workerApplyKerningMojikumi(areaType, textSnapshot);
-        if (graphicStyleName) { workerApplyStyleByName(graphicStyleName, areaType); }
+        if (graphicStyleName && !workerApplyStyleByName(graphicStyleName, areaType)) {
+            /* style failed: let the caller remove the new frame and keep the original text */
+            areaType.remove();
+            throw new Error("style");
+        }
         return areaType;
     }
     WORKER_FUNCS.push(workerFillAreaType);
@@ -2584,9 +2627,22 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     }
     WORKER_FUNCS.push(workerResolveStyle);
 
-    /* worker: テキスト＋図形 → 図形を複製してエリア内文字に / Text + shape -> duplicate the shape into area type */
+    /* worker: 作りかけのエリア内文字（無ければフレームのパス）を消す / Remove a half-made area type, or its frame path */
+    function workerRemoveUnfinished(areaType, framePath) {
+        if (areaType) {
+            try { areaType.remove(); return; } catch (e) { /* ignore */ }
+        }
+        if (framePath) {
+            try { framePath.remove(); } catch (e2) { /* ignore */ }
+        }
+    }
+    WORKER_FUNCS.push(workerRemoveUnfinished);
+
+    /* worker: テキスト＋図形 → 図形を複製してエリア内文字に（作れなかった数を createdFrames.failedCount に）
+       Text + shape -> duplicate the shape into area type (the number that failed goes in createdFrames.failedCount) */
     function workerConvertTextIntoShape(doc, selectedItems, externalStyleName) {
         var createdFrames = [];
+        createdFrames.failedCount = 0;
         var sourceText = null, sourceShape = null;
         var i;
         for (i = 0; i < selectedItems.length; i++) {
@@ -2596,18 +2652,22 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         }
         if (!sourceText || !sourceShape) { return createdFrames; }
         var styleInfo = workerResolveStyle(externalStyleName, sourceText);
+        var framePath = null, areaType = null, isFinished = false;
         try {
-            var framePath = sourceShape.duplicate();
+            framePath = sourceShape.duplicate();
             framePath.filled = false;
             framePath.stroked = false;
-            var areaType = workerFillAreaType(doc, framePath, sourceText, styleInfo.name);
+            areaType = workerFillAreaType(doc, framePath, sourceText, styleInfo.name);
             workerCenterAreaType(areaType);
             if (styleInfo.isTemp) { workerApplyButtonShape(areaType); }
+            isFinished = true;
+            createdFrames.push(areaType);
             sourceText.remove();
             sourceShape.remove();
-            createdFrames.push(areaType);
         } catch (e) {
-            /* ignore */
+            /* count the failure; remove what was half made (the original is kept) */
+            createdFrames.failedCount++;
+            if (!isFinished) { workerRemoveUnfinished(areaType, framePath); }
         } finally {
             if (styleInfo.isTemp) { workerRemoveStyleByName(styleInfo.name); }
         }
@@ -2615,9 +2675,11 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     }
     WORKER_FUNCS.push(workerConvertTextIntoShape);
 
-    /* worker: ポイント文字のみ → 計測した実寸でフレームを作り中央配置 / Point text -> frame at measured size, centered */
+    /* worker: ポイント文字のみ → 計測した実寸でフレームを作り中央配置（作れなかった数を createdFrames.failedCount に）
+       Point text -> frame at measured size, centered (the number that failed goes in createdFrames.failedCount) */
     function workerConvertPointText(doc, selectedItems, adjust, widthRatio, heightRatio, externalStyleName) {
         var createdFrames = [];
+        createdFrames.failedCount = 0;
         var appliedWidthRatio = adjust ? widthRatio : 1;
         var appliedHeightRatio = adjust ? heightRatio : 1;
         var i;
@@ -2625,6 +2687,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             var sourceText = selectedItems[i];
             if (!(sourceText.typename === "TextFrame" && sourceText.kind === TextType.POINTTEXT)) { continue; }
             var styleInfo = workerResolveStyle(externalStyleName, sourceText);
+            var framePath = null, areaType = null, isFinished = false;
             try {
                 var measuredBounds = workerMeasureAccurateBounds(sourceText);
                 if (!measuredBounds) { measuredBounds = workerGeometricBounds(sourceText); }
@@ -2634,18 +2697,21 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
                 var centerY = measuredBounds.top - measuredBounds.height / 2;
                 var frameLeft = centerX - frameWidth / 2;
                 var frameTop = centerY + frameHeight / 2;
-                var framePath = doc.pathItems.rectangle(frameTop, frameLeft, frameWidth, frameHeight);
+                framePath = doc.pathItems.rectangle(frameTop, frameLeft, frameWidth, frameHeight);
                 framePath.filled = false;
                 framePath.stroked = false;
-                var areaType = workerFillAreaType(doc, framePath, sourceText, styleInfo.name);
+                areaType = workerFillAreaType(doc, framePath, sourceText, styleInfo.name);
                 workerCenterAreaType(areaType);
                 if (adjust) {
                     if (styleInfo.isTemp) { workerApplyButtonShape(areaType); }
                 }
+                isFinished = true;
                 createdFrames.push(areaType);
                 sourceText.remove();
             } catch (e) {
-                /* ignore */
+                /* count the failure; remove the empty frame or half-made area type (the original is kept) */
+                createdFrames.failedCount++;
+                if (!isFinished) { workerRemoveUnfinished(areaType, framePath); }
             } finally {
                 if (styleInfo.isTemp) { workerRemoveStyleByName(styleInfo.name); }
             }
@@ -2655,8 +2721,8 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     WORKER_FUNCS.push(workerConvertPointText);
 
     /* worker: 選択をエリア内文字へ変換（エントリ）
-       戻り値: "OK" / "NODOC" / "NOSEL" / "NOTEXT" / "RECTONLY" / "ERR:..."
-       Convert the selection to area type (entry). Returns markers. */
+       戻り値: "OK" / "NODOC" / "NOSEL"（文字の編集中も）/ "NOTEXT" / "RECTONLY" / "NOSTYLE" / "FAILED:" + 変換できなかった数 / "ERR:..."
+       Convert the selection to area type (entry). Returns markers; "FAILED:" + count when some items could not be converted. */
     function workerConvertSelection(adjust, widthRatio, heightRatio, externalStyleName, undoFirst) {
         if (app.documents.length === 0) { return "NODOC"; }
         if (undoFirst) {
@@ -2665,6 +2731,10 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         var doc = app.activeDocument;
         var currentSelection = doc.selection;
         if (!currentSelection || currentSelection.length === 0) { return "NOSEL"; }
+        if (currentSelection.typename === "TextRange") { return "NOSEL"; }
+        if (externalStyleName) {
+            try { doc.graphicStyles.getByName(externalStyleName); } catch (eStyle) { return "NOSTYLE"; }
+        }
         workerLoadAreaTextActions();
         var resultMarker = "OK";
         try {
@@ -2687,6 +2757,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             if (createdFrames.length > 0) {
                 try { doc.selection = createdFrames; app.redraw(); } catch (e) { /* ignore */ }
             }
+            if (createdFrames.failedCount > 0) { resultMarker = "FAILED:" + createdFrames.failedCount; }
         } catch (eMain) {
             resultMarker = "ERR:" + eMain;
         } finally {
@@ -3493,6 +3564,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             /* 「使用中のみ」ON のときだけ未使用を除外（判定は worker 内で実施）
                Skip unused only when the filter is on (classification happens inside the worker) */
             var parsedNames = parseMarkerList(delegate("workerGetStyleNames(" + (styleControls.usedOnlyCheckbox.value ? "true" : "false") + ")"));
+            if (!parsedNames.ok) alertIfWorkerFailed(parsedNames.text);
             for (var j = 0; j < parsedNames.items.length; j++) {
                 styleListbox.add("item", parsedNames.items[j]);
                 styleListValues.push(parsedNames.items[j]);
@@ -3511,7 +3583,8 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             var parsedNames = parseMarkerList(delegate("workerImportStyles(" + jsStringLiteral(filePath) + ")"));
             if (!parsedNames.ok) {
                 if (parsedNames.marker === "NOFILE") alert(getLabel("alert.fileNotFound") + getDisplayFileName(filePath));
-                if (parsedNames.marker === "ALREADYOPEN") alert(getLabel("alert.fileAlreadyOpen") + getDisplayFileName(filePath));
+                else if (parsedNames.marker === "ALREADYOPEN") alert(getLabel("alert.fileAlreadyOpen") + getDisplayFileName(filePath));
+                else alertIfWorkerFailed(parsedNames.text);
                 return;
             }
             styleState.filePath = filePath;
@@ -3523,25 +3596,26 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
 
         styleControls.btnClearStyle.onClick = function () {
             /* 未使用削除はメインエンジンへ委譲（ダイナミックアクション）/ Delegate the unused-prune to the main engine (dynamic action) */
-            delegate("workerPruneUnused()");
+            if (!alertIfWorkerFailed(delegate("workerPruneUnused()"))) return;
             rebuildStyleList();
         };
         styleControls.btnOpenStylePanel.onClick = function () {
             /* DOM/メニュー操作はメインエンジンへ委譲 / Delegate the DOM/menu op to the main engine */
-            delegate("workerOpenStylePanel()");
+            alertIfWorkerFailed(delegate("workerOpenStylePanel()"));
         };
         styleControls.usedOnlyCheckbox.onClick = function () { rebuildStyleList(); };
 
         /* listbox で選んだグラフィックスタイルを、その時点の選択オブジェクトへ即適用（「適用」ボタン無し）
-           「元の見た目」行・リビルド時は適用しない。選択なし等はクリックごとに警告せず無言で無視
+           「元の見た目」行・リビルド時は適用しない。選択なしはクリックごとに警告せず無言で無視し、それ以外の失敗は知らせる
            Live-apply the picked style to the current selection (no Apply button);
-           skip the "Original" row and rebuilds, and ignore no-selection silently */
+           skip the "Original" row and rebuilds, ignore no-selection silently, and report other failures */
         styleListbox.onChange = function () {
             if (isRebuildingStyleList) return;
             if (!styleListbox.selection) return;
             var pickedStyleName = styleListValues[styleListbox.selection.index];
             if (!pickedStyleName) return; // 「元の見た目」は適用対象なし / "Original appearance" has nothing to apply
-            delegate("workerApplyStyleToSelection(" + jsStringLiteral(pickedStyleName) + ",false)");
+            var pickResult = delegate("workerApplyStyleToSelection(" + jsStringLiteral(pickedStyleName) + ",false)");
+            if (pickResult !== MARKER_NOSEL) alertIfWorkerFailed(pickResult, pickedStyleName);
         };
 
         /* onClick で連結（addEventListener は発火しない環境があるため）/ Use onClick, not addEventListener */
@@ -3579,15 +3653,12 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
                     widthRatio + "," +
                     heightRatio + "," +
                     jsStringLiteral(externalStyleName ? externalStyleName : "") + ",false)");
-                if (convertResult === "NODOC") { alert(getLabel("alert.noDocument")); }
-                else if (convertResult === "RECTONLY") { alert(getLabel("alert.rectangleOnly")); }
-                else if (convertResult === "NOSEL" || convertResult === "NOTEXT") { alert(getLabel("alert.selectText")); }
+                alertIfWorkerFailed(convertResult, externalStyleName);
             } else if (externalStyleName) {
                 /* 変換OFF：選択したグラフィックスタイルを選択オブジェクトへ適用（メインエンジンへ委譲）
                    Convert off: apply the chosen graphic style to the selection (delegated to the main engine) */
                 var applyResult = delegate("workerApplyStyleToSelection(" + jsStringLiteral(externalStyleName) + ",false)");
-                if (applyResult === "NODOC") { alert(getLabel("alert.noDocument")); }
-                else if (applyResult === "NOSEL") { alert(getLabel("alert.selectText")); }
+                alertIfWorkerFailed(applyResult, externalStyleName);
             }
         };
 

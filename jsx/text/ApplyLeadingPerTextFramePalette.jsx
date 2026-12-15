@@ -10,7 +10,7 @@ Name=行頭の文字サイズを基準に行送りを再計算
 Name[en]=Recalculate leading from the size of each line's first characters
 Author=Masahiro Takano (@swwwitch)
 Target-App=Illustrator
-Version=1.2.9
+Version=1.2.10
 Release-Date=2026-07-08
 Tags=text,テキスト
 X-com.swwwitch-Script-Name=ApplyLeadingPerTextFramePalette
@@ -73,7 +73,7 @@ var SCRIPT_META = readScriptMeta();
 /* SCRIPTMETA の写し。helpers/sync-scriptmeta.py が SCRIPTMETA から書く（手で直さない）
    A copy of SCRIPTMETA written by helpers/sync-scriptmeta.py; do not edit by hand */
 var SCRIPT_META_COPY = {
-    "Version": "1.2.9",
+    "Version": "1.2.10",
     "Name": "行頭の文字サイズを基準に行送りを再計算",
     "X-com.swwwitch-Script-Name": "ApplyLeadingPerTextFramePalette",
     "X-com.swwwitch-Updated": "2026-12-15",
@@ -1639,6 +1639,12 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
                 ja: "左の行送り値をそのまま使います。段落ごとに、各行の先頭の文字サイズから自動行送り量（％）を逆算して設定します",
                 en: "Uses the leading value on the left as is: for each paragraph, the auto leading percentage is worked back from the font size at the start of its lines."
             }
+        },
+        alert: {
+            noDocument: { ja: "ドキュメントが開かれていません。", en: "No document is open." },
+            noSelection: { ja: "テキストフレームを選択してください。", en: "Select text frames." },
+            applyFailed: { ja: "適用できませんでした。\n{message}", en: "Could not apply the change.\n{message}" },
+            paragraphsFailed: { ja: "{count} 個の段落に適用できませんでした。", en: "Could not apply the change to {count} paragraphs." }
         }
     };
 
@@ -1845,9 +1851,9 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         return AutoLeadingType.TOPTOTOP;
     }
 
-    /* 選択中のテキストフレームに、変えた項目（applyMask：L=行送り、B=段落前のアキ、A=段落後のアキ、T=行送りの基準）だけを適用し、代表の行送り（pt）を返す。
+    /* 選択中のテキストフレームに、変えた項目（applyMask：L=行送り、B=段落前のアキ、A=段落後のアキ、T=行送りの基準）だけを適用し、代表の行送り（pt）と適用できなかった段落の数を返す。
        変えていない項目は書き換えない（別のフレームを選んだあとに、前のフレームの値で上書きしない）
-       Apply only the changed items (applyMask: L = leading, B = space before, A = space after, T = leading type) and return a representative leading (pt).
+       Apply only the changed items (applyMask: L = leading, B = space before, A = space after, T = leading type) and return a representative leading (pt) and the number of paragraphs that failed.
        Untouched items are left as they are, so values read from another frame never overwrite them */
     function w_applyLeading(autoAmount, directMode, directLeadingPt, spaceBefore, spaceAfter, leadingTypeToken, applyMask) {
         if (app.documents.length === 0) { return "NODOC"; }
@@ -1862,6 +1868,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         var appliesSpaceAfter = mask.indexOf("A") >= 0;
         var appliesLeadingType = mask.indexOf("T") >= 0;
         var representativePt = NaN;
+        var failedCount = 0;
         try {
             for (var i = 0; i < textFrames.length; i++) {
                 var textFrame = textFrames[i];
@@ -1883,7 +1890,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
                         }
                         paragraph.characterAttributes.autoLeading = true;
                         paragraph.paragraphAttributes.autoLeadingAmount = amount;
-                    } catch (ep) { }
+                    } catch (ep) { failedCount++; }
                 }
                 if (appliesLeadingType) {
                     try { textFrame.textRange.leadingType = leadingType; } catch (et) { }
@@ -1896,10 +1903,12 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
                 if (!isNaN(frameBaseFontSize)) { representativePt = frameBaseFontSize * (autoAmount / 100); }
             }
         } catch (e) {
+            /* 途中まで変わっていることがあるので描き直す / Redraw: earlier frames may already be changed */
+            try { app.redraw(); } catch (er) { }
             return "ERR:" + e.message;
         }
         app.redraw();
-        return "OK|" + representativePt;
+        return "OK|" + representativePt + "|" + failedCount;
     }
 
     /* 選択中のテキストフレームから初期値を読む / Read the initial values from the selected text frames */
@@ -2119,13 +2128,14 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
      */
     function readInitialSettings() {
         var initResult = parseWorkerResult(runWorker("w_readInitial()"));
+        /* 読めないときは、選ぶラジオ（110%）と量の欄をそろえる / When nothing is read, the amount field matches the selected radio (110%) */
         var initialSettings = {
-            autoAmount: DEFAULT_AUTO_LEADING_AMOUNT,
+            autoAmount: Math.round(LEADING_CHOICES[0].ratio * 100),
             leadingPt: NaN,
             leadingTypeToken: "TOPTOTOP",
             spaceBefore: 0,
             spaceAfter: 0,
-            choiceToken: "110"
+            choiceToken: LEADING_CHOICES[0].token
         };
         if (initResult.ok && initResult.extra != null) {
             var fields = initResult.extra.split("|");
@@ -2320,6 +2330,31 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     }
 
     /**
+     * 適用する項目の文字（L/B/A/T）を重ねずにつなぐ
+     * @param {string} currentMask - 今の項目
+     * @param {string} addedMask - 足す項目
+     * @returns {string} つないだ項目
+     */
+    function mergeApplyMask(currentMask, addedMask) {
+        var mergedMask = currentMask;
+        for (var i = 0; i < addedMask.length; i++) {
+            if (mergedMask.indexOf(addedMask.charAt(i)) < 0) { mergedMask += addedMask.charAt(i); }
+        }
+        return mergedMask;
+    }
+
+    /**
+     * 適用できなかったことをアラートで知らせる
+     * @param {{code: string, msg: string}} applyResult - parseWorkerResult() の戻り値
+     * @returns {void}
+     */
+    function alertApplyFailure(applyResult) {
+        if (applyResult.code === "NODOC") { alert(getLabel("alert.noDocument")); return; }
+        if (applyResult.code === "NOSEL") { alert(getLabel("alert.noSelection")); return; }
+        alert(getLabel("alert.applyFailed", { message: applyResult.msg || "" }));
+    }
+
+    /**
      * パレットにイベントを付ける
      * @param {Object} paletteControls - buildPalette() の戻り値
      * @param {{label: string, pointsPerUnit: number}} textUnit - 文字の単位
@@ -2331,6 +2366,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         var autoInput = paletteControls.autoInput;
         var leadingRadios = paletteControls.leadingRadios;
         var isSyncingUI = false;
+        var pendingApplyMask = "";
 
         /* index 以外の選択を外す（-1 ならすべて外す）/ Select only index (-1 clears all) */
         function selectLeadingChoice(index) {
@@ -2346,18 +2382,48 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
          */
         function applyToSelection(applyMask) {
             if (isSyncingUI) { return; }
+            /* 送信中に変えた項目は控えておき、終わってから最新の値で1回送る / While sending, keep the changed items and send them once with the latest values afterwards */
+            if (isBusy) {
+                pendingApplyMask = mergeApplyMask(pendingApplyMask, applyMask);
+                return;
+            }
+            var nextMask = applyMask;
+            while (nextMask !== "") {
+                pendingApplyMask = "";
+                if (!sendApply(nextMask)) {
+                    pendingApplyMask = "";
+                    return;
+                }
+                nextMask = pendingApplyMask;
+            }
+        }
+
+        /**
+         * 変えた項目を1回送り、結果を確かめる（失敗はアラートで知らせる）
+         * @param {string} applyMask - 適用する項目（L/B/A/T）
+         * @returns {boolean} 適用できたら true
+         */
+        function sendApply(applyMask) {
             var applyOptions = readApplyOptions(paletteControls, textUnit);
-            if (applyOptions.invalid) { return; }
+            if (applyOptions.invalid) { return false; }
 
             var applyResult = parseWorkerResult(runWorker(buildApplyLeadingCall(applyOptions, applyMask)));
-            if (applyMask === "L" && applyResult.ok && !applyOptions.directMode && applyResult.extra != null) {
-                var representativePt = parseFloat(applyResult.extra);
+            if (!applyResult.ok) {
+                alertApplyFailure(applyResult);
+                return false;
+            }
+            var resultFields = (applyResult.extra != null) ? applyResult.extra.split("|") : [];
+            if (applyMask.indexOf("L") >= 0 && !applyOptions.directMode) {
+                var representativePt = parseFloat(resultFields[0]);
                 if (!isNaN(representativePt)) {
                     isSyncingUI = true;
                     leadingInput.text = formatByUnit(representativePt, textUnit);
                     isSyncingUI = false;
                 }
             }
+            var failedCount = parseInt(resultFields[1], 10);
+            if (failedCount > 0) { alert(getLabel("alert.paragraphsFailed", { count: failedCount })); }
+            return true;
         }
 
         /* 自動行送り量を手で変えたらプリセットの選択を外す / Editing the amount clears the preset choice */

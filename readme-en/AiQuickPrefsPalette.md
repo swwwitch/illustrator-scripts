@@ -63,7 +63,7 @@ Values never go negative; they clamp at 0.
 
 The unit popup does more than change how the number is displayed — it **switches the ruler unit (`rulerType`) itself**. This part is easy to miss. Switching units does not change the stored increment in points; only the displayed value is recomputed in the new unit.
 
-The popup lists seven units: in / mm / pt / pica / cm / Q / px.
+The popup lists eleven units: in / mm / pt / pica / cm / H / px / ft/in / m / yd / ft.
 
 ### Notes
 
@@ -83,6 +83,7 @@ https://note.com/dtp_tranist/n/n41d8dc1961be
 
 ### Update History
 
+- v2.4.7 (2026-12-15) Added ft/in, m, yd and ft to the unit popup (with these ruler units, the unit shown did not match the value). Fixed the palette sometimes showing the old value when clicked right after a setting was changed
 - v2.4.6 (2026-12-09) The stepper buttons are no longer redrawn before the dialog appears, which could slow down opening it (shared part updated)
 - v2.4.5 (2026-12-02) The version, the README and other links, and the name used for saved settings now keep working even when the SCRIPTMETA block at the top is removed for redistribution (shared part updated)
 - v2.4.4 (2026-11-20) Clicking the script name and version at the bottom left opens About This Script (copy the script name, open the README and other links, show in Finder; shared part updated)

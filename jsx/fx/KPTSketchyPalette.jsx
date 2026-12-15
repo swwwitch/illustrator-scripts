@@ -10,7 +10,7 @@ Name=ランダムな変形で手書き・スケッチ風にする
 Name[en]=Give the selection a hand-drawn, sketchy look
 Author=Masahiro Takano (@swwwitch)
 Target-App=Illustrator
-Version=1.3.10
+Version=1.3.11
 Release-Date=2026-04-14
 Tags=effect,効果
 X-com.swwwitch-Script-Name=KPTSketchyPalette
@@ -74,7 +74,7 @@ var SCRIPT_META = readScriptMeta();
 /* SCRIPTMETA の写し。helpers/sync-scriptmeta.py が SCRIPTMETA から書く（手で直さない）
    A copy of SCRIPTMETA written by helpers/sync-scriptmeta.py; do not edit by hand */
 var SCRIPT_META_COPY = {
-    "Version": "1.3.10",
+    "Version": "1.3.11",
     "Name": "ランダムな変形で手書き・スケッチ風にする",
     "X-com.swwwitch-Script-Name": "KPTSketchyPalette",
     "X-com.swwwitch-Updated": "2026-12-15",
@@ -235,6 +235,10 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         }
         for (var i = 0; i < targetDoc.selection.length; i++) {
             var selectedItem = targetDoc.selection[i];
+            /* a text selection is a TextRange without [i] */
+            if (!selectedItem) {
+                continue;
+            }
             if (expandsGroups) {
                 wkCollectTargetItems(selectedItem, targetItems);
             } else if (!wkIsClippingPathItem(selectedItem)) {
@@ -394,7 +398,8 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
                 return "NODOC";
             }
             var targetDoc = app.activeDocument;
-            if (targetDoc.selection.length === 0) {
+            /* treat a text selection made with the Type tool as no object selection */
+            if (targetDoc.selection.length === 0 || targetDoc.selection.typename === "TextRange") {
                 return "NOSEL";
             }
             return "OK" + wkSelectionStateSuffix(targetDoc, expandsGroups);
@@ -524,7 +529,8 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
                 }
             }
             var targetDoc = app.activeDocument;
-            if (targetDoc.selection.length === 0) {
+            /* treat a text selection made with the Type tool as no object selection */
+            if (targetDoc.selection.length === 0 || targetDoc.selection.typename === "TextRange") {
                 return "NOSEL";
             }
             if (wkGetTargetItems(targetDoc, effectOptions.expandsGroups).length === 0) {
@@ -1037,6 +1043,11 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     var applyEachCheckbox, splitFillStrokeRadio, keepFillStrokeRadio, groupAtEndCheckbox;
     var scaleRow, moveRow, rotateRow;
     var radiusRow, offsetRow;
+    /*
+    パレットを作ったときの定規の単位。表示する単位と換算に同じものを使う（途中で環境設定を変えても表示と換算がずれない）
+    Ruler unit captured when the palette is built; the unit labels and the conversion both use it, so they stay in step even if the preference changes
+    */
+    var paletteRulerUnit = null;
     var jaggedControls, distortControls;
     var toggleAllButton, rerollButton, statusText;
 
@@ -2641,7 +2652,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             return null;
         }
 
-        var rulerUnit = getUnitInfo("rulerType");
+        var rulerUnit = paletteRulerUnit || getUnitInfo("rulerType");
 
         return {
             usesTransform: (scaleRow.checkbox.value || moveRow.checkbox.value || rotateRow.checkbox.value),
@@ -2904,7 +2915,10 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         var transformPanel = parentGroup.add("panel", undefined, getLabel("panel.transform"));
         setupPanel(transformPanel, PANEL_ROW_SPACING);
 
-        var rulerUnitLabel = getUnitInfo("rulerType").label;
+        if (!paletteRulerUnit) {
+            paletteRulerUnit = getUnitInfo("rulerType");
+        }
+        var rulerUnitLabel = paletteRulerUnit.label;
 
         /*
         ここの3つは ±値 の振れ幅なので、単位表示に ± を添えて絶対値と区別する
@@ -2945,7 +2959,10 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         var cornerPanel = parentGroup.add("panel", undefined, getLabel("panel.corner"));
         setupPanel(cornerPanel, PANEL_ROW_SPACING);
 
-        var rulerUnitLabel = getUnitInfo("rulerType").label;
+        if (!paletteRulerUnit) {
+            paletteRulerUnit = getUnitInfo("rulerType");
+        }
+        var rulerUnitLabel = paletteRulerUnit.label;
 
         radiusRow = addCheckboxFieldRow(cornerPanel, "checkbox.radius", "tooltip.radius",
             DEFAULT_FIELD_VALUES.radius, rulerUnitLabel, INITIAL_CHECKBOX_STATES.radius, CORNER_CHECKBOX_WIDTH);
