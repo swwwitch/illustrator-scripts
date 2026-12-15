@@ -10,7 +10,7 @@ Name=アートボード関連の環境設定マネージャー
 Name[en]=Manage artboard display preferences
 Author=Masahiro Takano (@swwwitch)
 Target-App=Illustrator
-Version=1.3.12
+Version=1.3.13
 Release-Date=2026-03-23
 Tags=preferences,環境設定
 X-com.swwwitch-Script-Name=ArtboardDisplayPresetManagerPalette
@@ -74,7 +74,7 @@ var SCRIPT_META = readScriptMeta();
 /* SCRIPTMETA の写し。helpers/sync-scriptmeta.py が SCRIPTMETA から書く（手で直さない）
    A copy of SCRIPTMETA written by helpers/sync-scriptmeta.py; do not edit by hand */
 var SCRIPT_META_COPY = {
-    "Version": "1.3.12",
+    "Version": "1.3.13",
     "Name": "アートボード関連の環境設定マネージャー",
     "X-com.swwwitch-Script-Name": "ArtboardDisplayPresetManagerPalette",
     "X-com.swwwitch-Updated": "2026-12-15",
@@ -1935,24 +1935,36 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     var HA_UNIT_PREF_KEYS = { "rulerType": true, "strokeUnits": true, "text/asianunits": true };
 
     /**
-     * 環境設定キーの単位を返す
-     * @param {string} [prefKey] - "rulerType"（既定）/ "strokeUnits" / "text/units" / "text/asianunits"
+     * 単位コードから単位の情報を返す（コードはメインエンジンから受け取ったものを渡す）
+     * Return the unit info for a unit code (pass a code received from the main engine)
+     * @param {number} unitCode - 環境設定の単位コード
+     * @param {string} prefKey - "rulerType" / "strokeUnits" / "text/units" / "text/asianunits"
      * @returns {{code: number, label: string, pointsPerUnit: number}} 単位の情報
      */
-    function getUnitInfo(prefKey) {
-        var unitKey = prefKey || "rulerType";
-        var unitCode = app.preferences.getIntegerPreference(unitKey);
+    function getUnitInfoFromCode(unitCode, prefKey) {
         /* 未知のコードは pt に寄せる / unknown codes fall back to points */
         var unit = UNITS[unitCode] || UNITS[2];
         /* 級（Q）と歯（H）は同じ長さだが、文字サイズは「Q」、距離は「H」と呼び分ける */
-        var label = (unitCode === 5 && HA_UNIT_PREF_KEYS[unitKey]) ? "H" : unit.label;
+        var label = (unitCode === 5 && HA_UNIT_PREF_KEYS[prefKey]) ? "H" : unit.label;
         return { code: unitCode, label: label, pointsPerUnit: unit.pointsPerUnit };
     }
 
     /**
+     * 起動したときの定規の単位コードを読む（起動時だけ。パレットのハンドラーからは呼ばない）
+     * Read the ruler unit code at launch only (never from palette handlers)
+     * @returns {number} 単位コード（読めなければ pt の 2）
+     */
+    function readLaunchRulerUnitCode() {
+        try { return app.preferences.getIntegerPreference("rulerType"); } catch (e) { return 2; }
+    }
+
+    /* 幅・高さの欄を表示している単位（メインエンジンから読んだ値で更新する）/ The unit the width and height fields are shown in (updated from main-engine reads) */
+    var displayedRulerUnit = null;
+
+    /**
      * 単位の値を pt に換算する
      * @param {number} value - 単位の値
-     * @param {{pointsPerUnit: number}} unit - getUnitInfo() の戻り値か UNITS[i]
+     * @param {{pointsPerUnit: number}} unit - getUnitInfoFromCode() の戻り値か UNITS[i]
      * @returns {number} pt の値
      */
     function unitToPt(value, unit) {
@@ -1962,7 +1974,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     /**
      * pt の値を単位の値に換算する
      * @param {number} ptValue - pt の値
-     * @param {{pointsPerUnit: number}} unit - getUnitInfo() の戻り値か UNITS[i]
+     * @param {{pointsPerUnit: number}} unit - getUnitInfoFromCode() の戻り値か UNITS[i]
      * @returns {number} 単位の値
      */
     function ptToUnit(ptValue, unit) {
@@ -1972,7 +1984,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     /**
      * pt 値を指定単位の表示文字列へ変換する（小数2桁で丸め）
      * @param {number} pointValue - pt 値
-     * @param {{pointsPerUnit: number}} unit - getUnitInfo() の戻り値
+     * @param {{pointsPerUnit: number}} unit - getUnitInfoFromCode() の戻り値
      * @returns {string} 表示用文字列（数値でない場合は空文字）
      */
     function pointToUnitText(pointValue, unit) {
@@ -1983,8 +1995,6 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     // =========================================
     // 環境設定アクセス / Preferences access
     // =========================================
-
-    var appPreferences = app.preferences;
 
     /* -----------------------------------------
        PRINT_BLEED_WIDGET：「裁ち落としを印刷」生成AIボタンの表示切り替えについて
@@ -1998,24 +2008,23 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
        将来のバージョンで挙動が戻る可能性があるため、関連コードは削除せずコメントアウトで保留する。
        復活させるときは、この定数・LABELS の checkbox.showPrintBleedAI・buildOptionsPanel・
        applyPrintBleedWidgetSetting・applyOptionSettings・applyPresetToUI・findMatchingPresetKey・
-       reflectPreferences・wirePaletteEvents のコメントアウトを戻すこと。
+       READ_PREFERENCES_CODE・applyPreferenceValues・wirePaletteEvents のコメントアウトを戻すこと。
 
        The preference is written reliably, but Illustrator never re-evaluates the canvas widget,
        and no scripted refresh triggers it. The item is parked (commented out) rather than removed.
        ----------------------------------------- */
     // var PRINT_BLEED_WIDGET_KEY = "enablePrintBleedWidget";
 
-    /**
-     * 環境設定を型指定で読み取る
-     * 未登録のキーや型の食い違いで例外になることがあるため try で受ける
-     * @param {string} valueType - "Real" | "Boolean" | "Integer"
-     * @param {string} key - 環境設定キー
-     * @param {*} fallback - 取得に失敗したときの値
-     * @returns {*} 取得値（失敗時は fallback）
-     */
-    function readPref(valueType, key, fallback) {
-        try { return appPreferences["get" + valueType + "Preference"](key); } catch (e) { return fallback; }
-    }
+    /* パレットに映す環境設定をメインエンジンで読むコード。未登録のキーや型の食い違いは既定値にする
+       結果は「名前の表示,枠線の赤,緑,青,枠線の幅,ロック・非表示も移動」のカンマ区切り（真偽は 1／0）
+       Code that reads the shown preferences in the main engine; unknown keys or type mismatches fall back to defaults.
+       The result is comma-separated: label shown, border red, green, blue, border width, move locked/hidden (booleans as 1/0) */
+    var READ_PREFERENCES_CODE = "(function(){var p=app.preferences;" +
+        "function r(t,k,f){try{return p[\"get\"+t+\"Preference\"](k);}catch(e){return f;}}" +
+        "return [r(\"Boolean\",\"showArtboardLabelOnCanvas\",false)?1:0," +
+        "r(\"Real\",\"ArtboardBBColorRed\",0),r(\"Real\",\"ArtboardBBColorGreen\",0),r(\"Real\",\"ArtboardBBColorBlue\",0)," +
+        "r(\"Real\",\"ArtboardBBWidth\",1)," +
+        "r(\"Boolean\",\"moveLockedAndHiddenArt\",false)?1:0].join(\",\");})();";
 
     /* アートボード表示を強制的に再描画するコード（環境設定の変更は自動では反映されないため）。ドキュメントが無いときの例外は無視する
        Code that forces the artboard display to repaint (preference changes do not repaint by themselves); errors with no document are ignored */
@@ -2170,7 +2179,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             "var artboardSig=encodeURIComponent(doc.name)+\"|\"+doc.artboards.length+\"|\"+artboardIndex+\"|\"+encodeURIComponent(artboard.name);" +
             guardCode +
             mutationCode +
-            "return (artboardIndex+1)" + separatorCode + "artboard.name" + separatorCode + "(rect[2]-rect[0])" + separatorCode + "(rect[1]-rect[3])" + separatorCode + "artboardSig;" +
+            "return (artboardIndex+1)" + separatorCode + "artboard.name" + separatorCode + "(rect[2]-rect[0])" + separatorCode + "(rect[1]-rect[3])" + separatorCode + "app.preferences.getIntegerPreference(\"rulerType\")" + separatorCode + "artboardSig;" +
             "}catch(e){return \"ERR:\"+e;}})();";
     }
 
@@ -2254,7 +2263,8 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         sizeColumn.alignChildren = ["left", "center"];
         sizeColumn.alignment = "left";
         sizeColumn.spacing = 6;
-        var rulerUnitLabel = getUnitInfo().label;
+        displayedRulerUnit = getUnitInfoFromCode(readLaunchRulerUnitCode(), "rulerType");
+        var rulerUnitLabel = displayedRulerUnit.label;
         var widthField = addSizeField(sizeColumn, "fieldLabel.width", rulerUnitLabel);
         var heightField = addSizeField(sizeColumn, "fieldLabel.height", rulerUnitLabel);
         var anchorWidget = addAnchorWidget(sizeRow, DEFAULT_ANCHOR_INDEX);
@@ -2517,26 +2527,44 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     }
 
     /**
-     * 現在の環境設定を UI へ反映し、一致するプリセットのラジオボタンを選択する
+     * 今の環境設定をメインエンジンで読み、届いたら UI へ反映する（パレット側では app.preferences を読まない）
+     * Read the current preferences in the main engine and reflect them when they arrive (the palette never reads app.preferences)
      * @param {object} paletteUI - パレットのコントロール一式
      * @returns {void}
      */
     function reflectPreferences(paletteUI) {
-        paletteUI.showNameCheckbox.value = !!readPref("Boolean", "showArtboardLabelOnCanvas", false);
+        delegateToMainEngine(READ_PREFERENCES_CODE, function (result) {
+            if (result.indexOf("ERR:") === 0) return;
+            var values = result.split(",");
+            if (values.length !== 6) return;
+            for (var i = 0; i < values.length; i++) {
+                values[i] = Number(values[i]);
+                if (isNaN(values[i])) return;
+            }
+            /* 閉じたあとに届いた結果では何もしない / Ignore a result that arrives after the palette closed */
+            try { applyPreferenceValues(paletteUI, values); } catch (e) {}
+        });
+    }
 
-        var colorIndex = findClosestBorderColorIndex(
-            readPref("Real", "ArtboardBBColorRed", 0.0),
-            readPref("Real", "ArtboardBBColorGreen", 0.0),
-            readPref("Real", "ArtboardBBColorBlue", 0.0)
-        );
+    /**
+     * メインエンジンから届いた環境設定を UI へ反映し、一致するプリセットのラジオボタンを選択する
+     * Reflect the preferences from the main engine and select the matching preset radio button
+     * @param {object} paletteUI - パレットのコントロール一式
+     * @param {number[]} values - 名前の表示（1／0）, 枠線の赤, 緑, 青, 枠線の幅, ロック・非表示も移動（1／0）
+     * @returns {void}
+     */
+    function applyPreferenceValues(paletteUI, values) {
+        paletteUI.showNameCheckbox.value = (values[0] === 1);
+
+        var colorIndex = findClosestBorderColorIndex(values[1], values[2], values[3]);
         paletteUI.borderColorList.selection = colorIndex;
 
         /* 1〜4 の範囲に収める / Clamp to 1-4 */
-        var borderWidth = Math.max(1, Math.min(BORDER_WIDTH_CHOICES.length, Math.round(readPref("Real", "ArtboardBBWidth", 1.0))));
+        var borderWidth = Math.max(1, Math.min(BORDER_WIDTH_CHOICES.length, Math.round(values[4])));
         selectBorderWidthRadio(paletteUI, borderWidth);
 
-        // paletteUI.printBleedCheckbox.value = !!readPref("Boolean", PRINT_BLEED_WIDGET_KEY, false); /* PRINT_BLEED_WIDGET を参照 / See the PRINT_BLEED_WIDGET note */
-        paletteUI.moveLockedHiddenCheckbox.value = !!readPref("Boolean", "moveLockedAndHiddenArt", false);
+        /* 裁ち落としを印刷の表示は PRINT_BLEED_WIDGET を参照（保留中）/ The print-bleed widget is parked: see the PRINT_BLEED_WIDGET note */
+        paletteUI.moveLockedHiddenCheckbox.value = (values[5] === 1);
 
         var matchedPresetKey = findMatchingPresetKey(paletteUI, colorIndex, borderWidth);
         for (var i = 0; i < PRESET_KEYS.length; i++) {
@@ -2556,30 +2584,40 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
      * @returns {void}
      */
     function applyArtboardResult(paletteUI, result, alertOnEmpty) {
-        var rulerUnit = getUnitInfo();
-        paletteUI.widthUnitText.text = rulerUnit.label;
-        paletteUI.heightUnitText.text = rulerUnit.label;
-
         isStaleReloadPending = false;
         var resultFields = result ? result.split(ARTBOARD_FIELD_SEPARATOR) : [];
-        /* 目印は最後のフィールド（名前に区切りが入っていてもずれない）/ The signature is the last field */
-        loadedArtboardSig = (resultFields.length >= 5) ? resultFields[resultFields.length - 1] : "";
+        var hasArtboard = (resultFields.length >= 6);
+        /* 目印は最後、定規の単位コードはその前のフィールド（名前に区切りが入っていてもずれない）
+           The signature is the last field and the ruler unit code the one before it */
+        loadedArtboardSig = hasArtboard ? resultFields[resultFields.length - 1] : "";
         loadedArtboardSize = null;
-        if (resultFields.length < 4) {
+        if (hasArtboard) {
+            var rulerCode = Number(resultFields[resultFields.length - 2]);
+            if (!isNaN(rulerCode)) displayedRulerUnit = getUnitInfoFromCode(rulerCode, "rulerType");
+        }
+        var rulerUnit = displayedRulerUnit;
+        paletteUI.widthUnitText.text = rulerUnit.label;
+        paletteUI.heightUnitText.text = rulerUnit.label;
+        if (!hasArtboard) {
             paletteUI.artboardInfoText.text = "—";
             paletteUI.widthInput.text = "";
             paletteUI.heightInput.text = "";
             if (alertOnEmpty) alert(getLabel("alert.noDocument"));
             return;
         }
+        /* 幅・高さは後ろから数える（名前に区切りが入っていてもずれない）/ Count width and height from the end, so a name containing the separator cannot shift them */
+        var fieldCount = resultFields.length;
+        var artboardName = resultFields.slice(1, fieldCount - 4).join(ARTBOARD_FIELD_SEPARATOR);
+        var widthPoint = parseFloat(resultFields[fieldCount - 4]);
+        var heightPoint = parseFloat(resultFields[fieldCount - 3]);
         var infoSeparator = (uiLang === "ja") ? " : " : ": ";
-        paletteUI.artboardInfoText.text = "#" + resultFields[0] + infoSeparator + resultFields[1];
-        paletteUI.widthInput.text = pointToUnitText(parseFloat(resultFields[2]), rulerUnit);
-        paletteUI.heightInput.text = pointToUnitText(parseFloat(resultFields[3]), rulerUnit);
+        paletteUI.artboardInfoText.text = "#" + resultFields[0] + infoSeparator + artboardName;
+        paletteUI.widthInput.text = pointToUnitText(widthPoint, rulerUnit);
+        paletteUI.heightInput.text = pointToUnitText(heightPoint, rulerUnit);
         loadedArtboardSize = {
             unitCode: rulerUnit.code,
-            widthPoint: parseFloat(resultFields[2]),
-            heightPoint: parseFloat(resultFields[3]),
+            widthPoint: widthPoint,
+            heightPoint: heightPoint,
             widthText: paletteUI.widthInput.text,
             heightText: paletteUI.heightInput.text
         };
@@ -2643,7 +2681,8 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
      * @returns {void}
      */
     function resizeArtboardFromFields(paletteUI) {
-        var rulerUnit = getUnitInfo();
+        /* 欄を表示した単位で読む（パレット側では環境設定を読まない）/ Read the fields in the unit they were shown in */
+        var rulerUnit = displayedRulerUnit;
         var widthValue = parseFloat(paletteUI.widthInput.text);
         var heightValue = parseFloat(paletteUI.heightInput.text);
         if (isNaN(widthValue) || isNaN(heightValue) || widthValue <= 0 || heightValue <= 0) {

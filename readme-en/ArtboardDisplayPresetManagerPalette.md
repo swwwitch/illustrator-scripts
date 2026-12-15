@@ -75,12 +75,13 @@ Illustrator application preferences, plus the active document's artboard (pixel-
 ### Notes
 
 - Preference changes do not repaint the canvas by themselves, so a zoom-out / zoom-in pair is issued after each write to force a refresh.
-- An Illustrator persistent palette loses its DOM connection while shown, so artboard reads and resizes, preference writes, and the repaint and Video Ruler menu commands are delegated to the main engine via BridgeTalk.
+- An Illustrator persistent palette loses its DOM connection while shown, so artboard and ruler unit reads, resizes, preference reads and writes, and the repaint and Video Ruler menu commands are delegated to the main engine via BridgeTalk.
 - With no document open, the artboard info shows "—". An alert appears only when you actually try to optimize or resize.
 - If you switch documents or the active artboard, or add or remove artboards, after the values were read, optimize and resize change nothing: the values are reloaded and an alert tells you.
 
 ### Update History
 
+- v1.3.13 (2026-12-15) The preferences shown when you return to the palette, and the unit of the width and height, are now read in the main engine instead of directly from the palette. The width and height no longer shift when an artboard name contains the field separator
 - v1.3.12 (2026-12-15) Preference writes and the repaint and Video Ruler menu commands now run in the main engine instead of directly from the palette. When a preference cannot be changed, an alert tells you and the palette goes back to the current settings
 - v1.3.11 (2026-12-15) Fixed the unchanged side shrinking by the display rounding when only the width (or height) was changed. When the artboard cannot be changed, the alert now gives the actual error instead of "No document is open."
 - v1.3.10 (2026-12-15) Fixed Optimize to Pixel Grid and resizing applying to another artboard after you switched documents or the active artboard (now nothing is changed; the values are reloaded and an alert tells you)
