@@ -10,7 +10,7 @@ Name=ガイドやアートボードのエッジに整列
 Name[en]=Align to guides or artboard edges
 Author=Masahiro Takano (@swwwitch)
 Target-App=Illustrator
-Version=1.6.5
+Version=1.6.6
 Release-Date=2026-08-23
 Tags=alignment,整列
 X-com.swwwitch-Script-Name=AiAlignToArtboardPalette
@@ -76,7 +76,7 @@ var SCRIPT_META = readScriptMeta();
 /* SCRIPTMETA の写し。helpers/sync-scriptmeta.py が SCRIPTMETA から書く（手で直さない）
    A copy of SCRIPTMETA written by helpers/sync-scriptmeta.py; do not edit by hand */
 var SCRIPT_META_COPY = {
-    "Version": "1.6.5",
+    "Version": "1.6.6",
     "Name": "ガイドやアートボードのエッジに整列",
     "X-com.swwwitch-Script-Name": "AiAlignToArtboardPalette",
     "X-com.swwwitch-Updated": "2026-12-15",
@@ -172,8 +172,13 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
            Keys kept on $.global: the guide settings survive a close-and-reopen, so the guides left in the
            document keep matching the fields */
         var LEGACY_SETTINGS_KEY = "__aiAlignToArtboardSettings"; /* 旧版の置き場所（読み継ぎだけに使う）/ old location, read only for migration */
-        /* メインエンジンへ送り込んだワーカー定義の刻印を控えるキー / Key holding the stamp of the loaded worker source */
+        /* メインエンジンへ送り込んだワーカー定義の刻印を、パレット側で控えるキー / Palette-side key holding the stamp of the loaded worker source */
         var WORKER_STAMP_KEY = "__aiAlignToArtboardWorkerStamp";
+        /* メインエンジンでワーカー関数をまとめて置くオブジェクトのキー。グローバルに bt* を置くと、
+           同じ名前の関数を送り込む AiAlignToArtboardOld に上書きされるため、このオブジェクト越しに呼ぶ
+           Main-engine key of the object holding the worker functions. Global bt* functions would be
+           overwritten by AiAlignToArtboardOld, which ships functions with the same names */
+        var WORKER_GLOBAL_KEY = "__aiAlignToArtboardWorker";
         /* 閉じたときのパレットの位置を控えるキー / Key holding the palette's location when it was closed */
         var WINDOW_LOCATION_KEY = "__aiAlignToArtboardWindowLocation";
         /* 控えた位置を使う条件。左上がこのぶん画面の内側にあること（掴めない位置に出さないため）
@@ -1682,24 +1687,23 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         var HA_UNIT_PREF_KEYS = { "rulerType": true, "strokeUnits": true, "text/asianunits": true };
 
         /**
-         * 環境設定キーの単位を返す
-         * @param {string} [prefKey] - "rulerType"（既定）/ "strokeUnits" / "text/units" / "text/asianunits"
-         * @returns {{code: number, label: string, pointsPerUnit: number}} 単位の情報
+         * 単位コードから、単位の情報を作る（パレットの app は当てにならないので、コードはメインエンジンで読む）
+         * @param {number} unitCode - 単位コード
+         * @param {string} prefKey - そのコードの環境設定キー（"rulerType" など。Q/H の表示を決める）
+         * @returns {{code: number, label: string, pointsPerUnit: number}} 単位の情報（未知のコードは pt 相当）
          */
-        function getUnitInfo(prefKey) {
-            var unitKey = prefKey || "rulerType";
-            var unitCode = app.preferences.getIntegerPreference(unitKey);
+        function getUnitInfoFromCode(unitCode, prefKey) {
             /* 未知のコードは pt に寄せる / unknown codes fall back to points */
             var unit = UNITS[unitCode] || UNITS[2];
             /* 級（Q）と歯（H）は同じ長さだが、文字サイズは「Q」、距離は「H」と呼び分ける */
-            var label = (unitCode === 5 && HA_UNIT_PREF_KEYS[unitKey]) ? "H" : unit.label;
+            var label = (unitCode === 5 && HA_UNIT_PREF_KEYS[prefKey]) ? "H" : unit.label;
             return { code: unitCode, label: label, pointsPerUnit: unit.pointsPerUnit };
         }
 
         /**
          * 単位の値を pt に換算する
          * @param {number} value - 単位の値
-         * @param {{pointsPerUnit: number}} unit - getUnitInfo() の戻り値か UNITS[i]
+         * @param {{pointsPerUnit: number}} unit - getUnitInfoFromCode() の戻り値か UNITS[i]
          * @returns {number} pt の値
          */
         function unitToPt(value, unit) {
@@ -1723,11 +1727,12 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         ];
 
         /**
-         * 表示用の単位情報に、その単位の初期値を足して返す
-         * @returns {{label: string, rulerUnit: object, defaultMargin: number, defaultExtension: number}} 単位の情報（rulerUnit は getUnitInfo() の戻り値）
+         * 定規の単位コードから、表示用の単位情報とその単位の初期値を返す
+         * @param {number} rulerUnitCode - メインエンジンで読んだ定規の単位コード（rulerType）
+         * @returns {{label: string, rulerUnit: object, defaultMargin: number, defaultExtension: number}} 単位の情報（rulerUnit は getUnitInfoFromCode() の戻り値）
          */
-        function getUnitInfoWithDefaults() {
-            var unit = getUnitInfo();
+        function getUnitInfoWithDefaults(rulerUnitCode) {
+            var unit = getUnitInfoFromCode(rulerUnitCode, "rulerType");
             var defaults = UNIT_DEFAULTS[unit.code] || UNIT_DEFAULTS[2];
             return {
                 label: unit.label,
@@ -6264,17 +6269,25 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         }
 
         /**
-         * ワーカー関数の定義をひとつの文字列にまとめる（2回目以降はキャッシュを返す）
-         * @returns {string} 連結したワーカー関数のソース
+         * ワーカー関数の定義をひとつの式にまとめる（2回目以降はキャッシュを返す）
+         * 関数は即時関数の中に置き、刻印と全関数を持つオブジェクトを返す。関数どうしの呼び出しは
+         * 即時関数の中で解決されるので、グローバルの同じ名前の関数に差し替えられない
+         * @returns {string} 評価するとワーカーのオブジェクトを返す式のソース
          */
         function buildWorkerSource() {
             if (workerSourceCache !== null) { return workerSourceCache; }
             var functionSources = [];
+            var exportEntries = [];
             for (var i = 0; i < WORKER_FUNCS.length; i++) {
-                functionSources.push(sliceFunctionSource(WORKER_FUNCS[i]));
+                var functionSource = sliceFunctionSource(WORKER_FUNCS[i]);
+                var nameMatch = /^\s*function\s+([A-Za-z_$][A-Za-z0-9_$]*)/.exec(functionSource);
+                functionSources.push(functionSource);
+                if (nameMatch) { exportEntries.push(nameMatch[1] + ": " + nameMatch[1]); }
             }
-            workerSourceCache = functionSources.join("\n");
-            workerStampCache = buildWorkerStamp(workerSourceCache);
+            var functionsSource = functionSources.join("\n");
+            workerStampCache = buildWorkerStamp(functionsSource);
+            exportEntries.unshift("__stamp: \"" + workerStampCache + "\"");
+            workerSourceCache = "(function () {\n" + functionsSource + "\nreturn { " + exportEntries.join(", ") + " };\n})()";
             return workerSourceCache;
         }
 
@@ -6301,58 +6314,58 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
 
         /**
          * ワーカー定義ごと送る本文を組み立てる
-         * 定義をメインエンジンのグローバルに残したいので、eval はトップレベルで実行する
-         * （関数の中で eval するとその関数のローカルになり、次の呼び出しから見えない）
-         * @param {string} workerSource - 連結したワーカー関数のソース
-         * @param {string} stamp - そのソースの刻印
-         * @param {string} functionCall - 評価する呼び出し式
+         * 評価したワーカーのオブジェクトを、メインエンジンの $.global[WORKER_GLOBAL_KEY] に置く
+         * @param {string} workerSource - buildWorkerSource() の式のソース
+         * @param {string} workerCall - 評価する呼び出し式（ワーカーのオブジェクト越し）
          * @returns {string} 送信する本文
          */
-        function buildFullBody(workerSource, stamp, functionCall) {
+        function buildFullBody(workerSource, workerCall) {
             /* バックスラッシュ・多バイト文字・改行が途中で壊れないよう、ソースはURIエンコードして送る
                URI-encode the source so backslashes, multi-byte characters and newlines survive the trip */
             /* 全体をひとつの式にして、最後に評価される呼び出しの値がそのまま結果として返るようにする
                One comma expression, so the value of the trailing call is what comes back */
-            return "eval(decodeURIComponent(\"" + encodeURIComponent(workerSource) + "\")), " +
-                "$.global." + WORKER_STAMP_KEY + " = \"" + stamp + "\", " +
-                functionCall;
+            return "$.global." + WORKER_GLOBAL_KEY + " = eval(decodeURIComponent(\"" + encodeURIComponent(workerSource) + "\")), " +
+                workerCall;
         }
 
         /**
-         * 呼び出し式だけを送る本文を組み立てる（定義が残っていなければ "RELOAD" を返させる）
+         * 呼び出し式だけを送る本文を組み立てる（ワーカーのオブジェクトが無いか刻印が異なれば "RELOAD" を返させる）
          * @param {string} stamp - 送り込んだはずのソースの刻印
-         * @param {string} functionCall - 評価する呼び出し式
+         * @param {string} workerCall - 評価する呼び出し式（ワーカーのオブジェクト越し）
          * @returns {string} 送信する本文
          */
-        function buildCallOnlyBody(stamp, functionCall) {
+        function buildCallOnlyBody(stamp, workerCall) {
             return "(function() {" +
-                "if ($.global." + WORKER_STAMP_KEY + " !== \"" + stamp + "\") { return \"RELOAD\"; }" +
-                "if (typeof btAlignSelection !== \"function\") { return \"RELOAD\"; }" +
-                "return " + functionCall +
+                "var loadedWorker = $.global." + WORKER_GLOBAL_KEY + ";" +
+                "if (!loadedWorker || loadedWorker.__stamp !== \"" + stamp + "\") { return \"RELOAD\"; }" +
+                "return " + workerCall +
                 "})();";
         }
 
         /**
          * ワーカー関数の呼び出しをメインエンジンで同期実行し、戻り値のマーカーを受け取る
-         * 定義はメインエンジンのグローバルに残るので、2回目以降は呼び出し式だけを送る
+         * 定義はメインエンジンの $.global[WORKER_GLOBAL_KEY] に残るので、2回目以降は呼び出し式だけを送る
          * （毎回ソースを丸ごと送ると、選択を問い合わせるたびに10KB近いやり取りになる）
-         * @param {string} functionCall - メインエンジンで評価する呼び出し式
+         * @param {string} functionCall - ワーカー関数の呼び出し式（"btGetPaletteState();" のように関数名から書く）
          * @returns {string} ワーカーが返したマーカー（応答がなければ null）
          */
         function runWorker(functionCall) {
             var workerSource = buildWorkerSource();
             var stamp = workerStampCache;
+            /* グローバルの同じ名前の関数ではなく、ワーカーのオブジェクトの関数を呼ぶ
+               Call through the worker object, never a global function with the same name */
+            var workerCall = "$.global." + WORKER_GLOBAL_KEY + "." + functionCall;
             try {
                 var workerResult = null;
                 var needsFullBody = (loadedWorkerStamp !== stamp);
                 if (!needsFullBody) {
-                    workerResult = sendToMainEngine(buildCallOnlyBody(stamp, functionCall));
+                    workerResult = sendToMainEngine(buildCallOnlyBody(stamp, workerCall));
                     /* 定義が消えていた（別のエンジンが再起動した）ときは送り直す
                        Ship the source again when the definitions are gone */
                     needsFullBody = (workerResult === "RELOAD");
                 }
                 if (needsFullBody) {
-                    workerResult = sendToMainEngine(buildFullBody(workerSource, stamp, functionCall));
+                    workerResult = sendToMainEngine(buildFullBody(workerSource, workerCall));
                     if (workerResult !== null) {
                         loadedWorkerStamp = stamp;
                         $.global[WORKER_STAMP_KEY] = stamp;
@@ -6369,7 +6382,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         /**
          * 長さの入力欄を読んで pt に換算する（単位付きでも読める。数値以外と負数は0に丸め、欄の表示も単位付きにそろえる）
          * @param {EditText} valueField - 読み取る入力欄
-         * @param {{pointsPerUnit: number}} fieldUnit - 欄の単位（getUnitInfo() の戻り値か UNITS[i]）
+         * @param {{pointsPerUnit: number}} fieldUnit - 欄の単位（getUnitInfoFromCode() の戻り値か UNITS[i]）
          * @returns {number} 入力値（pt）
          */
         function readFieldPt(valueField, fieldUnit) {
@@ -6755,7 +6768,10 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
                 var stateParts = workerResult.split("|");
                 lastPaletteState = { selectionKind: stateParts[0], artboardCount: Number(stateParts[3]) };
                 syncAlignModeOptions();
-                currentUnitInfo = getUnitInfoWithDefaults();
+                /* 定規の単位は、メインエンジンが読んだ値を使う（パレットの app は当てにならない）
+                   Use the ruler unit the main engine read; the palette's app is unreliable */
+                var rulerUnitCode = Number(stateParts[1]);
+                if (stateParts.length >= 4 && !isNaN(rulerUnitCode)) { currentUnitInfo = getUnitInfoWithDefaults(rulerUnitCode); }
                 applyLengthUnitToFields();
                 fillDefaultExtension();
                 fillDefaultMargins();

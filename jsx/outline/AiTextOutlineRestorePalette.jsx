@@ -10,7 +10,7 @@ Name=テキストのアウトライン化と復元
 Name[en]=Outline text and restore it later
 Author=Masahiro Takano (@swwwitch)
 Target-App=Illustrator
-Version=2.3.5
+Version=2.3.6
 Release-Date=2024-07-23
 Tags=outline,アウトライン
 X-com.swwwitch-Script-Name=AiTextOutlineRestorePalette
@@ -74,7 +74,7 @@ var SCRIPT_META = readScriptMeta();
 /* SCRIPTMETA の写し。helpers/sync-scriptmeta.py が SCRIPTMETA から書く（手で直さない）
    A copy of SCRIPTMETA written by helpers/sync-scriptmeta.py; do not edit by hand */
 var SCRIPT_META_COPY = {
-    "Version": "2.3.5",
+    "Version": "2.3.6",
     "Name": "テキストのアウトライン化と復元",
     "X-com.swwwitch-Script-Name": "AiTextOutlineRestorePalette",
     "X-com.swwwitch-Updated": "2026-12-15",
@@ -254,6 +254,8 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         status: {
             ready: { ja: 'テキストまたはアウトラインを選択', en: 'Select text or an outline' },
             busy: { ja: '処理中...', en: 'Working...' },
+            timeout: { ja: '応答を待っています（Illustrator で処理が続いています）', en: 'Waiting for a response (Illustrator is still working)' },
+            waiting: { ja: '前の処理の応答を待っています。終わってからもう一度実行してください', en: 'Still waiting for the previous operation. Try again when it finishes' },
             doneOutline: { ja: 'アウトライン化しました', en: 'Outlined' },
             doneRestore: { ja: 'テキストを復元しました', en: 'Text restored' },
             memoLoaded: { ja: 'メモを読み込みました', en: 'Note loaded' },
@@ -2122,6 +2124,31 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         }
     }
 
+    /* --- 最上位レイヤーと名前の控え / Snapshot of the top-level layers and their names --- */
+    function workerSnapshotLayerNames(doc) {
+        var snapshot = [];
+        var snapIndex;
+        for (snapIndex = 0; snapIndex < doc.layers.length; snapIndex++) {
+            try { snapshot.push({ layer: doc.layers[snapIndex], name: doc.layers[snapIndex].name }); } catch (e) {}
+        }
+        return snapshot;
+    }
+
+    /* --- テンプレート化のアクションで outlined_text に改名された別のレイヤー（レイヤーパネルで選ばれていたもの）の名前を戻す。
+           戻さないと _dupN に改名され、次の復元で中身が outlined_text へ移される
+           Give back the names of other layers (targeted in the Layers panel) that the template action renamed to outlined_text.
+           Otherwise they become _dupN and the next restore moves their contents into outlined_text --- */
+    function workerRestoreRenamedLayers(snapshot, keepLayer) {
+        var restoreIndex;
+        for (restoreIndex = 0; restoreIndex < snapshot.length; restoreIndex++) {
+            var entry = snapshot[restoreIndex];
+            if (entry.layer === keepLayer || entry.name === "outlined_text") { continue; }
+            try {
+                if (entry.layer.name === "outlined_text") { entry.layer.name = entry.name; }
+            } catch (e) {}
+        }
+    }
+
     /* --- 一時アクションの名前 / Names of the temporary action --- */
     /* セット名は固有名にする（"layer" のような一般名だとユーザーの同名アクションセットを消してしまう） */
     function workerActionNames() {
@@ -2195,7 +2222,9 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
            アクティブ化に失敗しても、最背面とロックは必ず通す */
         try {
             if (workerSetActiveLayerStrict(doc, outlinedTextLayer)) {
+                var namesBeforeAction = workerSnapshotLayerNames(doc);
                 workerApplyTemplateLayerAttribute(outlinedTextLayer.name);
+                workerRestoreRenamedLayers(namesBeforeAction, outlinedTextLayer);
                 /* 念のためアクション後にもう一度リネームを通す（増えた同名レイヤーは次回の統合で吸収される） */
                 workerNormalizeOutlinedLayerNames(doc, outlinedTextLayer);
             }
@@ -2954,6 +2983,8 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         workerMergeExistingOutlinedLayers,
         workerNormalizeOutlinedLayerNames,
         workerSetActiveLayerStrict,
+        workerSnapshotLayerNames,
+        workerRestoreRenamedLayers,
         workerApplyTemplateLayerAttribute,
         workerUnloadTemplateAction,
         workerFinalizeTemplateLayer,
@@ -3072,23 +3103,60 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         return source + entryCall;
     }
 
+    /* タイムアウトのあと、遅れて届く結果を待つ上限（ミリ秒）。待つあいだは次の処理を送らない（押し直しで二重に積まないため）
+       How long to wait for a late result after a timeout (ms); nothing more is sent meanwhile, so pressing again never queues a second run */
+    var LATE_RESULT_WAIT_MS = 120000;
+    /* 遅れて届く結果を待っている期限（0 なら待っていない）と、待っている送信 / Deadline while waiting for a late result (0 = not waiting), and the send it belongs to */
+    var lateResultDeadline = 0;
+    var lateResultOwner = null;
+
     /* funcs 省略時は全 worker を送信。メモ読み込みなど軽量呼び出しは必要な関数だけ渡す */
     /**
      * BridgeTalkでメインエンジンへ処理を委譲し、結果を同期的に受け取る
+     *
+     * タイムアウトしたら "TIMEOUT" を返す（メインエンジンでは処理が続いている）。遅れて結果が届くまで
+     * （上限 LATE_RESULT_WAIT_MS）は送らずに "BUSY" を返し、届いた結果は onLateResult へ渡す。
+     * On a timeout, returns "TIMEOUT" (the main engine is still working). Until the late result arrives
+     * (at most LATE_RESULT_WAIT_MS), returns "BUSY" without sending; the late result goes to onLateResult.
      * @param {string} entryCall - メインエンジンで実行する呼び出し式
      * @param {Array<Function>} funcs - 同梱するワーカー関数。省略時は WORKER_FUNCS
-     * @returns {string} ワーカーが返した文字列。失敗時は "ERR:" で始まる文字列
+     * @param {Function} [onLateResult] - タイムアウトのあとに届いた結果を受け取る関数
+     * @returns {string} ワーカーが返した文字列。失敗時は "ERR:" で始まる文字列、"TIMEOUT"、"BUSY"
      */
-    function callWorker(entryCall, funcs) {
+    function callWorker(entryCall, funcs, onLateResult) {
+        if (lateResultDeadline > (new Date()).getTime()) { return "BUSY"; }
+        lateResultDeadline = 0;
+        lateResultOwner = null;
         var workerFuncs = funcs || WORKER_FUNCS;
-        var resultHolder = { value: null };
+        var resultHolder = { value: null, isWaiting: true };
         var bridge = new BridgeTalk();
         bridge.target = BridgeTalk.appSpecifier;
         var code = buildWorkerSource(workerFuncs, entryCall);
         bridge.body = "eval(decodeURIComponent(\"" + encodeURIComponent(code) + "\"));";
-        bridge.onResult = function (response) { resultHolder.value = String(response.body); };
-        bridge.onError = function (errorResponse) { resultHolder.value = "ERR:" + String(errorResponse.body); };
+        /* 待っているあいだの結果は戻り値に、タイムアウトのあとの結果は onLateResult へ / A result while waiting is returned; a late one goes to onLateResult */
+        var receiveResult = function (resultText) {
+            if (lateResultOwner === resultHolder) {
+                lateResultDeadline = 0;
+                lateResultOwner = null;
+            }
+            if (resultHolder.isWaiting) {
+                resultHolder.value = resultText;
+                return;
+            }
+            if (typeof onLateResult === "function") {
+                try { onLateResult(resultText); } catch (eLate) {}
+            }
+        };
+        bridge.onResult = function (response) { receiveResult(String(response.body)); };
+        bridge.onError = function (errorResponse) { receiveResult("ERR:" + String(errorResponse.body)); };
         bridge.send(60); // 同期待ち上限（秒）。多数オブジェクトの復元やアクション実行に備えて長めに
+        resultHolder.isWaiting = false;
+        if (resultHolder.value === null) {
+            /* メインエンジンはまだ処理を続けている。再送しない / The main engine is still working; do not resend */
+            lateResultDeadline = (new Date()).getTime() + LATE_RESULT_WAIT_MS;
+            lateResultOwner = resultHolder;
+            return "TIMEOUT";
+        }
         return resultHolder.value;
     }
 
@@ -3117,7 +3185,9 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         NOSEL: 'status.nosel',
         NOTGT: 'status.notgt',
         NONOTE: 'status.nonote',
-        LOCKEDTHREAD: 'status.lockedThread'
+        LOCKEDTHREAD: 'status.lockedThread',
+        TIMEOUT: 'status.timeout',
+        BUSY: 'status.waiting'
     };
 
     /* コード（NODOC 等）に対応する文言。未知のコードは null */
@@ -3209,11 +3279,12 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
      * 例外で処理が抜けて isBusy が立ったままになるのを防ぐ。
      * @param {string} entryCall - メインエンジンで実行する呼び出し式
      * @param {Array<Function>} funcs - 同梱するワーカー関数
-     * @returns {string} ワーカーの戻り値、または "ERR:" で始まる文字列
+     * @param {Function} [onLateResult] - タイムアウトのあとに届いた結果を受け取る関数（callWorker を参照）
+     * @returns {string} ワーカーの戻り値、または "ERR:" で始まる文字列（"TIMEOUT"・"BUSY" は callWorker を参照）
      */
-    function callWorkerSafely(entryCall, funcs) {
+    function callWorkerSafely(entryCall, funcs, onLateResult) {
         try {
-            return callWorker(entryCall, funcs);
+            return callWorker(entryCall, funcs, onLateResult);
         } catch (e) {
             return "ERR:" + e;
         }
@@ -3233,7 +3304,8 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         isBusy = true;
         try {
             setStatus(win, getLabel('status.busy'));
-            result = callWorkerSafely(entryCall);
+            /* タイムアウトのあとに届いた結果も、ステータスへ反映する / A result that arrives after a timeout also updates the status */
+            result = callWorkerSafely(entryCall, undefined, function (lateResult) { applyResultToStatus(win, lateResult, doneKey); });
         } finally {
             // 例外で抜けても必ず戻す（立ちっぱなしだと以降のボタンが黙って無反応になる）
             isBusy = false;
@@ -3322,6 +3394,11 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             result = callWorkerSafely("workerInspectSelection(" + argBool(HANDLE_JP) + ");", INSPECT_FUNCS);
         } finally {
             isBusy = false;
+        }
+        /* 前の処理の応答待ち・タイムアウト：一覧はそのまま / Waiting for a previous result or timed out: keep the list */
+        if (result === "BUSY" || result === "TIMEOUT") {
+            if (!keepStatus) { setStatus(win, statusTextForCode(result)); }
+            return;
         }
         if (result != null && result.indexOf("NOTE:") === 0) {
             // 一覧の作り直し（removeAll）は populateNoteList 側で行う

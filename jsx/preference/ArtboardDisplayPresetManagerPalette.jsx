@@ -10,7 +10,7 @@ Name=アートボード関連の環境設定マネージャー
 Name[en]=Manage artboard display preferences
 Author=Masahiro Takano (@swwwitch)
 Target-App=Illustrator
-Version=1.3.11
+Version=1.3.12
 Release-Date=2026-03-23
 Tags=preferences,環境設定
 X-com.swwwitch-Script-Name=ArtboardDisplayPresetManagerPalette
@@ -74,7 +74,7 @@ var SCRIPT_META = readScriptMeta();
 /* SCRIPTMETA の写し。helpers/sync-scriptmeta.py が SCRIPTMETA から書く（手で直さない）
    A copy of SCRIPTMETA written by helpers/sync-scriptmeta.py; do not edit by hand */
 var SCRIPT_META_COPY = {
-    "Version": "1.3.11",
+    "Version": "1.3.12",
     "Name": "アートボード関連の環境設定マネージャー",
     "X-com.swwwitch-Script-Name": "ArtboardDisplayPresetManagerPalette",
     "X-com.swwwitch-Updated": "2026-12-15",
@@ -2017,23 +2017,26 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         try { return appPreferences["get" + valueType + "Preference"](key); } catch (e) { return fallback; }
     }
 
-    /**
-     * メニューコマンドを実行する
-     * ドキュメントが無いときなど、実行できない状況の例外は無視する
-     * @param {string} command - メニューコマンド名
-     * @returns {void}
-     */
-    function runMenuCommand(command) {
-        try { app.executeMenuCommand(command); } catch (e) {}
-    }
+    /* アートボード表示を強制的に再描画するコード（環境設定の変更は自動では反映されないため）。ドキュメントが無いときの例外は無視する
+       Code that forces the artboard display to repaint (preference changes do not repaint by themselves); errors with no document are ignored */
+    var REFRESH_ARTBOARD_DISPLAY_CODE = "try{app.executeMenuCommand(\"zoomout\");app.executeMenuCommand(\"zoomin\");}catch(e){}";
 
     /**
-     * アートボード表示を強制的に再描画する（環境設定の変更は自動では反映されないため）
+     * 環境設定の書き込み・メニューコマンドをメインエンジンへ送る（パレットのハンドラーからは直接呼ばない）
+     * 書き込みに失敗したら知らせて、パレットの表示を今の環境設定に戻す
+     * Send preference writes and menu commands to the main engine (never call them from palette handlers).
+     * On failure, tell the user and bring the palette back in line with the current preferences
+     * @param {object} paletteUI - パレットのコントロール一式
+     * @param {string} statementsCode - メインエンジンで実行する文（return を含まない）
      * @returns {void}
      */
-    function refreshArtboardDisplay() {
-        runMenuCommand("zoomout");
-        runMenuCommand("zoomin");
+    function runPreferenceCode(paletteUI, statementsCode) {
+        var bodyCode = "(function(){try{" + statementsCode + "return \"OK\";}catch(e){return \"ERR:\"+e;}})();";
+        delegateToMainEngine(bodyCode, function (result) {
+            if (result.indexOf("ERR:") !== 0) return;
+            alert(getLabel("alert.preferenceFailed") + "\n" + result.substring(4));
+            reflectPreferences(paletteUI);
+        });
     }
 
     // =========================================
@@ -2418,14 +2421,16 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
      * @returns {void}
      */
     function applyArtboardDisplaySettings(paletteUI) {
-        appPreferences.setBooleanPreference("showArtboardLabelOnCanvas", paletteUI.showNameCheckbox.value);
         var colorIndex = paletteUI.borderColorList.selection ? paletteUI.borderColorList.selection.index : BORDER_COLOR_BLACK_INDEX;
         var borderColor = BORDER_COLOR_PRESETS[colorIndex];
-        appPreferences.setRealPreference("ArtboardBBColorRed", borderColor.r);
-        appPreferences.setRealPreference("ArtboardBBColorGreen", borderColor.g);
-        appPreferences.setRealPreference("ArtboardBBColorBlue", borderColor.b);
-        appPreferences.setRealPreference("ArtboardBBWidth", getSelectedBorderWidth(paletteUI));
-        refreshArtboardDisplay();
+        /* 書き込みと再描画はメインエンジンで続けて行う / Write and repaint in the main engine, in one message */
+        runPreferenceCode(paletteUI, "var p=app.preferences;" +
+            "p.setBooleanPreference(\"showArtboardLabelOnCanvas\"," + (paletteUI.showNameCheckbox.value ? "true" : "false") + ");" +
+            "p.setRealPreference(\"ArtboardBBColorRed\"," + Number(borderColor.r) + ");" +
+            "p.setRealPreference(\"ArtboardBBColorGreen\"," + Number(borderColor.g) + ");" +
+            "p.setRealPreference(\"ArtboardBBColorBlue\"," + Number(borderColor.b) + ");" +
+            "p.setRealPreference(\"ArtboardBBWidth\"," + Number(getSelectedBorderWidth(paletteUI)) + ");" +
+            REFRESH_ARTBOARD_DISPLAY_CODE);
     }
 
     // PRINT_BLEED_WIDGET を参照 / See the PRINT_BLEED_WIDGET note
@@ -2454,7 +2459,8 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
      */
     function applyOptionSettings(paletteUI) {
         // applyPrintBleedWidgetSetting(paletteUI); /* PRINT_BLEED_WIDGET を参照 / See the PRINT_BLEED_WIDGET note */
-        appPreferences.setBooleanPreference("moveLockedAndHiddenArt", paletteUI.moveLockedHiddenCheckbox.value);
+        runPreferenceCode(paletteUI, "app.preferences.setBooleanPreference(\"moveLockedAndHiddenArt\"," +
+            (paletteUI.moveLockedHiddenCheckbox.value ? "true" : "false") + ");");
     }
 
     // =========================================
@@ -2701,11 +2707,16 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         paletteUI.heightInput.onChange = function () { resizeArtboardFromFields(paletteUI); };
 
         /* カンバスカラーの変更（uiCanvasIsWhite: 1=白 / 0=グレー）/ Toggle the canvas color */
+        /* 読み取り・書き込み・再描画はメインエンジンで行う / Read, write and repaint in the main engine */
         paletteUI.canvasColorButton.onClick = function () {
-            appPreferences.setIntegerPreference("uiCanvasIsWhite", readPref("Integer", "uiCanvasIsWhite", 0) === 1 ? 0 : 1);
-            refreshArtboardDisplay();
+            runPreferenceCode(paletteUI, "var p=app.preferences;" +
+                "p.setIntegerPreference(\"uiCanvasIsWhite\",p.getIntegerPreference(\"uiCanvasIsWhite\")===1?0:1);" +
+                REFRESH_ARTBOARD_DISPLAY_CODE);
         };
-        paletteUI.videoRulerButton.onClick = function () { runMenuCommand("videoruler"); };
+        /* ドキュメントが無いときなど、実行できない状況の例外は無視する / Errors such as no document are ignored */
+        paletteUI.videoRulerButton.onClick = function () {
+            delegateToMainEngine("try{app.executeMenuCommand(\"videoruler\");}catch(e){}");
+        };
 
         /* アクティブ時に Esc で閉じる / Close on Esc while active */
         paletteUI.paletteWindow.addEventListener("keydown", function (event) {
@@ -2899,6 +2910,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         alert: {
             noDocument: { ja: "ドキュメントが開かれていません。", en: "No document is open." },
             operationFailed: { ja: "アートボードを変更できませんでした。", en: "Could not change the artboard." },
+            preferenceFailed: { ja: "環境設定を変更できませんでした。", en: "Could not change the preferences." },
             staleReloaded: {
                 ja: "ドキュメントかアートボードが変更されていたため、表示を読み込み直しました。もう一度操作してください。",
                 en: "The document or artboard had changed, so the values were reloaded. Please try again."

@@ -9,7 +9,7 @@ Name=行送りと配置を上下方向に調整するパレット
 Name[en]=Adjust leading and placement up or down from a palette
 Author=Masahiro Takano (@swwwitch)
 Target-App=Illustrator
-Version=1.1.12
+Version=1.1.13
 Tags=alignment,整列
 X-com.swwwitch-Script-Name=SmartDistributorPalette
 X-com.swwwitch-Updated=2026-12-15
@@ -71,7 +71,7 @@ var SCRIPT_META = readScriptMeta();
 /* SCRIPTMETA の写し。helpers/sync-scriptmeta.py が SCRIPTMETA から書く（手で直さない）
    A copy of SCRIPTMETA written by helpers/sync-scriptmeta.py; do not edit by hand */
 var SCRIPT_META_COPY = {
-    "Version": "1.1.12",
+    "Version": "1.1.13",
     "Name": "行送りと配置を上下方向に調整するパレット",
     "X-com.swwwitch-Script-Name": "SmartDistributorPalette",
     "X-com.swwwitch-Updated": "2026-12-15",
@@ -1679,21 +1679,6 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     var HA_UNIT_PREF_KEYS = { "rulerType": true, "strokeUnits": true, "text/asianunits": true };
 
     /**
-     * 環境設定キーの単位を返す
-     * @param {string} [prefKey] - "rulerType"（既定）/ "strokeUnits" / "text/units" / "text/asianunits"
-     * @returns {{code: number, label: string, pointsPerUnit: number}} 単位の情報
-     */
-    function getUnitInfo(prefKey) {
-        var unitKey = prefKey || "rulerType";
-        var unitCode = app.preferences.getIntegerPreference(unitKey);
-        /* 未知のコードは pt に寄せる / unknown codes fall back to points */
-        var unit = UNITS[unitCode] || UNITS[2];
-        /* 級（Q）と歯（H）は同じ長さだが、文字サイズは「Q」、距離は「H」と呼び分ける */
-        var label = (unitCode === 5 && HA_UNIT_PREF_KEYS[unitKey]) ? "H" : unit.label;
-        return { code: unitCode, label: label, pointsPerUnit: unit.pointsPerUnit };
-    }
-
-    /**
      * 単位の値を pt に換算する
      * @param {number} value - 単位の値
      * @param {{pointsPerUnit: number}} unit - getUnitInfo() の戻り値か UNITS[i]
@@ -1711,6 +1696,20 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
      */
     function ptToUnit(ptValue, unit) {
         return ptValue / unit.pointsPerUnit;
+    }
+
+    /**
+     * 単位コードから、getUnitInfo() と同じ形の単位の情報を作る（コードを別に読んだとき・単位を選ぶポップアップ用）
+     * @param {number} unitCode - 単位コード
+     * @param {string} prefKey - そのコードの環境設定キー（"rulerType" など。Q/H の表示を決める）
+     * @returns {{code: number, label: string, pointsPerUnit: number}} 単位の情報（未知のコードは pt 相当）
+     */
+    function getUnitInfoFromCode(unitCode, prefKey) {
+        /* 未知のコードは pt に寄せる / unknown codes fall back to points */
+        var unit = UNITS[unitCode] || UNITS[2];
+        /* 級（Q）と歯（H）は同じ長さだが、文字サイズは「Q」、距離は「H」と呼び分ける */
+        var label = (unitCode === 5 && HA_UNIT_PREF_KEYS[prefKey]) ? "H" : unit.label;
+        return { code: unitCode, label: label, pointsPerUnit: unit.pointsPerUnit };
     }
 
     // UI の明暗（再利用パーツ） / UI theme (reusable)
@@ -2666,9 +2665,10 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
      * @param {Window} parentWindow - 追加先のパレット
      * @param {string} initialMode - 最初に選ぶ移動距離（"leading" / "keyinput" / "custom"）
      * @param {string} initialCustom - カスタム値の初期表示
+     * @param {Object|null} launchState - 起動時の選択と環境設定（parsePaletteState() の戻り値）
      * @returns {void}
      */
-    function addDistancePanel(parentWindow, initialMode, initialCustom) {
+    function addDistancePanel(parentWindow, initialMode, initialCustom, launchState) {
         var distancePanel = parentWindow.add("panel", undefined, getLabel("panel.distance"));
         setupPanel(distancePanel, 6);
         distancePanel.alignChildren = ["left", "top"];  /* ラジオは左寄せ / left-align radios */
@@ -2677,7 +2677,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         sourceTextLeadingRadio.helpTip = getLabel("tooltip.sourceTextLeading");
         sourceKeyInputRadio = distancePanel.add("radiobutton", undefined, getLabel("radio.sourceKeyInput"));
         sourceKeyInputRadio.helpTip = getLabel("tooltip.sourceKeyInput");
-        refreshSourceLabels();  /* 環境設定の現在値をラベルに反映 / show the current preference values */
+        if (launchState) refreshSourceLabels(launchState);  /* 環境設定の現在値をラベルに反映 / show the current preference values */
 
         var customRow = distancePanel.add("group");
         customRow.spacing = CUSTOM_ROW_SPACING;
@@ -2741,17 +2741,18 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     }
 
     /**
-     * 移動距離ラジオのラベルに環境設定の現在値を表示する（表示単位込み）
+     * 移動距離ラジオのラベルに環境設定の値を表示する（表示単位込み）
+     * @param {Object} paletteState - parsePaletteState() の戻り値
      * @returns {void}
      */
-    function refreshSourceLabels() {
+    function refreshSourceLabels(paletteState) {
         /* 行送りは text/units 単位の値そのまま / the leading increment is already in text/units */
-        var leadingValue = app.preferences.getRealPreference("text/sizeIncrement");
-        sourceTextLeadingRadio.text = getLabel("radio.sourceTextLeading") + labelColon() + leadingValue + getUnitInfo("text/units").label;
+        sourceTextLeadingRadio.text = getLabel("radio.sourceTextLeading") + labelColon() + paletteState.leadingIncrement
+            + getUnitInfoFromCode(paletteState.textUnitCode, "text/units").label;
 
         /* cursorKeyLength は pt で返るので一般単位（rulerType）へ換算して表示 / cursorKeyLength is in points */
-        var rulerUnit = getUnitInfo("rulerType");
-        var keyValue = ptToUnit(app.preferences.getRealPreference("cursorKeyLength"), rulerUnit);
+        var rulerUnit = getUnitInfoFromCode(paletteState.rulerUnitCode, "rulerType");
+        var keyValue = ptToUnit(paletteState.keyIncrementPt, rulerUnit);
         keyValue = Math.round(keyValue * 1000) / 1000;
         sourceKeyInputRadio.text = getLabel("radio.sourceKeyInput") + labelColon() + keyValue + rulerUnit.label;
     }
@@ -2794,10 +2795,10 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             $.global.smartDistributorWindow = null;
         };
 
-        /* 選択が変わるたびにボタンの有効状態とラベルを更新 / Refresh buttons and labels on activation */
+        /* 選択が変わるたびにボタンの有効状態とラベルを更新する。選択と環境設定はメインエンジンに問い合わせ、結果が届いてから反映する /
+           Refresh buttons and labels on activation; the selection and preferences are asked of the main engine and applied when the reply arrives */
         paletteWindow.onActivate = function () {
-            updateButtonStates();
-            refreshSourceLabels();
+            requestPaletteState();
         };
 
         paletteWindow.addEventListener("keydown", onPaletteKeyDown);
@@ -2814,34 +2815,56 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     // =========================================
 
     /**
-     * 現在の選択を返す
-     * @returns {Array|null} 選択（ドキュメントが無いとき・文字を選んでいるときは null）
+     * ワーカーの "state" の戻り値（"state|選択の種類|行送り|text/units|キー入力 pt|rulerType"）を読む
+     * @param {string} stateText - ワーカーの戻り値
+     * @returns {Object|null} selectionKind / leadingIncrement / textUnitCode / keyIncrementPt / rulerUnitCode（読めなければ null）
      */
-    function getCurrentSelection() {
-        if (app.documents.length < 1) return null;
-        var currentSelection = app.activeDocument.selection;
-        /* 文字ツールで文字を選んでいるときは TextRange で、オブジェクトの配列ではない / Text selected with the Type tool is a TextRange, not objects */
-        if (currentSelection && currentSelection.typename === "TextRange") return null;
-        return currentSelection;
+    function parsePaletteState(stateText) {
+        var stateParts = String(stateText).split("|");
+        if (stateParts.length !== 6 || stateParts[0] !== "state") return null;
+        return {
+            selectionKind: stateParts[1],
+            leadingIncrement: parseFloat(stateParts[2]),
+            textUnitCode: parseInt(stateParts[3], 10),
+            keyIncrementPt: parseFloat(stateParts[4]),
+            rulerUnitCode: parseInt(stateParts[5], 10)
+        };
     }
 
     /**
-     * テキストを1つだけ選択しているかを返す
-     * @param {Array|null} selectedObjects - 選択
-     * @returns {boolean} テキスト1つなら true
-     */
-    function isSingleTextSelection(selectedObjects) {
-        return selectedObjects && selectedObjects.length === 1 && selectedObjects[0].typename === "TextFrame";
-    }
-
-    /**
-     * 選択内容に応じてボタンの有効・無効（ディム表示）を更新する
+     * 選択と環境設定をメインエンジンに問い合わせ、届いたらボタンとラベルに反映する（パレットからは DOM を読まない）
      * @returns {void}
      */
-    function updateButtonStates() {
-        var selectedObjects = getCurrentSelection();
-        var hasSingleText = isSingleTextSelection(selectedObjects);
-        var hasMultiple = selectedObjects && selectedObjects.length >= 2;
+    function requestPaletteState() {
+        callWorker("state", 0, 0, 0, "top", "custom", applyPaletteState);
+    }
+
+    /**
+     * 問い合わせの結果をボタンの有効状態とラベルに反映する
+     * @param {string} stateText - ワーカーの戻り値
+     * @returns {void}
+     */
+    function applyPaletteState(stateText) {
+        var paletteState = parsePaletteState(stateText);
+        if (paletteState === null) return;
+        /* 閉じたあとに届いた結果では、破棄済みのコントロールに触れて例外になることがある / a reply after closing may hit disposed controls */
+        try {
+            updateButtonStates(paletteState.selectionKind);
+            refreshSourceLabels(paletteState);
+        } catch (e) {
+        }
+    }
+
+    /**
+     * 選択の種類に応じてボタンの有効・無効（ディム表示）を更新する
+     * @param {string} selectionKind - "multi"（2つ以上）/ "text"（テキスト1つ）/ "none"（それ以外）/ "unknown"（読めなかった）
+     * @returns {void}
+     */
+    function updateButtonStates(selectionKind) {
+        /* 選択を読めなかったときは全部押せるようにして、判定はワーカーに任せる / when unknown, enable everything and let the worker validate */
+        var isUnknown = (selectionKind === "unknown");
+        var hasSingleText = (selectionKind === "text") || isUnknown;
+        var hasMultiple = (selectionKind === "multi") || isUnknown;
 
         /* 縦：テキスト1つ または 複数選択で有効 / vertical: single text or multiple objects */
         upButton.enabled = hasSingleText || hasMultiple;
@@ -2853,25 +2876,31 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         /* 基準点は複数選択時のみ／テキスト1つではキー増加も使えないのでディム
            Reference point needs multiple objects; the key increment is dimmed for a single text */
         anchorPanel.enabled = hasMultiple;
-        sourceKeyInputRadio.enabled = !hasSingleText;
+        sourceKeyInputRadio.enabled = (selectionKind !== "text");
     }
 
     /**
-     * 選択したラジオに応じた1回ぶんの移動距離を返す
-     * @returns {number} 移動距離（pt）
+     * 選択したラジオに応じた移動距離の出どころを返す
+     * @returns {string} "keyinput"（キー入力）/ "custom"（カスタム）/ "leading"（テキスト/行送り）
      */
-    function getStepPoints() {
-        if (sourceKeyInputRadio.value) {
-            return app.preferences.getRealPreference("cursorKeyLength");
-        }
-        if (sourceCustomRadio.value) {
-            /* カスタムは pt 指定 / the custom value is in points */
-            var customStepPt = parseFloat(customField.text);
-            if (isNaN(customStepPt)) customStepPt = DEFAULT_CUSTOM_STEP_PT;
-            return customStepPt;
-        }
-        /* 既定：環境設定のテキスト/行送り（表示単位込みで pt 換算）/ default: the Size/Leading increment in points */
-        return unitToPt(app.preferences.getRealPreference("text/sizeIncrement"), getUnitInfo("text/units"));
+    function getStepSource() {
+        if (sourceKeyInputRadio.value) return "keyinput";
+        if (sourceCustomRadio.value) return "custom";
+        return "leading";
+    }
+
+    /**
+     * 1回ぶんの移動距離を返す。環境設定から読む距離はワーカーが読むので、ここでは倍率だけを返す
+     * @param {string} stepSource - getStepSource() の戻り値
+     * @param {number} multiplier - 倍率（Shift で 10）
+     * @returns {number} カスタムなら移動距離（pt）、それ以外は倍率
+     */
+    function getStepValue(stepSource, multiplier) {
+        if (stepSource !== "custom") return multiplier;
+        /* カスタムは pt 指定 / the custom value is in points */
+        var customStepPt = parseFloat(customField.text);
+        if (isNaN(customStepPt)) customStepPt = DEFAULT_CUSTOM_STEP_PT;
+        return customStepPt * multiplier;
     }
 
     /**
@@ -2888,7 +2917,8 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             if (ScriptUI.environment.keyboardState.shiftKey) multiplier = 10;
         } catch (e) {
         }
-        callWorker("nudge", dx, dy, getStepPoints() * multiplier, currentAnchor);
+        var stepSource = getStepSource();
+        callWorker("nudge", dx, dy, getStepValue(stepSource, multiplier), currentAnchor, stepSource);
     }
 
     /**
@@ -2896,7 +2926,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
      * @returns {void}
      */
     function collapseSpacing() {
-        callWorker("collapse", 0, 0, 0, currentAnchor);
+        callWorker("collapse", 0, 0, 0, currentAnchor, "custom");
     }
 
     // =========================================
@@ -2907,21 +2937,37 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     var MAX_PENDING_JOBS = 12;  /* 保持する BridgeTalk ジョブの上限 / cap on pending BridgeTalk jobs */
 
     /**
+     * 単位コード順の「1単位あたりの pt」を、ワーカーへ渡す配列リテラルにする（ワーカーは UNITS を参照できないため）
+     * @returns {string} 配列リテラル（"[72,2.83…,1,…]"）
+     */
+    function buildUnitPointsLiteral() {
+        var unitPoints = [];
+        for (var i = 0; i < UNITS.length; i++) {
+            unitPoints.push(unitToPt(1, UNITS[i]));
+        }
+        return "[" + unitPoints.join(",") + "]";
+    }
+
+    /**
      * ワーカーを（必要なら登録してから）短い呼び出しで実行する
-     * @param {string} workerAction - "nudge" / "collapse"
+     * @param {string} workerAction - "nudge" / "collapse" / "state"（選択と環境設定の問い合わせ）
      * @param {number} dx - 横方向
      * @param {number} dy - 縦方向
-     * @param {number} step - 1回ぶんの移動距離（pt）
+     * @param {number} step - カスタムなら1回ぶんの移動距離（pt）、それ以外は倍率
      * @param {string} anchor - 基準点キー
+     * @param {string} stepSource - "custom" / "keyinput" / "leading"
+     * @param {function} [onWorkerResult] - 戻り値を受け取る処理（省略時は失敗だけ知らせる）
      * @returns {void}
      */
-    function callWorker(workerAction, dx, dy, step, anchor) {
+    function callWorker(workerAction, dx, dy, step, anchor, stepSource, onWorkerResult) {
         if (typeof BridgeTalk === "undefined") return;
         if (!workerInstalled) installWorker();
         /* 不正な基準点は top にフォールバック / Fall back to top for invalid anchors */
         var safeAnchor = (anchor === "top" || anchor === "bottom" || anchor === "left"
             || anchor === "right" || anchor === "center") ? anchor : "top";
-        sendWorkerCall('$.global.smartDistributorWorker("' + workerAction + '",' + dx + ',' + dy + ',' + step + ',"' + safeAnchor + '");', true);
+        var safeStepSource = (stepSource === "keyinput" || stepSource === "leading") ? stepSource : "custom";
+        sendWorkerCall('$.global.smartDistributorWorker("' + workerAction + '",' + dx + ',' + dy + ',' + step + ',"' + safeAnchor
+            + '","' + safeStepSource + '",' + buildUnitPointsLiteral() + ');', true, onWorkerResult || reportWorkerResult);
     }
 
     /**
@@ -2957,21 +3003,22 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
      * 登録済みのワーカーを短い呼び出しで実行する（失敗時は1回だけ再登録して送り直す）
      * @param {string} callBody - メインエンジンで評価する呼び出し
      * @param {boolean} allowReinstall - 失敗時に再登録するか
+     * @param {function} onWorkerResult - 戻り値（文字列）を受け取る処理
      * @returns {void}
      */
-    function sendWorkerCall(callBody, allowReinstall) {
+    function sendWorkerCall(callBody, allowReinstall, onWorkerResult) {
         var bridgeTalk = createIllustratorBridgeTalk();
         bridgeTalk.body = callBody;
         bridgeTalk.onResult = function (response) {
             removePendingJob(bridgeTalk);
-            reportWorkerResult(String(response.body));
+            onWorkerResult(String(response.body));
         };
         bridgeTalk.onError = function () {
             removePendingJob(bridgeTalk);
             if (allowReinstall) {
                 workerInstalled = false;
                 installWorker();
-                sendWorkerCall(callBody, false);
+                sendWorkerCall(callBody, false, onWorkerResult);
             }
         };
         $.global.smartDistributorJobs.push(bridgeTalk);
@@ -3033,9 +3080,50 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     // =========================================
 
     /* 選択の間隔・行送りを1ステップ調整する / Adjust the spacing or leading of the selection by one step
-       workerAction: "nudge" / "collapse"、anchor: "top" / "bottom" / "left" / "right" / "center"（固定する基準点） */
-    function adjustSelectionWorker(workerAction, dx, dy, step, anchor) {
+       workerAction: "nudge" / "collapse" / "state"（選択と環境設定を返す）、anchor: "top" / "bottom" / "left" / "right" / "center"（固定する基準点）
+       stepSource: "custom"（step が pt）/ "keyinput"・"leading"（step は倍率。距離は環境設定から読む）、unitPoints: 単位コード順の1単位あたりの pt */
+    function adjustSelectionWorker(workerAction, dx, dy, step, anchor, stepSource, unitPoints) {
         var selectedItems;
+
+        /* Selection kind and preferences for the palette: "state|kind|sizeIncrement|text/units|cursorKeyLength|rulerType" */
+        function readPaletteState() {
+            var selectionKind = "none";
+            try {
+                if (app.documents.length > 0) {
+                    var currentSelection = app.activeDocument.selection;
+                    /* Text selected with the Type tool is a TextRange, not objects */
+                    if (currentSelection && currentSelection.typename !== "TextRange") {
+                        if (currentSelection.length >= 2) {
+                            selectionKind = "multi";
+                        } else if (currentSelection.length === 1 && currentSelection[0].typename === "TextFrame") {
+                            selectionKind = "text";
+                        }
+                    }
+                }
+            } catch (eSelection) {
+                selectionKind = "unknown";
+            }
+            var appPrefs = app.preferences;
+            return "state|" + selectionKind
+                + "|" + appPrefs.getRealPreference("text/sizeIncrement")
+                + "|" + appPrefs.getIntegerPreference("text/units")
+                + "|" + appPrefs.getRealPreference("cursorKeyLength")
+                + "|" + appPrefs.getIntegerPreference("rulerType");
+        }
+
+        /* One step in points: the custom value as is, otherwise the preference times the multiplier in step */
+        function resolveStepPoints() {
+            if (stepSource === "keyinput") {
+                return app.preferences.getRealPreference("cursorKeyLength") * step;
+            }
+            if (stepSource === "leading") {
+                /* sizeIncrement is in text/units; unknown codes count as points */
+                var textUnitPoints = unitPoints ? unitPoints[app.preferences.getIntegerPreference("text/units")] : 0;
+                if (!textUnitPoints) textUnitPoints = 1;
+                return app.preferences.getRealPreference("text/sizeIncrement") * textUnitPoints * step;
+            }
+            return step;
+        }
 
         /* 値の小さい順に並べる。比較関数つきの sort() は並びが狂うことがあるので、0詰めした文字列キー＋元の順番で並べる /
            Sort by ascending value. A comparator sort() can misorder in ExtendScript, so sort zero-padded string keys
@@ -3162,6 +3250,8 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
 
         /* 例外はメインエンジンへ持ち込まず、文字列で返す / Report errors as strings instead of throwing */
         try {
+            if (workerAction === "state") return readPaletteState();
+            step = resolveStepPoints();
             if (!app.documents || app.documents.length < 1) return "no document";
             selectedItems = app.activeDocument.selection;
             /* Text selected with the Type tool is a TextRange, not objects */
@@ -3282,12 +3372,15 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
 
         addAnchorPanel(mainRowGroup, initialAnchor);
         addNudgePad(mainRowGroup);
-        addDistancePanel(paletteWindow, initialMode, initialCustom);
+        /* 起動時は実行中のスクリプトなので DOM を直接読める。以降はメインエンジンへ問い合わせる /
+           At launch the script itself is running, so read the DOM directly; afterwards ask the main engine */
+        var launchState = parsePaletteState(adjustSelectionWorker("state"));
+        addDistancePanel(paletteWindow, initialMode, initialCustom, launchState);
 
         restoreWindowPosition(paletteWindow);
         attachPaletteEvents();
 
-        updateButtonStates();
+        updateButtonStates(launchState ? launchState.selectionKind : "unknown");
         addVersionFooter(paletteWindow);
         paletteWindow.show();
 

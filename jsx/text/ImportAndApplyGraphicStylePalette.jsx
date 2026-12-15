@@ -10,7 +10,7 @@ Name=グラフィックスタイルを読み込んで適用
 Name[en]=Import a graphic style and apply it
 Author=Masahiro Takano (@swwwitch)
 Target-App=Illustrator
-Version=1.4.13
+Version=1.4.14
 Release-Date=2026-07-01
 Tags=text,テキスト
 X-com.swwwitch-Script-Name=ImportAndApplyGraphicStylePalette
@@ -73,7 +73,7 @@ var SCRIPT_META = readScriptMeta();
 /* SCRIPTMETA の写し。helpers/sync-scriptmeta.py が SCRIPTMETA から書く（手で直さない）
    A copy of SCRIPTMETA written by helpers/sync-scriptmeta.py; do not edit by hand */
 var SCRIPT_META_COPY = {
-    "Version": "1.4.13",
+    "Version": "1.4.14",
     "Name": "グラフィックスタイルを読み込んで適用",
     "X-com.swwwitch-Script-Name": "ImportAndApplyGraphicStylePalette",
     "X-com.swwwitch-Updated": "2026-12-15",
@@ -1782,6 +1782,14 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
                 ja: "このドキュメントにグラフィックスタイル「{name}」がありません。",
                 en: "This document has no graphic style “{name}”."
             },
+            staleList: {
+                ja: "ドキュメントが切り替わったため、スタイルの一覧を読み込み直しました。スタイルを選び直してください。",
+                en: "The active document has changed, so the style list was reloaded. Please choose the style again."
+            },
+            stylesNotRestored: {
+                ja: "使用中のスタイルを調べるために一時的に削除したスタイルのうち、{count} 個を元に戻せませんでした。［編集］メニューの［取り消し］で戻せるか確かめてください。",
+                en: "{count} graphic styles that were removed temporarily to find the used ones could not be restored. Check whether Edit > Undo brings them back."
+            },
             itemsFailed: { ja: "{count} 個のオブジェクトを処理できませんでした。", en: "{count} objects could not be processed." },
             busy: {
                 ja: "前の処理がまだ終わっていません。終わってからもう一度お試しください。",
@@ -1865,6 +1873,38 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             isBusy = false;
         }
         return (resultHolder.result === null) ? (MARKER_ERR + ":noresult") : resultHolder.result;
+    }
+
+    /**
+     * worker 呼び出し式をメインエンジンへ非同期で送り、戻り値の文字列を onDone に渡す（時間がかかりうる読み込み・一覧作り・変換用）。
+     * 結果が届くまで（上限 LATE_RESULT_WAIT_MS）は delegate() も delegateAsync() も送らずに "ERR:busy" を返す（押し直しで二重に実行しないため）
+     * @param {string} callExpr - 文字列を返す式（例: 'workerImportStyles("…")'）
+     * @param {Function} onDone - 戻り値の文字列を受け取る関数（失敗時は "ERR:..."）
+     * @returns {void}
+     */
+    function delegateAsync(callExpr, onDone) {
+        if (isBusy || lateResultDeadline > (new Date()).getTime()) {
+            onDone(MARKER_ERR + ":busy");
+            return;
+        }
+        lateResultDeadline = (new Date()).getTime() + LATE_RESULT_WAIT_MS;
+        /* 待ちを解いてから渡す。パレットを閉じたあとに届いた結果で例外になっても止めない
+           End the wait before handing over; a result that arrives after the palette closed must not throw */
+        function finish(resultText) {
+            lateResultDeadline = 0;
+            try { onDone(resultText); } catch (e) { $.writeln("delegateAsync: " + e); }
+        }
+        try {
+            var payload = buildWorkerSource() + "\n" + callExpr + ";";
+            var bridgeTalk = new BridgeTalk();
+            bridgeTalk.target = BridgeTalk.appSpecifier;
+            bridgeTalk.body = "eval(decodeURIComponent(\"" + encodeURIComponent(payload) + "\"));";
+            bridgeTalk.onResult = function (message) { finish(message.body); };
+            bridgeTalk.onError = function (message) { finish(MARKER_ERR + ":" + message.body); };
+            bridgeTalk.send(); /* 待たずに戻る / Returns without waiting */
+        } catch (e) {
+            finish(MARKER_ERR + ":" + e);
+        }
     }
 
     /**
@@ -2105,14 +2145,16 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     }
     WORKER_FUNCS.push(workerPruneUnusedCore);
 
-    /* worker: 未使用スタイル名の集合を取得（未使用削除→残りから判定→削除があれば undo で復元）
-       Get the set of unused style names (delete unused, classify by what remains, undo only if deleted) */
+    /* worker: 未使用スタイル名の集合を取得（未使用削除→残りから判定→削除があれば undo で復元）。
+       DOM にはオブジェクトに適用中のスタイルを読む手段が無いため、削除して取り消す方法のまま。undo で戻らなかった数を missing に入れる
+       Get the set of unused style names (delete unused, classify by what remains, undo only if deleted).
+       The DOM cannot tell which style an object uses, so this keeps the delete-and-undo approach; styles the undo did not bring back are counted in missing */
     function workerComputeUnusedSet(doc) {
-        var unusedNames = {};
+        var computed = { unused: {}, missing: 0 };
         var namesBefore = [];
         var i;
         for (i = 1; i < doc.graphicStyles.length; i++) { namesBefore.push(doc.graphicStyles[i].name); }
-        if (namesBefore.length === 0) { return unusedNames; }
+        if (namesBefore.length === 0) { return computed; }
         var lengthBefore = doc.graphicStyles.length;
         workerPruneUnusedCore(doc);
         var remainingNames = {};
@@ -2120,33 +2162,55 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         for (j = 1; j < doc.graphicStyles.length; j++) { remainingNames[doc.graphicStyles[j].name] = true; }
         var k;
         for (k = 0; k < namesBefore.length; k++) {
-            if (!remainingNames[namesBefore[k]]) { unusedNames[namesBefore[k]] = true; }
+            if (!remainingNames[namesBefore[k]]) { computed.unused[namesBefore[k]] = true; }
         }
         if (doc.graphicStyles.length < lengthBefore) {
             try { app.undo(); app.redraw(); } catch (e) { /* ignore */ }
+            /* the delete may span several undo steps or stop midway: count the names that did not come back */
+            var restoredNames = {};
+            var m;
+            for (m = 1; m < doc.graphicStyles.length; m++) { restoredNames[doc.graphicStyles[m].name] = true; }
+            var n;
+            for (n = 0; n < namesBefore.length; n++) {
+                if (!restoredNames[namesBefore[n]]) { computed.missing++; }
+            }
         }
-        return unusedNames;
+        return computed;
     }
     WORKER_FUNCS.push(workerComputeUnusedSet);
 
+    /* worker: ドキュメントの識別子（パスか名前）。一覧を読んだあとにドキュメントが切り替わったかを見分ける
+       Document key (path or name), to notice a switch to another document after the list was read */
+    function workerDocKey(doc) {
+        var docPath = "";
+        try { docPath = doc.fullName.fsName; } catch (e) { docPath = ""; }
+        if (!docPath) { try { docPath = doc.name; } catch (e2) { docPath = ""; } }
+        return docPath;
+    }
+    WORKER_FUNCS.push(workerDocKey);
+
     /* worker: 現在のドキュメントのグラフィックスタイル名を返す（既定と temp_style を除外、usedOnly で未使用も除外）
-       戻り値: "OK:" + 名前を \n 連結して encodeURIComponent したもの / "NODOC"
+       戻り値: "OK:" + [ドキュメントの識別子, 名前…] を \n 連結して encodeURIComponent したもの / "NODOC"。
+       usedOnly で一時的に削除したスタイルが戻らなかったときは "NOTRESTORED:" + 数 + ":" + 同じ一覧
        Return the document's graphic-style names (skip default and temp_style; usedOnly also skips unused).
-       Returns "OK:" + the names joined by \n and percent-encoded, or "NODOC" */
+       Returns "OK:" + [document key, names...] joined by \n and percent-encoded, or "NODOC".
+       When usedOnly could not restore the styles it removed: "NOTRESTORED:" + count + ":" + the same list */
     function workerGetStyleNames(usedOnly) {
         if (app.documents.length === 0) { return "NODOC"; }
         var doc = app.activeDocument;
-        var unusedNames = {};
-        if (usedOnly) { unusedNames = workerComputeUnusedSet(doc); }
-        var styleNames = [];
+        var computed = { unused: {}, missing: 0 };
+        if (usedOnly) { computed = workerComputeUnusedSet(doc); }
+        var styleNames = [workerDocKey(doc)];
         var i;
         for (i = 1; i < doc.graphicStyles.length; i++) {
             var styleName = doc.graphicStyles[i].name;
             if (styleName === "temp_style") { continue; }
-            if (usedOnly && unusedNames[styleName]) { continue; }
+            if (usedOnly && computed.unused[styleName]) { continue; }
             styleNames.push(styleName);
         }
-        return "OK:" + encodeURIComponent(styleNames.join("\n"));
+        var listText = encodeURIComponent(styleNames.join("\n"));
+        if (computed.missing > 0) { return "NOTRESTORED:" + computed.missing + ":" + listText; }
+        return "OK:" + listText;
     }
     WORKER_FUNCS.push(workerGetStyleNames);
 
@@ -2197,7 +2261,13 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         importLayer.locked = false;
         importLayer.visible = true;
         destinationDoc.activeLayer = importLayer;
+        var layersBeforePaste = [];
+        var p;
+        for (p = 0; p < destinationDoc.layers.length; p++) { layersBeforePaste.push(destinationDoc.layers[p]); }
+        /* deselect first so that only the pasted objects end up selected */
+        try { destinationDoc.selection = null; } catch (eDeselect) { }
         app.executeMenuCommand("paste");
+        workerRemovePastedItems(destinationDoc, layersBeforePaste);
         try { importLayer.remove(); } catch (e2) { /* ignore */ }
         try { app.redraw(); } catch (e3) { /* ignore */ }
         var importedNames = [];
@@ -2211,6 +2281,48 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     }
     WORKER_FUNCS.push(workerImportStyles);
 
+    /* worker: レイヤーが空か（サブレイヤーも含めて）/ Whether a layer is empty, sublayers included */
+    function workerLayerIsEmpty(layer) {
+        try {
+            if (layer.pageItems.length > 0) { return false; }
+            var i;
+            for (i = 0; i < layer.layers.length; i++) {
+                if (!workerLayerIsEmpty(layer.layers[i])) { return false; }
+            }
+            return true;
+        } catch (e) {
+            return false;
+        }
+    }
+    WORKER_FUNCS.push(workerLayerIsEmpty);
+
+    /* worker: 貼り付けた直後の選択を削除し、貼り付けで増えた空のレイヤーも削除する
+       （「ペースト時にレイヤーを保持」がオンだと、取り込み用のレイヤーではなく元の名前のレイヤーに入るため）
+       Remove the objects selected right after pasting, and the empty layers the paste added
+       (with Paste Remembers Layers on, they go to layers named as in the source, not to the import layer) */
+    function workerRemovePastedItems(doc, layersBefore) {
+        var pastedItems = null;
+        try { pastedItems = doc.selection; } catch (e) { pastedItems = null; }
+        var i;
+        if (pastedItems && pastedItems.typename !== "TextRange") {
+            for (i = pastedItems.length - 1; i >= 0; i--) {
+                try { pastedItems[i].remove(); } catch (e1) { /* ignore */ }
+            }
+        }
+        var j, k;
+        for (j = doc.layers.length - 1; j >= 0; j--) {
+            var candidateLayer = doc.layers[j];
+            var existedBefore = false;
+            for (k = 0; k < layersBefore.length; k++) {
+                if (layersBefore[k] === candidateLayer) { existedBefore = true; break; }
+            }
+            if (!existedBefore && workerLayerIsEmpty(candidateLayer)) {
+                try { candidateLayer.remove(); } catch (e2) { /* ignore */ }
+            }
+        }
+    }
+    WORKER_FUNCS.push(workerRemovePastedItems);
+
     /* worker: 直前の操作を取り消す（★ドキュメント確認を app.undo() より先に）
        Undo the last operation (doc check MUST come before app.undo()) */
     function workerUndoLast() {
@@ -2222,12 +2334,15 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
 
     /* worker: 選択オブジェクトに指定グラフィックスタイルを適用
        undoFirst=true なら直前のプレビューを app.undo() で取り消してから再適用（★ドキュメント確認を先に）
-       戻り値: "OK" / "NODOC" / "NOSEL"（文字の編集中も）/ "NOSTYLE" / "FAILED:" + 適用できなかった数
+       expectedDocKey が空でなく、一覧を読んだドキュメントと異なれば何もせず "STALE"
+       戻り値: "OK" / "NODOC" / "STALE" / "NOSEL"（文字の編集中も）/ "NOSTYLE" / "FAILED:" + 適用できなかった数
        Apply the named graphic style to the current selection. When undoFirst is true, undo the previous
        preview first, then re-apply (doc check comes before app.undo()).
-       Returns OK/NODOC/NOSEL (also while editing text)/NOSTYLE, or "FAILED:" + the number of items that failed */
-    function workerApplyStyleToSelection(styleName, undoFirst) {
+       When expectedDocKey is set and the active document is not the one the list was read from, change nothing and return "STALE".
+       Returns OK/NODOC/STALE/NOSEL (also while editing text)/NOSTYLE, or "FAILED:" + the number of items that failed */
+    function workerApplyStyleToSelection(styleName, undoFirst, expectedDocKey) {
         if (app.documents.length === 0) { return "NODOC"; }
+        if (expectedDocKey && workerDocKey(app.activeDocument) !== expectedDocKey) { return "STALE"; }
         if (undoFirst) {
             try { app.undo(); app.redraw(); } catch (e) { /* ignore */ }
         }
@@ -2721,10 +2836,13 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     WORKER_FUNCS.push(workerConvertPointText);
 
     /* worker: 選択をエリア内文字へ変換（エントリ）
-       戻り値: "OK" / "NODOC" / "NOSEL"（文字の編集中も）/ "NOTEXT" / "RECTONLY" / "NOSTYLE" / "FAILED:" + 変換できなかった数 / "ERR:..."
-       Convert the selection to area type (entry). Returns markers; "FAILED:" + count when some items could not be converted. */
-    function workerConvertSelection(adjust, widthRatio, heightRatio, externalStyleName, undoFirst) {
+       expectedDocKey が空でなく、一覧を読んだドキュメントと異なれば何もせず "STALE"。選択の判定はパス上文字の分離より先に行う
+       戻り値: "OK" / "NODOC" / "STALE" / "NOSEL"（文字の編集中も）/ "NOTEXT" / "RECTONLY" / "NOSTYLE" / "FAILED:" + 変換できなかった数 / "ERR:..."
+       Convert the selection to area type (entry). Returns markers; "FAILED:" + count when some items could not be converted.
+       "STALE" (nothing changed) when expectedDocKey is set and does not match. The selection is checked before path text is detached. */
+    function workerConvertSelection(adjust, widthRatio, heightRatio, externalStyleName, undoFirst, expectedDocKey) {
         if (app.documents.length === 0) { return "NODOC"; }
+        if (expectedDocKey && workerDocKey(app.activeDocument) !== expectedDocKey) { return "STALE"; }
         if (undoFirst) {
             try { app.undo(); app.redraw(); } catch (eU) { /* ignore */ }
         }
@@ -2735,22 +2853,23 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         if (externalStyleName) {
             try { doc.graphicStyles.getByName(externalStyleName); } catch (eStyle) { return "NOSTYLE"; }
         }
+        /* check the selection before detaching path text, so a refused selection is left untouched */
+        var hasSourceText = false, hasFrameShape = false, hasNonRectShape = false;
+        var i;
+        for (i = 0; i < currentSelection.length; i++) {
+            var selectedItem = currentSelection[i];
+            if (selectedItem.typename === "TextFrame" && (selectedItem.kind === TextType.POINTTEXT || selectedItem.kind === TextType.PATHTEXT)) { hasSourceText = true; }
+            if (workerIsRectanglePath(selectedItem)) { hasFrameShape = true; }
+            else if (selectedItem.typename === "PathItem" && selectedItem.closed) { hasNonRectShape = true; }
+        }
+        if (!hasSourceText) { return "NOTEXT"; }
+        if (hasNonRectShape && !hasFrameShape) { return "RECTONLY"; }
         workerLoadAreaTextActions();
         var resultMarker = "OK";
         try {
             workerPreprocessPathText(doc, currentSelection);
             var updatedSelection = doc.selection;
             if (!updatedSelection || updatedSelection.length === 0) { return "NOSEL"; }
-            var hasSourceText = false, hasFrameShape = false, hasNonRectShape = false;
-            var i;
-            for (i = 0; i < updatedSelection.length; i++) {
-                var selectedItem = updatedSelection[i];
-                if (selectedItem.typename === "TextFrame" && (selectedItem.kind === TextType.POINTTEXT || selectedItem.kind === TextType.PATHTEXT)) { hasSourceText = true; }
-                if (workerIsRectanglePath(selectedItem)) { hasFrameShape = true; }
-                else if (selectedItem.typename === "PathItem" && selectedItem.closed) { hasNonRectShape = true; }
-            }
-            if (!hasSourceText) { return "NOTEXT"; }
-            if (hasNonRectShape && !hasFrameShape) { return "RECTONLY"; }
             var createdFrames = hasFrameShape
                 ? workerConvertTextIntoShape(doc, updatedSelection, externalStyleName)
                 : workerConvertPointText(doc, updatedSelection, adjust, widthRatio, heightRatio, externalStyleName);
@@ -3541,6 +3660,10 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         /* リビルド中は onChange の即時適用を抑止 / Suppress live-apply during a rebuild */
         var isRebuildingStyleList = false;
 
+        /* 一覧を読んだドキュメントの識別子。スタイルを使う処理に添え、切り替わっていたら worker が "STALE" を返す
+           Key of the document the list was read from; sent with style actions so the worker returns "STALE" after a switch */
+        var listedDocKey = "";
+
         /**
          * 選択中のファイル名表示と再読み込みボタンの有効状態を更新する
          * @returns {void}
@@ -3551,27 +3674,76 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         }
 
         /**
-         * 現在のグラフィックスタイルでリストを組み直す（一覧取得はメインエンジンへ委譲）
+         * 現在のグラフィックスタイルでリストを組み直す（一覧取得はメインエンジンへ委譲）。
+         * 「使用中のみ」は未使用のスタイルを削除して取り消すため時間がかかりうるので、非同期で送り、結果が届いてから組む
          * @returns {void}
          */
         function rebuildStyleList() {
+            /* 「使用中のみ」ON のときだけ未使用を除外（判定は worker 内で実施）
+               Skip unused only when the filter is on (classification happens inside the worker) */
+            var isUsedOnly = styleControls.usedOnlyCheckbox.value;
+            var callExpr = "workerGetStyleNames(" + (isUsedOnly ? "true" : "false") + ")";
+            if (isUsedOnly) delegateAsync(callExpr, fillStyleList);
+            else fillStyleList(delegate(callExpr));
+        }
+
+        /**
+         * workerGetStyleNames の戻り値でリストを組む（処理中なら知らせてリストはそのまま、ドキュメントが無ければ「元の見た目」だけ）
+         * @param {string} resultText - workerGetStyleNames の戻り値
+         * @returns {void}
+         */
+        function fillStyleList(resultText) {
+            var listResultText = (resultText == null) ? "" : String(resultText);
+            if (listResultText === MARKER_ERR + ":busy") {
+                alertIfWorkerFailed(listResultText);
+                return;
+            }
+            /* "NOTRESTORED:<数>:<一覧>" は一覧を読んだうえで、戻らなかった数を知らせる
+               "NOTRESTORED:<count>:<list>": read the list, then report the count that was not restored */
+            var notRestoredCount = 0;
+            var notRestoredMatch = /^NOTRESTORED:(\d+):/.exec(listResultText);
+            if (notRestoredMatch) {
+                notRestoredCount = parseInt(notRestoredMatch[1], 10);
+                listResultText = MARKER_OK + ":" + listResultText.substring(notRestoredMatch[0].length);
+            }
+            var parsedNames = parseMarkerList(listResultText);
+
             styleListbox.removeAll();
             styleListValues = [];
             /* 先頭に「元の見た目」/ First row = original appearance */
             styleListbox.add("item", getLabel("listItem.styleOriginal"));
             styleListValues.push(null);
-
-            /* 「使用中のみ」ON のときだけ未使用を除外（判定は worker 内で実施）
-               Skip unused only when the filter is on (classification happens inside the worker) */
-            var parsedNames = parseMarkerList(delegate("workerGetStyleNames(" + (styleControls.usedOnlyCheckbox.value ? "true" : "false") + ")"));
-            if (!parsedNames.ok) alertIfWorkerFailed(parsedNames.text);
-            for (var j = 0; j < parsedNames.items.length; j++) {
-                styleListbox.add("item", parsedNames.items[j]);
-                styleListValues.push(parsedNames.items[j]);
+            if (parsedNames.ok) {
+                /* 1行目はドキュメントの識別子 / The first line is the document key */
+                listedDocKey = parsedNames.items.length ? parsedNames.items[0] : "";
+                for (var j = 1; j < parsedNames.items.length; j++) {
+                    styleListbox.add("item", parsedNames.items[j]);
+                    styleListValues.push(parsedNames.items[j]);
+                }
+            } else {
+                listedDocKey = "";
+                /* ドキュメントが無いときは「元の見た目」だけにして黙る / With no document, show only the original row silently */
+                if (parsedNames.marker !== MARKER_NODOC) alertIfWorkerFailed(parsedNames.text);
             }
             isRebuildingStyleList = true;
             styleListbox.selection = 0; /* 既定は「元の見た目」/ Default: original appearance */
             isRebuildingStyleList = false;
+            if (notRestoredCount > 0) alert(getLabel("alert.stylesNotRestored", { count: notRestoredCount }));
+        }
+
+        /**
+         * スタイルを使う処理の結果を知らせる。"STALE"（一覧を読んだあとにドキュメントが切り替わった）なら一覧を組み直して知らせる
+         * @param {string} resultText - worker の戻り値
+         * @param {string} [styleName] - 適用しようとしたスタイル名
+         * @returns {boolean} 成功なら true
+         */
+        function reportStyleActionResult(resultText, styleName) {
+            if (resultText === "STALE") {
+                rebuildStyleList();
+                alert(getLabel("alert.staleList"));
+                return false;
+            }
+            return alertIfWorkerFailed(resultText, styleName);
         }
 
         /**
@@ -3580,18 +3752,22 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
          * @returns {void}
          */
         function importAndRemember(filePath) {
-            var parsedNames = parseMarkerList(delegate("workerImportStyles(" + jsStringLiteral(filePath) + ")"));
-            if (!parsedNames.ok) {
-                if (parsedNames.marker === "NOFILE") alert(getLabel("alert.fileNotFound") + getDisplayFileName(filePath));
-                else if (parsedNames.marker === "ALREADYOPEN") alert(getLabel("alert.fileAlreadyOpen") + getDisplayFileName(filePath));
-                else alertIfWorkerFailed(parsedNames.text);
-                return;
-            }
-            styleState.filePath = filePath;
-            styleState.styleNames = parsedNames.items;
-            saveStyleState(filePath, parsedNames.items); /* 次回以降このファイルを参照 / Remember for next runs */
-            refreshFileLabel();
-            rebuildStyleList();
+            /* 別のファイルを開いてコピー・ペーストするため時間がかかりうる。非同期で送り、結果が届いてから続ける
+               Opening another file and copy-pasting can take a while: send asynchronously and continue when the result arrives */
+            delegateAsync("workerImportStyles(" + jsStringLiteral(filePath) + ")", function (resultText) {
+                var parsedNames = parseMarkerList(resultText);
+                if (!parsedNames.ok) {
+                    if (parsedNames.marker === "NOFILE") alert(getLabel("alert.fileNotFound") + getDisplayFileName(filePath));
+                    else if (parsedNames.marker === "ALREADYOPEN") alert(getLabel("alert.fileAlreadyOpen") + getDisplayFileName(filePath));
+                    else alertIfWorkerFailed(parsedNames.text);
+                    return;
+                }
+                styleState.filePath = filePath;
+                styleState.styleNames = parsedNames.items;
+                saveStyleState(filePath, parsedNames.items); /* 次回以降このファイルを参照 / Remember for next runs */
+                refreshFileLabel();
+                rebuildStyleList();
+            });
         }
 
         styleControls.btnClearStyle.onClick = function () {
@@ -3614,8 +3790,8 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             if (!styleListbox.selection) return;
             var pickedStyleName = styleListValues[styleListbox.selection.index];
             if (!pickedStyleName) return; // 「元の見た目」は適用対象なし / "Original appearance" has nothing to apply
-            var pickResult = delegate("workerApplyStyleToSelection(" + jsStringLiteral(pickedStyleName) + ",false)");
-            if (pickResult !== MARKER_NOSEL) alertIfWorkerFailed(pickResult, pickedStyleName);
+            var pickResult = delegate("workerApplyStyleToSelection(" + jsStringLiteral(pickedStyleName) + ",false," + jsStringLiteral(listedDocKey) + ")");
+            if (pickResult !== MARKER_NOSEL) reportStyleActionResult(pickResult, pickedStyleName);
         };
 
         /* onClick で連結（addEventListener は発火しない環境があるため）/ Use onClick, not addEventListener */
@@ -3645,20 +3821,26 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             var externalStyleName = null;
             if (styleListbox.selection) { externalStyleName = styleListValues[styleListbox.selection.index]; }
 
+            /* スタイルを選んでいるときだけ、一覧を読んだドキュメントかを確かめる（「元の見た目」はどのドキュメントでも使える）
+               Check the document only when a style is chosen (the original appearance works in any document) */
+            var expectedDocKey = externalStyleName ? listedDocKey : "";
+
             if (optionControls.convertCheckbox.value) {
-                /* エリア内文字変換はメインエンジンへ委譲（スタイルは読み込み済みで現在のドキュメントに存在）
-                   Delegate the area-type conversion to the main engine (the style is already imported in the doc) */
-                var convertResult = delegate("workerConvertSelection(" +
+                /* エリア内文字変換はメインエンジンへ委譲。オブジェクトが多いと時間がかかりうるので非同期で送る
+                   Delegate the area-type conversion; many objects can take a while, so send asynchronously */
+                delegateAsync("workerConvertSelection(" +
                     (optionControls.adjustOnRadio.value ? "true" : "false") + "," +
                     widthRatio + "," +
                     heightRatio + "," +
-                    jsStringLiteral(externalStyleName ? externalStyleName : "") + ",false)");
-                alertIfWorkerFailed(convertResult, externalStyleName);
+                    jsStringLiteral(externalStyleName ? externalStyleName : "") + ",false," +
+                    jsStringLiteral(expectedDocKey) + ")", function (convertResult) {
+                    reportStyleActionResult(convertResult, externalStyleName);
+                });
             } else if (externalStyleName) {
                 /* 変換OFF：選択したグラフィックスタイルを選択オブジェクトへ適用（メインエンジンへ委譲）
                    Convert off: apply the chosen graphic style to the selection (delegated to the main engine) */
-                var applyResult = delegate("workerApplyStyleToSelection(" + jsStringLiteral(externalStyleName) + ",false)");
-                alertIfWorkerFailed(applyResult, externalStyleName);
+                var applyResult = delegate("workerApplyStyleToSelection(" + jsStringLiteral(externalStyleName) + ",false," + jsStringLiteral(expectedDocKey) + ")");
+                reportStyleActionResult(applyResult, externalStyleName);
             }
         };
 

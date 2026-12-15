@@ -33,7 +33,7 @@ A floating memo palette for Illustrator.
 | Remove Breaks | Removes every line break, joining the memo into a single line |
 | Save | Saves the memo as a UTF-8 text file (.txt) |
 | Copy All | Copies the memo to the clipboard |
-| Clear | Empties the memo and restarts the script |
+| Clear | Empties the memo |
 
 Every button carries a tooltip (`helpTip`), and buttons dim automatically when there is nothing to act on (no text, no blank lines, no line breaks).
 
@@ -48,7 +48,7 @@ Every button carries a tooltip (`helpTip`), and buttons dim automatically when t
 
 ### Saving
 
-- A footer with the source document name and the save timestamp is appended to the file.
+- A footer with the source document name and the save timestamp is appended to the file. The source is the document that is active when you save.
 - By default the file goes to the Desktop as `memo-<document name>-<yyyymmdd>.txt` (`SAVE_LOCATION_MODE`). If that file already exists, it is not overwritten: the name becomes `memo-<document name>-<yyyymmdd_hhmmss>.txt`.
 - Saving does not close the palette: the content and window position are preserved.
 
@@ -66,7 +66,7 @@ Every button carries a tooltip (`helpTip`), and buttons dim automatically when t
 - An alert is shown when no document is open (typing and saving a memo still work).
 - The window position is always preserved, regardless of `CLEAR_ON_CLOSE`. Escape also closes the palette.
 - Running the script again while the palette is open brings the existing palette to the front instead of opening a second one.
-- Clear restarts the script and reopens the palette empty.
+- Clear empties the memo and keeps the palette open.
 - Copy All copies through a temporary text frame, so the clipboard holds an Illustrator object. Other applications may not be able to paste it as plain text.
 - Text inside symbols is read from a duplicate placed on a temporary layer; the original symbols are left untouched.
 
@@ -84,6 +84,7 @@ https://note.com/nice_lotus120/n/n6291a432b30d
 
 ### Change log
 
+- v1.1.16 (2026-12-15) The source (footer and file name) is now the document active when saving, not the one active at launch. Clear now empties the memo in the same palette instead of restarting the script
 - v1.1.15 (2026-12-15) Saving to the Desktop no longer overwrites a file saved the same day (the time is added to the name). Clicking Load while editing with the Type tool now reads that text frame. Reading the clipboard now works with a locked or hidden layer and leaves no layer created by pasting. Reading symbols no longer leaves the temporary layer behind on failure, and restores the active layer and the selection. Fixed a double click on Load adding the same text twice. Reworked how the texts are put in order
 - v1.1.14 (2026-12-15) Fixed decomposed "ベ", "ペ", "ボ" and "ポ" (with a separate voiced mark) turning into "undefined" when text is loaded
 - v1.1.13 (2026-12-02) The version, the README and other links, and the name used for saved settings now keep working even when the SCRIPTMETA block at the top is removed for redistribution (shared part updated)
@@ -98,7 +99,7 @@ https://note.com/nice_lotus120/n/n6291a432b30d
 
 ### Script info
 
-- Version: v1.1.15
+- Version: v1.1.16
 - First release: 2026-06-15
 - Last updated: 2026-10-10
 - Article: https://note.com/dtp_tranist/n/n41e91e4b1a09

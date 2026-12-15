@@ -10,7 +10,7 @@ Name=2つのオブジェクトの上下の間隔をそろえる
 Name[en]=Set the vertical gap between two objects
 Author=Masahiro Takano (@swwwitch)
 Target-App=Illustrator
-Version=1.4.15
+Version=1.4.16
 Release-Date=2026-06-28
 Tags=alignment,整列
 X-com.swwwitch-Script-Name=AiAdjustVerticalGapPalette
@@ -74,7 +74,7 @@ var SCRIPT_META = readScriptMeta();
 /* SCRIPTMETA の写し。helpers/sync-scriptmeta.py が SCRIPTMETA から書く（手で直さない）
    A copy of SCRIPTMETA written by helpers/sync-scriptmeta.py; do not edit by hand */
 var SCRIPT_META_COPY = {
-    "Version": "1.4.15",
+    "Version": "1.4.16",
     "Name": "2つのオブジェクトの上下の間隔をそろえる",
     "X-com.swwwitch-Script-Name": "AiAdjustVerticalGapPalette",
     "X-com.swwwitch-Updated": "2026-12-15",
@@ -3099,6 +3099,9 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         var paletteControls = {};
         var previewState = { active: false }; /* プレビューが反映中か / Whether a preview is currently applied */
         var isBusy = false; /* 同期委譲中の再入防止 / Guard against re-entry during a synchronous delegation */
+        /* 閉じ始めたか。閉じる途中で欄の onChange などが発火しても、完了待ちの送信をしない（Esc で閉じなくなるため）/
+           Whether closing has begun; nothing fired during the close (e.g. a field's onChange) makes a blocking send, which can keep Esc from closing */
+        var isClosing = false;
         var recordedOptions = null; /* 記録した設定（間隔・キー・整列・行揃え・境界）/ The recorded recipe */
         var isRecordLocked = false; /* 記録モード（パネルをロック中）か / Whether we are in recorded/locked mode */
         var settingsColumn = null;
@@ -3133,7 +3136,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
          * @returns {void}
          */
         function refreshAutoAnchor() {
-            if (isBusy) return; /* 委譲中の割り込みを無視（同期送信中もUIは動く）/ ignore clicks during a delegation */
+            if (isBusy || isClosing) return; /* 委譲中・閉じる途中の割り込みを無視（同期送信中もUIは動く）/ ignore clicks during a delegation or while closing */
             isBusy = true;
             try {
                 paletteControls.anchor.anchorAutoRadio.value = true;
@@ -3174,7 +3177,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
          * @returns {void}
          */
         function updatePreview() {
-            if (isBusy) return; /* 委譲中に発火した変更は無視 / ignore changes fired mid-delegation */
+            if (isBusy || isClosing) return; /* 委譲中・閉じる途中に発火した変更は無視 / ignore changes fired mid-delegation or while closing */
             isBusy = true;
             try {
                 var adjustOptions = readAdjustOptions(paletteControls, rulerUnit);
@@ -3221,11 +3224,13 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
          * @returns {void}
          */
         function toggleRecord() {
+            /* 委譲中は確定を飛ばしてロックだけかかるので、押されても何もしない / ignore it mid-delegation (the commit would be skipped) */
+            if (isBusy || isClosing) return;
             if (!isRecordLocked) {
                 recordedOptions = readAdjustOptions(paletteControls, rulerUnit);
                 /* プレビューを確定する（複製を捨て、元の2点に同じ設定を直接適用）/
                    Commit the preview: drop the duplicates and apply the same settings to the original pair */
-                if (previewState.active && !isBusy) {
+                if (previewState.active) {
                     isBusy = true;
                     try {
                         var commitResult = String(commitLastPreview(recordedOptions));
@@ -3250,19 +3255,28 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
          * @returns {void}
          */
         function applyBatch() {
-            var adjustOptions = recordedOptions ? recordedOptions : readAdjustOptions(paletteControls, rulerUnit);
-            /* プレビューは worker 側で捨ててから適用する（二重適用を防ぐ）/
-               The worker discards the preview before applying (avoids double-applying it) */
-            var batchResult = String(runBatchAdjustmentDelegate(adjustOptions));
-            /* 送信に失敗した場合はプレビューが適用されたまま残るので active を維持する /
-               On a failed send the preview is still applied, so keep tracking it */
-            if (batchResult.indexOf("ERR:") !== 0 && batchResult !== "BUSY") {
-                previewState.active = false;
-            }
-            /* 適用できなかった組があれば知らせる（タイムアウトはメインエンジンで処理が続いているので出さない）/
-               Report pairs that could not be adjusted (not on a timeout: the main engine is still working) */
-            if (batchResult.indexOf("FAILED:") === 0 || (batchResult.indexOf("ERR:") === 0 && batchResult !== "ERR:timeout")) {
-                alert(getLabel("alert.applyFailed"));
+            /* 同期送信の待ちのあいだに［適用］・A の連打や欄の変更が割り込むと、適用中の分に別の処理が重なるので無視する /
+               Ignore re-entry (repeated Apply / A, field changes) while a synchronous send is waiting, so nothing overlaps the batch */
+            if (isBusy || isClosing) return;
+            isBusy = true;
+            try {
+                var adjustOptions = recordedOptions ? recordedOptions : readAdjustOptions(paletteControls, rulerUnit);
+                /* プレビューは worker 側で捨ててから適用する（二重適用を防ぐ）/
+                   The worker discards the preview before applying (avoids double-applying it) */
+                var batchResult = String(runBatchAdjustmentDelegate(adjustOptions));
+                /* 送信に失敗した場合はプレビューが適用されたまま残るので active を維持する /
+                   On a failed send the preview is still applied, so keep tracking it */
+                if (batchResult.indexOf("ERR:") !== 0 && batchResult !== "BUSY") {
+                    previewState.active = false;
+                }
+                /* 適用できなかった組があれば知らせる（タイムアウトはメインエンジンで処理が続いているので出さない）/
+                   Report pairs that could not be adjusted (not on a timeout: the main engine is still working) */
+                if (batchResult.indexOf("FAILED:") === 0 || (batchResult.indexOf("ERR:") === 0 && batchResult !== "ERR:timeout")) {
+                    alert(getLabel("alert.applyFailed"));
+                }
+            } finally {
+                /* 委譲が例外で抜けても再入ガードを必ず解除 / Always clear the re-entry guard, even on error */
+                isBusy = false;
             }
         }
 
@@ -3288,6 +3302,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
 
         /* 閉じる時：未確定のプレビューは取り消す（×・Esc 共通）/ On close: revert an uncommitted preview (X and Esc) */
         gapPalette.onClose = function () {
+            isClosing = true; /* 閉じる途中の変更でプレビューを送らない / no preview is sent for changes fired while closing */
             /* 結果を待たずに取り消す（閉じる処理を止めない）。応答が遅れたプレビューも残さないよう、常に送る /
                Revert without waiting so closing is never blocked; always sent, so a late-finishing preview is not left behind */
             revertLastPreviewWithoutWaiting();
@@ -3313,7 +3328,9 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
 
         addKeyShortcuts(gapPalette, {
             "A": applyBatch,
-            "Escape": { target: function () { gapPalette.close(); }, inFields: true },
+            /* 先に閉じる印を付けてから閉じる（閉じる途中の onChange で完了待ちの送信をしない）/
+               Mark closing first, so an onChange fired during the close makes no blocking send */
+            "Escape": { target: function () { isClosing = true; gapPalette.close(); }, inFields: true },
             "T": unlessLocked(paletteControls.anchor.anchorTopRadio),
             "B": unlessLocked(paletteControls.anchor.anchorBottomRadio),
             "K": unlessLocked(refreshAutoAnchor),

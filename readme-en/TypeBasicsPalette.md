@@ -16,7 +16,7 @@ features are extracted from UnifiedTypePalette.jsx and gathered into a single vi
 
 ### Script info
 
-- Version: v1.2.4
+- Version: v1.2.5
 
 ### note
 
@@ -25,6 +25,7 @@ features are extracted from UnifiedTypePalette.jsx and gathered into a single vi
 
 ### Update History
 
+- v1.2.5 (2026-12-15) Fixed the steppers and arrow keys applying a value counted from 0 (0.1 pt or 0%) when the field was blank, for example when the selected text has mixed values (a blank field is no longer stepped)
 - v1.2.4 (2026-12-15) Fixed an earlier change sometimes not being applied when you made several changes while one was in progress (the latest value of each is now applied in order). When some text cannot be changed, the palette now says how many. Fixed Auto-calc for Leading sometimes computing from values read before the previous change was applied; its failures are now reported
 - v1.2.3 (2026-12-15) Fixed the steppers and arrow keys sometimes applying a value computed from the previously selected text to newly selected text (nothing is applied; the values are reloaded and the footer says so)
 - v1.2.2 (2026-12-09) The stepper buttons are no longer redrawn before the dialog appears, which could slow down opening it (shared part updated)

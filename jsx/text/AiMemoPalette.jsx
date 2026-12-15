@@ -10,7 +10,7 @@ Name=メモ入力パレット
 Name[en]=A floating memo palette
 Author=Masahiro Takano (@swwwitch)
 Target-App=Illustrator
-Version=1.1.15
+Version=1.1.16
 Release-Date=2026-06-15
 Tags=text,テキスト
 X-com.swwwitch-Script-Name=AiMemoPalette
@@ -74,7 +74,7 @@ var SCRIPT_META = readScriptMeta();
 /* SCRIPTMETA の写し。helpers/sync-scriptmeta.py が SCRIPTMETA から書く（手で直さない）
    A copy of SCRIPTMETA written by helpers/sync-scriptmeta.py; do not edit by hand */
 var SCRIPT_META_COPY = {
-    "Version": "1.1.15",
+    "Version": "1.1.16",
     "Name": "メモ入力パレット",
     "X-com.swwwitch-Script-Name": "AiMemoPalette",
     "X-com.swwwitch-Updated": "2026-12-15",
@@ -1098,8 +1098,8 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
                 en: "Remove all line breaks in the memo, joining everything into one line"
             },
             clear: {
-                ja: "テキスト欄を空にして再起動します",
-                en: "Clear the memo and restart"
+                ja: "テキスト欄を空にします",
+                en: "Clear the memo"
             },
             save: {
                 ja: "メモをデスクトップにテキストファイルとして保存します",
@@ -1346,6 +1346,16 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         '    return "OK:" + encodeURIComponent(joinCollected(true));' +
         '})();';
 
+    /* 保存のときにアクティブドキュメントの名前を読む（フッターとファイル名を、保存したときのドキュメントに合わせる）/
+       Read the active document name at save time, so the footer and file name match the document current when saving */
+    var WORKER_READ_DOC_NAME =
+        '(function () {' +
+        WORKER_TARGET_DOC +
+        '    var docName = "";' +
+        '    try { docName = targetDoc.fullName ? decodeURI(targetDoc.fullName.name) : targetDoc.name; } catch (err) { docName = targetDoc.name; }' +
+        '    return "OK:" + encodeURIComponent(docName);' +
+        '})();';
+
     /**
      * テキストをクリップボードへ書き戻すワーカーのソースを組み立てる
      * Illustrator には app.system が無いため、一時テキストフレームを作ってコピーし、すぐ削除する
@@ -1434,6 +1444,18 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     }
 
     /**
+     * アクティブドキュメントの名前を取得する
+     * @param {function} onComplete - 完了コールバック onComplete(status, name) status = 'ok' | 'nodoc' | 'error'
+     * @returns {void}
+     */
+    function fetchDocumentName(onComplete) {
+        callMainEngine(WORKER_READ_DOC_NAME, {
+            OK: 'ok',
+            NODOC: 'nodoc'
+        }, onComplete);
+    }
+
+    /**
      * クリップボードのテキストを取得する
      * @param {function} onComplete - 完了コールバック onComplete(status, text)
      *   status = 'ok' | 'nodoc' | 'notext' | 'error'
@@ -1480,15 +1502,13 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     var restoredMemoText = $.global.__TextMemoContent || '';
     var restoredPaletteBounds = $.global.__TextMemoBounds || null;
 
-    /* アクティブドキュメント名（保存フッター・ファイル名用）/ Active document name (used in the footer and file name) */
+    /* アクティブドキュメント名（保存フッター・ファイル名用）。保存のたびにメインエンジンから読み直す。ここは読めなかったときの控え /
+       Active document name (used in the footer and file name). Re-read from the main engine on every save; this is the fallback when that read fails */
     var sourceDocumentName = getLabel(LABELS.status.unsaved);
     var initialDocument = getActiveDocument();
     if (initialDocument) {
         sourceDocumentName = initialDocument.fullName ? decodeURI(initialDocument.fullName.name) : initialDocument.name;
     }
-
-    /* 再起動（保存・クリア）由来の close では内容を消さないためのフラグ / Flag so a restart-triggered close does not clear the content */
-    var isRestartingScript = false;
 
     // =========================================
     // UI 構築 / Build UI
@@ -1643,8 +1663,28 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         });
     }
 
-    /* メモをテキストファイルへ保存（パレットは開いたまま）/ Save the memo to a text file (the palette stays open) */
+    /* メモをテキストファイルへ保存（パレットは開いたまま）。保存元の名前は、いまアクティブなドキュメントから読み直す。終わるまで［保存］を無効にする
+       Save the memo to a text file (the palette stays open). The source name is re-read from the active document; Save stays disabled until it finishes */
     btnSave.onClick = function () {
+        if (!btnSave.enabled) return;
+        btnSave.enabled = false;
+        fetchDocumentName(function (status, docName) {
+            btnSave.enabled = true;
+            if (status === 'ok' && docName) {
+                sourceDocumentName = docName;
+            } else if (status === 'nodoc') {
+                sourceDocumentName = getLabel(LABELS.status.unsaved);
+            }
+            /* 読めなかったとき（'error'）は前の名前のまま / On 'error', keep the last known name */
+            saveMemoToFile();
+        });
+    };
+
+    /**
+     * テキスト欄の内容をフッター付きでテキストファイルへ保存する
+     * @returns {void}
+     */
+    function saveMemoToFile() {
         var saveFile = resolveSaveFile();
         if (!saveFile) return;
         if (!writeTextFile(saveFile, buildSaveContent(memoTextArea.text))) {
@@ -1655,13 +1695,12 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         // Keep the palette open after saving: preserve the content and window position as-is (no restart)
         $.global.__TextMemoContent = memoTextArea.text; // フッターは含めず入力内容のみ保持 / Keep the typed memo only (without footer)
         storePaletteBounds();
-    };
+    }
 
-    /* メモをクリアして再起動 / Clear the memo, then restart */
+    /* メモをクリア（再起動はしない：同じパレットのまま空にする）/ Clear the memo in place (no restart) */
     btnClear.onClick = function () {
-        $.global.__TextMemoContent = '';
-        storePaletteBounds();
-        restartScript();
+        setMemoText('');
+        memoTextArea.active = true;
     };
 
     /* すべてをコピー：テキスト欄の内容をクリップボードへ / Copy All: copy the memo to the clipboard */
@@ -1732,12 +1771,10 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         if (keyEvent.keyName === 'Escape') memoPalette.close();
     });
 
-    /* 閉じたときの内容を CLEAR_ON_CLOSE で制御（再起動時は触れない）。ウィンドウ位置は常に保持 /
-       On close, control the content via CLEAR_ON_CLOSE (untouched on restart); always keep the window position */
+    /* 閉じたときの内容を CLEAR_ON_CLOSE で制御。ウィンドウ位置は常に保持 /
+       On close, control the content via CLEAR_ON_CLOSE; always keep the window position */
     memoPalette.onClose = function () {
-        if (!isRestartingScript) {
-            $.global.__TextMemoContent = CLEAR_ON_CLOSE ? '' : memoTextArea.text;
-        }
+        $.global.__TextMemoContent = CLEAR_ON_CLOSE ? '' : memoTextArea.text;
         storePaletteBounds();
         $.global.__TextMemoWindow = null; // 参照を解放（次回起動で新規作成できるように）/ Release the reference so the next launch creates a fresh window
         return true;
@@ -1941,26 +1978,12 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
 
     /**
      * 保存ファイルの基底名（拡張子なし）を返す
-     * パレット表示中は DOM 取得が失敗しうるため、起動時に控えた名前を使う
+     * 保存のときにメインエンジンから読んだ名前（読めなければ起動時に控えた名前）を使う
      * @returns {string} ファイルの基底名
      */
     function getDocumentBaseName() {
         if (sourceDocumentName === getLabel(LABELS.status.unsaved)) return 'Untitled';
         return sourceDocumentName.replace(/\.[^\.]+$/, '');
-    }
-
-    /**
-     * スクリプト自身をメインエンジンで再評価して再起動する
-     * @returns {void}
-     */
-    function restartScript() {
-        var scriptFile = new File($.fileName);
-        var bridgeMessage = new BridgeTalk();
-        bridgeMessage.target = BridgeTalk.appSpecifier;
-        bridgeMessage.body = '$.evalFile("' + scriptFile.fsName.replace(/\\/g, '\\\\') + '");';
-        bridgeMessage.send(100);
-        isRestartingScript = true; // この close では内容を消さない / This close must not clear the content
-        memoPalette.close();
     }
 
 })();

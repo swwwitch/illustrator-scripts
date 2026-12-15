@@ -27,6 +27,7 @@ Flow:
 - Only a rectangle (axis-aligned, straight corners) can serve as the text + shape frame. If the only shape selected is a non-rectangle closed path, the script alerts and aborts.
 - Text + shape processes a single pair only (the first text + the first rectangle).
 - Frame size is based on the real size measured via duplicate → expand appearance → create outlines.
+- "Only those used in the document" finds the used styles by deleting the unused ones and undoing (a script cannot read which style an object uses). Building that list therefore marks the document as changed. You are told if any style did not come back.
 - Vertical centering and graphic-style registration use dynamic actions that are loaded temporarily and removed automatically on exit, so nothing is left behind in the Actions panel.
 
 ### Supported selections
@@ -50,14 +51,15 @@ Flow:
 | Text + rectangle | — (rectangle size wins) | Yes |
 
 - The button background adds two fills via New Fill and reshapes them with the rectangle shape effect. Fill colors are not set (the added fills keep their defaults).
-- When a loaded style is chosen, the style defines the appearance, so no button background is added. If not registered in the current document, it is imported from the remembered AI file and applied. The source file and its style names are remembered in Folder.userData/illustrator-scripts/TextWithShapeToAreaTypeStyles.json (shared with TextWithShapeToAreaType; the former styles_for_TextWithShapeToAreaType.txt is read once).
+- When a loaded style is chosen, the style defines the appearance, so no button background is added. A style missing from the current document is not applied; you are told instead (Reload re-imports it from the remembered AI file). Using a style after switching to another document reloads the list and asks you to choose again. The source file and its style names are remembered in Folder.userData/illustrator-scripts/TextWithShapeToAreaTypeStyles.json (shared with TextWithShapeToAreaType; the former styles_for_TextWithShapeToAreaType.txt is read once).
 
 ### Script info
 
-- Version: v1.4.13
+- Version: v1.4.14
 
 ### Update History
 
+- v1.4.14 (2026-12-15) Applying or converting with a style after switching to another document now reloads the style list and tells you, instead of applying another style with the same name or converting without the style. Fixed path text being replaced before the alert when path text and a non-rectangle shape were selected. Importing, building the "used only" list and converting are now sent without waiting, so a long run is no longer treated as a failure (nothing else is sent until it finishes). You are now told when styles removed temporarily for the "used only" list could not be restored. Objects and layers pasted while importing are no longer left behind when Paste Remembers Layers is on
 - v1.4.13 (2026-12-15) Failures in converting, applying, importing or deleting unused styles (missing style, still busy, late reply, some items not converted) are now reported. A failed conversion leaves no empty frame and keeps the original text. While editing text you are asked to select objects. The temporary action sets now have a script-specific prefix, so action sets with the same name are no longer unloaded
 - v1.4.12 (2026-12-15) While a reply is late (after a timeout) nothing more is sent; pressing again could run the operation twice
 - v1.4.11 (2026-12-15) Fixed an open document being closed without saving when it was chosen as the file to import (an alert now asks you to close it first). The source file is now closed and the original document reactivated even when importing fails

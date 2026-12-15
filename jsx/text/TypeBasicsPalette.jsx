@@ -10,7 +10,7 @@ Name=基本的な文字組み設定を調整するパネル
 Name[en]=Set the basic text-composition attributes from a palette
 Author=Masahiro Takano (@swwwitch)
 Target-App=Illustrator
-Version=1.2.4
+Version=1.2.5
 Release-Date=2026-07-07
 Tags=text,テキスト
 X-com.swwwitch-Script-Name=TypeBasicsPalette
@@ -73,7 +73,7 @@ var SCRIPT_META = readScriptMeta();
 /* SCRIPTMETA の写し。helpers/sync-scriptmeta.py が SCRIPTMETA から書く（手で直さない）
    A copy of SCRIPTMETA written by helpers/sync-scriptmeta.py; do not edit by hand */
 var SCRIPT_META_COPY = {
-    "Version": "1.2.4",
+    "Version": "1.2.5",
     "Name": "基本的な文字組み設定を調整するパネル",
     "X-com.swwwitch-Script-Name": "TypeBasicsPalette",
     "X-com.swwwitch-Updated": "2026-12-15",
@@ -2463,7 +2463,9 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
 
         var editText;
         var stepOptions = { step: 1, min: 0, integer: !!isInteger };
-        var stepperGroup = addStepper(stepperInputGroup, function () { return editText; }, stepOptions);
+        /* 増減の前の欄の文字を控える（∧∨・↑↓の増減は最初にこの関数を呼ぶ。空欄からの増減を適用しないため）/
+           Note the field text before a step (the stepper calls this first), so a step from a blank field is not applied */
+        var stepperGroup = addStepper(stepperInputGroup, function () { editText.textBeforeStep = editText.text; return editText; }, stepOptions);
         editText = stepperInputGroup.add("edittext", undefined, initialText);
         editText.stepperGroup = stepperGroup;
         editText.stepOptions = stepOptions;
@@ -3082,7 +3084,20 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     }
 
     /**
+     * 増減の前の欄が空か、数値として読めなかったか（ステップボタンの増減は、そのとき0から数える）
+     * @param {EditText} numberInput - addStepperEditText() で作った入力欄
+     * @returns {boolean} 空・読めなかったなら true
+     */
+    function wasBlankBeforeStep(numberInput) {
+        var beforeText = numberInput.textBeforeStep;
+        if (typeof beforeText !== "string") return false;
+        var stepUnit = numberInput.stepOptions ? numberInput.stepOptions.unit : undefined;
+        return isNaN(evaluateArithmetic(beforeText, stepUnit)) && isNaN(parseFloat(beforeText));
+    }
+
+    /**
      * ∧∨・↑↓で増減したときの適用に、欄の値を読んだ選択の番号を添えるよう印を付ける（各欄の onStep を包む）。
+     * 空欄からの増減は適用しない
      * イベント接続で onStep を入れたあとに呼ぶ
      * @param {EditText[]} numberInputs - 対象の入力欄
      * @param {{isStepping: boolean}} stepGuard - 増減の照合の状態
@@ -3094,6 +3109,12 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
                 var innerOnStep = numberInput.stepOptions.onStep;
                 if (!innerOnStep) return;
                 numberInput.stepOptions.onStep = function (steppedInput) {
+                    /* 空欄（値がそろっていない・未読み込み）からの増減は0から数えた値になるので、欄を戻して適用しない /
+                       A step from a blank field counts from 0, so restore the field and apply nothing */
+                    if (wasBlankBeforeStep(steppedInput)) {
+                        steppedInput.text = steppedInput.textBeforeStep;
+                        return;
+                    }
                     stepGuard.isStepping = true;
                     try { innerOnStep(steppedInput); } finally { stepGuard.isStepping = false; }
                 };
