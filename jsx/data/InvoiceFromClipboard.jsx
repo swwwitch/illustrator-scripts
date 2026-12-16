@@ -10,11 +10,11 @@ Name=クリップボードの回答から領収書・請求書のPDFを書き出
 Name[en]=Export a receipt or invoice PDF from a copied form reply
 Author=Masahiro Takano (@swwwitch)
 Target-App=Illustrator
-Version=1.1.4
+Version=1.2.0
 Release-Date=2026-08-16
 Tags=data,データ
 X-com.swwwitch-Script-Name=InvoiceFromClipboard
-X-com.swwwitch-Updated=2026-12-02
+X-com.swwwitch-Updated=2026-12-17
 X-com.swwwitch-README-JA=https://github.com/swwwitch/illustrator-scripts/blob/master/readme-ja/InvoiceFromClipboard.md
 X-com.swwwitch-README-EN=https://github.com/swwwitch/illustrator-scripts/blob/master/readme-en/InvoiceFromClipboard.md
 X-com.swwwitch-Article-URL=https://note.com/dtp_tranist/n/n1901883d86cd
@@ -74,10 +74,10 @@ var SCRIPT_META = readScriptMeta();
 /* SCRIPTMETA の写し。helpers/sync-scriptmeta.py が SCRIPTMETA から書く（手で直さない）
    A copy of SCRIPTMETA written by helpers/sync-scriptmeta.py; do not edit by hand */
 var SCRIPT_META_COPY = {
-    "Version": "1.1.4",
+    "Version": "1.2.0",
     "Name": "クリップボードの回答から領収書・請求書のPDFを書き出す",
     "X-com.swwwitch-Script-Name": "InvoiceFromClipboard",
-    "X-com.swwwitch-Updated": "2026-12-02",
+    "X-com.swwwitch-Updated": "2026-12-17",
     "X-com.swwwitch-README-JA": "https://github.com/swwwitch/illustrator-scripts/blob/master/readme-ja/InvoiceFromClipboard.md",
     "X-com.swwwitch-README-EN": "https://github.com/swwwitch/illustrator-scripts/blob/master/readme-en/InvoiceFromClipboard.md",
     "X-com.swwwitch-Article-URL": "https://note.com/dtp_tranist/n/n1901883d86cd",
@@ -338,6 +338,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
 
     var FIELD_ROW_SPACING = 6;               /* 入力行が続くパネルの間隔 / spacing for stacked field rows */
     var DIALOG_BUTTON_TOP_MARGIN = 10;       /* ボタンエリアの上余白（部品の既定より広い） / top margin of the button row, wider than the part's default */
+    var FIELD_DIVIDER_MARGIN = 4;            /* 入力行を分ける区切り線の上下の余白 / space above and below the divider between field rows */
     var PANEL_BUTTON_TOP_MARGIN = 5;         /* パネル内ボタン行の上マージン / space above a button row inside a panel */
 
     /* コントロールの寸法 / Control sizes */
@@ -361,6 +362,21 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         fieldLabel.preferredSize.width = FIELD_LABEL_WIDTH;
         fieldLabel.justify = "right";
         return fieldLabel;
+    }
+
+    /**
+     * 入力行を分ける区切り線を追加する
+     * @param {Panel} parentPanel - 区切り線を追加するパネル
+     * @returns {void}
+     */
+    function addFieldDivider(parentPanel) {
+        var dividerGroup = parentPanel.add("group");
+        dividerGroup.orientation = "column";
+        dividerGroup.alignChildren = ["fill", "top"];
+        dividerGroup.margins = [0, FIELD_DIVIDER_MARGIN, 0, FIELD_DIVIDER_MARGIN];
+        var dividerLine = dividerGroup.add("panel");
+        dividerLine.minimumSize.height = 1;
+        dividerLine.maximumSize.height = 1;
     }
 
     /**
@@ -900,6 +916,16 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     });
     var DEFAULT_SETTINGS = { templatePath: "" }; /* 既定値 / defaults */
 
+    /* 直前の入力内容の保存先。名前やメールアドレスを含むのでファイルには書かず、Illustrator の終了までだけ覚える
+       Last input store; it holds names and mail addresses, so it lives only until Illustrator quits */
+    var lastInputStore = createSettingsStore(SCRIPT_NAME + "_LastInput", "session");
+    var DEFAULT_LAST_INPUT = {
+        clipboardSignature: "",  /* そのとき読み取れたクリップボードの内容（読み取れなければ空文字）/ clipboard data read at that time */
+        fieldValues: {},         /* 見出し → 入力値 / heading to input value */
+        documentTypeName: "",    /* 書類名 / document type */
+        applicationLabel: ""     /* 適用の書き方 / wording choice for the 適用 line */
+    };
+
     /* ファイル選択に渡す絞り込み。Windowsは文字列、macOSは判定関数を受け取る / Windows takes a string, macOS a filter function */
     var TEMPLATE_FILE_FILTER = ($.os.indexOf("Windows") !== -1) ? "Illustrator:*.ai;*.ait" : function (fileToTest) {
         return (fileToTest instanceof Folder) || /\.(ai|ait)$/i.test(fileToTest.name);
@@ -1097,6 +1123,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         button: {
             pickTemplate: { ja: "指定", en: "Choose" },
             changeTemplate: { ja: "変更", en: "Change" },
+            clearFields: { ja: "クリア", en: "Clear" },
             reloadClipboard: { ja: "更新", en: "Reload" },
             today: { ja: "今日の日付", en: "Today" },
             cancel: { ja: "キャンセル", en: "Cancel" },
@@ -1123,6 +1150,10 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
                 ja: "税込金額を入力します。税抜と消費税はここから計算されます。",
                 en: "Enter the amount including tax. The pre-tax amount and the tax are calculated from it."
             },
+            date: {
+                ja: "↑↓キーで1日ずつ増減します。\n空欄のときは今日の日付が入ります。",
+                en: "Press the up or down arrow key to change the date by one day.\nAn empty field is filled with today's date."
+            },
             today: { ja: "日付欄に実行日を入れます。", en: "Fill the date field with today's date." },
             application: {
                 ja: "テンプレートの「但」に入れる文面の書き方を選びます。",
@@ -1135,6 +1166,10 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             documentType: {
                 ja: "書類の種類です。テンプレートの<タイトル>、PDFのファイル名、メールの文面に入ります。\nテンプレートのファイル名から初期選択を決めています。",
                 en: "The document type. It goes into the template's <タイトル>, the PDF file name and the mail text.\nThe initial choice comes from the template's file name."
+            },
+            clearFields: {
+                ja: "入力欄をすべて空にします。\nタイトルと適用の書き方も最初の選択に戻ります。",
+                en: "Empty every field.\nThe title and the description wording also return to their initial choices."
             },
             reloadClipboard: {
                 ja: "クリップボードを読み直して、各項目を入れ直します。\nダイアログを開いたまま別の内容をコピーして押してください。",
@@ -1364,12 +1399,33 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     }
 
     /**
-     * 実行日を「2026/08/14」形式にする（日付欄に入れる文字列）
+     * 日付を「2026/08/14」形式にする（日付欄に入れる文字列）
+     * @param {Date} dateValue - 対象の日付
+     * @returns {string} 日付の文字列
+     */
+    function formatDateInput(dateValue) {
+        return String(dateValue.getFullYear()) + "/" + padTwoDigits(dateValue.getMonth() + 1) + "/" + padTwoDigits(dateValue.getDate());
+    }
+
+    /**
+     * 実行日を「2026/08/14」形式にする
      * @returns {string} 実行日の文字列
      */
     function todayDateText() {
-        var currentTime = new Date();
-        return String(currentTime.getFullYear()) + "/" + padTwoDigits(currentTime.getMonth() + 1) + "/" + padTwoDigits(currentTime.getDate());
+        return formatDateInput(new Date());
+    }
+
+    /**
+     * 日付の文字列を、指定した日数だけ前後にずらす（月末・年末の繰り上がりは Date に任せる）
+     * @param {string} dateText - 日付の文字列
+     * @param {number} dayOffset - ずらす日数（前の日は負の数）
+     * @returns {string} ずらした日付。空欄なら実行日、日付として読めなければ元の文字列
+     */
+    function shiftDateText(dateText, dayOffset) {
+        if (trimAndStripBom(dateText) === "") return todayDateText();
+        var dateParts = parseDateParts(dateText);
+        if (dateParts === null) return String(dateText);
+        return formatDateInput(new Date(dateParts.year, dateParts.month - 1, dateParts.day + dayOffset));
     }
 
     /**
@@ -1870,6 +1926,36 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     function readFieldValue(parsedValues, headingText) {
         if (parsedValues[headingText] == null) return "";
         return applyValueRemovals(headingText, toSingleLine(parsedValues[headingText]));
+    }
+
+    /**
+     * 解析結果から、入力欄に入れる値を見出しごとに取り出す
+     * @param {Object} parsedValues - 解析結果
+     * @param {string[]} inputHeadings - 入力欄の見出し
+     * @returns {Object} 見出しをキー、入力欄に入れる文字列を値とするオブジェクト
+     */
+    function collectFieldValues(parsedValues, inputHeadings) {
+        var fieldValues = {};
+        for (var i = 0; i < inputHeadings.length; i++) {
+            fieldValues[inputHeadings[i]] = readFieldValue(parsedValues, inputHeadings[i]);
+        }
+        return fieldValues;
+    }
+
+    /**
+     * 見出しごとの値を1つの文字列につなぐ（内容が同じか・すべて空かの判定用）
+     * @param {Object} fieldValues - 見出しをキーとする値
+     * @param {string[]} inputHeadings - 入力欄の見出し
+     * @returns {string} 改行でつないだ文字列（すべて空なら空文字）
+     */
+    function joinFieldValues(fieldValues, inputHeadings) {
+        var valueList = [];
+        for (var i = 0; i < inputHeadings.length; i++) {
+            var fieldValue = fieldValues[inputHeadings[i]];
+            valueList.push((typeof fieldValue === "string") ? fieldValue : "");
+        }
+        var joinedValues = valueList.join("\n");
+        return (trimAndStripBom(joinedValues) === "") ? "" : joinedValues;
     }
 
     /**
@@ -2611,7 +2697,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
      * @param {string[]} inputHeadings - 入力欄を作る見出し
      * @param {Object} parsedValues - クリップボードの解析結果（入力欄の初期値）
      * @param {{amount: string, date: string, application: string}} specialHeadings - 専用の入力欄にする見出し
-     * @returns {{documentTypeRadios: RadioButton[], fieldInputs: Object, amountInput: EditText, taxBreakdownText: StaticText, todayDateButton: Button, applicationRadios: RadioButton[], reloadButton: Button}} パネル内のコントロール
+     * @returns {{documentTypeRadios: RadioButton[], fieldInputs: Object, amountInput: EditText, taxBreakdownText: StaticText, todayDateButton: Button, applicationRadios: RadioButton[], clearButton: Button, reloadButton: Button}} パネル内のコントロール
      */
     function addParsedFieldsPanel(parentWindow, inputHeadings, parsedValues, specialHeadings) {
         var parsedFieldsPanel = parentWindow.add("panel", undefined, getLabel(LABELS.panel.parsedFields));
@@ -2631,8 +2717,14 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         var todayDateButton = null;
         var applicationRadios = [];  // 適用の書き方を選ぶラジオ / wording choices for the 適用 line
 
+        /* タグに使う見出しのあとに、メールだけで使う見出し（お名前・メールアドレス）が続く / Mail-only headings follow the mapped ones */
+        var firstMailHeadingIndex = collectMappedHeadings().length;
+
         for (var i = 0; i < inputHeadings.length; i++) {
             var headingText = inputHeadings[i];
+
+            /* 書類に載る項目と、メールだけで使う項目を区切る / Separate the document fields from the mail-only ones */
+            if (i === firstMailHeadingIndex) addFieldDivider(parsedFieldsPanel);
 
             var fieldRowGroup = parsedFieldsPanel.add("group");
             setupRow(fieldRowGroup, "fill");
@@ -2649,6 +2741,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             } else if (headingText === specialHeadings.date) {
                 /* 日付は桁数が決まっているので幅を詰め、空いた右側に［今日の日付］を置く / Fixed width, with the shortcut beside it */
                 fieldInput.size = DATE_INPUT_SIZE;
+                fieldInput.helpTip = getLabel(LABELS.tooltip.date);
                 todayDateButton = fieldRowGroup.add("button", undefined, getLabel(LABELS.button.today));
                 todayDateButton.helpTip = getLabel(LABELS.tooltip.today);
             } else {
@@ -2666,11 +2759,14 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             }
         }
 
-        /* クリップボードを差し替えてから読み直せるよう、パネルの最下部・右端に置く / Re-read the clipboard without reopening */
-        var reloadButtonGroup = parsedFieldsPanel.add("group");
-        setupRow(reloadButtonGroup, "right");
-        reloadButtonGroup.margins = [0, PANEL_BUTTON_TOP_MARGIN, 0, 0];
-        var reloadButton = reloadButtonGroup.add("button", undefined, getLabel(LABELS.button.reloadClipboard));
+        /* 入力欄全体に効くボタンなので、パネルの最下部・右端に並べる / These act on every field, so they sit at the bottom right */
+        var fieldsButtonGroup = parsedFieldsPanel.add("group");
+        setupRow(fieldsButtonGroup, "right");
+        fieldsButtonGroup.margins = [0, PANEL_BUTTON_TOP_MARGIN, 0, 0];
+        var clearButton = fieldsButtonGroup.add("button", undefined, getLabel(LABELS.button.clearFields));
+        clearButton.preferredSize.width = INLINE_BUTTON_WIDTH;
+        clearButton.helpTip = getLabel(LABELS.tooltip.clearFields);
+        var reloadButton = fieldsButtonGroup.add("button", undefined, getLabel(LABELS.button.reloadClipboard));
         reloadButton.preferredSize.width = INLINE_BUTTON_WIDTH;
         reloadButton.helpTip = getLabel(LABELS.tooltip.reloadClipboard);
 
@@ -2681,6 +2777,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             taxBreakdownText: taxBreakdownText,
             todayDateButton: todayDateButton,
             applicationRadios: applicationRadios,
+            clearButton: clearButton,
             reloadButton: reloadButton
         };
     }
@@ -3600,11 +3697,13 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
 
         /*
            読み取れなくてもダイアログは開き、起動時は知らせない。
-           空欄のダイアログがそのまま状態を表すうえ、手で入力するか、
+           直前の入力内容（無ければ空欄）から、手で入力するか、
            コピーし直して［更新］を押せば続けられるため。
            Open the dialog even when nothing was read, and stay quiet about it on startup.
         */
         var parsedValues = readParsedClipboardValues().values;
+        /* 最後に読み取れたクリップボードの内容。次に開いたとき、差し替わったかどうかの判定に使う / Tells next time whether the clipboard changed */
+        var clipboardSignature = joinFieldValues(collectFieldValues(parsedValues, inputHeadings), inputHeadings);
 
         var mainDialog = new Window("dialog", "");
         setupWindow(mainDialog);
@@ -3652,6 +3751,28 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         function selectDocumentTypeRadio(documentTypeName) {
             for (var i = 0; i < fieldsUi.documentTypeRadios.length; i++) {
                 fieldsUi.documentTypeRadios[i].value = (DOCUMENT_TYPE_NAMES[i] === documentTypeName);
+            }
+        }
+
+        /**
+         * 選ばれている適用の書き方を返す
+         * @returns {{label: string, format: string}} APPLICATION_PRESETS の要素
+         */
+        function currentApplicationPreset() {
+            for (var i = 0; i < fieldsUi.applicationRadios.length; i++) {
+                if (fieldsUi.applicationRadios[i].value) return APPLICATION_PRESETS[i];
+            }
+            return APPLICATION_PRESETS[0];
+        }
+
+        /**
+         * 適用の書き方のラジオを、指定したラベルに合わせる
+         * @param {string} applicationLabel - 選択する書き方のラベル
+         * @returns {void}
+         */
+        function selectApplicationRadio(applicationLabel) {
+            for (var i = 0; i < fieldsUi.applicationRadios.length; i++) {
+                fieldsUi.applicationRadios[i].value = (APPLICATION_PRESETS[i].label === applicationLabel);
             }
         }
 
@@ -3790,6 +3911,62 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         }
 
         /**
+         * 入力欄をまとめて入れ直す
+         * @param {Object} fieldValues - 見出しをキーとする値（無い見出しは空欄にする）
+         * @returns {void}
+         */
+        function fillFieldInputs(fieldValues) {
+            for (var i = 0; i < inputHeadings.length; i++) {
+                var fieldValue = fieldValues[inputHeadings[i]];
+                fieldInputs[inputHeadings[i]].text = (typeof fieldValue === "string") ? fieldValue : "";
+            }
+        }
+
+        /**
+         * 入力欄をすべて空にし、書類名と適用の書き方を最初の選択に戻す
+         * @returns {void}
+         */
+        function clearFieldInputs() {
+            fillFieldInputs({});
+            selectDocumentTypeRadio(resolveDocumentTypeName(templateFile));
+            selectApplicationRadio(APPLICATION_PRESETS[0].label);
+            refreshTaxBreakdown();
+            refreshTemplateAndExportRows();
+        }
+
+        /**
+         * 今の入力内容を覚える（ダイアログを閉じるときに呼ぶ。キャンセルでも覚える）
+         * @returns {void}
+         */
+        function rememberLastInput() {
+            var fieldValues = {};
+            for (var i = 0; i < inputHeadings.length; i++) {
+                fieldValues[inputHeadings[i]] = inputTextOf(inputHeadings[i]);
+            }
+            lastInputStore.save({
+                clipboardSignature: clipboardSignature,
+                fieldValues: fieldValues,
+                documentTypeName: currentDocumentTypeName(),
+                applicationLabel: currentApplicationPreset().label
+            });
+        }
+
+        /**
+         * 直前の入力内容に戻す
+         * 新しい回答がコピーされているときはそちらを優先し、クリップボードから読み取れないか、
+         * 前回と同じ内容のときだけ戻す。すべて空で閉じたとき（［クリア］のあとなど）は戻さない
+         * @returns {void}
+         */
+        function restoreLastInput() {
+            var lastInput = lastInputStore.load(DEFAULT_LAST_INPUT);
+            if (joinFieldValues(lastInput.fieldValues, inputHeadings) === "") return;
+            if (clipboardSignature !== "" && clipboardSignature !== lastInput.clipboardSignature) return;
+            fillFieldInputs(lastInput.fieldValues);
+            selectDocumentTypeRadio(lastInput.documentTypeName);
+            selectApplicationRadio(lastInput.applicationLabel);
+        }
+
+        /**
          * クリップボードを読み直し、各入力欄を入れ直す
          * 読めなかったときと項目が拾えなかったときは、今の入力を残したまま知らせるだけにする
          * @returns {void}
@@ -3800,9 +3977,9 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
                 alert(reloadResult.error);
                 return; // 入力済みの内容を消さない / keep whatever is already typed in
             }
-            for (var i = 0; i < inputHeadings.length; i++) {
-                fieldInputs[inputHeadings[i]].text = readFieldValue(reloadResult.values, inputHeadings[i]);
-            }
+            var reloadedValues = collectFieldValues(reloadResult.values, inputHeadings);
+            clipboardSignature = joinFieldValues(reloadedValues, inputHeadings);
+            fillFieldInputs(reloadedValues);
             refreshTaxBreakdown();
             refreshExportRows();
         }
@@ -3829,11 +4006,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
          * @returns {string} テンプレートの `<適用>` に流し込む文字列
          */
         function buildApplicationText() {
-            var selectedPreset = APPLICATION_PRESETS[0];
-            for (var i = 0; i < fieldsUi.applicationRadios.length; i++) {
-                if (fieldsUi.applicationRadios[i].value) { selectedPreset = APPLICATION_PRESETS[i]; break; }
-            }
-            return fillHeadingTokens(selectedPreset.format);
+            return fillHeadingTokens(currentApplicationPreset().format);
         }
 
         /**
@@ -3909,6 +4082,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
 
         /* ［更新］：ダイアログを開いたまま、コピーし直した内容を取り込む / Re-read the clipboard in place */
         fieldsUi.reloadButton.onClick = reloadFromClipboard;
+        fieldsUi.clearButton.onClick = clearFieldInputs;
 
         /* ［指定］／［変更］：テンプレートを選び直し、次回以降のために記憶する / Pick a template and remember it */
         templateUi.pickButton.onClick = function () {
@@ -3925,7 +4099,17 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         if (fieldsUi.amountInput) fieldsUi.amountInput.onChanging = refreshTaxBreakdown;
         /* 宛先と日付はどちらもファイル名に出るため、打つそばから書き出し名を追従させる / Both feed the file name */
         if (fieldInputs[PDF_FILE_NAME_HEADING]) fieldInputs[PDF_FILE_NAME_HEADING].onChanging = refreshExportRows;
-        if (fieldInputs[specialHeadings.date]) fieldInputs[specialHeadings.date].onChanging = refreshExportRows;
+        if (fieldInputs[specialHeadings.date]) {
+            fieldInputs[specialHeadings.date].onChanging = refreshExportRows;
+            /* ↑↓キーで1日ずつ増減する。代入では onChanging が来ないので、ファイル名は自分で付け直す / Up and Down step the date by one day */
+            fieldInputs[specialHeadings.date].addEventListener("keydown", function (event) {
+                if (event.keyName !== "Up" && event.keyName !== "Down") return;
+                var dateInput = fieldInputs[specialHeadings.date];
+                dateInput.text = shiftDateText(dateInput.text, event.keyName === "Up" ? 1 : -1);
+                event.preventDefault(); /* カーソル移動を止める / keep the caret from moving */
+                refreshExportRows();
+            });
+        }
         /* ［今日の日付］は日付欄を入れ替えるだけ。ファイル名の日付も追従させる / Fill the date field and rename */
         if (fieldsUi.todayDateButton) {
             fieldsUi.todayDateButton.onClick = function () {
@@ -3962,7 +4146,11 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             createPdfAndReplyMail(templateFile, tagReplacements, replyMail, pdfFile);
         };
 
+        /* ［PDFを作成］でもキャンセルでも、閉じるときの入力内容を覚える / Remember the input however the dialog closes */
+        mainDialog.onClose = rememberLastInput;
+
         selectDocumentTypeRadio(resolveDocumentTypeName(templateFile));
+        restoreLastInput();
         refreshTaxBreakdown();
         refreshTemplateAndExportRows();
         alignRightOnlyButtonRow(buttonRow);

@@ -24,6 +24,7 @@ Where `VariableDataImport.jsx` builds many artboards from one data file, this on
 
 - Reads per-heading values from the text on the clipboard (stacked or tab-separated)
 - Dialog for reviewing and correcting what was read (swap the clipboard and press Reload)
+- Remembers the last input until Illustrator quits; **Clear** empties every field
 - Choose the document type (receipt / invoice / delivery note); the template's file name sets the initial pick
 - Derives the ex-tax amount and the tax from the tax-inclusive amount (single rate)
 - Radio buttons choose how the 適用 line is worded
@@ -42,13 +43,24 @@ Where `VariableDataImport.jsx` builds many artboards from one data file, this on
 2. Copy the form response — headings and values, either stacked or tab-separated.
 3. Run `InvoiceFromClipboard.jsx`.
 4. Pick the template with **Choose** in the Template panel. It is remembered, so later runs only need **Change** when you want a different file.
-5. Review the values in the Clipboard Data panel and correct them if needed. Editing the amount recalculates the ex-tax amount and the tax on the spot. The radio buttons under 適用 choose how the "but" line is worded.
+5. Review the values in the Clipboard Data panel and correct them if needed. Editing the amount recalculates the ex-tax amount and the tax on the spot. In the date field, the up and down arrow keys change the date by one day (an empty field is filled with today's date). The radio buttons under 適用 choose how the "but" line is worded.
 6. The Export panel shows the resulting file name and folder, plus what to do when that name is taken.
 7. Click **Create PDF**. The PDF is exported, then the output folder and a mail draft open. Drag the PDF from the folder onto the draft to attach it.
 
 Replace the clipboard contents and press **Reload** to read the next record without reopening the dialog.
 
-The dialog also opens when nothing could be read from the clipboard. Type the values in, or copy the right text and press **Reload**.
+The dialog also opens when nothing could be read from the clipboard. It shows the last input (or empty fields when there is none); edit the values, or copy the right text and press **Reload**.
+
+### Last input
+
+Closing the dialog, with **Create PDF** or Cancel, remembers the input: every field, the title and the 適用 wording. What the dialog shows next time depends on the clipboard.
+
+- A new response has been copied: the clipboard data
+- The clipboard data is the same as last time, or no fields can be read: the last input
+
+**Clear** empties every field and returns the title and the 適用 wording to their initial choices. Closing the dialog while it is empty leaves no last input.
+
+Because it contains names and mail addresses, the last input is never saved to a file. It is gone once Illustrator quits.
 
 ## Clipboard format
 
@@ -262,6 +274,7 @@ Change these in the User settings block at the top of the script.
 
 ## Changelog
 
+- v1.2.0 (2026-12-17) The last input is now remembered and shown the next time the dialog opens (until Illustrator quits; a newly copied response takes priority). Added a Clear button that empties every field, and up/down arrow keys that change the date by one day. Added a divider above the name and mail address, which are used for the reply mail
 - v1.1.4 (2026-12-02) The version, the README and other links, and the name used for saved settings now keep working even when the SCRIPTMETA block at the top is removed for redistribution (shared part updated)
 - v1.1.3 (2026-11-22) Removed the version from the window title; the script name and version now show at the bottom left (click for About This Script)
 - v1.1.2 (2026-10-16) Right-only button rows are now centered when the dialog's inner width is up to 240 px (was 200 px) (shared part update)
