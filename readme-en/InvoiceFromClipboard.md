@@ -18,7 +18,7 @@ Replacement happens on a working copy, so the template itself is never modified.
 
 Where `VariableDataImport.jsx` builds many artboards from one data file, this one builds a single PDF from a single record.
 
-<img alt="The receipt dialog" src="../png/ss-1060-1308-144-20260816-092601.png" width="50%" />
+<img alt="The receipt dialog" src="../png/ss-1060-1380-144-20261217-061740.png" width="50%" />
 
 ## Features
 
