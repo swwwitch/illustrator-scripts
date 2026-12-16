@@ -10,7 +10,7 @@ Name=クリップボードの回答から領収書・請求書のPDFを書き出
 Name[en]=Export a receipt or invoice PDF from a copied form reply
 Author=Masahiro Takano (@swwwitch)
 Target-App=Illustrator
-Version=1.2.0
+Version=1.2.1
 Release-Date=2026-08-16
 Tags=data,データ
 X-com.swwwitch-Script-Name=InvoiceFromClipboard
@@ -74,7 +74,7 @@ var SCRIPT_META = readScriptMeta();
 /* SCRIPTMETA の写し。helpers/sync-scriptmeta.py が SCRIPTMETA から書く（手で直さない）
    A copy of SCRIPTMETA written by helpers/sync-scriptmeta.py; do not edit by hand */
 var SCRIPT_META_COPY = {
-    "Version": "1.2.0",
+    "Version": "1.2.1",
     "Name": "クリップボードの回答から領収書・請求書のPDFを書き出す",
     "X-com.swwwitch-Script-Name": "InvoiceFromClipboard",
     "X-com.swwwitch-Updated": "2026-12-17",
@@ -243,6 +243,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     /*
        マウントパスの直下で、さらに表示から省くフォルダー名。
        共有フォルダー（「Dropbox-shared」など）は自動検出では外れないため、ここに挙げる。
+       チームDropboxの直下にフォルダーが複数あるときは、この名前を含むものをアカウントのフォルダーとみなす。
        例：/Users/<ユーザー>/<チーム> Dropbox/<アカウント>/Dropbox-shared/<案件>/領収書/領収書テンプレート.ai
            → <案件>/領収書/領収書テンプレート.ai
        Extra folders dropped from displayed paths, right under the Dropbox mount.
@@ -1477,49 +1478,67 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     }
 
     /**
-     * フォルダー直下に表示用のサブフォルダーが1つだけあるとき、そのフォルダーを返す
-     * チームDropboxのメンバーフォルダー（アカウント名のフォルダー）の判定に使う
-     * @param {Folder} parentFolder - 探索するフォルダー
-     * @returns {Folder} 唯一のサブフォルダー（0個または2個以上のときはnull）
+     * チームDropboxの中から、メンバーフォルダー（アカウント名のフォルダー）を探す
+     * 直下のサブフォルダーが1つならそれを、共有フォルダーなどが並んでいて複数あるときは、
+     * DROPBOX_SKIP_FOLDERS のフォルダーを含むものを選ぶ
+     * @param {Folder} dropboxFolder - Dropboxのフォルダー
+     * @returns {Folder} メンバーフォルダー（1つに決められないときはnull）
      */
-    function findSingleSubFolder(parentFolder) {
-        var entryList = parentFolder.getFiles();
-        var foundFolder = null;
-
+    function findMemberFolder(dropboxFolder) {
+        var entryList = dropboxFolder.getFiles();
+        var subFolders = [];
         for (var i = 0; i < entryList.length; i++) {
             if (!(entryList[i] instanceof Folder)) continue;
-
-            var entryName = decodeURI(String(entryList[i].name));
-            if (entryName.charAt(0) === ".") continue;
-
-            if (foundFolder) return null;
-            foundFolder = entryList[i];
+            if (decodeURI(String(entryList[i].name)).charAt(0) === ".") continue;
+            subFolders.push(entryList[i]);
         }
-        return foundFolder;
+        if (subFolders.length === 1) return subFolders[0];
+
+        var memberFolder = null;
+        for (var j = 0; j < subFolders.length; j++) {
+            if (!containsSkippedFolder(subFolders[j])) continue;
+            if (memberFolder) return null; // 候補が複数あるときは決めない / ambiguous
+            memberFolder = subFolders[j];
+        }
+        return memberFolder;
     }
 
     /**
-     * Dropboxのローカルマウントパスを決める
-     * 手動指定が空のときは、ホーム直下の「Dropbox」を含むフォルダーを探し、
-     * その中にメンバーフォルダーが1つだけあれば、そこまでをプレフィックスとする
-     * @param {string} manualPath - 手動で指定するパス（空文字なら自動検出）
-     * @returns {string} 末尾に「/」を付けたプレフィックス（見つからない場合は空文字）
+     * フォルダーの直下に、DROPBOX_SKIP_FOLDERS のフォルダーがあるか判定する
+     * @param {Folder} parentFolder - 調べるフォルダー
+     * @returns {boolean} ひとつでもあればtrue
      */
-    function resolveDropboxPrefix(manualPath) {
-        if (manualPath) {
-            return (manualPath.charAt(manualPath.length - 1) === "/") ? manualPath : manualPath + "/";
+    function containsSkippedFolder(parentFolder) {
+        for (var i = 0; i < DROPBOX_SKIP_FOLDERS.length; i++) {
+            if (new Folder(parentFolder.fsName + "/" + DROPBOX_SKIP_FOLDERS[i]).exists) return true;
         }
-        var dropboxFolder = findDropboxFolder();
-        if (!dropboxFolder) return "";
-
-        var memberFolder = findSingleSubFolder(dropboxFolder);
-        return (memberFolder ? memberFolder : dropboxFolder).fsName + "/";
+        return false;
     }
 
-    /* Dropboxのローカルマウントパス（起動時に1度だけ判定）/ Local Dropbox mount path, resolved once */
-    var DROPBOX_PREFIX = "";
+    /**
+     * パス表示で省く、Dropboxまでのプレフィックスを決める
+     * 手動指定が空のときは、ホーム直下の「Dropbox」を含むフォルダーを探す。
+     * メンバーフォルダーの外（チームの共有フォルダーなど）も短縮できるよう、長いほうから順に並べる
+     * @param {string} manualPath - 手動で指定するパス（空文字なら自動検出）
+     * @returns {string[]} 末尾に「/」を付けたプレフィックス（見つからない場合は空の配列）
+     */
+    function resolveDropboxPrefixes(manualPath) {
+        if (manualPath) {
+            return [(manualPath.charAt(manualPath.length - 1) === "/") ? manualPath : manualPath + "/"];
+        }
+        var dropboxFolder = findDropboxFolder();
+        if (!dropboxFolder) return [];
+
+        var memberFolder = findMemberFolder(dropboxFolder);
+        var dropboxPrefixes = [dropboxFolder.fsName + "/"];
+        if (memberFolder) dropboxPrefixes.unshift(memberFolder.fsName + "/");
+        return dropboxPrefixes;
+    }
+
+    /* パス表示で省くプレフィックス（起動時に1度だけ判定）/ Prefixes dropped from displayed paths, resolved once */
+    var DROPBOX_PREFIXES = [];
     try {
-        DROPBOX_PREFIX = resolveDropboxPrefix(DROPBOX_MOUNT_PATH);
+        DROPBOX_PREFIXES = resolveDropboxPrefixes(DROPBOX_MOUNT_PATH);
     } catch (e) {
         // ホームを読めない環境では短縮せず、フルパスのまま表示する / fall back to full paths
     }
@@ -1561,8 +1580,11 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
      */
     function formatDisplayPath(pathText, useTilde, useDropbox) {
         pathText = String(pathText);
-        if (useDropbox && DROPBOX_PREFIX !== "" && pathText.indexOf(DROPBOX_PREFIX) === 0) {
-            return stripSkippedFolders(pathText.substring(DROPBOX_PREFIX.length));
+        if (useDropbox) {
+            for (var i = 0; i < DROPBOX_PREFIXES.length; i++) {
+                if (pathText.indexOf(DROPBOX_PREFIXES[i]) !== 0) continue;
+                return stripSkippedFolders(pathText.substring(DROPBOX_PREFIXES[i].length));
+            }
         }
         if (useTilde) return toTildePath(pathText);
         return pathText;
@@ -2638,7 +2660,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         fullPathCheckbox.helpTip = getLabel(LABELS.tooltip.fullPath);
 
         var dropboxCheckbox;
-        if (DROPBOX_PREFIX !== "") {
+        if (DROPBOX_PREFIXES.length > 0) {
             dropboxCheckbox = templateToggleGroup.add("checkbox", undefined, getLabel(LABELS.checkbox.shortenDropbox));
             dropboxCheckbox.value = true;
             dropboxCheckbox.helpTip = getLabel(LABELS.tooltip.shortenDropbox);

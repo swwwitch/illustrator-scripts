@@ -253,7 +253,7 @@ Change these in the User settings block at the top of the script.
 | `PDF_IMAGE_RESOLUTION` | Downsample target in ppi (0 keeps the original) |
 | `OVERWRITE_EXISTING_PDF` | Initial pick for the name conflict (`true` overwrites) |
 | `OPEN_FOLDER_AFTER_EXPORT` | Whether to reveal the output folder |
-| `DROPBOX_SKIP_FOLDERS` | Shared folders also dropped from displayed paths |
+| `DROPBOX_SKIP_FOLDERS` | Shared folders also dropped from displayed paths (also used to find the account folder when the Dropbox folder holds several) |
 
 ## Notes
 
@@ -274,6 +274,7 @@ Change these in the User settings block at the top of the script.
 
 ## Changelog
 
+- v1.2.1 (2026-12-17) Fixed Dropbox paths not being shortened when the team Dropbox holds more than one folder
 - v1.2.0 (2026-12-17) The last input is now remembered and shown the next time the dialog opens (until Illustrator quits; a newly copied response takes priority). Added a Clear button that empties every field, and up/down arrow keys that change the date by one day. Added a divider above the name and mail address, which are used for the reply mail
 - v1.1.4 (2026-12-02) The version, the README and other links, and the name used for saved settings now keep working even when the SCRIPTMETA block at the top is removed for redistribution (shared part updated)
 - v1.1.3 (2026-11-22) Removed the version from the window title; the script name and version now show at the bottom left (click for About This Script)
