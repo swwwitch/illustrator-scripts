@@ -10,11 +10,11 @@ Name=リンク画像の管理
 Name[en]=Linked image management
 Author=Masahiro Takano (@swwwitch)
 Target-App=Illustrator
-Version=1.6.10
+Version=1.6.11
 Release-Date=2026-04-24
 Tags=link,リンク
 X-com.swwwitch-Script-Name=LinkedImageManagerPalette
-X-com.swwwitch-Updated=2026-12-14
+X-com.swwwitch-Updated=2026-12-17
 X-com.swwwitch-README-JA=https://github.com/swwwitch/illustrator-scripts/blob/master/readme-ja/LinkedImageManagerPalette.md
 X-com.swwwitch-README-EN=https://github.com/swwwitch/illustrator-scripts/blob/master/readme-en/LinkedImageManagerPalette.md
 X-com.swwwitch-Article-URL=https://note.com/dtp_tranist/n/na66732d2056a
@@ -74,10 +74,10 @@ var SCRIPT_META = readScriptMeta();
 /* SCRIPTMETA の写し。helpers/sync-scriptmeta.py が SCRIPTMETA から書く（手で直さない）
    A copy of SCRIPTMETA written by helpers/sync-scriptmeta.py; do not edit by hand */
 var SCRIPT_META_COPY = {
-    "Version": "1.6.10",
+    "Version": "1.6.11",
     "Name": "リンク画像の管理",
     "X-com.swwwitch-Script-Name": "LinkedImageManagerPalette",
-    "X-com.swwwitch-Updated": "2026-12-14",
+    "X-com.swwwitch-Updated": "2026-12-17",
     "X-com.swwwitch-README-JA": "https://github.com/swwwitch/illustrator-scripts/blob/master/readme-ja/LinkedImageManagerPalette.md",
     "X-com.swwwitch-README-EN": "https://github.com/swwwitch/illustrator-scripts/blob/master/readme-en/LinkedImageManagerPalette.md",
     "X-com.swwwitch-Article-URL": "https://note.com/dtp_tranist/n/na66732d2056a",
@@ -110,7 +110,10 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     // =========================================
 
     /* Dropboxのローカルマウントパス。空文字にするとホーム直下から自動検出 / Local Dropbox mount path ("" = auto detect) */
-    var DROPBOX_PREFIX = resolveDropboxPrefix("");
+    var DROPBOX_MOUNT_PATH = "";
+    /* 直下にフォルダーが複数あるとき、この名前を含むものをアカウントのフォルダーとみなす / A folder holding one of these is taken as the account folder */
+    var DROPBOX_SHARED_FOLDER_NAMES = ["Dropbox-shared"];
+    var DROPBOX_PREFIXES = resolveDropboxPrefixes(DROPBOX_MOUNT_PATH);
 
     // 「ファイル名不明」を worker → palette 間で運ぶためのセンチネル（JSON では ￾ がエスケープされ往復する）
     var UNKNOWN_NAME = "￾UNKNOWN";
@@ -686,45 +689,75 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     }
 
     /**
-     * フォルダー直下に表示用のサブフォルダーが1つだけあるとき、そのフォルダーを返す。
-     * チームDropboxのメンバーフォルダー（「takano masahiro」など）の判定に使う。
-     * @param {Folder} parentFolder - 探索するフォルダー
-     * @returns {Folder|null} 唯一のサブフォルダー。0個または2個以上のときはnull
+     * チームDropboxの中から、メンバーフォルダー（アカウント名のフォルダー）を探す。
+     * 直下のサブフォルダーが1つならそれを、共有フォルダーなどが並んでいて複数あるときは、
+     * DROPBOX_SHARED_FOLDER_NAMES のフォルダーを含むものを選ぶ
+     * @param {Folder} dropboxFolder - Dropboxのフォルダー
+     * @returns {Folder|null} メンバーフォルダー。1つに決められないときは null
      */
-    function findSingleSubFolder(parentFolder) {
-        var entryList = tryGet(function () { return parentFolder.getFiles(); }, []);
-        var foundFolder = null;
-
+    function findMemberFolder(dropboxFolder) {
+        var entryList = tryGet(function () { return dropboxFolder.getFiles(); }, []);
+        var subFolders = [];
         for (var i = 0; i < entryList.length; i++) {
             var entry = entryList[i];
             if (!(entry instanceof Folder)) continue;
-
-            var entryName = tryGet(function () { return decodeURI(String(entry.name)); }, String(entry.name));
-            if (entryName.charAt(0) === ".") continue;
-
-            if (foundFolder) return null;
-            foundFolder = entry;
+            if (tryGet(function () { return decodeURI(String(entry.name)); }, String(entry.name)).charAt(0) === ".") continue;
+            subFolders.push(entry);
         }
-        return foundFolder;
+        if (subFolders.length === 1) return subFolders[0];
+
+        var memberFolder = null;
+        for (var j = 0; j < subFolders.length; j++) {
+            if (!containsSharedFolder(subFolders[j])) continue;
+            if (memberFolder) return null; /* 候補が複数あるときは決めない / ambiguous */
+            memberFolder = subFolders[j];
+        }
+        return memberFolder;
     }
 
     /**
-     * Dropboxのローカルマウントパスを決める。
-     * 手動指定が空のときは、ホーム直下の「Dropbox」を含むフォルダーを探し、
-     * その中にメンバーフォルダーが1つだけあれば、そこまでをプレフィックスとする。
-     * @param {string} manualPath - 手動で指定するパス。空文字なら自動検出
-     * @returns {string} 末尾に「/」を付けたプレフィックス。見つからない場合は空文字
+     * フォルダーの直下に、DROPBOX_SHARED_FOLDER_NAMES のフォルダーがあるか判定する
+     * @param {Folder} parentFolder - 調べるフォルダー
+     * @returns {boolean} ひとつでもあれば true
      */
-    function resolveDropboxPrefix(manualPath) {
+    function containsSharedFolder(parentFolder) {
+        for (var i = 0; i < DROPBOX_SHARED_FOLDER_NAMES.length; i++) {
+            if (new Folder(parentFolder.fsName + "/" + DROPBOX_SHARED_FOLDER_NAMES[i]).exists) return true;
+        }
+        return false;
+    }
+
+    /**
+     * パス表示で省く、Dropboxまでのプレフィックスを決める。
+     * 手動指定が空のときは、ホーム直下の「Dropbox」を含むフォルダーを探す。
+     * メンバーフォルダーの外（チームの共有フォルダーなど）も短縮できるよう、長いほうから順に並べる
+     * @param {string} manualPath - 手動で指定するパス。空文字なら自動検出
+     * @returns {string[]} 末尾に「/」を付けたプレフィックス。見つからない場合は空の配列
+     */
+    function resolveDropboxPrefixes(manualPath) {
         if (manualPath) {
-            return (manualPath.charAt(manualPath.length - 1) === "/") ? manualPath : manualPath + "/";
+            return [(manualPath.charAt(manualPath.length - 1) === "/") ? manualPath : manualPath + "/"];
         }
 
         var dropboxFolder = findDropboxFolder();
-        if (!dropboxFolder) return "";
+        if (!dropboxFolder) return [];
 
-        var memberFolder = findSingleSubFolder(dropboxFolder);
-        return (memberFolder ? memberFolder : dropboxFolder).fsName + "/";
+        var memberFolder = findMemberFolder(dropboxFolder);
+        var dropboxPrefixes = [dropboxFolder.fsName + "/"];
+        if (memberFolder) dropboxPrefixes.unshift(memberFolder.fsName + "/");
+        return dropboxPrefixes;
+    }
+
+    /**
+     * Dropbox配下のパスから、Dropboxまでのプレフィックスを省く
+     * @param {string} fsPath - 元のパス
+     * @returns {string|null} 省いたパス。Dropbox配下でなければ null
+     */
+    function stripDropboxPrefix(fsPath) {
+        for (var i = 0; i < DROPBOX_PREFIXES.length; i++) {
+            if (fsPath.indexOf(DROPBOX_PREFIXES[i]) === 0) return fsPath.substring(DROPBOX_PREFIXES[i].length);
+        }
+        return null;
     }
 
     function toTildePath(path) {
@@ -740,9 +773,8 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
 
     function formatDisplayPath(absPath, useTilde, useDropbox) {
         if (!absPath || absPath === "---") return absPath;
-        if (useDropbox && DROPBOX_PREFIX && absPath.indexOf(DROPBOX_PREFIX) === 0) {
-            return absPath.substring(DROPBOX_PREFIX.length);
-        }
+        var dropboxPath = useDropbox ? stripDropboxPrefix(absPath) : null;
+        if (dropboxPath !== null) return dropboxPath;
         if (useTilde) {
             return toTildePath(absPath);
         }
@@ -4691,7 +4723,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             pathOptLeft.alignChildren = ["left", "center"];
             pathOptLeft.alignment = ["left", "center"];
             fullPathCheck = pathOptLeft.add("checkbox", undefined, getLabel('checkbox.fullPath'));
-            if (DROPBOX_PREFIX) {
+            if (DROPBOX_PREFIXES.length > 0) {
                 dropboxCheck = pathOptLeft.add("checkbox", undefined, getLabel('checkbox.dropbox'));
                 dropboxCheck.value = true;
             } else {

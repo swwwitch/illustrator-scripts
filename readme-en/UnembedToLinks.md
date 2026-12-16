@@ -24,7 +24,7 @@
   - **All embedded images**
 - Target file list with two columns (file name / path)
   - **Full path**: shows the absolute path
-  - **Shorten Dropbox path**: hides `DROPBOX_PREFIX`; when off, the home folder is shortened to `~`
+  - **Shorten Dropbox path**: hides the path up to the Dropbox folder; when off, the home folder is shortened to `~`
 - Images with an unknown original are always exported as a PSD into the "Links" folder and linked
   - The list shows the planned file name (`name.psd`) and "(export as PSD)"
   - The name is looked up in this order: layer name → parent group name that carries a file extension → XMP manifest → `image1`, `image2`…
@@ -60,7 +60,7 @@ Editable in the "Settings" block at the top of the script.
 | `LINKS_FOLDER_NAME` | `"Links"` | Folder used for collecting and exporting |
 | `EXPORT_RESOLUTION` | `72` | PSD export resolution (ppi). The image is reset to 100% before export, so the original pixel dimensions are kept |
 | `USE_XMP_NAMES` | `true` | Use the original file names from the XMP manifest for images with no name |
-| `DROPBOX_PREFIX` | Local Dropbox path | Prefix removed in the file list; set to an empty string to disable shortening |
+| `DROPBOX_MOUNT_PATH` | Empty string (auto detect) | Local Dropbox path removed in the file list; when empty, it is found automatically in the home folder |
 
 ### Notes
 
@@ -95,3 +95,4 @@ Editable in the "Settings" block at the top of the script.
 - v1.0.12 (2026-10-29) Rewrote a nested ternary as if/else so the target (selection, artboard, all) is applied as chosen
 - v1.0.14 (2026-11-20): Clicking the script name and version at the bottom left opens About This Script (copy the script name, open the README and other links, show in Finder; shared part updated)
 - v1.0.15 (2026-12-02): The version, the README and other links, and the name used for saved settings now keep working even when the SCRIPTMETA block at the top is removed for redistribution (shared part updated)
+- v1.0.16 (2026-12-17): Fixed Dropbox paths not being shortened when the team Dropbox holds more than one folder
