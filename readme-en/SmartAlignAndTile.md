@@ -13,7 +13,7 @@
 - Redistributes stacked objects along the horizontal or vertical axis at the spacing you specify. Set a row or column count to tile them.
 - Detects the key object set in Illustrator and keeps it in place while the rest are rearranged.
 - Every change in the dialog updates the preview, and the preview never pollutes the Undo history.
-- Updated: 2026-09-06
+- Updated: 2026-12-17
 - Merges `SmartAlignAndTile-yoko` (horizontal) and `SmartAlignAndTile-tate` (vertical) into one script.
 
 ### Main Features
@@ -27,6 +27,7 @@
 - Anchor to the key object (detected automatically; the checkbox is dimmed when none is found)
 - Random arrangement, keeping the top-left corner of the whole block in place
 - The stepper buttons and the Up/Down keys step the numeric fields to the next whole number (1.5 → 2; Shift snaps to the next multiple of 10); the row/column count is clamped to 1 or more
+- Fit to Window zooms so the rearranged objects fill a given share of the window (65% by default; on by default)
 - Undo-safe preview and single-step Undo after confirming
 
 ### How to Use
@@ -46,6 +47,7 @@
 - **Grid**: places objects on a grid whose cell matches the largest object. Turning it on defaults both axes to centered.
 - **Random**: shuffles the order. The top-left corner of the block stays put.
 - **Link** (the link icon to the right of the fields): applies the horizontal spacing to the vertical one (the V field is dimmed while it is on).
+- **Fit to Window**: centers the view and zooms so the rearranged objects fill the given share (10-100%) of the window, refitting whenever a setting changes. Cancel restores the original view; OK keeps the fitted view.
 
 ### Notes
 
@@ -69,6 +71,7 @@ https://gorolib.blog.jp/archives/77282974.html
 
 ### Update History
 
+- v2.2.0 (2026-12-17) Added Fit to Window (on by default): zooms so the rearranged objects fill a given share of the window; Cancel restores the original view
 - v2.1.14 (2026-12-09) The stepper buttons are no longer redrawn before the dialog appears, which could slow down opening it (shared part updated)
 - v2.1.13 (2026-12-02) The version, the README and other links, and the name used for saved settings now keep working even when the SCRIPTMETA block at the top is removed for redistribution (shared part updated)
 - v2.1.12 (2026-11-20) Clicking the script name and version at the bottom left opens About This Script (copy the script name, open the README and other links, show in Finder; shared part updated)
@@ -92,4 +95,4 @@ https://gorolib.blog.jp/archives/77282974.html
 
 ### Script info
 
-- Version: v2.1.10
+- Version: v2.2.0

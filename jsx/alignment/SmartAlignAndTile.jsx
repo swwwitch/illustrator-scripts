@@ -10,11 +10,11 @@ Name=重なったオブジェクトを横または縦へ並べ直す
 Name[en]=Tile stacked objects horizontally or vertically
 Author=Masahiro Takano (@swwwitch)
 Target-App=Illustrator
-Version=2.1.14
+Version=2.2.0
 Release-Date=2025-07-16
 Tags=alignment,整列
 X-com.swwwitch-Script-Name=SmartAlignAndTile
-X-com.swwwitch-Updated=2026-12-09
+X-com.swwwitch-Updated=2026-12-17
 X-com.swwwitch-README-JA=https://github.com/swwwitch/illustrator-scripts/blob/master/readme-ja/SmartAlignAndTile.md
 X-com.swwwitch-README-EN=https://github.com/swwwitch/illustrator-scripts/blob/master/readme-en/SmartAlignAndTile.md
 X-com.swwwitch-Article-URL=https://note.com/dtp_tranist/n/nf426908d8bcd
@@ -74,10 +74,10 @@ var SCRIPT_META = readScriptMeta();
 /* SCRIPTMETA の写し。helpers/sync-scriptmeta.py が SCRIPTMETA から書く（手で直さない）
    A copy of SCRIPTMETA written by helpers/sync-scriptmeta.py; do not edit by hand */
 var SCRIPT_META_COPY = {
-    "Version": "2.1.14",
+    "Version": "2.2.0",
     "Name": "重なったオブジェクトを横または縦へ並べ直す",
     "X-com.swwwitch-Script-Name": "SmartAlignAndTile",
-    "X-com.swwwitch-Updated": "2026-12-09",
+    "X-com.swwwitch-Updated": "2026-12-17",
     "X-com.swwwitch-README-JA": "https://github.com/swwwitch/illustrator-scripts/blob/master/readme-ja/SmartAlignAndTile.md",
     "X-com.swwwitch-README-EN": "https://github.com/swwwitch/illustrator-scripts/blob/master/readme-en/SmartAlignAndTile.md",
     "X-com.swwwitch-Article-URL": "https://note.com/dtp_tranist/n/nf426908d8bcd",
@@ -115,6 +115,8 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     var DEFAULT_USE_PREVIEW_BOUNDS = true;  /* プレビュー境界を使用 / use preview bounds */
     var DEFAULT_USE_GRID           = false; /* グリッド配置 / grid layout */
     var DEFAULT_RANDOMIZE          = false; /* ランダム配置 / random order */
+    var DEFAULT_FIT_VIEW           = true;  /* 画面にフィット / fit to window */
+    var DEFAULT_FIT_VIEW_PERCENT   = 65;    /* 画面にフィットの割合（%）/ share of the window to fill (%) */
 
     /* 整列後の位置差をどこまで「動いていない」とみなすか（pt）/ Move tolerance when probing the key object (pt) */
     var KEY_DETECT_TOLERANCE_PT = 0.001;
@@ -2328,6 +2330,10 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
                 en: "Measures by the visible edges including strokes and effects. Off measures the path edges."
             },
             randomize: { ja: "並べる順序をシャッフルします。", en: "Shuffles the order the objects are laid out in." },
+            fitView: {
+                ja: "並べ直した結果が収まるよう表示倍率を合わせます。キャンセルすると元の表示に戻ります。",
+                en: "Zooms so the rearranged objects fit in the window. Cancel restores the original view."
+            },
             stepUp: {
                 ja: "値を増やす（shift＋クリックで10の倍数へ、option＋クリックで0.1ずつ）",
                 en: "Increase (Shift-click to snap to 10s, Option-click by 0.1)"
@@ -2800,6 +2806,242 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     }
 
     // 選択の収集と境界（再利用パーツ）ここまで / End of the reusable selection items and bounds
+
+    // 画面にフィット（再利用パーツ、_templates/FitViewToItems.jsx） / Fit view to items (reusable)
+
+    var FitViewToItems = (function () {
+
+        // =========================================
+        // ユーザー設定 / User Settings
+        // =========================================
+
+        /* ウィンドウに対して対象が占める割合の既定値（%）と範囲。呼び出し側で上書きできる
+           Default share of the window the items fill, in percent, and its range; callers can override the default */
+        var DEFAULT_FIT_PERCENT = 65;
+        var FIT_PERCENT_RANGE = [10, 100];
+
+        /* Illustratorが受け付ける表示倍率の範囲（3.125%〜6400%） / Zoom range Illustrator accepts */
+        var VIEW_ZOOM_RANGE = [0.03125, 64];
+
+        // =========================================
+        // ローカライズ / Localization
+        // =========================================
+        var LABELS = {
+            checkbox: {
+                fitView: { ja: "画面にフィット", en: "Fit to Window" }
+            },
+            tooltip: {
+                fitView: {
+                    ja: "作成するオブジェクトが収まるよう表示倍率を合わせます。",
+                    en: "Refits the view to the objects being created."
+                },
+                fitViewPercent: {
+                    ja: "ウィンドウに対するオブジェクトの大きさ（100%でいっぱい）",
+                    en: "Size of the objects relative to the window; 100% fills it"
+                }
+            }
+        };
+
+        /**
+         * UI言語を返す
+         * @returns {string} "ja" または "en"
+         */
+        function getCurrentLang() {
+            return ($.locale.indexOf("ja") === 0) ? "ja" : "en";
+        }
+
+        /**
+         * LABELS の組から指定言語の文言を返す
+         * @param {object} labelSet - { ja: string, en: string } の組
+         * @param {string} uiLang - "ja" または "en"
+         * @returns {string} 文言（無ければ英語）
+         */
+        function getLabel(labelSet, uiLang) {
+            return (labelSet[uiLang] != null) ? labelSet[uiLang] : labelSet.en;
+        }
+
+        // =========================================
+        // メイン処理 / Main
+        // =========================================
+
+        /**
+         * 数値を範囲に収める。数値として読めないときは既定値を返す
+         * @param {string|number} value - 入力値
+         * @param {number[]} range - [下限, 上限]
+         * @param {number} fallbackValue - 読めないときの既定値
+         * @returns {number} 範囲内の数値
+         */
+        function clampNumber(value, range, fallbackValue) {
+            var numberValue = Number(value);
+            if (isNaN(numberValue) || (typeof value === "string" && !/\S/.test(value))) numberValue = fallbackValue;
+            return Math.min(range[1], Math.max(range[0], numberValue));
+        }
+
+        /**
+         * 「□画面にフィット［65］%」の行を追加する（ラベルとツールチップは内蔵）
+         * @param {Group|Panel|Window} parentContainer - 追加先のコンテナ
+         * @param {object} [rowOptions] - value: チェックの初期値（既定 false）／percent: 割合の初期値／lang: 表示言語／
+         *     stepper: true で入力欄の左に∧∨を付け、↑↓キーでも増減（StepperButtons 部品の addStepper / bindSteppedArrowKeys /
+         *     redrawSteppersIn を使う。部品が無ければ∧∨は付けない。増減したら percentInput.onChange を呼ぶ）
+         * @returns {{row: Group, checkbox: Checkbox, percentInput: EditText, getFillRatio: function, updateEnabled: function}} 作成したコントロール一式
+         */
+        function addControls(parentContainer, rowOptions) {
+            if (!rowOptions) rowOptions = {};
+            var uiLang = rowOptions.lang || getCurrentLang();
+
+            var fitViewRow = parentContainer.add("group");
+            fitViewRow.orientation = "row";
+            fitViewRow.alignChildren = ["left", "center"];
+            fitViewRow.spacing = 6;
+
+            var fitViewCheck = fitViewRow.add("checkbox", undefined, getLabel(LABELS.checkbox.fitView, uiLang));
+            fitViewCheck.helpTip = getLabel(LABELS.tooltip.fitView, uiLang);
+            /* 明示的に true を渡したときだけONで始める / only an explicit true starts it checked */
+            fitViewCheck.value = (rowOptions.value === true);
+
+            var fitPercent = (rowOptions.percent > 0) ? rowOptions.percent : DEFAULT_FIT_PERCENT;
+            var percentInput;
+            var percentParent = fitViewRow;
+            var stepperGroup = null;
+            /* StepperButtons の部品が無いスクリプトでは∧∨なしで作る / without the StepperButtons part, build the row without a stepper */
+            if (rowOptions.stepper === true && typeof addStepper === "function") {
+                /* ∧∨と入力欄は隙間0で突き合わせる / Butt the stepper against the field */
+                percentParent = fitViewRow.add("group");
+                percentParent.orientation = "row";
+                percentParent.alignChildren = ["left", "center"];
+                percentParent.spacing = 0;
+                percentParent.margins = 0;
+                stepperGroup = addStepper(percentParent, function () { return percentInput; }, {
+                    integer: true,
+                    min: FIT_PERCENT_RANGE[0],
+                    max: FIT_PERCENT_RANGE[1],
+                    /* text の代入ではイベントが来ないので、増減後に onChange を呼ぶ / assigning text fires no event */
+                    onStep: function () { if (percentInput.onChange) percentInput.onChange(); }
+                });
+            }
+            percentInput = percentParent.add("edittext", undefined, String(fitPercent));
+            percentInput.characters = 3;
+            percentInput.helpTip = getLabel(LABELS.tooltip.fitViewPercent, uiLang);
+            if (stepperGroup) bindSteppedArrowKeys(percentInput, stepperGroup); /* ↑↓キーも∧∨と同じ処理で増減 / arrow keys share the stepper's logic */
+            var percentUnitLabel = fitViewRow.add("statictext", undefined, "%");
+
+            var controls = {
+                row: fitViewRow,
+                checkbox: fitViewCheck,
+                percentInput: percentInput,
+
+                /**
+                 * 入力欄の割合を 0〜1 の比率で返す
+                 * @returns {number} ウィンドウに対して占める割合（1でいっぱい）
+                 */
+                getFillRatio: function () {
+                    return clampNumber(percentInput.text, FIT_PERCENT_RANGE, fitPercent) / 100;
+                },
+
+                /**
+                 * 割合の入力欄をチェックの状態に合わせて有効・無効にする
+                 * @returns {void}
+                 */
+                updateEnabled: function () {
+                    percentInput.enabled = fitViewCheck.value;
+                    percentUnitLabel.enabled = fitViewCheck.value;
+                    if (!stepperGroup) return;
+                    stepperGroup.enabled = fitViewCheck.value;
+                    /* ∧∨は自作描画なので、表示中なら描き直してディム表示を切り替える / redraw the custom-drawn stepper once shown */
+                    if (fitViewRow.window.visible) redrawSteppersIn(stepperGroup);
+                }
+            };
+            controls.updateEnabled();
+            return controls;
+        }
+
+        /**
+         * 複数アイテムを囲む外接範囲を求める（効果を含まない geometricBounds）
+         * @param {PageItem[]} targetItems - 対象アイテム
+         * @returns {number[]|null} [left, top, right, bottom]（求められない場合は null）
+         */
+        function getItemsBounds(targetItems) {
+            var unionBounds = null;
+            for (var i = 0; i < targetItems.length; i++) {
+                var itemBounds = targetItems[i].geometricBounds;
+                if (unionBounds === null) {
+                    unionBounds = [itemBounds[0], itemBounds[1], itemBounds[2], itemBounds[3]];
+                    continue;
+                }
+                if (itemBounds[0] < unionBounds[0]) unionBounds[0] = itemBounds[0];
+                if (itemBounds[1] > unionBounds[1]) unionBounds[1] = itemBounds[1];
+                if (itemBounds[2] > unionBounds[2]) unionBounds[2] = itemBounds[2];
+                if (itemBounds[3] < unionBounds[3]) unionBounds[3] = itemBounds[3];
+            }
+            return unionBounds;
+        }
+
+        /**
+         * 対象が指定の割合でウィンドウに収まるよう、中心を合わせて表示倍率を変える
+         * 拡大・縮小のどちらも行う（KeepInView と違い、常に同じ大きさに見せる）
+         * @param {PageItem[]} targetItems - 対象アイテム
+         * @param {object} [fitOptions] - doc: 対象ドキュメント（省略時は最前面）／fillRatio: 占める割合（1でいっぱい）
+         * @returns {boolean} 表示を動かしたら true
+         */
+        function fit(targetItems, fitOptions) {
+            if (!targetItems || targetItems.length === 0) return false;
+            if (!fitOptions) fitOptions = {};
+
+            var targetDoc = fitOptions.doc || app.activeDocument;
+            var bounds = getItemsBounds(targetItems);
+            if (bounds === null) return false;
+
+            var itemWidth = bounds[2] - bounds[0];
+            var itemHeight = bounds[1] - bounds[3];
+            var activeView = targetDoc.activeView;
+            activeView.centerPoint = [(bounds[0] + bounds[2]) / 2, (bounds[1] + bounds[3]) / 2];
+            if (itemWidth <= 0 || itemHeight <= 0) return true;
+
+            /* 中心をそろえたあとの表示範囲を基準に倍率を求める / Scale from the view bounds after the center has moved */
+            var fillRatio = (fitOptions.fillRatio > 0) ? fitOptions.fillRatio : DEFAULT_FIT_PERCENT / 100;
+            var viewBounds = activeView.bounds;
+            var scale = Math.min(
+                (viewBounds[2] - viewBounds[0]) / itemWidth,
+                (viewBounds[1] - viewBounds[3]) / itemHeight
+            ) * fillRatio;
+            activeView.zoom = clampNumber(activeView.zoom * scale, VIEW_ZOOM_RANGE, 1);
+            return true;
+        }
+
+        /**
+         * 現在の表示位置と倍率を控える（キャンセル時に restoreView で戻す）
+         * @param {Document} [targetDoc] - 対象ドキュメント（省略時は最前面）
+         * @returns {{centerPoint: number[], zoom: number}} 控えた表示状態
+         */
+        function captureView(targetDoc) {
+            var activeView = (targetDoc || app.activeDocument).activeView;
+            return { centerPoint: activeView.centerPoint, zoom: activeView.zoom };
+        }
+
+        /**
+         * captureView で控えた表示位置と倍率に戻す
+         * @param {{centerPoint: number[], zoom: number}} viewState - 控えた表示状態
+         * @param {Document} [targetDoc] - 対象ドキュメント（省略時は最前面）
+         * @returns {void}
+         */
+        function restoreView(viewState, targetDoc) {
+            if (!viewState) return;
+            var activeView = (targetDoc || app.activeDocument).activeView;
+            activeView.centerPoint = viewState.centerPoint;
+            activeView.zoom = viewState.zoom;
+        }
+
+        return {
+            addControls: addControls,
+            fit: fit,
+            captureView: captureView,
+            restoreView: restoreView,
+            getItemsBounds: getItemsBounds
+        };
+
+    })();
+
+    // 画面にフィット（再利用パーツ）ここまで / End of the reusable fit view to items
 
     // =========================================
     // 位置とサイズ / Positions and sizes
@@ -3362,6 +3604,17 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         var randomizeCheckbox = addOptionCheckbox(optionsPanel, getLabel("checkbox.randomize"), DEFAULT_RANDOMIZE);
         randomizeCheckbox.helpTip = getLabel("tooltip.randomize");
 
+        /* ［画面にフィット］はボタン行の上に左揃えで置く。増減したときも部品が percentInput.onChange を呼ぶ
+           Fit to Window sits above the button row, aligned left; the part calls percentInput.onChange after stepping too */
+        var fitViewControls = FitViewToItems.addControls(dialogWindow, {
+            lang: uiLang,
+            value: DEFAULT_FIT_VIEW,
+            percent: DEFAULT_FIT_VIEW_PERCENT,
+            stepper: true
+        });
+        fitViewControls.row.alignment = ["left", "center"];
+        fitViewControls.checkbox.helpTip = getLabel("tooltip.fitView");
+
         /* ボタンエリア（左右中央）/ Button bar, centered */
         var buttonRow = addButtonRow(dialogWindow);
         var btnCancel = buttonRow.rightGroup.add("button", undefined, getLabel("button.cancel"), { name: "cancel" });
@@ -3383,7 +3636,8 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             hAlignRadios: hAlignRadios,
             keyObjectCheckbox: keyObjectCheckbox,
             previewBoundsCheckbox: previewBoundsCheckbox,
-            randomizeCheckbox: randomizeCheckbox
+            randomizeCheckbox: randomizeCheckbox,
+            fitViewControls: fitViewControls
         };
     }
 
@@ -3423,11 +3677,12 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
 
     /**
      * 配置ダイアログを表示し、プレビューしながら設定を決める
+     * @param {Document} doc - 対象のドキュメント
      * @param {PageItem[]} targetItems - 対象オブジェクト
      * @param {object} keyObject - キーオブジェクト（未検出のときは null）
      * @returns {object} 確定した配置設定。キャンセル時は null
      */
-    function showArrangeDialog(targetItems, keyObject) {
+    function showArrangeDialog(doc, targetItems, keyObject) {
         var dialogWindow = new Window("dialog", getLabel("dialog.title"));
         setupWindow(dialogWindow);
 
@@ -3436,6 +3691,8 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         var originalIncludeStrokeInBounds = app.preferences.getBooleanPreference("includeStrokeInBounds");
         /* キーオブジェクトのプレビュー前の位置 / Key object position before any preview */
         var keyOrigin = keyObject ? [keyObject.left, keyObject.top] : null;
+        /* キャンセルで戻す表示 / View restored on Cancel */
+        var initialViewState = FitViewToItems.captureView(doc);
 
         var dialogControls = buildArrangeDialogControls(dialogWindow, keyObject);
         var horizontalRadio = dialogControls.horizontalRadio;
@@ -3445,6 +3702,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         var vMarginInput = dialogControls.vMarginInput;
         var linkToggle = dialogControls.linkToggle;
         var previewBoundsCheckbox = dialogControls.previewBoundsCheckbox;
+        var fitViewControls = dialogControls.fitViewControls;
 
         /* 直近でプレビューへ反映した値（同じ値での二重更新を避ける）/ Value last pushed to the preview */
         var appliedLaneCountText = laneCountInput.text;
@@ -3502,6 +3760,21 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             previewManager.addStep(function() {
                 arrangeItems(targetItems, readArrangeSettings(dialogControls, keyObject, keyOrigin));
             });
+            fitViewToResult();
+        }
+
+        /**
+         * ［画面にフィット］がオンなら、並べ直した結果が指定の割合で収まるよう表示を合わせる
+         * @returns {void}
+         */
+        function fitViewToResult() {
+            if (!fitViewControls.checkbox.value) return;
+            var resultBounds = getClipAwareUnionBounds(targetItems, previewBoundsCheckbox.value);
+            if (!resultBounds) return;
+            /* 部品は geometricBounds だけを読むので、クリップグループをマスクで測った範囲を渡す
+               The part reads only geometricBounds, so pass the bounds measured with clip groups in mind */
+            FitViewToItems.fit([{ geometricBounds: resultBounds }], { doc: doc, fillRatio: fitViewControls.getFillRatio() });
+            app.redraw();
         }
 
         /**
@@ -3550,6 +3823,11 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             }
             syncDirectionAndPreview();
         };
+        fitViewControls.checkbox.onClick = function() {
+            fitViewControls.updateEnabled();
+            fitViewToResult();
+        };
+        fitViewControls.percentInput.onChange = fitViewToResult;
 
         updatePreview();
         laneCountInput.active = true;
@@ -3557,8 +3835,9 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         addVersionFooter(dialogWindow);
         prepareDialogWindow(dialogWindow, SCRIPT_NAME);
         if (dialogWindow.show() !== 1) {
-            /* キャンセル：プレビューを巻き戻し、環境設定も元に戻す / Cancel: roll back the preview and the preference */
+            /* キャンセル：プレビューを巻き戻し、表示と環境設定も元に戻す / Cancel: roll back the preview, the view and the preference */
             previewManager.rollback();
+            FitViewToItems.restoreView(initialViewState, doc);
             app.preferences.setBooleanPreference("includeStrokeInBounds", originalIncludeStrokeInBounds);
             app.redraw();
             return null;
@@ -3604,7 +3883,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             $.writeln(SCRIPT_NAME + ": キーオブジェクトの検出に失敗 / key object detection failed — " + err);
         }
 
-        showArrangeDialog(targetItems, keyObject);
+        showArrangeDialog(doc, targetItems, keyObject);
     }
 
     try {
