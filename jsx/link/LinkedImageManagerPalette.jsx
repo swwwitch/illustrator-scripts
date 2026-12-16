@@ -10,7 +10,7 @@ Name=リンク画像の管理
 Name[en]=Linked image management
 Author=Masahiro Takano (@swwwitch)
 Target-App=Illustrator
-Version=1.6.11
+Version=1.6.12
 Release-Date=2026-04-24
 Tags=link,リンク
 X-com.swwwitch-Script-Name=LinkedImageManagerPalette
@@ -74,7 +74,7 @@ var SCRIPT_META = readScriptMeta();
 /* SCRIPTMETA の写し。helpers/sync-scriptmeta.py が SCRIPTMETA から書く（手で直さない）
    A copy of SCRIPTMETA written by helpers/sync-scriptmeta.py; do not edit by hand */
 var SCRIPT_META_COPY = {
-    "Version": "1.6.11",
+    "Version": "1.6.12",
     "Name": "リンク画像の管理",
     "X-com.swwwitch-Script-Name": "LinkedImageManagerPalette",
     "X-com.swwwitch-Updated": "2026-12-17",
@@ -111,8 +111,9 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
 
     /* Dropboxのローカルマウントパス。空文字にするとホーム直下から自動検出 / Local Dropbox mount path ("" = auto detect) */
     var DROPBOX_MOUNT_PATH = "";
-    /* 直下にフォルダーが複数あるとき、この名前を含むものをアカウントのフォルダーとみなす / A folder holding one of these is taken as the account folder */
-    var DROPBOX_SHARED_FOLDER_NAMES = ["Dropbox-shared"];
+    /* マウントパスの直下で、さらに表示から省くフォルダー名。チームDropboxの直下にフォルダーが複数あるときは、この名前を含むものをアカウントのフォルダーとみなす
+       Extra folders dropped from displayed paths; a folder holding one of these is taken as the account folder */
+    var DROPBOX_SKIP_FOLDERS = ["Dropbox-shared"];
     var DROPBOX_PREFIXES = resolveDropboxPrefixes(DROPBOX_MOUNT_PATH);
 
     // 「ファイル名不明」を worker → palette 間で運ぶためのセンチネル（JSON では ￾ がエスケープされ往復する）
@@ -691,7 +692,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     /**
      * チームDropboxの中から、メンバーフォルダー（アカウント名のフォルダー）を探す。
      * 直下のサブフォルダーが1つならそれを、共有フォルダーなどが並んでいて複数あるときは、
-     * DROPBOX_SHARED_FOLDER_NAMES のフォルダーを含むものを選ぶ
+     * DROPBOX_SKIP_FOLDERS のフォルダーを含むものを選ぶ
      * @param {Folder} dropboxFolder - Dropboxのフォルダー
      * @returns {Folder|null} メンバーフォルダー。1つに決められないときは null
      */
@@ -708,7 +709,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
 
         var memberFolder = null;
         for (var j = 0; j < subFolders.length; j++) {
-            if (!containsSharedFolder(subFolders[j])) continue;
+            if (!containsSkippedFolder(subFolders[j])) continue;
             if (memberFolder) return null; /* 候補が複数あるときは決めない / ambiguous */
             memberFolder = subFolders[j];
         }
@@ -716,13 +717,13 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     }
 
     /**
-     * フォルダーの直下に、DROPBOX_SHARED_FOLDER_NAMES のフォルダーがあるか判定する
+     * フォルダーの直下に、DROPBOX_SKIP_FOLDERS のフォルダーがあるか判定する
      * @param {Folder} parentFolder - 調べるフォルダー
      * @returns {boolean} ひとつでもあれば true
      */
-    function containsSharedFolder(parentFolder) {
-        for (var i = 0; i < DROPBOX_SHARED_FOLDER_NAMES.length; i++) {
-            if (new Folder(parentFolder.fsName + "/" + DROPBOX_SHARED_FOLDER_NAMES[i]).exists) return true;
+    function containsSkippedFolder(parentFolder) {
+        for (var i = 0; i < DROPBOX_SKIP_FOLDERS.length; i++) {
+            if (new Folder(parentFolder.fsName + "/" + DROPBOX_SKIP_FOLDERS[i]).exists) return true;
         }
         return false;
     }
@@ -749,13 +750,26 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     }
 
     /**
-     * Dropbox配下のパスから、Dropboxまでのプレフィックスを省く
+     * Dropboxのマウントパスからの相対パスから、先頭の共有フォルダー名を省く
+     * @param {string} relativePath - マウントパスからの相対パス
+     * @returns {string} 共有フォルダー名を省いたパス。該当しなければ元のまま
+     */
+    function stripSkippedFolders(relativePath) {
+        for (var i = 0; i < DROPBOX_SKIP_FOLDERS.length; i++) {
+            var skipPrefix = DROPBOX_SKIP_FOLDERS[i] + "/";
+            if (relativePath.indexOf(skipPrefix) === 0) return relativePath.substring(skipPrefix.length);
+        }
+        return relativePath;
+    }
+
+    /**
+     * Dropbox配下のパスから、Dropboxまでのプレフィックスと共有フォルダー名を省く
      * @param {string} fsPath - 元のパス
      * @returns {string|null} 省いたパス。Dropbox配下でなければ null
      */
     function stripDropboxPrefix(fsPath) {
         for (var i = 0; i < DROPBOX_PREFIXES.length; i++) {
-            if (fsPath.indexOf(DROPBOX_PREFIXES[i]) === 0) return fsPath.substring(DROPBOX_PREFIXES[i].length);
+            if (fsPath.indexOf(DROPBOX_PREFIXES[i]) === 0) return stripSkippedFolders(fsPath.substring(DROPBOX_PREFIXES[i].length));
         }
         return null;
     }

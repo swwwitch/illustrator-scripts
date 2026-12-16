@@ -61,6 +61,7 @@ Editable in the "Settings" block at the top of the script.
 | `EXPORT_RESOLUTION` | `72` | PSD export resolution (ppi). The image is reset to 100% before export, so the original pixel dimensions are kept |
 | `USE_XMP_NAMES` | `true` | Use the original file names from the XMP manifest for images with no name |
 | `DROPBOX_MOUNT_PATH` | Empty string (auto detect) | Local Dropbox path removed in the file list; when empty, it is found automatically in the home folder |
+| `DROPBOX_SKIP_FOLDERS` | `["Dropbox-shared"]` | Shared folders also dropped from displayed paths |
 
 ### Notes
 
@@ -96,3 +97,4 @@ Editable in the "Settings" block at the top of the script.
 - v1.0.14 (2026-11-20): Clicking the script name and version at the bottom left opens About This Script (copy the script name, open the README and other links, show in Finder; shared part updated)
 - v1.0.15 (2026-12-02): The version, the README and other links, and the name used for saved settings now keep working even when the SCRIPTMETA block at the top is removed for redistribution (shared part updated)
 - v1.0.16 (2026-12-17): Fixed Dropbox paths not being shortened when the team Dropbox holds more than one folder
+- v1.0.17 (2026-12-17): Shortened Dropbox paths now also drop the `Dropbox-shared/` shared folder
