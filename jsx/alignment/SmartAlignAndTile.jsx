@@ -10,7 +10,7 @@ Name=重なったオブジェクトを横または縦へ並べ直す
 Name[en]=Tile stacked objects horizontally or vertically
 Author=Masahiro Takano (@swwwitch)
 Target-App=Illustrator
-Version=2.2.0
+Version=2.2.1
 Release-Date=2025-07-16
 Tags=alignment,整列
 X-com.swwwitch-Script-Name=SmartAlignAndTile
@@ -74,7 +74,7 @@ var SCRIPT_META = readScriptMeta();
 /* SCRIPTMETA の写し。helpers/sync-scriptmeta.py が SCRIPTMETA から書く（手で直さない）
    A copy of SCRIPTMETA written by helpers/sync-scriptmeta.py; do not edit by hand */
 var SCRIPT_META_COPY = {
-    "Version": "2.2.0",
+    "Version": "2.2.1",
     "Name": "重なったオブジェクトを横または縦へ並べ直す",
     "X-com.swwwitch-Script-Name": "SmartAlignAndTile",
     "X-com.swwwitch-Updated": "2026-12-17",
@@ -3381,7 +3381,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         }
         var orderedItems;
         if (arrangeSettings.randomize) {
-            orderedItems = shuffledCopy(targetItems);
+            orderedItems = arrangeSettings.shuffledItems;
         } else {
             orderedItems = (arrangeSettings.direction === "horizontal") ? sortedCopyByLeft(targetItems) : sortedCopyByTop(targetItems);
         }
@@ -3646,9 +3646,10 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
      * @param {object} dialogControls - buildArrangeDialogControls() の戻り値
      * @param {PageItem} keyObject - キーオブジェクト（無ければ null）
      * @param {number[]} keyOrigin - キーオブジェクトのプレビュー前の位置（無ければ null）
+     * @param {PageItem[]} shuffledItems - ランダムのときの並び順
      * @returns {object} 配置設定
      */
-    function readArrangeSettings(dialogControls, keyObject, keyOrigin) {
+    function readArrangeSettings(dialogControls, keyObject, keyOrigin, shuffledItems) {
         var rulerUnit = getUnitInfo();
 
         var hMarginValue = parseFloat(dialogControls.hMarginInput.text);
@@ -3669,6 +3670,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             usePreviewBounds: dialogControls.previewBoundsCheckbox.value,
             useGrid: dialogControls.gridCheckbox.value,
             randomize: dialogControls.randomizeCheckbox.value,
+            shuffledItems: shuffledItems,
             useKeyObject: dialogControls.keyObjectCheckbox.value,
             keyObject: keyObject,
             keyOrigin: keyOrigin
@@ -3691,6 +3693,9 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         var originalIncludeStrokeInBounds = app.preferences.getBooleanPreference("includeStrokeInBounds");
         /* キーオブジェクトのプレビュー前の位置 / Key object position before any preview */
         var keyOrigin = keyObject ? [keyObject.left, keyObject.top] : null;
+        /* ランダムの並び順。プレビューと［OK］の結果をそろえるため、［ランダム］をオンにしたときだけシャッフルする
+           Random order, reshuffled only when Random is turned on so OK matches the preview */
+        var shuffledItems = shuffledCopy(targetItems);
         /* キャンセルで戻す表示 / View restored on Cancel */
         var initialViewState = FitViewToItems.captureView(doc);
 
@@ -3758,7 +3763,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
                 app.redraw();
             }
             previewManager.addStep(function() {
-                arrangeItems(targetItems, readArrangeSettings(dialogControls, keyObject, keyOrigin));
+                arrangeItems(targetItems, readArrangeSettings(dialogControls, keyObject, keyOrigin, shuffledItems));
             });
             fitViewToResult();
         }
@@ -3814,7 +3819,10 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         }
         dialogControls.keyObjectCheckbox.onClick = updatePreview;
         previewBoundsCheckbox.onClick = updatePreview;
-        dialogControls.randomizeCheckbox.onClick = updatePreview;
+        dialogControls.randomizeCheckbox.onClick = function() {
+            if (dialogControls.randomizeCheckbox.value) shuffledItems = shuffledCopy(targetItems);
+            updatePreview();
+        };
         gridCheckbox.onClick = function() {
             if (gridCheckbox.value) {
                 /* グリッドは天地・左右とも中央を既定にする / Grid defaults to centered on both axes */
@@ -3843,7 +3851,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             return null;
         }
 
-        var arrangeSettings = readArrangeSettings(dialogControls, keyObject, keyOrigin);
+        var arrangeSettings = readArrangeSettings(dialogControls, keyObject, keyOrigin, shuffledItems);
         /* 1回のUndoで取り消せるように、巻き戻してから一度だけ実行する / Confirm as a single undoable action */
         previewManager.confirm(function() {
             arrangeItems(targetItems, arrangeSettings);
