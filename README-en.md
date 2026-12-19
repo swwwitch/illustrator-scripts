@@ -189,6 +189,7 @@ After release, we continue to fix bugs and make adjustments through daily use.
 - [Split a gradient into solid-color objects](readme-en/ExpandGradient.md)
 - [Expand pattern fills into regular paths](readme-en/ExpandPattern.md)
 - [Create a backing shape behind text](readme-en/FitShapeToContent.md)
+- [Make a funnel chart from numbers or a row of shapes](readme-en/FunnelFlowMaker.md)
 - [Set text on manuscript paper](readme-en/GenkoYoshiMaker.md)
 - [Convert strokes to fills, merge and expand](readme-en/MergeExpand.md)
 - [Draw a branching Sankey diagram from the selected obj…](readme-en/SankeyFlowMaker.md)

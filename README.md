@@ -190,6 +190,7 @@ Adobe Illustratorでのデザイン制作に役立つスクリプト集です。
 - [グラデーションを単色オブジェクトに分割](readme-ja/ExpandGradient.md)
 - [パターンの塗りを通常のパスに展開](readme-ja/ExpandPattern.md)
 - [テキストの背面に座布団を作る](readme-ja/FitShapeToContent.md)
+- [数値や並んだ図形からファネル図を作る](readme-ja/FunnelFlowMaker.md)
 - [テキストを原稿用紙に組む](readme-ja/GenkoYoshiMaker.md)
 - [線を塗りに変換してから合流して分割](readme-ja/MergeExpand.md)
 - [選択したオブジェクトから枝分かれするサンキー図を作る](readme-ja/SankeyFlowMaker.md)
