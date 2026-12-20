@@ -10,20 +10,20 @@ Name=全アートボードを名前ごとのルールでPNG書き出し
 Name[en]=Export every artboard to PNG by naming rule
 Author=Masahiro Takano (@swwwitch)
 Target-App=Illustrator
-Version=1.2.5
+Version=1.3.0
 Release-Date=2025-04-22
 Tags=export,書き出し
 X-com.swwwitch-Script-Name=export-Event
-X-com.swwwitch-Updated=2026-12-14
+X-com.swwwitch-Updated=2026-12-21
 X-com.swwwitch-README-JA=https://github.com/swwwitch/illustrator-scripts/blob/master/readme-ja/export-Event.md
 X-com.swwwitch-README-EN=https://github.com/swwwitch/illustrator-scripts/blob/master/readme-en/export-Event.md
 X-com.swwwitch-Source-URL=https://github.com/swwwitch/illustrator-scripts/blob/master/jsx/export/export-Event.jsx
 Description-BEGIN
 [ja]
-ダイアログで選んだアートボードを、アートボード名ごとのルールでPNG書き出しします。
+すべてのアートボードを、アートボード名ごとのルールでPNG書き出しします。
 背景の透明・白、倍率、書き出し対象外の判定は `buildExportJobs()` で定義します。
 [en]
-Exports the artboards chosen in a dialog to PNG, using rules keyed on the artboard name.
+Exports every artboard to PNG, using rules keyed on the artboard name.
 Transparent or white background, scale, and exclusions are all defined in `buildExportJobs()`.
 Description-END
 SCRIPTMETA-END
@@ -73,10 +73,10 @@ var SCRIPT_META = readScriptMeta();
 /* SCRIPTMETA の写し。helpers/sync-scriptmeta.py が SCRIPTMETA から書く（手で直さない）
    A copy of SCRIPTMETA written by helpers/sync-scriptmeta.py; do not edit by hand */
 var SCRIPT_META_COPY = {
-    "Version": "1.2.5",
+    "Version": "1.3.0",
     "Name": "全アートボードを名前ごとのルールでPNG書き出し",
     "X-com.swwwitch-Script-Name": "export-Event",
-    "X-com.swwwitch-Updated": "2026-12-14",
+    "X-com.swwwitch-Updated": "2026-12-21",
     "X-com.swwwitch-README-JA": "https://github.com/swwwitch/illustrator-scripts/blob/master/readme-ja/export-Event.md",
     "X-com.swwwitch-README-EN": "https://github.com/swwwitch/illustrator-scripts/blob/master/readme-en/export-Event.md",
     "X-com.swwwitch-Source-URL": "https://github.com/swwwitch/illustrator-scripts/blob/master/jsx/export/export-Event.jsx"
@@ -105,6 +105,10 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     // ユーザー設定 / User settings
     // =========================================
 
+    var SHOW_DIALOG        = false; /* 書き出すアートボードを選ぶダイアログを表示する。false ならすべて書き出す / show the artboard dialog; false exports every artboard */
+    var CLOSE_AFTER_EXPORT = false; /* 書き出し後にドキュメントを閉じる（ダイアログでは初期値）/ close the document after export (initial value in the dialog) */
+    var REVEAL_FOLDER      = true;  /* 書き出し後に保存先を開く。macOS のみ（ダイアログでは初期値）/ open the output folder after export, macOS only (initial value in the dialog) */
+
     /**
      * アートボード名から書き出しジョブの配列を作る（空配列は書き出し対象外）
      * @param {string} artboardName - アートボード名
@@ -115,8 +119,8 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         if (artboardName === "シンボル一覧") {
             return [];
         }
-        /* title / title2 系は透明背景で 100% / title / title2 family: 100% with transparent background */
-        if (/^(title|title2)(-|$)/.test(artboardName)) {
+        /* title / title2 / op 系は透明背景で 100% / title / title2 / op family: 100% with transparent background */
+        if (/^(title|title2|op)(-|$)/.test(artboardName)) {
             return [{ scale: 100, transparent: true, suffix: "" }];
         }
         /* その他は白背景で 100% / Otherwise: 100% with white background */
@@ -1339,7 +1343,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     // =========================================
 
     /**
-     * ダイアログで選んだアートボードを名前ごとのルールで PNG 書き出しする
+     * アートボードを名前ごとのルールで PNG 書き出しする（SHOW_DIALOG が true ならダイアログで選んだものだけ）
      * @returns {void}
      */
     function exportArtboardsAsPng() {
@@ -1365,9 +1369,11 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         }
 
         /* 書き出すアートボードをダイアログで選ぶ / Choose the artboards to export in a dialog */
-        exportPlan = showArtboardDialog(exportPlan);
-        if (!exportPlan) {
-            return;
+        if (SHOW_DIALOG) {
+            exportPlan = showArtboardDialog(exportPlan);
+            if (!exportPlan) {
+                return;
+            }
         }
 
         var wasSaved = activeDoc.saved;
@@ -1377,6 +1383,8 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
 
         var cancelled = false;
         var completedCount = 0;
+        var exportedCount = 0; /* 書き出しに成功した数 / number of successful exports */
+        var exportStartTime = new Date().getTime();
         /* 途中で失敗しても警告表示の設定と進捗ウィンドウは戻す / Always restore alerts and close the progress window */
         try {
             for (var i = 0; i < exportPlan.artboardPlans.length && !cancelled; i++) {
@@ -1389,7 +1397,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
                         cancelled = true;
                         break;
                     }
-                    exportArtboardAsPng(activeDoc, outputFolder, baseFileName, artboardPlan.name, artboardPlan.exportJobs[j]);
+                    if (exportArtboardAsPng(activeDoc, outputFolder, baseFileName, artboardPlan.name, artboardPlan.exportJobs[j])) exportedCount++;
                     completedCount++;
                 }
             }
@@ -1399,14 +1407,15 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             progress.close();
         }
 
-        /* 1枚でも書き出したら保存先を開く（キャンセル時も途中までの分を確認できるように）/ Open the output folder once anything was exported, even after cancelling */
-        if (exportPlan.revealFolder && completedCount > 0) {
-            if (!openInFileViewer(outputFolder)) outputFolder.execute();
-        }
-
         /* 書き出し前に保存済みだったときだけ保存せずに閉じ、未保存の編集があれば保存を確認する / Close without saving only when it was saved before export; ask when there are unsaved edits */
         if (exportPlan.closeAfterExport && !cancelled) {
             activeDoc.close(wasSaved ? SaveOptions.DONOTSAVECHANGES : SaveOptions.PROMPTTOSAVECHANGES);
+        }
+
+        /* 最後に保存先を開く。1枚でも書き出していれば、キャンセル時も開く / Open the output folder last, once anything was exported, even after cancelling */
+        if (exportPlan.revealFolder && exportedCount > 0) {
+            waitForExportedFiles(outputFolder, exportStartTime);
+            if (!openInFileViewer(outputFolder)) outputFolder.execute();
         }
     }
 
@@ -1474,14 +1483,14 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
 
         var closeAfterExportCheckbox = artboardDialog.add("checkbox", undefined, getLabel("option.closeAfterExport"));
         closeAfterExportCheckbox.alignment = "left";
-        closeAfterExportCheckbox.value = true;
+        closeAfterExportCheckbox.value = CLOSE_AFTER_EXPORT;
 
         /* 保存先を開くのは macOS だけ / Opening the output folder is macOS only */
         var revealFolderCheckbox = null;
-        if ($.os.indexOf("Mac") >= 0) {
+        if (isMacOS()) {
             revealFolderCheckbox = artboardDialog.add("checkbox", undefined, getLabel("option.revealFolder"));
             revealFolderCheckbox.alignment = "left";
-            revealFolderCheckbox.value = true;
+            revealFolderCheckbox.value = REVEAL_FOLDER;
         }
 
         var buttonRow = addButtonRow(artboardDialog);
@@ -1537,9 +1546,9 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     // =========================================
 
     /**
-     * 書き出し対象のアートボードとジョブ、ジョブの総数を一括で求める
+     * 書き出し対象のアートボードとジョブ、ジョブの総数を一括で求める（書き出し後の動作はユーザー設定の値）
      * @param {Document} doc - 対象ドキュメント
-     * @returns {{artboardPlans: Array<{index: number, name: string, exportJobs: Object[]}>, totalJobs: number}} 書き出し計画
+     * @returns {{artboardPlans: Array<{index: number, name: string, exportJobs: Object[]}>, totalJobs: number, closeAfterExport: boolean, revealFolder: boolean}} 書き出し計画
      */
     function buildExportPlan(doc) {
         var artboardPlans = [];
@@ -1554,7 +1563,20 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             artboardPlans.push({ index: i, name: artboardName, exportJobs: exportJobs });
             totalJobs += exportJobs.length;
         }
-        return { artboardPlans: artboardPlans, totalJobs: totalJobs };
+        return {
+            artboardPlans: artboardPlans,
+            totalJobs: totalJobs,
+            closeAfterExport: CLOSE_AFTER_EXPORT,
+            revealFolder: REVEAL_FOLDER && isMacOS()
+        };
+    }
+
+    /**
+     * macOS で動いているかを返す
+     * @returns {boolean} macOS なら true
+     */
+    function isMacOS() {
+        return $.os.indexOf("Mac") >= 0;
     }
 
     // =========================================
@@ -1568,7 +1590,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
      * @param {string} baseFileName - 拡張子を除いたドキュメント名
      * @param {string} artboardName - アートボード名
      * @param {{scale: number, transparent: boolean, suffix: string}} exportJob - 書き出しジョブ
-     * @returns {void}
+     * @returns {boolean} 書き出せたら true
      */
     function exportArtboardAsPng(sourceDoc, outputFolder, baseFileName, artboardName, exportJob) {
         var exportOptions = new ExportOptionsPNG24();
@@ -1586,6 +1608,37 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             sourceDoc.exportFile(outputFile, ExportType.PNG24, exportOptions);
         } catch (e) {
             alert(getLabel("alert.exportError").split("%1").join(artboardName) + e.message);
+            return false;
+        }
+        return true;
+    }
+
+    /**
+     * 書き出した PNG の書き込みが終わるまで待つ（新しい PNG の数とサイズの合計が、続けて同じなら完了とみなす）。
+     * 保存時にファイル名の文字が置き換わることがあるので、名前ではなく更新日時で探す
+     * @param {Folder} outputFolder - 保存先フォルダー
+     * @param {number} exportStartTime - 書き出しを始めた時刻（ミリ秒）
+     * @returns {void}
+     */
+    function waitForExportedFiles(outputFolder, exportStartTime) {
+        var pollInterval = 300; /* 確認の間隔（ミリ秒）/ polling interval (ms) */
+        var maxPolls = 20;      /* 約6秒で打ち切る / give up after about 6 seconds */
+        /* 更新日時は秒単位のことがあるので、秒未満を切り捨てて比べる / Modification times may have 1-second precision */
+        var startSecond = Math.floor(exportStartTime / 1000) * 1000;
+        var previousState = "";
+        for (var i = 0; i < maxPolls; i++) {
+            var pngFiles = outputFolder.getFiles("*.png");
+            var newCount = 0;
+            var totalSize = 0;
+            for (var j = 0; j < pngFiles.length; j++) {
+                if (!(pngFiles[j] instanceof File) || pngFiles[j].modified.getTime() < startSecond) continue;
+                newCount++;
+                totalSize += pngFiles[j].length;
+            }
+            var currentState = newCount + ":" + totalSize;
+            if (totalSize > 0 && currentState === previousState) return;
+            previousState = currentState;
+            $.sleep(pollInterval);
         }
     }
 

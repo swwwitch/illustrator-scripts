@@ -10,14 +10,22 @@
 
 ### Overview
 
-Exports the artboards chosen in a dialog to PNG, following per-name rules.
-The list shows each artboard's scale and background (transparent or white). Every artboard starts selected.
-**Close the document after export** (on by default) closes the document when the export finishes; if there are unsaved edits, you are asked whether to save.
-**Open the output folder after export** (on by default, macOS only) opens the output folder when the export finishes.
+Exports every artboard to PNG, following per-name rules. It runs right away without opening a dialog.
+When the export finishes, the output folder opens (macOS only).
+
+### Settings
+
+Change these under User settings in the script.
+
+- `SHOW_DIALOG` (default `false`): set to `true` to choose the artboards in a dialog. The list shows each artboard's scale and background (transparent or white), and every artboard starts selected
+- `CLOSE_AFTER_EXPORT` (default `false`): set to `true` to close the document after the export; if there are unsaved edits, you are asked whether to save
+- `REVEAL_FOLDER` (default `true`): opens the output folder after the export (macOS only)
+
+When the dialog is shown, `CLOSE_AFTER_EXPORT` and `REVEAL_FOLDER` set the initial state of its checkboxes.
 
 ### Export rules
 
-- `title` / `title2` (including names with a `-...` suffix): exported at 100% on a transparent background
+- `title` / `title2` / `op` (including names with a `-...` suffix): exported at 100% on a transparent background
 - `シンボル一覧` (Symbol List): excluded from the export
 - Anything else: exported at 100% on a white background
 
@@ -35,6 +43,7 @@ osacompile -o /Applications/OpenInFileViewer.app helpers/OpenInFileViewer.apples
 
 ### Update History
 
+- v1.3.0 (2026-12-21) Exports every artboard without opening the dialog (set `SHOW_DIALOG` to bring it back). `op` is now exported on a transparent background. Closing the document after export is now off by default. The output folder now opens only after the PNG files are written and the document has been closed
 - v1.2.5 (2026-12-14) `Doorkeeper` is no longer exported at 200%; it is exported at 100% only
 - v1.2.4 (2026-12-02) The version, the README and other links, and the name used for saved settings now keep working even when the SCRIPTMETA block at the top is removed for redistribution (shared part updated)
 - v1.2.3 (2026-11-20) Clicking the script name and version at the bottom left opens About This Script (copy the script name, open the README and other links, show in Finder; shared part updated)
@@ -48,4 +57,4 @@ osacompile -o /Applications/OpenInFileViewer.app helpers/OpenInFileViewer.apples
 
 ### Script info
 
-- Version: v1.2.5
+- Version: v1.3.0
