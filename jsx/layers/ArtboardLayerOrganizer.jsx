@@ -10,11 +10,11 @@ Name=アートボード単位でオブジェクトをレイヤーに整理
 Name[en]=Sort objects into layers by artboard
 Author=Masahiro Takano (@swwwitch)
 Target-App=Illustrator
-Version=1.5.4
+Version=1.5.5
 Release-Date=2026-04-04
 Tags=layer,レイヤー
 X-com.swwwitch-Script-Name=ArtboardLayerOrganizer
-X-com.swwwitch-Updated=2026-12-02
+X-com.swwwitch-Updated=2026-12-21
 X-com.swwwitch-README-JA=https://github.com/swwwitch/illustrator-scripts/blob/master/readme-ja/ArtboardLayerOrganizer.md
 X-com.swwwitch-README-EN=https://github.com/swwwitch/illustrator-scripts/blob/master/readme-en/ArtboardLayerOrganizer.md
 X-com.swwwitch-Article-URL=https://note.com/dtp_tranist/n/nadb8b8ba49fe
@@ -74,10 +74,10 @@ var SCRIPT_META = readScriptMeta();
 /* SCRIPTMETA の写し。helpers/sync-scriptmeta.py が SCRIPTMETA から書く（手で直さない）
    A copy of SCRIPTMETA written by helpers/sync-scriptmeta.py; do not edit by hand */
 var SCRIPT_META_COPY = {
-    "Version": "1.5.4",
+    "Version": "1.5.5",
     "Name": "アートボード単位でオブジェクトをレイヤーに整理",
     "X-com.swwwitch-Script-Name": "ArtboardLayerOrganizer",
-    "X-com.swwwitch-Updated": "2026-12-02",
+    "X-com.swwwitch-Updated": "2026-12-21",
     "X-com.swwwitch-README-JA": "https://github.com/swwwitch/illustrator-scripts/blob/master/readme-ja/ArtboardLayerOrganizer.md",
     "X-com.swwwitch-README-EN": "https://github.com/swwwitch/illustrator-scripts/blob/master/readme-en/ArtboardLayerOrganizer.md",
     "X-com.swwwitch-Article-URL": "https://note.com/dtp_tranist/n/nadb8b8ba49fe",
@@ -1771,6 +1771,18 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         return false;
     }
 
+    /**
+     * オブジェクトが「対象外にする」に該当するか判定する（祖先レイヤーとオブジェクト自身）
+     * ガイドは指定レイヤー名による除外を受けない（ロック／非表示の祖先とガイド自身の設定は尊重）
+     * @param {PageItem} targetItem - 判定するオブジェクト
+     * @param {Object} organizeOptions - 処理設定
+     * @returns {boolean} 対象外なら true
+     */
+    function isItemExcluded(targetItem, organizeOptions) {
+        if (hasExcludedAncestorLayer(targetItem, organizeOptions, isGuideItem(targetItem))) return true;
+        return isObjectExcluded(targetItem, organizeOptions);
+    }
+
     // =========================================
     // レイヤー操作 / Layer helpers
     // =========================================
@@ -2047,19 +2059,21 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     }
 
     /**
-     * レイヤー以下の pageItem を再帰的に集める
+     * レイヤー以下の pageItem のうち、「対象外にする」に該当しないものを再帰的に集める
      * layer.pageItems はサブレイヤーの中身を含まないため、サブレイヤーは個別に辿る
      * @param {Layer} targetLayer - 探索するレイヤー
      * @param {Object[]} collectedEntries - 収集先の配列（{ item: PageItem } を追加）
+     * @param {Object} organizeOptions - 処理設定
      * @returns {void}
      */
-    function collectPageItemEntriesRecursive(targetLayer, collectedEntries) {
+    function collectPageItemEntriesRecursive(targetLayer, collectedEntries, organizeOptions) {
         for (var i = 0; i < targetLayer.layers.length; i++) {
-            collectPageItemEntriesRecursive(targetLayer.layers[i], collectedEntries);
+            collectPageItemEntriesRecursive(targetLayer.layers[i], collectedEntries, organizeOptions);
         }
         for (var j = 0; j < targetLayer.pageItems.length; j++) {
             var pageItem = targetLayer.pageItems[j];
             if (pageItem.parent !== targetLayer) continue;
+            if (isItemExcluded(pageItem, organizeOptions)) continue;
             collectedEntries.push({ item: pageItem });
         }
     }
@@ -2079,13 +2093,28 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         for (var i = 0; i < movableItems.length; i++) {
             /* 中身の無いオブジェクトなどは geometricBounds で例外になる / geometricBounds can throw on empty items */
             try {
-                var itemBounds = movableItems[i].geometricBounds; // [left, top, right, bottom]
+                var itemBounds = getCentroidBounds(movableItems[i]); /* [left, top, right, bottom] */
                 itemCentroids.push([(itemBounds[0] + itemBounds[2]) / 2, (itemBounds[1] + itemBounds[3]) / 2]);
             } catch (e) {
                 itemCentroids.push(null);
             }
         }
         return itemCentroids;
+    }
+
+    /**
+     * 重心の判定に使う範囲を返す。クリップグループはマスクの範囲を使う
+     * （クリップグループの geometricBounds は切り抜かれて見えない部分も含む中身全体の大きさになるため）。
+     * マスクは pageItems[0]。マスクが非表示のときは切り抜きが効かず中身が全部見えるので、グループの範囲のまま
+     * @param {PageItem} targetItem - 対象オブジェクト
+     * @returns {number[]} [left, top, right, bottom]
+     */
+    function getCentroidBounds(targetItem) {
+        if (targetItem.typename === "GroupItem" && targetItem.clipped && targetItem.pageItems.length > 0) {
+            var clippingMask = targetItem.pageItems[0];
+            if (!readItemFlag(clippingMask, "hidden")) return clippingMask.geometricBounds;
+        }
+        return targetItem.geometricBounds;
     }
 
     /**
@@ -2263,10 +2292,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             var pageItem = allPageItems[i];
             var itemParentType = pageItem.parent.typename;
             if (itemParentType !== "Layer" && itemParentType !== "Document") continue;
-
-            /* ガイドは指定レイヤー名による除外を受けない / Guides ignore the name-based exclusion */
-            if (hasExcludedAncestorLayer(pageItem, organizeOptions, isGuideItem(pageItem))) continue;
-            if (isObjectExcluded(pageItem, organizeOptions)) continue;
+            if (isItemExcluded(pageItem, organizeOptions)) continue;
             movableItems.push(pageItem);
         }
         return movableItems;
@@ -2340,20 +2366,22 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             var targetLayer = getOrCreateTopLevelLayer(getArtboardLayerName(legacyArtboardIndex, organizeOptions));
             if (legacyLayer === targetLayer) continue;
 
-            failedMoveCount += mergeSingleLegacyLayer(legacyLayer, targetLayer);
+            failedMoveCount += mergeSingleLegacyLayer(legacyLayer, targetLayer, organizeOptions);
         }
         return failedMoveCount;
     }
 
     /**
      * 旧仕様レイヤー1枚を移動先へ統合し、空になったら削除する
+     * 「対象外にする」に該当するもの（ロック中・非表示・指定名のサブレイヤーの中身など）は旧仕様レイヤーに残す
      * @param {Layer} legacyLayer - 統合元の旧仕様レイヤー
      * @param {Layer} targetLayer - 統合先のレイヤー
+     * @param {Object} organizeOptions - 処理設定
      * @returns {number} 移動に失敗した件数
      */
-    function mergeSingleLegacyLayer(legacyLayer, targetLayer) {
+    function mergeSingleLegacyLayer(legacyLayer, targetLayer, organizeOptions) {
         var collectedEntries = [];
-        collectPageItemEntriesRecursive(legacyLayer, collectedEntries);
+        collectPageItemEntriesRecursive(legacyLayer, collectedEntries, organizeOptions);
         var failedMoveCount = withWritableLayer(legacyLayer, function () {
             return moveEntriesToLayer(collectedEntries, targetLayer, null);
         });
