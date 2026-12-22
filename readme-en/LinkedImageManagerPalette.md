@@ -310,7 +310,14 @@ The ◀ ▶ artboard stepper draws its triangles as vectors on the button face r
 - v1.7.0 (2026-12-22) Embedded images now show the original file name from the Links panel, which is also used as the export name when unembedding. Embedded images with a known name are grouped by Group Same Files. Added Unembed All. Several placements of the same image are linked to a single PSD
 - v1.6.12 (2026-12-17) Shortened Dropbox paths now also drop the `Dropbox-shared/` shared folder
 - v1.6.11 (2026-12-17) Fixed Dropbox paths not being shortened when the team Dropbox holds more than one folder
-- v1.6.10 (2026-12-14) Fixed delete, embed, relink and other actions applying to the wrong images after switching documents or adding or removing images since the list was loaded (the list is now reloaded with a notice). Fixed long embed or delete operations sometimes running twice. Fixed Collect Links replacing a different file of the same name with the same image. Fixed Rename breaking the other placements of the file when Group Same Files is off. PPI is now calculated correctly for rotated images. Images on locked layers are no longer unembedded. Failures no longer report "Complete"
+- v1.6.10 (2026-12-14)
+  - Fixed delete, embed, relink and other actions applying to the wrong images after switching documents or adding or removing images since the list was loaded (the list is now reloaded with a notice)
+  - Fixed long embed or delete operations sometimes running twice
+  - Fixed Collect Links replacing a different file of the same name with the same image
+  - Fixed Rename breaking the other placements of the file when Group Same Files is off
+  - PPI is now calculated correctly for rotated images
+  - Images on locked layers are no longer unembedded
+  - Failures no longer report "Complete"
 - v1.6.9 (2026-12-02) The version, the README and other links, and the name used for saved settings now keep working even when the SCRIPTMETA block at the top is removed for redistribution (shared part updated)
 - v1.6.8 (2026-11-20) Clicking the script name and version at the bottom left opens About This Script (copy the script name, open the README and other links, show in Finder; shared part updated)
 - v1.6.7 (2026-11-05) Moved the version from the title bar to the bottom left of the dialog, small and dimmed (shared part added)
