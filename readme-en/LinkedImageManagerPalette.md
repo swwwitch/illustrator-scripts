@@ -304,6 +304,7 @@ The ◀ ▶ artboard stepper draws its triangles as vectors on the button face r
 
 ## Changelog
 
+- v1.7.3 (2026-12-23) Fixed images inside the group made by embedding a PSD failing to unembed with "Could not select the target image". Also fixed images outside isolation mode failing when embedding, unembedding or selecting from the list; the palette now leaves isolation mode first
 - v1.7.2 (2026-12-22) Unembedding now also removes rotation, skew and reflection from the exported PSD and puts them back after placing. Fixed rotated and unrotated placements of one image being exported as separate PSDs
 - v1.7.1 (2026-12-22) Fixed the remaining embedded images going back to "(Unknown File Name)" until the document was saved, after some of them were unembedded
 - v1.7.0 (2026-12-22) Embedded images now show the original file name from the Links panel, which is also used as the export name when unembedding. Embedded images with a known name are grouped by Group Same Files. Added Unembed All. Several placements of the same image are linked to a single PSD

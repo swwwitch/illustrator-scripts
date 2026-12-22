@@ -10,11 +10,11 @@ Name=リンク画像の管理
 Name[en]=Linked image management
 Author=Masahiro Takano (@swwwitch)
 Target-App=Illustrator
-Version=1.7.2
+Version=1.7.3
 Release-Date=2026-04-24
 Tags=link,リンク
 X-com.swwwitch-Script-Name=LinkedImageManagerPalette
-X-com.swwwitch-Updated=2026-12-22
+X-com.swwwitch-Updated=2026-12-23
 X-com.swwwitch-README-JA=https://github.com/swwwitch/illustrator-scripts/blob/master/readme-ja/LinkedImageManagerPalette.md
 X-com.swwwitch-README-EN=https://github.com/swwwitch/illustrator-scripts/blob/master/readme-en/LinkedImageManagerPalette.md
 X-com.swwwitch-Article-URL=https://note.com/dtp_tranist/n/na66732d2056a
@@ -74,10 +74,10 @@ var SCRIPT_META = readScriptMeta();
 /* SCRIPTMETA の写し。helpers/sync-scriptmeta.py が SCRIPTMETA から書く（手で直さない）
    A copy of SCRIPTMETA written by helpers/sync-scriptmeta.py; do not edit by hand */
 var SCRIPT_META_COPY = {
-    "Version": "1.7.2",
+    "Version": "1.7.3",
     "Name": "リンク画像の管理",
     "X-com.swwwitch-Script-Name": "LinkedImageManagerPalette",
-    "X-com.swwwitch-Updated": "2026-12-22",
+    "X-com.swwwitch-Updated": "2026-12-23",
     "X-com.swwwitch-README-JA": "https://github.com/swwwitch/illustrator-scripts/blob/master/readme-ja/LinkedImageManagerPalette.md",
     "X-com.swwwitch-README-EN": "https://github.com/swwwitch/illustrator-scripts/blob/master/readme-en/LinkedImageManagerPalette.md",
     "X-com.swwwitch-Article-URL": "https://note.com/dtp_tranist/n/na66732d2056a",
@@ -2142,9 +2142,22 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             if (app.documents.length === 0) return "NODOC";
             var doc = app.activeDocument;
             if (!w_checkGuard(doc, guard, indices)) return "STALE";
-            doc.selection = null;
+            var items = [];
             for (var i = 0; i < indices.length; i++) {
-                w_tryGet(function () { w_itemByIndex(doc, indices[i]).selected = true; return 1; }, 0);
+                w_tryGet(function () { items.push(w_itemByIndex(doc, indices[i])); return 1; }, 0);
+            }
+            var selectItems = function () {
+                doc.selection = null;
+                var selectedCount = 0;
+                for (var k = 0; k < items.length; k++) {
+                    selectedCount += w_tryGet(function () { items[k].selected = true; return 1; }, 0);
+                }
+                return selectedCount;
+            };
+            /* 編集モードの外の画像は選択できないので、編集モードを抜けて選び直す / Art outside isolation mode cannot be selected: leave it and try again */
+            if (selectItems() < items.length) {
+                w_exitIsolationMode();
+                selectItems();
             }
             w_zoomToSelection(doc);
             app.redraw();
@@ -2176,6 +2189,14 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         } catch (e) {
             return "ERR\n" + e;
         }
+    }
+
+    /* 編集モード（グループの分離）を抜ける。編集モードの外にある画像は「編集できないアート」レイヤーに入り、選択できないため。
+       編集モードでないときは何も起きない。抜けると placedItems・rasterItems の並びが変わるので、参照を確保してから呼ぶ
+       Leave isolation mode: art outside it sits in a locked pseudo layer and cannot be selected. A no-op when not isolated.
+       The item order changes on exit, so take the references first */
+    function w_exitIsolationMode() {
+        w_tryGet(function () { app.executeMenuCommand("exitFocus"); return 1; }, 0);
     }
 
     /* PlacedItem の祖先から最も近いクリップグループ（clipped===true）を返す。無ければ null */
@@ -2344,6 +2365,8 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
                     return 1;
                 }, 0);
             }
+            /* 編集モードの外の画像は選択できず、PSD のグループ解除やロックの解除が効かない / Art outside isolation mode cannot be selected */
+            w_exitIsolationMode();
             var success = 0, failed = 0;
             for (var k = 0; k < targets.length; k++) {
                 var target = targets[k];
@@ -2514,6 +2537,17 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         return w_tryGet(function () { return itemA.uuid === itemB.uuid; }, true);
     }
 
+    /* 中身が 1 つだけのグループをたどって、その中のアイテムを返す。PSD を埋め込んでできたグループでは、
+       中の画像を選んでも doc.selection がグループを返すため / Walk down groups holding a single item:
+       for the group made by embedding a PSD, doc.selection reports the group even when the image inside is selected */
+    function w_unwrapSingleItemGroup(item) {
+        var current = item;
+        while (w_tryGet(function () { return current.typename === "GroupItem" && current.pageItems.length === 1; }, false)) {
+            current = current.pageItems[0];
+        }
+        return current;
+    }
+
     /* 埋め込み画像を一時アクション経由でリンク画像に置き換える。
        「選択オブジェクトと置換」で配置するため、位置・サイズ・回転・重ね順はアクション側が引き継ぐ */
     function w_relinkByAction(doc, item, targetFile, status) {
@@ -2527,7 +2561,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             doc.selection = null;
             item.selected = true;
             var currentSelection = doc.selection;
-            if (!currentSelection || currentSelection.length !== 1 || !w_isSameArtItem(currentSelection[0], item)) {
+            if (!currentSelection || currentSelection.length !== 1 || !w_isSameArtItem(w_unwrapSingleItemGroup(currentSelection[0]), item)) {
                 doc.selection = null;
                 throw new Error("SELECT_FAILED");
             }
@@ -2541,10 +2575,12 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
                 workerUnloadTemporaryActionSet(config.actionSetName);
             }
             var newSelection = doc.selection;
-            if (!newSelection || newSelection.length === 0 || newSelection[0].typename !== "PlacedItem") {
+            /* 置き換えてもグループは残り、選択はグループを返すことがある / The wrapping group stays, and the selection may report it */
+            var placedItem = (newSelection && newSelection.length > 0) ? w_unwrapSingleItemGroup(newSelection[0]) : null;
+            if (!placedItem || placedItem.typename !== "PlacedItem") {
                 throw new Error("ACTION_RESULT_MISSING");
             }
-            return newSelection[0];
+            return placedItem;
         } finally {
             w_restoreLocks(unlockedNodes);
         }
@@ -2907,6 +2943,8 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
                 if (indices[i] < w_rasterIndexBase()) continue;
                 w_tryGet(function () { targets.push(w_itemByIndex(doc, indices[i])); return 1; }, 0);
             }
+            /* 編集モードの外の画像は選択できず、SELECT_FAILED になる / Art outside isolation mode cannot be selected (SELECT_FAILED) */
+            w_exitIsolationMode();
             var success = 0, skipped = 0, failed = 0;
             var details = [];
             var placedList = [];
@@ -3107,7 +3145,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         w_zoomToSelection, w_fitViewToArtboard, w_findEnclosingClipGroup,
         w_findSelectedItemIndex, w_analyze, w_currentIndex, w_select, w_fitArtboard, w_openLinksPanel,
         w_relinkPairs, w_collectRasterItems, w_nameEmbeddedRaster,
-        w_findClippingPath, w_clipCoversItems, w_releaseEmbeddedGroup, w_embed,
+        w_findClippingPath, w_clipCoversItems, w_releaseEmbeddedGroup, w_embed, w_exitIsolationMode, w_unwrapSingleItemGroup,
         w_unembedConfig, w_placeParameters, w_buildTextValue,
         w_buildParameterBlock, w_buildActionSource,
         w_unlockForSelection, w_restoreLocks, w_findSelectionBlocker,

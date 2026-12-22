@@ -104,3 +104,4 @@ Editable in the "Settings" block at the top of the script.
 - v1.0.18 (2026-12-22): Images with an unknown source are exported under the original file name shown in the Links panel. Several placements of the same image are linked to a single PSD
 - v1.0.19 (2026-12-22): Fixed the remaining images not getting the Links panel's name when the script is run again without saving after unembedding some of them
 - v1.0.20 (2026-12-22): The exported PSD now has rotation, skew and reflection removed too, and they are put back after placing. Fixed rotated and unrotated placements of one image being exported as separate PSDs
+- v1.0.21 (2026-12-23): Fixed images inside the group made by embedding a PSD failing with "Could not select the target image". Also fixed images outside isolation mode failing; the script now leaves isolation mode first

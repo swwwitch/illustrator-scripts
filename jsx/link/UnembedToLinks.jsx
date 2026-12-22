@@ -10,11 +10,11 @@ Name=埋め込み画像をリンク画像に変換（アクション方式）
 Name[en]=Unembed images back into links
 Author=Masahiro Takano (@swwwitch)
 Target-App=Illustrator
-Version=1.0.20
+Version=1.0.21
 Release-Date=2026-07-27
 Tags=link,リンク
 X-com.swwwitch-Script-Name=UnembedToLinks
-X-com.swwwitch-Updated=2026-12-22
+X-com.swwwitch-Updated=2026-12-23
 X-com.swwwitch-README-JA=https://github.com/swwwitch/illustrator-scripts/blob/master/readme-ja/UnembedToLinks.md
 X-com.swwwitch-README-EN=https://github.com/swwwitch/illustrator-scripts/blob/master/readme-en/UnembedToLinks.md
 X-com.swwwitch-Article-URL=https://note.com/dtp_tranist/n/n6d9e2dabb054
@@ -74,10 +74,10 @@ var SCRIPT_META = readScriptMeta();
 /* SCRIPTMETA の写し。helpers/sync-scriptmeta.py が SCRIPTMETA から書く（手で直さない）
    A copy of SCRIPTMETA written by helpers/sync-scriptmeta.py; do not edit by hand */
 var SCRIPT_META_COPY = {
-    "Version": "1.0.20",
+    "Version": "1.0.21",
     "Name": "埋め込み画像をリンク画像に変換（アクション方式）",
     "X-com.swwwitch-Script-Name": "UnembedToLinks",
-    "X-com.swwwitch-Updated": "2026-12-22",
+    "X-com.swwwitch-Updated": "2026-12-23",
     "X-com.swwwitch-README-JA": "https://github.com/swwwitch/illustrator-scripts/blob/master/readme-ja/UnembedToLinks.md",
     "X-com.swwwitch-README-EN": "https://github.com/swwwitch/illustrator-scripts/blob/master/readme-en/UnembedToLinks.md",
     "X-com.swwwitch-Article-URL": "https://note.com/dtp_tranist/n/n6d9e2dabb054",
@@ -527,7 +527,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
 
         /* 選択できていないとアクションが単なる配置になるため、ここで中止 */
         var currentSelection = doc.selection;
-        if (!currentSelection || currentSelection.length !== 1 || !isSameArtItem(currentSelection[0], item)) {
+        if (!currentSelection || currentSelection.length !== 1 || !isSameArtItem(unwrapSingleItemGroup(currentSelection[0]), item)) {
             doc.selection = null;
             throw new Error("対象の画像を選択できませんでした。");
         }
@@ -542,11 +542,28 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
 
         /* 置換直後の選択がリンク画像 / The replaced link image is selected right after the action */
         var newSelection = doc.selection;
-        if (!newSelection || newSelection.length === 0 || newSelection[0].typename !== "PlacedItem") {
+        /* 置き換えてもグループは残り、選択はグループを返すことがある / The wrapping group stays, and the selection may report it */
+        var placedItem = (newSelection && newSelection.length > 0) ? unwrapSingleItemGroup(newSelection[0]) : null;
+        if (!placedItem || placedItem.typename !== "PlacedItem") {
             throw new Error("アクションによる置換結果を取得できませんでした。");
         }
 
-        return newSelection[0];
+        return placedItem;
+    }
+
+    /**
+     * 中身が1つだけのグループをたどって、その中のアイテムを返す。
+     * PSDを埋め込んでできたグループでは、中の画像を選んでも doc.selection がグループを返すため。
+     * Walk down groups holding a single item: for the group made by embedding a PSD, doc.selection reports the group.
+     * @param {PageItem} item - 選択から得たアイテム
+     * @returns {PageItem} グループでなくなるまでたどったアイテム
+     */
+    function unwrapSingleItemGroup(item) {
+        var current = item;
+        while (current.typename === "GroupItem" && current.pageItems.length === 1) {
+            current = current.pageItems[0];
+        }
+        return current;
     }
 
     // =========================================
@@ -2541,6 +2558,20 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     // =========================================
 
     /**
+     * 編集モード（グループの分離）を抜ける。編集モードの外の画像は「編集できないアート」レイヤーに入り、選択できないため。
+     * 編集モードでないときは何も起きない。抜けると doc.rasterItems の並びが変わるので、並びを使う処理より前に呼ぶ。
+     * Leave isolation mode: art outside it sits in a locked pseudo layer and cannot be selected. A no-op when not isolated.
+     * @returns {void}
+     */
+    function exitIsolationMode() {
+        try {
+            app.executeMenuCommand("exitFocus");
+        } catch (e) {
+            /* 抜けられなくても続ける（選択できない画像はエラーとして報告される） */
+        }
+    }
+
+    /**
      * 配列やコレクションから埋め込み画像を再帰的に集める。
      * @param {Array|PageItems} itemList - 走査対象のアイテム群
      * @param {RasterItem[]} resultList - 収集先の配列
@@ -2686,6 +2717,9 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         var doc = app.activeDocument;
 
         var selectedItems = getSelectedRasterItems(doc);
+        /* 選択を控えてから編集モードを抜ける。抜けると rasterItems の並びが変わり、元ファイル名の対応づけがずれるため、
+           残りの収集と書き出し名の決定はそのあとで行う / Take the selection, then leave isolation mode before anything that uses the raster order */
+        exitIsolationMode();
         var artboardItems = getArtboardRasterItems(doc);
         var allItems      = getAllRasterItems(doc);
 
