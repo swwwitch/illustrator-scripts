@@ -10,7 +10,7 @@ Name=リンク画像の管理
 Name[en]=Linked image management
 Author=Masahiro Takano (@swwwitch)
 Target-App=Illustrator
-Version=1.7.0
+Version=1.7.1
 Release-Date=2026-04-24
 Tags=link,リンク
 X-com.swwwitch-Script-Name=LinkedImageManagerPalette
@@ -74,7 +74,7 @@ var SCRIPT_META = readScriptMeta();
 /* SCRIPTMETA の写し。helpers/sync-scriptmeta.py が SCRIPTMETA から書く（手で直さない）
    A copy of SCRIPTMETA written by helpers/sync-scriptmeta.py; do not edit by hand */
 var SCRIPT_META_COPY = {
-    "Version": "1.7.0",
+    "Version": "1.7.1",
     "Name": "リンク画像の管理",
     "X-com.swwwitch-Script-Name": "LinkedImageManagerPalette",
     "X-com.swwwitch-Updated": "2026-12-22",
@@ -1806,12 +1806,12 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         var entries = [];
         var rasters = w_tryGet(function () { return doc.rasterItems; }, null);
         if (!rasters) return entries;
-        var orderedNames = w_tryGet(function () { return w_getManifestNamesInRasterOrder(doc); }, null);
+        var orderedNames = w_tryGet(function () { return w_getEmbeddedNamesInRasterOrder(doc); }, []);
         for (var i = 0; i < rasters.length; i++) {
             var raster = rasters[i];
             var isEmbedded = w_tryGet(function () { return raster.embedded; }, true);
             if (isEmbedded === false) continue;
-            entries.push(w_buildEmbeddedEntry(raster, i, displayIndexOffset + entries.length + 1, doc, orderedNames ? orderedNames[i] : ""));
+            entries.push(w_buildEmbeddedEntry(raster, i, displayIndexOffset + entries.length + 1, doc, orderedNames[i] || ""));
         }
         return entries;
     }
@@ -1863,6 +1863,38 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         var isSaved = w_tryGet(function () { return doc.saved; }, false);
         if (!isSaved && matchedCount === 0) return null;
         return manifestNames;
+    }
+
+    /* 埋め込み画像の名前の控え（ドキュメントごと、uuid → 名前）。メインエンジンの $.global に置き、委譲をまたいで残す。
+       埋め込み解除で画像が減ると、保存するまで XMP マニフェストと件数が合わなくなるため、残りの画像の名前はここから引く
+       Per-document cache (uuid -> name) kept in the main engine; after an unembed the manifest no longer matches until saved */
+    function w_embeddedNameCache(doc) {
+        if (!$.global.__LIM_EMBED_NAMES) $.global.__LIM_EMBED_NAMES = {};
+        var store = $.global.__LIM_EMBED_NAMES;
+        var docPath = w_tryGet(function () { return doc.fullName.fsName; }, "");
+        if (!docPath) docPath = w_tryGet(function () { return doc.name; }, "");
+        if (!store.hasOwnProperty(docPath)) store[docPath] = {};
+        return store[docPath];
+    }
+
+    /* doc.rasterItems の添字ごとの元ファイル名（不明は ""）。マニフェストと対応がとれたら控えを更新し、とれなければ控えから引く
+       Names per rasterItems index ("" when unknown): refresh the cache when the manifest matches, otherwise read the cache */
+    function w_getEmbeddedNamesInRasterOrder(doc) {
+        var rasters = doc.rasterItems;
+        var cache = w_embeddedNameCache(doc);
+        var manifestNames = w_tryGet(function () { return w_getManifestNamesInRasterOrder(doc); }, null);
+        var names = [];
+        for (var i = 0; i < rasters.length; i++) {
+            var raster = rasters[i];
+            var uuid = w_tryGet(function () { return String(raster.uuid); }, "");
+            if (manifestNames) {
+                names.push(manifestNames[i]);
+                if (uuid) cache[uuid] = manifestNames[i];
+            } else {
+                names.push((uuid && cache.hasOwnProperty(uuid)) ? cache[uuid] : "");
+            }
+        }
+        return names;
     }
 
     function w_getLinkGroupKey(info) {
@@ -2642,11 +2674,9 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         var i;
         for (i = 0; i < allItems.length; i++) { nameList.push(w_getImageNameFromItem(allItems[i])); }
         /* 拡張子のない名前は、リンクパネルと同じ元ファイル名に置き換える / Names without an extension take the Links panel's original name */
-        var orderedNames = w_tryGet(function () { return w_getManifestNamesInRasterOrder(doc); }, null);
-        if (orderedNames) {
-            for (i = 0; i < nameList.length; i++) {
-                if (!/\.[a-z][a-z0-9]{1,4}\s*$/i.test(nameList[i])) nameList[i] = orderedNames[i];
-            }
+        var orderedNames = w_tryGet(function () { return w_getEmbeddedNamesInRasterOrder(doc); }, []);
+        for (i = 0; i < nameList.length; i++) {
+            if (orderedNames[i] && !/\.[a-z][a-z0-9]{1,4}\s*$/i.test(nameList[i])) nameList[i] = orderedNames[i];
         }
         w_fillNamesFromManifest(doc, nameList);
         var nameMap = {};
@@ -2976,7 +3006,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         w_collectXmpLinkedRefs, w_decodeName, w_xmpNameKey, w_resolveXmpRef, w_getPlacedItemFileName,
         w_getPlacementFileBasics, w_getPlacementGeometry, w_getPlacementImageMeta, w_buildPlacementEntry,
         w_rasterIndexBase, w_itemByIndex, w_docKey, w_itemSig, w_checkGuard, w_rasterColorSpaceText, w_buildEmbeddedEntry, w_collectEmbeddedEntries,
-        w_getEmbeddedManifestNames, w_getManifestNamesInRasterOrder,
+        w_getEmbeddedManifestNames, w_getManifestNamesInRasterOrder, w_embeddedNameCache, w_getEmbeddedNamesInRasterOrder,
         w_getLinkGroupKey, w_assignFileCounts, w_dedupeByFile, w_collectLinkInfo, w_pickSinglePlacedItem,
         w_zoomToSelection, w_fitViewToArtboard, w_findEnclosingClipGroup,
         w_findSelectedItemIndex, w_analyze, w_currentIndex, w_select, w_fitArtboard, w_openLinksPanel,

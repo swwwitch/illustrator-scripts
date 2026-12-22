@@ -10,7 +10,7 @@ Name=埋め込み画像をリンク画像に変換（アクション方式）
 Name[en]=Unembed images back into links
 Author=Masahiro Takano (@swwwitch)
 Target-App=Illustrator
-Version=1.0.18
+Version=1.0.19
 Release-Date=2026-07-27
 Tags=link,リンク
 X-com.swwwitch-Script-Name=UnembedToLinks
@@ -74,7 +74,7 @@ var SCRIPT_META = readScriptMeta();
 /* SCRIPTMETA の写し。helpers/sync-scriptmeta.py が SCRIPTMETA から書く（手で直さない）
    A copy of SCRIPTMETA written by helpers/sync-scriptmeta.py; do not edit by hand */
 var SCRIPT_META_COPY = {
-    "Version": "1.0.18",
+    "Version": "1.0.19",
     "Name": "埋め込み画像をリンク画像に変換（アクション方式）",
     "X-com.swwwitch-Script-Name": "UnembedToLinks",
     "X-com.swwwitch-Updated": "2026-12-22",
@@ -748,6 +748,50 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     }
 
     /**
+     * 埋め込み画像の名前の控え（ドキュメントごと、uuid → 名前）を返す。
+     * このスクリプトのエンジンは常駐するため、実行をまたいで残る。埋め込み解除で画像が減ると、
+     * 保存するまでXMPマニフェストと件数が合わなくなるので、残りの画像の名前はここから引く。
+     * @param {Document} doc - 対象ドキュメント
+     * @returns {object} uuidをキー、元ファイル名を値とするオブジェクト
+     */
+    function getEmbeddedNameCache(doc) {
+        if (!$.global.__UnembedToLinksNames) $.global.__UnembedToLinksNames = {};
+        var store = $.global.__UnembedToLinksNames;
+        var docPath = "";
+        try {
+            docPath = doc.fullName.fsName;
+        } catch (e) {
+            docPath = doc.name;
+        }
+        if (!store.hasOwnProperty(docPath)) store[docPath] = {};
+        return store[docPath];
+    }
+
+    /**
+     * doc.rasterItems の並びで元ファイル名を返す。
+     * マニフェストと対応がとれたら控えを更新し、とれなければ控えから引く。
+     * @param {Document} doc - 対象ドキュメント
+     * @returns {string[]} 元ファイル名。不明な画像は空文字
+     */
+    function getEmbeddedNamesInRasterOrder(doc) {
+        var allItems = doc.rasterItems;
+        var nameCache = getEmbeddedNameCache(doc);
+        var manifestNames = getManifestNamesInRasterOrder(doc);
+        var nameList = [];
+
+        for (var i = 0; i < allItems.length; i++) {
+            var uuid = String(allItems[i].uuid);
+            if (manifestNames) {
+                nameList.push(manifestNames[i]);
+                nameCache[uuid] = manifestNames[i];
+            } else {
+                nameList.push(nameCache.hasOwnProperty(uuid) ? nameCache[uuid] : "");
+            }
+        }
+        return nameList;
+    }
+
+    /**
      * 名前が取得できなかった画像の名前を、XMPマニフェストの元ファイル名で補う。
      * 候補の件数が名前未定の画像数と一致するときだけ割り当て、一致しない場合は取り違えを避けて何もしない。
      * @param {Document} doc - 対象ドキュメント
@@ -820,11 +864,9 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
 
         if (USE_XMP_NAMES) {
             /* 拡張子のない名前は、［リンク］パネルと同じ元ファイル名に置き換える / Names without an extension take the Links panel's name */
-            var orderedNames = getManifestNamesInRasterOrder(doc);
-            if (orderedNames) {
-                for (i = 0; i < nameList.length; i++) {
-                    if (!/\.[a-z][a-z0-9]{1,4}\s*$/i.test(nameList[i])) nameList[i] = orderedNames[i];
-                }
+            var orderedNames = getEmbeddedNamesInRasterOrder(doc);
+            for (i = 0; i < nameList.length; i++) {
+                if (orderedNames[i] && !/\.[a-z][a-z0-9]{1,4}\s*$/i.test(nameList[i])) nameList[i] = orderedNames[i];
             }
             fillNamesFromManifest(doc, nameList);
         }

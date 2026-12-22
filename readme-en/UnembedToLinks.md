@@ -101,3 +101,4 @@ Editable in the "Settings" block at the top of the script.
 - v1.0.16 (2026-12-17): Fixed Dropbox paths not being shortened when the team Dropbox holds more than one folder
 - v1.0.17 (2026-12-17): Shortened Dropbox paths now also drop the `Dropbox-shared/` shared folder
 - v1.0.18 (2026-12-22): Images with an unknown source are exported under the original file name shown in the Links panel. Several placements of the same image are linked to a single PSD
+- v1.0.19 (2026-12-22): Fixed the remaining images not getting the Links panel's name when the script is run again without saving after unembedding some of them

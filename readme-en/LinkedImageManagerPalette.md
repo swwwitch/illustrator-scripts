@@ -304,6 +304,7 @@ The ◀ ▶ artboard stepper draws its triangles as vectors on the button face r
 
 ## Changelog
 
+- v1.7.1 (2026-12-22) Fixed the remaining embedded images going back to "(Unknown File Name)" until the document was saved, after some of them were unembedded
 - v1.7.0 (2026-12-22) Embedded images now show the original file name from the Links panel, which is also used as the export name when unembedding. Embedded images with a known name are grouped by Group Same Files. Added Unembed All. Several placements of the same image are linked to a single PSD
 - v1.6.12 (2026-12-17) Shortened Dropbox paths now also drop the `Dropbox-shared/` shared folder
 - v1.6.11 (2026-12-17) Fixed Dropbox paths not being shortened when the team Dropbox holds more than one folder
