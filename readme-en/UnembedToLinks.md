@@ -27,7 +27,9 @@
   - **Shorten Dropbox path**: hides the path up to the Dropbox folder; when off, the home folder is shortened to `~`
 - Images with an unknown original are always exported as a PSD into the "Links" folder and linked
   - The list shows the planned file name (`name.psd`) and "(export as PSD)"
-  - The name is looked up in this order: layer name → parent group name that carries a file extension → XMP manifest → `image1`, `image2`…
+  - The name is looked up in this order: a name with a file extension → the original file name shown in the Links panel → layer name → XMP manifest → `image1`, `image2`…
+  - The Links panel's file name comes from the embedded entries of the XMP manifest, matched to the embedded images by order. It is not used when the counts differ, when it disagrees with an image whose name is known, or when the document is unsaved and the order cannot be confirmed
+  - Several placements of the same image (same name, color space and 100% size) are linked to a single PSD
   - The extension is stripped and characters that are illegal in file names (`\ / : * ? " < > |`) are replaced with underscores
   - An incremental suffix (e.g. `myPhoto(2).psd`) is added when a file of the same name exists, so existing files are never overwritten
 - Collect after relinking (copy into the "Links" folder next to the document)
@@ -98,3 +100,4 @@ Editable in the "Settings" block at the top of the script.
 - v1.0.15 (2026-12-02): The version, the README and other links, and the name used for saved settings now keep working even when the SCRIPTMETA block at the top is removed for redistribution (shared part updated)
 - v1.0.16 (2026-12-17): Fixed Dropbox paths not being shortened when the team Dropbox holds more than one folder
 - v1.0.17 (2026-12-17): Shortened Dropbox paths now also drop the `Dropbox-shared/` shared folder
+- v1.0.18 (2026-12-22): Images with an unknown source are exported under the original file name shown in the Links panel. Several placements of the same image are linked to a single PSD

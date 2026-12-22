@@ -42,7 +42,7 @@ The leading icon column and the file name column are always visible. Every other
 
 ### Rows for embedded images
 
-Embedded images are listed as "▣ Embedded". They have no source file on disk, so **the file path, size, and PPI show `---`**. The file name comes from the item name (which usually keeps the original file name after embedding), and the color space comes from `imageColorSpace`.
+Embedded images are listed as "▣ Embedded". They have no source file on disk, so **the file path, size, and PPI show `---`**. The file name is taken from an item name with an extension, then the original file name shown in the Links panel (the order of the XMP manifest), then the item name, and the color space comes from `imageColorSpace`.
 
 Rasterized artwork also appears as an embedded image. An embedded PSD that has been ungrouped is listed once per layer.
 
@@ -67,6 +67,8 @@ The color mode read from the linked file is shown together with the embedded ICC
 By default, **rows for the same linked file are merged into one**. Files are treated as identical when their paths match. The Uses column shows the count, and the Artboard column lists every artboard the file is placed on (for example `1, 3, 5`).
 
 Clearing the checkbox switches to one row per placement.
+
+Embedded images whose file name is known are **grouped by file name** as well.
 
 Note that **missing links cannot be grouped**. Their paths are unavailable, so identically named files still appear as separate rows.
 
@@ -153,6 +155,7 @@ These buttons are available while a row is selected in the list.
 - **Relink / Relink all**: replaces the link target
 - **Embed**: converts a linked image into an embedded image
 - **Unembed**: turns an embedded image back into a link
+- **Unembed All**: turns every embedded image shown in the list back into a link (works without a selected row)
 
 While an embedded image is selected, everything that depends on a source file (Open, Rename, Relink, Embed) is disabled and only Unembed is available. Delete and Copy file name work for either kind of row.
 
@@ -198,7 +201,13 @@ The link target is resolved in this order:
 1. If the embedded image still knows its source file and that file exists, it links to it
 2. Otherwise the image is **reset to 100% scale and 0° rotation and exported as a PSD into the `Links` folder**, and linked to that
 
-The export name is looked up in the layer name, then the parent group name with an extension, then the original file name in the XMP manifest, then falls back to `image1`, `image2`, and so on. A numbered suffix is added when a file of the same name exists, so nothing is overwritten.
+The export name is looked up in a layer or parent group name with an extension, then the original file name shown in the Links panel, then the original file names in the XMP manifest, then falls back to `image1`, `image2`, and so on. A numbered suffix is added when a file of the same name exists, so nothing is overwritten.
+
+The Links panel's file name comes from the embedded entries of the XMP manifest, matched to the embedded images by order. It is not used when the counts differ (for example with rasterized artwork), when it disagrees with an image whose name is known, or when the document is unsaved and the order cannot be confirmed.
+
+When the same image is placed several times, placements with the same name, color space and 100% size are **linked to a single PSD** (no extra `(2)` or `(3)` files).
+
+**Unembed All** targets every embedded image shown in the list (after the status and artboard filters) and asks for confirmation with the count first.
 
 **Collect after relinking** (on by default) is an option of Unembed, and is dimmed while the selected row cannot be unembedded. When it is on, the linked file is copied into the `Links` folder next to the document and repoints the link. A numbered suffix is added for different files of the same name, identical files are not copied again, and an image that was just exported as a PSD is already in the folder so it is not copied twice.
 
@@ -295,6 +304,7 @@ The ◀ ▶ artboard stepper draws its triangles as vectors on the button face r
 
 ## Changelog
 
+- v1.7.0 (2026-12-22) Embedded images now show the original file name from the Links panel, which is also used as the export name when unembedding. Embedded images with a known name are grouped by Group Same Files. Added Unembed All. Several placements of the same image are linked to a single PSD
 - v1.6.12 (2026-12-17) Shortened Dropbox paths now also drop the `Dropbox-shared/` shared folder
 - v1.6.11 (2026-12-17) Fixed Dropbox paths not being shortened when the team Dropbox holds more than one folder
 - v1.6.10 (2026-12-14) Fixed delete, embed, relink and other actions applying to the wrong images after switching documents or adding or removing images since the list was loaded (the list is now reloaded with a notice). Fixed long embed or delete operations sometimes running twice. Fixed Collect Links replacing a different file of the same name with the same image. Fixed Rename breaking the other placements of the file when Group Same Files is off. PPI is now calculated correctly for rotated images. Images on locked layers are no longer unembedded. Failures no longer report "Complete"

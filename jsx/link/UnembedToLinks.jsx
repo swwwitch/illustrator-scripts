@@ -10,11 +10,11 @@ Name=埋め込み画像をリンク画像に変換（アクション方式）
 Name[en]=Unembed images back into links
 Author=Masahiro Takano (@swwwitch)
 Target-App=Illustrator
-Version=1.0.17
+Version=1.0.18
 Release-Date=2026-07-27
 Tags=link,リンク
 X-com.swwwitch-Script-Name=UnembedToLinks
-X-com.swwwitch-Updated=2026-12-17
+X-com.swwwitch-Updated=2026-12-22
 X-com.swwwitch-README-JA=https://github.com/swwwitch/illustrator-scripts/blob/master/readme-ja/UnembedToLinks.md
 X-com.swwwitch-README-EN=https://github.com/swwwitch/illustrator-scripts/blob/master/readme-en/UnembedToLinks.md
 X-com.swwwitch-Article-URL=https://note.com/dtp_tranist/n/n6d9e2dabb054
@@ -74,10 +74,10 @@ var SCRIPT_META = readScriptMeta();
 /* SCRIPTMETA の写し。helpers/sync-scriptmeta.py が SCRIPTMETA から書く（手で直さない）
    A copy of SCRIPTMETA written by helpers/sync-scriptmeta.py; do not edit by hand */
 var SCRIPT_META_COPY = {
-    "Version": "1.0.17",
+    "Version": "1.0.18",
     "Name": "埋め込み画像をリンク画像に変換（アクション方式）",
     "X-com.swwwitch-Script-Name": "UnembedToLinks",
-    "X-com.swwwitch-Updated": "2026-12-17",
+    "X-com.swwwitch-Updated": "2026-12-22",
     "X-com.swwwitch-README-JA": "https://github.com/swwwitch/illustrator-scripts/blob/master/readme-ja/UnembedToLinks.md",
     "X-com.swwwitch-README-EN": "https://github.com/swwwitch/illustrator-scripts/blob/master/readme-en/UnembedToLinks.md",
     "X-com.swwwitch-Article-URL": "https://note.com/dtp_tranist/n/n6d9e2dabb054",
@@ -680,6 +680,74 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     }
 
     /**
+     * XMPマニフェストのうち埋め込み（EmbedByReference）の元ファイル名を、並びと重複を保ったまま取得する。
+     * ［リンク］パネルが埋め込み画像に表示する名前はここにある。
+     * @param {Document} doc - 対象ドキュメント
+     * @returns {string[]} 元ファイル名（マニフェストの順）。取得できない場合は空配列
+     */
+    function getEmbeddedManifestNames(doc) {
+        var nameList = [];
+        var xmpText = "";
+
+        try {
+            xmpText = String(doc.XMPString);
+        } catch (e) {
+            return nameList;
+        }
+
+        var startIndex = xmpText.indexOf("<xmpMM:Manifest");
+        if (startIndex < 0) return nameList;
+        var endIndex = xmpText.indexOf("</xmpMM:Manifest>", startIndex);
+        if (endIndex < 0) return nameList;
+
+        /* 1件ごと（rdf:li）に、リンクの形式と元ファイルのパスを読む / Read the link form and path of each entry */
+        var entryChunks = xmpText.substring(startIndex, endIndex).split("</rdf:li>");
+        for (var i = 0; i < entryChunks.length; i++) {
+            var linkForm = entryChunks[i].match(/linkForm(?:>|=")([^<"]*)/);
+            var filePath = entryChunks[i].match(/filePath(?:>|=")([^<"]*)/);
+            if (!linkForm || !filePath || linkForm[1] !== "EmbedByReference") continue;
+
+            var pathText = filePath[1].replace(/&lt;/g, "<").replace(/&gt;/g, ">")
+                .replace(/&quot;/g, "\"").replace(/&apos;/g, "'").replace(/&amp;/g, "&");
+            nameList.push(safeDecodeURI(pathText).replace(/^.*[\/\\]/, ""));
+        }
+        return nameList;
+    }
+
+    /**
+     * マニフェストの埋め込みの元ファイル名を、doc.rasterItems の添字に対応づける。
+     * 件数が一致し、拡張子付きの名前を持つ画像が同じ位置の名前と一致するときだけ使う。
+     * 未保存のドキュメントでは、少なくとも1件が一致して並びを確かめられることも条件にする。
+     * @param {Document} doc - 対象ドキュメント
+     * @returns {string[]|null} rasterItems と同じ並びの元ファイル名。対応が確かでなければnull
+     */
+    function getManifestNamesInRasterOrder(doc) {
+        var manifestNames = getEmbeddedManifestNames(doc);
+        var allItems = doc.rasterItems;
+        if (manifestNames.length === 0 || manifestNames.length !== allItems.length) return null;
+
+        var hasExtension = /\.[a-z][a-z0-9]{1,4}\s*$/i;
+        var matchedCount = 0;
+
+        for (var i = 0; i < allItems.length; i++) {
+            var ownName = String(getImageNameFromItem(allItems[i]) || "").replace(/\s+$/, "").toLowerCase();
+            var manifestName = manifestNames[i].toLowerCase();
+            if (ownName === "") continue;
+            if (hasExtension.test(ownName)) {
+                /* 拡張子付きの名前が1件でも食い違えば並びが変わっているので使わない / Any mismatch means the order changed */
+                if (ownName !== manifestName) return null;
+                matchedCount++;
+            } else if (ownName === manifestName.replace(hasExtension, "")) {
+                /* 拡張子のないレイヤー名（Illustrator の既定名）が一致するときも確かめられたとみなす / A matching default layer name also confirms */
+                matchedCount++;
+            }
+        }
+
+        if (!doc.saved && matchedCount === 0) return null;
+        return manifestNames;
+    }
+
+    /**
      * 名前が取得できなかった画像の名前を、XMPマニフェストの元ファイル名で補う。
      * 候補の件数が名前未定の画像数と一致するときだけ割り当て、一致しない場合は取り違えを避けて何もしない。
      * @param {Document} doc - 対象ドキュメント
@@ -737,7 +805,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
 
     /**
      * ドキュメント内の埋め込み画像ごとに、書き出し用の名前（拡張子なし）を決める。
-     * レイヤー名 → 拡張子付きの親グループ名 → XMPマニフェスト → 連番 の順に探す。
+     * 拡張子付きの名前 → ［リンク］パネルと同じ元ファイル名（マニフェストの並び）→ レイヤー名 → XMPマニフェスト → 連番 の順に探す。
      * @param {Document} doc - 対象ドキュメント
      * @returns {object} uuidをキー、拡張子を除いた名前を値とするオブジェクト
      */
@@ -750,7 +818,16 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             nameList.push(getImageNameFromItem(allItems[i]));
         }
 
-        if (USE_XMP_NAMES) fillNamesFromManifest(doc, nameList);
+        if (USE_XMP_NAMES) {
+            /* 拡張子のない名前は、［リンク］パネルと同じ元ファイル名に置き換える / Names without an extension take the Links panel's name */
+            var orderedNames = getManifestNamesInRasterOrder(doc);
+            if (orderedNames) {
+                for (i = 0; i < nameList.length; i++) {
+                    if (!/\.[a-z][a-z0-9]{1,4}\s*$/i.test(nameList[i])) nameList[i] = orderedNames[i];
+                }
+            }
+            fillNamesFromManifest(doc, nameList);
+        }
 
         /* 処理対象が選択範囲だけの場合もあるため、uuidで引けるようにする */
         var nameMap = {};
@@ -884,9 +961,10 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
      * @param {Document} doc - 対象ドキュメント
      * @param {RasterItem} item - 書き出す埋め込み画像
      * @param {string} baseName - 拡張子を除いたファイル名
-     * @returns {File} 書き出したPSDファイル
+     * @param {object} [reuseCache] - 書き出したPSDの控え。同じ名前・カラースペース・等倍の寸法の画像は、先に書き出したPSDを使い回す
+     * @returns {{file: File, reused: boolean}} リンク先のPSDファイルと、使い回したかどうか
      */
-    function exportEmbeddedImageAsPSD(doc, item, baseName) {
+    function exportEmbeddedImageAsPSD(doc, item, baseName, reuseCache) {
         var linksFolder = getLinksFolder(doc);
         var imageColorSpace = item.imageColorSpace;
         var scaleAndRotation = getScaleAndRotation(item);
@@ -901,6 +979,8 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
 
         var exportDocument = createExportDocument(baseName, imageColorSpace);
         var exportedFile;
+        var reuseKey = "";
+        var isReused = false;
 
         try {
             var workingImage = item.duplicate(exportDocument.layers[0], ElementPlacement.PLACEATBEGINNING);
@@ -912,10 +992,18 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
                 100 / scaleAndRotation.scaleY * 100);
             workingImage.transform(transformMatrix, true, true, true, true, true);
             workingImage.position = [0, workingImage.height];
-            exportDocument.artboards[0].artboardRect = [0, workingImage.height, workingImage.width, 0];
 
-            var exportFilePath = getNonOverwritingFilePath(linksFolder.fsName + "/" + baseName + ".psd");
-            exportedFile = exportDocumentAsPSD(exportDocument, exportFilePath, imageColorSpace, EXPORT_RESOLUTION);
+            /* 同じ画像を複数配置しているときは、1つのPSDにまとめてリンクする / Several placements of one image share one PSD */
+            reuseKey = baseName.toLowerCase() + "|" + String(imageColorSpace) + "|"
+                + Math.round(workingImage.width * 10) + "x" + Math.round(workingImage.height * 10);
+            if (reuseCache && reuseCache[reuseKey] && reuseCache[reuseKey].exists) {
+                exportedFile = reuseCache[reuseKey];
+                isReused = true;
+            } else {
+                exportDocument.artboards[0].artboardRect = [0, workingImage.height, workingImage.width, 0];
+                var exportFilePath = getNonOverwritingFilePath(linksFolder.fsName + "/" + baseName + ".psd");
+                exportedFile = exportDocumentAsPSD(exportDocument, exportFilePath, imageColorSpace, EXPORT_RESOLUTION);
+            }
 
         } finally {
             exportDocument.close(SaveOptions.DONOTSAVECHANGES);
@@ -924,10 +1012,11 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             app.activeDocument = doc;
         }
 
-        if (!exportedFile.exists) {
+        if (!exportedFile || !exportedFile.exists) {
             throw new Error("PSDを書き出せませんでした。");
         }
-        return exportedFile;
+        if (reuseCache && !isReused) reuseCache[reuseKey] = exportedFile;
+        return { file: exportedFile, reused: isReused };
     }
 
     // =========================================
@@ -2450,6 +2539,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         var skipList     = [];
         var warningList  = [];
         var errorList    = [];
+        var exportCache  = {};
 
         for (var i = 0; i < targetItems.length; i++) {
             var item = targetItems[i];
@@ -2457,6 +2547,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
 
             var targetFile = getEmbeddedSourceFile(item);
             var isExported = false;
+            var isReusedExport = false;
 
             /* 元ファイルが不明なら、埋め込み画像自体をPSDに書き出してリンク先にする */
             if (!targetFile) {
@@ -2469,9 +2560,11 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
 
                 } else {
                     try {
-                        targetFile = exportEmbeddedImageAsPSD(doc, item,
-                            exportNameMap[item.uuid] || ("image" + (i + 1)));
+                        var exportResult = exportEmbeddedImageAsPSD(doc, item,
+                            exportNameMap[item.uuid] || ("image" + (i + 1)), exportCache);
+                        targetFile = exportResult.file;
                         isExported = true;
+                        isReusedExport = exportResult.reused;
                     } catch (e) {
                         failureText = "PSD書き出しに失敗: " + e.message;
                     }
@@ -2498,8 +2591,13 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
                 if (result.collectError) warningList.push(itemName + "：" + result.collectError);
 
             } catch (e) {
-                /* 配置アクションの実行前に失敗した場合だけ、未使用のPSDを片付ける */
-                if (isExported && !status.actionPlayed && targetFile.exists) targetFile.remove();
+                /* 配置アクションの実行前に失敗した場合だけ、未使用のPSDを片付ける（使い回したPSDはほかの画像がリンクしているので残す） */
+                if (isExported && !isReusedExport && !status.actionPlayed && targetFile.exists) {
+                    targetFile.remove();
+                    for (var cacheKey in exportCache) {
+                        if (exportCache.hasOwnProperty(cacheKey) && exportCache[cacheKey] === targetFile) delete exportCache[cacheKey];
+                    }
+                }
                 errorList.push(itemName + "：" + e.message);
             }
         }

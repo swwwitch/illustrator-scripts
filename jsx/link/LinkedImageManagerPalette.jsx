@@ -10,11 +10,11 @@ Name=リンク画像の管理
 Name[en]=Linked image management
 Author=Masahiro Takano (@swwwitch)
 Target-App=Illustrator
-Version=1.6.12
+Version=1.7.0
 Release-Date=2026-04-24
 Tags=link,リンク
 X-com.swwwitch-Script-Name=LinkedImageManagerPalette
-X-com.swwwitch-Updated=2026-12-17
+X-com.swwwitch-Updated=2026-12-22
 X-com.swwwitch-README-JA=https://github.com/swwwitch/illustrator-scripts/blob/master/readme-ja/LinkedImageManagerPalette.md
 X-com.swwwitch-README-EN=https://github.com/swwwitch/illustrator-scripts/blob/master/readme-en/LinkedImageManagerPalette.md
 X-com.swwwitch-Article-URL=https://note.com/dtp_tranist/n/na66732d2056a
@@ -74,10 +74,10 @@ var SCRIPT_META = readScriptMeta();
 /* SCRIPTMETA の写し。helpers/sync-scriptmeta.py が SCRIPTMETA から書く（手で直さない）
    A copy of SCRIPTMETA written by helpers/sync-scriptmeta.py; do not edit by hand */
 var SCRIPT_META_COPY = {
-    "Version": "1.6.12",
+    "Version": "1.7.0",
     "Name": "リンク画像の管理",
     "X-com.swwwitch-Script-Name": "LinkedImageManagerPalette",
-    "X-com.swwwitch-Updated": "2026-12-17",
+    "X-com.swwwitch-Updated": "2026-12-22",
     "X-com.swwwitch-README-JA": "https://github.com/swwwitch/illustrator-scripts/blob/master/readme-ja/LinkedImageManagerPalette.md",
     "X-com.swwwitch-README-EN": "https://github.com/swwwitch/illustrator-scripts/blob/master/readme-en/LinkedImageManagerPalette.md",
     "X-com.swwwitch-Article-URL": "https://note.com/dtp_tranist/n/na66732d2056a",
@@ -299,6 +299,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             relinkFolder: { ja: "フォルダー再リンク", en: "Relink Folder" },
             embed: { ja: "埋め込み", en: "Embed" },
             unembed: { ja: "埋め込み解除", en: "Unembed" },
+            unembedAll: { ja: "一括埋め込み解除", en: "Unembed All" },
             changeExtension: { ja: "拡張子の変更", en: "Change Extension" },
             chooseFolder: { ja: "フォルダー指定", en: "Choose Folder" },
             collectLinks: { ja: "リンクを収集", en: "Collect Links" },
@@ -355,6 +356,11 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
                 en: "All placements of the selected link will be embedded. Continue?"
             },
             embedDone: { ja: "埋め込み完了", en: "Embed Complete" },
+            confirmUnembedAll: {
+                ja: "一覧に表示中の埋め込み画像をすべてリンク画像に戻します。よろしいですか？",
+                en: "All embedded images shown in the list will be turned back into links. Continue?"
+            },
+            noEmbeddedInList: { ja: "一覧に埋め込み画像がありません。", en: "No embedded images in the list." },
             unembedDone: { ja: "埋め込み解除完了", en: "Unembed Complete" },
             unembedFailedDetail: { ja: "埋め込み解除できなかった画像があります。", en: "Some images could not be unembedded." },
             changeExtDone: { ja: "拡張子を変更しました", en: "Extension changed" },
@@ -1756,15 +1762,20 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
 
     /* 埋め込みラスター 1 件分のエントリを組み立てる。
        パス・ファイルサイズ・PPI は埋め込み後に取得手段が無いため "---" 固定 */
-    function w_buildEmbeddedEntry(item, rasterIndex, displayIndex, doc) {
+    function w_buildEmbeddedEntry(item, rasterIndex, displayIndex, doc, manifestName) {
         var UNKNOWN = "￾UNKNOWN";
         var itemIndex = w_rasterIndexBase() + rasterIndex;
         var geometry = w_getPlacementGeometry(item, doc);
         var fileName = UNKNOWN;
         var sourceFile = w_tryGet(function () { return item.file; }, null);
         if (sourceFile) fileName = w_decodeName(w_safeProp(sourceFile, "name", fileName));
-        /* 埋め込み後は item.file を辿れないため、拡張子つきの名前を優先して拾う */
-        if (fileName === UNKNOWN) fileName = w_getImageNameFromItem(item) || fileName;
+        /* 埋め込み後は item.file を辿れないため、拡張子つきの名前 → リンクパネルと同じ元ファイル名 → 自身の名前の順に拾う
+           Without item.file: a name with an extension, then the Links panel's original file name, then the item's own name */
+        if (fileName === UNKNOWN) {
+            var ownName = w_getImageNameFromItem(item);
+            if (ownName && /\.[a-z][a-z0-9]{1,4}\s*$/i.test(ownName)) fileName = ownName;
+            else fileName = manifestName || ownName || fileName;
+        }
         return {
             kind: "raster",
             itemIndex: itemIndex,
@@ -1795,17 +1806,71 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         var entries = [];
         var rasters = w_tryGet(function () { return doc.rasterItems; }, null);
         if (!rasters) return entries;
+        var orderedNames = w_tryGet(function () { return w_getManifestNamesInRasterOrder(doc); }, null);
         for (var i = 0; i < rasters.length; i++) {
             var raster = rasters[i];
             var isEmbedded = w_tryGet(function () { return raster.embedded; }, true);
             if (isEmbedded === false) continue;
-            entries.push(w_buildEmbeddedEntry(raster, i, displayIndexOffset + entries.length + 1, doc));
+            entries.push(w_buildEmbeddedEntry(raster, i, displayIndexOffset + entries.length + 1, doc, orderedNames ? orderedNames[i] : ""));
         }
         return entries;
     }
 
+    /* XMP マニフェストのうち埋め込み（EmbedByReference）の元ファイル名を、並びを保ったまま返す（重複も残す）。
+       リンクパネルが埋め込み画像に出す名前はここにある / The Links panel's names for embedded images, in order, duplicates kept */
+    function w_getEmbeddedManifestNames(doc) {
+        var names = [];
+        var xmpText = w_tryGet(function () { return String(doc.XMPString); }, "");
+        var start = xmpText.indexOf("<xmpMM:Manifest");
+        if (start < 0) return names;
+        var end = xmpText.indexOf("</xmpMM:Manifest>", start);
+        if (end < 0) return names;
+        var chunks = xmpText.substring(start, end).split("</rdf:li>");
+        for (var i = 0; i < chunks.length; i++) {
+            var linkForm = chunks[i].match(/linkForm(?:>|=")([^<"]*)/);
+            var filePath = chunks[i].match(/filePath(?:>|=")([^<"]*)/);
+            if (!linkForm || !filePath || linkForm[1] !== "EmbedByReference") continue;
+            var pathText = filePath[1].replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, "\"").replace(/&apos;/g, "'").replace(/&amp;/g, "&");
+            names.push(w_decodeName(pathText).replace(/^.*[\/\\]/, ""));
+        }
+        return names;
+    }
+
+    /* マニフェストの埋め込みの名前を doc.rasterItems の添字に対応づけて返す。対応が確かでなければ null。
+       - 件数が rasterItems と一致すること（ラスタライズ等でできた画像があると一致しない）
+       - 拡張子つきの名前を持つ画像は、同じ位置の名前と一致すること
+       - 未保存のドキュメントでは、少なくとも 1 件が一致して並びを確かめられること
+       Map the names to doc.rasterItems indices; null when the match is uncertain */
+    function w_getManifestNamesInRasterOrder(doc) {
+        var manifestNames = w_getEmbeddedManifestNames(doc);
+        var rasters = doc.rasterItems;
+        if (manifestNames.length === 0 || manifestNames.length !== rasters.length) return null;
+        var hasExtension = /\.[a-z][a-z0-9]{1,4}\s*$/i;
+        var matchedCount = 0;
+        for (var i = 0; i < rasters.length; i++) {
+            var ownName = String(w_getImageNameFromItem(rasters[i]) || "").replace(/\s+$/, "").toLowerCase();
+            var manifestName = manifestNames[i].toLowerCase();
+            if (ownName === "") continue;
+            if (hasExtension.test(ownName)) {
+                /* 拡張子つきの名前が 1 件でも食い違えば並びが変わっている / Any mismatch means the order changed */
+                if (ownName !== manifestName) return null;
+                matchedCount++;
+            } else if (ownName === manifestName.replace(hasExtension, "")) {
+                /* 拡張子のないレイヤー名（Illustrator の既定名）が一致するときも確かめられたとみなす / A matching default layer name also confirms */
+                matchedCount++;
+            }
+        }
+        var isSaved = w_tryGet(function () { return doc.saved; }, false);
+        if (!isSaved && matchedCount === 0) return null;
+        return manifestNames;
+    }
+
     function w_getLinkGroupKey(info) {
-        if (info.kind === "raster") return "__embedded__#" + info.itemIndex;
+        /* 名前が分かる埋め込み画像は、同じ名前どうしをまとめる / Embedded images with a known name group by that name */
+        if (info.kind === "raster") {
+            if (info.fileName && info.fileName !== "￾UNKNOWN") return "__embedded__:" + String(info.fileName).toLowerCase();
+            return "__embedded__#" + info.itemIndex;
+        }
         if (info.filePath && info.filePath !== "---") return info.filePath;
         return "__broken__#" + info.itemIndex + "#" + (info.fileName || "");
     }
@@ -2576,6 +2641,13 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         var nameList = [];
         var i;
         for (i = 0; i < allItems.length; i++) { nameList.push(w_getImageNameFromItem(allItems[i])); }
+        /* 拡張子のない名前は、リンクパネルと同じ元ファイル名に置き換える / Names without an extension take the Links panel's original name */
+        var orderedNames = w_tryGet(function () { return w_getManifestNamesInRasterOrder(doc); }, null);
+        if (orderedNames) {
+            for (i = 0; i < nameList.length; i++) {
+                if (!/\.[a-z][a-z0-9]{1,4}\s*$/i.test(nameList[i])) nameList[i] = orderedNames[i];
+            }
+        }
         w_fillNamesFromManifest(doc, nameList);
         var nameMap = {};
         for (i = 0; i < allItems.length; i++) {
@@ -2660,8 +2732,10 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     }
 
     /* 元ファイルが不明な埋め込み画像を一時ドキュメントへ複製し、等倍・回転なしで PSD に書き出す。
-       再配置はアクションの置換が行うため、ここでは変形を戻した素の画像だけを書き出す */
-    function w_exportEmbeddedImageAsPSD(doc, item, baseName) {
+       再配置はアクションの置換が行うため、ここでは変形を戻した素の画像だけを書き出す。
+       reuseCache を渡すと、同じ名前・カラースペース・等倍の寸法の画像は先に書き出した PSD を使い回す（同じ画像の複数配置で (2)(3) を作らない）。
+       { file, reused } を返す / Returns { file, reused }; with reuseCache, an image matching an earlier one reuses its PSD */
+    function w_exportEmbeddedImageAsPSD(doc, item, baseName, reuseCache) {
         var config = w_unembedConfig();
         var linksFolder = w_getLinksFolder(doc);
         var imageColorSpace = item.imageColorSpace;
@@ -2672,6 +2746,8 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         app.userInteractionLevel = UserInteractionLevel.DONTDISPLAYALERTS;
         var exportDocument = null;
         var exportedFile = null;
+        var reuseKey = "";
+        var isReused = false;
         try {
             /* 作成に失敗しても警告の表示を元に戻すよう、try の中で作る / Created inside try so the alert level is restored even when this fails */
             exportDocument = w_createExportDocument(baseName, imageColorSpace);
@@ -2682,9 +2758,15 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
                 100 / scaleAndRotation.scaleY * 100);
             workingImage.transform(transformMatrix, true, true, true, true, true);
             workingImage.position = [0, workingImage.height];
-            exportDocument.artboards[0].artboardRect = [0, workingImage.height, workingImage.width, 0];
-            var exportFilePath = w_getNonOverwritingFilePath(linksFolder.fsName + "/" + baseName + ".psd");
-            exportedFile = w_exportDocumentAsPSD(exportDocument, exportFilePath, imageColorSpace, config.exportResolution);
+            reuseKey = baseName.toLowerCase() + "|" + String(imageColorSpace) + "|" + Math.round(workingImage.width * 10) + "x" + Math.round(workingImage.height * 10);
+            if (reuseCache && reuseCache[reuseKey] && reuseCache[reuseKey].exists) {
+                exportedFile = reuseCache[reuseKey];
+                isReused = true;
+            } else {
+                exportDocument.artboards[0].artboardRect = [0, workingImage.height, workingImage.width, 0];
+                var exportFilePath = w_getNonOverwritingFilePath(linksFolder.fsName + "/" + baseName + ".psd");
+                exportedFile = w_exportDocumentAsPSD(exportDocument, exportFilePath, imageColorSpace, config.exportResolution);
+            }
         } finally {
             if (exportDocument) w_tryGet(function () { exportDocument.close(SaveOptions.DONOTSAVECHANGES); return 1; }, 0);
             app.userInteractionLevel = previousInteractionLevel;
@@ -2692,7 +2774,8 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             app.activeDocument = doc;
         }
         if (!exportedFile || !exportedFile.exists) throw new Error("EXPORT_FAILED");
-        return exportedFile;
+        if (reuseCache && !isReused) reuseCache[reuseKey] = exportedFile;
+        return { file: exportedFile, reused: isReused };
     }
 
     /* indices の埋め込み画像をリンク画像へ戻す。collect が true なら「Links」フォルダーへ収集。
@@ -2712,11 +2795,13 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             var details = [];
             var placedList = [];
             var nameMap = w_tryGet(function () { return w_buildExportNameMap(doc); }, {});
+            var exportCache = {};
             for (var k = 0; k < targets.length; k++) {
                 var item = targets[k];
                 var itemName = w_safeProp(item, "name", "") || ("#" + (k + 1));
                 var targetFile = w_getEmbeddedSourceFile(item);
                 var isExported = false;
+                var isReusedExport = false;
                 if (!targetFile) {
                     if (!w_isSupportedColorSpace(w_tryGet(function () { return item.imageColorSpace; }, null))) {
                         skipped++;
@@ -2725,8 +2810,10 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
                     }
                     var baseName = w_tryGet(function () { return nameMap[item.uuid]; }, "") || ("image" + (k + 1));
                     try {
-                        targetFile = w_exportEmbeddedImageAsPSD(doc, item, baseName);
+                        var exportResult = w_exportEmbeddedImageAsPSD(doc, item, baseName, exportCache);
+                        targetFile = exportResult.file;
                         isExported = true;
+                        isReusedExport = exportResult.reused;
                     } catch (eExport) {
                         failed++;
                         details.push({ name: itemName, code: String(eExport.message) });
@@ -2748,8 +2835,12 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
                     success++;
                 } catch (eRelink) {
                     /* アクション実行前に失敗した場合だけ、未使用の PSD を片付ける */
-                    if (isExported && !status.actionPlayed) {
+                    /* 使い回した PSD はほかの画像がリンクしているので消さない / A reused PSD is linked by another image, so keep it */
+                    if (isExported && !isReusedExport && !status.actionPlayed) {
                         w_tryGet(function () { if (targetFile.exists) targetFile.remove(); return 1; }, 0);
+                        for (var cacheKey in exportCache) {
+                            if (exportCache.hasOwnProperty(cacheKey) && exportCache[cacheKey] === targetFile) delete exportCache[cacheKey];
+                        }
                     }
                     failed++;
                     details.push({ name: itemName, code: String(eRelink.message) });
@@ -2885,6 +2976,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         w_collectXmpLinkedRefs, w_decodeName, w_xmpNameKey, w_resolveXmpRef, w_getPlacedItemFileName,
         w_getPlacementFileBasics, w_getPlacementGeometry, w_getPlacementImageMeta, w_buildPlacementEntry,
         w_rasterIndexBase, w_itemByIndex, w_docKey, w_itemSig, w_checkGuard, w_rasterColorSpaceText, w_buildEmbeddedEntry, w_collectEmbeddedEntries,
+        w_getEmbeddedManifestNames, w_getManifestNamesInRasterOrder,
         w_getLinkGroupKey, w_assignFileCounts, w_dedupeByFile, w_collectLinkInfo, w_pickSinglePlacedItem,
         w_zoomToSelection, w_fitViewToArtboard, w_findEnclosingClipGroup,
         w_findSelectedItemIndex, w_analyze, w_currentIndex, w_select, w_fitArtboard, w_openLinksPanel,
@@ -4649,6 +4741,8 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             if (restoreListSelectionByItemIndex) {
                 restoreListSelectionByItemIndex(selectionItemIndexToRestore);
             }
+            /* ［一括埋め込み解除］は一覧の中身で使えるかが変わる / Unembed All depends on what the list shows */
+            if (unembedAllBtn) updateUnembedAllState();
         }
 
         function onSortChange() {
@@ -4950,6 +5044,12 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             : "Turn the selected embedded image back into a link.\nWhen the original file is unknown, a PSD is exported into the \"Links\" folder.";
         unembedBtn.onClick = requireSelectedEntry(guardAction(handleUnembedSelected));
 
+        var unembedAllBtn = embedRow.add("button", undefined, getLabel('button.unembedAll'));
+        unembedAllBtn.helpTip = (uiLang === 'ja')
+            ? "一覧に表示中の埋め込み画像（ステータス・アートボードの絞り込みに従う）を、まとめてリンク画像に戻します。\n元ファイルが不明な場合は、［リンク］パネルと同じファイル名で「Links」フォルダーへ PSD を書き出します。"
+            : "Turn every embedded image shown in the list (after the status and artboard filters) back into a link.\nWhen the original file is unknown, a PSD named as in the Links panel is exported into the \"Links\" folder.";
+        unembedAllBtn.onClick = guardAction(handleUnembedAll);
+
         var collectAfterRelinkCheck = embedRow.add("checkbox", undefined, getLabel('checkbox.collectAfterRelink'));
         collectAfterRelinkCheck.value = true;
         collectAfterRelinkCheck.helpTip = (uiLang === 'ja')
@@ -4970,6 +5070,14 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             safeRelayout(actionBtnRight, actionBtnRow, pathPanel, palette);
         }
 
+        // ［一括埋め込み解除］と［再リンク後に収集］の使える・使えないを、選択中の画像と一覧の中身で決める
+        function updateUnembedAllState() {
+            var hasEmbeddedInList = (collectEmbeddedIndicesInList().length > 0);
+            unembedAllBtn.enabled = hasEmbeddedInList;
+            // ［再リンク後に収集］は埋め込み解除のオプションなので、どちらも使えないときは一緒にディムにする
+            collectAfterRelinkCheck.enabled = isEmbeddedEntry(selectedEntry) || hasEmbeddedInList;
+        }
+
         function updateActionButtonStates() {
             var hasSelection = (selectedEntry !== null);
             // 埋め込み画像はリンク元ファイルを持たないため、ファイル操作系は対象外
@@ -4977,8 +5085,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             var canUnembed = hasSelection && isEmbeddedEntry(selectedEntry);
             embedBtn.enabled = canUseLinkFile;
             unembedBtn.enabled = canUnembed;
-            // ［再リンク後に収集］は［埋め込み解除］のオプションなので、使えないときは一緒にディムにする
-            collectAfterRelinkCheck.enabled = canUnembed;
+            updateUnembedAllState();
             reloadOneBtn.enabled = canUseLinkFile;
             renameLinkBtn.enabled = canUseLinkFile;
             openFileBtn.enabled = canUseLinkFile;
@@ -5275,6 +5382,31 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             if (!isEmbeddedEntry(selectedEntry)) return; /* 対象は埋め込み画像のみ */
             var idxs = selectedEntry.itemIndices || [];
             if (idxs.length === 0) { setStatus(getLabel('message.selectItem')); return; }
+            runUnembed(idxs);
+        }
+
+        // 一覧に表示中（絞り込み後）の埋め込み画像の itemIndex をすべて集める
+        function collectEmbeddedIndicesInList() {
+            var idxs = [];
+            for (var i = 0; i < filteredEntries.length; i++) {
+                var entry = filteredEntries[i];
+                if (!isEmbeddedEntry(entry)) continue;
+                var entryIndices = entry.itemIndices || [];
+                for (var j = 0; j < entryIndices.length; j++) idxs.push(entryIndices[j]);
+            }
+            return idxs;
+        }
+
+        function handleUnembedAll() {
+            var idxs = collectEmbeddedIndicesInList();
+            if (idxs.length === 0) { setStatus(getLabel('message.noEmbeddedInList')); return; }
+            var confirmMessage = getLabel('message.confirmUnembedAll') + "\n" + kvLine('label.target', idxs.length, 'label.items');
+            if (!confirm(confirmMessage)) return;
+            runUnembed(idxs);
+        }
+
+        // 埋め込み解除を実行して一覧を読み直し、結果を表示する
+        function runUnembed(idxs) {
             var counts = delegateUnembed(idxs, collectAfterRelinkCheck.value);
             selectedEntry = null;
             selectedFilePath = "";
