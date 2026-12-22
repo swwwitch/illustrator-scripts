@@ -10,26 +10,39 @@
 
 ### Overview
 
-Exports every artboard to PNG, following per-name rules. It runs right away without opening a dialog.
+Exports every artboard to PNG, following per-name rules.
 When the export finishes, the output folder opens (macOS only).
+
+The dialog opens only on the first run, where you can choose the artboards to export and change the options with **Settings...**. From the second run on, the script runs right away without it.
+
+### Opening the dialog
+
+To open the dialog again, do either of the following.
+
+- Hold Option while running the script
+- Turn on **Open the dialog on every run** in **Settings...**
+
+The list shows each artboard's scale and background, and every artboard starts selected. The dialog also opens when there is nothing to export, so you can fix the rules.
 
 ### Settings
 
-Change these under User settings in the script.
+Change these with **Settings...** in the dialog. They are saved and kept after Illustrator restarts. **Reset to Defaults** restores the original values.
 
-- `SHOW_DIALOG` (default `false`): set to `true` to choose the artboards in a dialog. The list shows each artboard's scale and background (transparent or white), and every artboard starts selected
-- `CLOSE_AFTER_EXPORT` (default `false`): set to `true` to close the document after the export; if there are unsaved edits, you are asked whether to save
-- `REVEAL_FOLDER` (default `true`): opens the output folder after the export (macOS only)
+- Export rules: scale (1 to 776%) and background (transparent, white, or don't export) for each artboard name. Rules can be added and deleted
+- Subfolder: leave it empty to save in the document's folder, or enter a name to create a folder with that name and save there
+- Start file names with the document name (on by default)
+- Anti-aliasing (on by default)
+- Close the document after export (off by default): if there are unsaved edits, you are asked whether to save
+- Open the output folder after export (on by default, macOS only)
+- Open the dialog on every run (off by default)
 
-When the dialog is shown, `CLOSE_AFTER_EXPORT` and `REVEAL_FOLDER` set the initial state of its checkboxes.
+### Export rules (defaults)
 
-### Export rules
+- `title` / `title2` / `op`: exported at 100% on a transparent background
+- `シンボル一覧` (Symbol List): not exported
+- Other artboards: exported at 100% on a white background
 
-- `title` / `title2` / `op` (including names with a `-...` suffix): exported at 100% on a transparent background
-- `シンボル一覧` (Symbol List): excluded from the export
-- Anything else: exported at 100% on a white background
-
-Edit `buildExportJobs()` to add or change rules. Returning an empty array excludes the artboard; returning several entries exports it at several scales.
+A rule applies to artboards with the same name and to names with a `-...` suffix, such as `title-1`. When several rules match, the one with the longest name is used.
 
 ### Opening in Path Finder
 
@@ -43,6 +56,7 @@ osacompile -o /Applications/OpenInFileViewer.app helpers/OpenInFileViewer.apples
 
 ### Update History
 
+- v1.4.0 (2026-12-21) Added **Settings...** to the dialog. You can change and save the export rules (scale, background, or don't export for each artboard name), subfolder, file names, anti-aliasing, what happens after the export, and whether the dialog opens on every run. The dialog opens on the first run and when you hold Option while running the script. `シンボル一覧-...` is no longer exported either
 - v1.3.0 (2026-12-21) Exports every artboard without opening the dialog (set `SHOW_DIALOG` to bring it back). `op` is now exported on a transparent background. Closing the document after export is now off by default. The output folder now opens only after the PNG files are written and the document has been closed
 - v1.2.5 (2026-12-14) `Doorkeeper` is no longer exported at 200%; it is exported at 100% only
 - v1.2.4 (2026-12-02) The version, the README and other links, and the name used for saved settings now keep working even when the SCRIPTMETA block at the top is removed for redistribution (shared part updated)
@@ -57,4 +71,4 @@ osacompile -o /Applications/OpenInFileViewer.app helpers/OpenInFileViewer.apples
 
 ### Script info
 
-- Version: v1.3.0
+- Version: v1.4.0
