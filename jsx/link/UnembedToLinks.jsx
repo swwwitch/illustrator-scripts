@@ -10,7 +10,7 @@ Name=埋め込み画像をリンク画像に変換（アクション方式）
 Name[en]=Unembed images back into links
 Author=Masahiro Takano (@swwwitch)
 Target-App=Illustrator
-Version=1.0.19
+Version=1.0.20
 Release-Date=2026-07-27
 Tags=link,リンク
 X-com.swwwitch-Script-Name=UnembedToLinks
@@ -74,7 +74,7 @@ var SCRIPT_META = readScriptMeta();
 /* SCRIPTMETA の写し。helpers/sync-scriptmeta.py が SCRIPTMETA から書く（手で直さない）
    A copy of SCRIPTMETA written by helpers/sync-scriptmeta.py; do not edit by hand */
 var SCRIPT_META_COPY = {
-    "Version": "1.0.19",
+    "Version": "1.0.20",
     "Name": "埋め込み画像をリンク画像に変換（アクション方式）",
     "X-com.swwwitch-Script-Name": "UnembedToLinks",
     "X-com.swwwitch-Updated": "2026-12-22",
@@ -927,6 +927,134 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         };
     }
 
+    // =========================================
+    // 変形行列 / Transformation matrix
+    // =========================================
+
+    /**
+     * 変形行列の拡大・回転・傾き・反転の部分（a, b, c, d）を取り出す。
+     * @param {Matrix} matrix - アイテムの変形行列
+     * @returns {{a: number, b: number, c: number, d: number}} 線形部分
+     */
+    function getLinearPart(matrix) {
+        return { a: matrix.mValueA, b: matrix.mValueB, c: matrix.mValueC, d: matrix.mValueD };
+    }
+
+    /**
+     * 2つの線形部分の積を返す（p を先に、q をあとに適用）。
+     * @param {{a: number, b: number, c: number, d: number}} p - 先に適用する線形部分
+     * @param {{a: number, b: number, c: number, d: number}} q - あとに適用する線形部分
+     * @returns {{a: number, b: number, c: number, d: number}} 積
+     */
+    function multiplyLinear(p, q) {
+        return {
+            a: p.a * q.a + p.b * q.c,
+            b: p.a * q.b + p.b * q.d,
+            c: p.c * q.a + p.d * q.c,
+            d: p.c * q.b + p.d * q.d
+        };
+    }
+
+    /**
+     * 線形部分の逆を返す。
+     * @param {{a: number, b: number, c: number, d: number}} p - 線形部分
+     * @returns {{a: number, b: number, c: number, d: number}|null} 逆。潰れていて逆がない場合はnull
+     */
+    function invertLinear(p) {
+        var determinant = p.a * p.d - p.b * p.c;
+        if (Math.abs(determinant) < 1e-12) return null;
+        return { a: p.d / determinant, b: -p.b / determinant, c: -p.c / determinant, d: p.a / determinant };
+    }
+
+    /**
+     * 線形部分から、移動を含まない Matrix を作る。
+     * @param {{a: number, b: number, c: number, d: number}} p - 線形部分
+     * @returns {Matrix} 変形行列
+     */
+    function toTransformMatrix(p) {
+        var matrix = app.getIdentityMatrix();
+        matrix.mValueA = p.a;
+        matrix.mValueB = p.b;
+        matrix.mValueC = p.c;
+        matrix.mValueD = p.d;
+        matrix.mValueTX = 0;
+        matrix.mValueTY = 0;
+        return matrix;
+    }
+
+    /**
+     * 2つの線形部分がほぼ等しいかを返す。
+     * @param {{a: number, b: number, c: number, d: number}} p - 比べる線形部分
+     * @param {{a: number, b: number, c: number, d: number}} q - 基準の線形部分
+     * @returns {boolean} 誤差の範囲で等しければtrue
+     */
+    function isSameLinear(p, q) {
+        var tolerance = 1e-3 * Math.max(1, Math.abs(q.a), Math.abs(q.b), Math.abs(q.c), Math.abs(q.d));
+        return Math.abs(p.a - q.a) < tolerance && Math.abs(p.b - q.b) < tolerance
+            && Math.abs(p.c - q.c) < tolerance && Math.abs(p.d - q.d) < tolerance;
+    }
+
+    /**
+     * アイテムの拡大・回転・傾き・反転を、中心を基準に目標の線形部分へそろえる。
+     * transform() の掛ける順序は実測で確かめ、合わなければ元に戻して逆の順序を試す。
+     * @param {PageItem} item - 対象のアイテム
+     * @param {{a: number, b: number, c: number, d: number}} targetLinear - 目標の線形部分
+     * @returns {boolean} そろえられたらtrue（できなければ元の状態のまま）
+     */
+    function setLinearPart(item, targetLinear) {
+        var currentLinear = getLinearPart(item.matrix);
+        if (isSameLinear(currentLinear, targetLinear)) return true;
+
+        var inverseLinear = invertLinear(currentLinear);
+        if (!inverseLinear) return false;
+
+        var candidates = [multiplyLinear(inverseLinear, targetLinear), multiplyLinear(targetLinear, inverseLinear)];
+        for (var i = 0; i < candidates.length; i++) {
+            var undoLinear = invertLinear(candidates[i]);
+            if (!undoLinear) continue;
+            try {
+                item.transform(toTransformMatrix(candidates[i]), true, true, true, true, true, Transformation.CENTER);
+            } catch (e) {
+                return false;
+            }
+            if (isSameLinear(getLinearPart(item.matrix), targetLinear)) return true;
+            /* 順序が合わなかったので元に戻す / Wrong order: undo */
+            try {
+                item.transform(toTransformMatrix(undoLinear), true, true, true, true, true, Transformation.CENTER);
+            } catch (e2) {
+                return false;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * アイテムの中心（geometricBounds の中央）を返す。
+     * @param {PageItem} item - 対象のアイテム
+     * @returns {number[]} 中心の座標 [x, y]
+     */
+    function getItemCenter(item) {
+        var bounds = item.geometricBounds;
+        return [(bounds[0] + bounds[2]) / 2, (bounds[1] + bounds[3]) / 2];
+    }
+
+    /**
+     * 書き出したPSDに置き換えたリンク画像を、元の埋め込み画像と同じ拡大・回転・傾き・反転と中心に戻す。
+     * PSDは回転を戻して書き出すため、配置後にここで回転を加える。
+     * RasterItem と PlacedItem は行列の表し方が異なり、同じ見た目なら b・d の符号が逆になる（実測）。
+     * @param {PlacedItem} placedItem - 置き換え後のリンク画像
+     * @param {{a: number, b: number, c: number, d: number}} rasterLinear - 元の埋め込み画像の線形部分
+     * @param {number[]} rasterCenter - 元の埋め込み画像の中心 [x, y]
+     * @returns {boolean} 戻せたらtrue
+     */
+    function restorePlacedTransform(placedItem, rasterLinear, rasterCenter) {
+        var targetLinear = { a: rasterLinear.a, b: -rasterLinear.b, c: rasterLinear.c, d: -rasterLinear.d };
+        if (!setLinearPart(placedItem, targetLinear)) return false;
+        var placedCenter = getItemCenter(placedItem);
+        placedItem.translate(rasterCenter[0] - placedCenter[0], rasterCenter[1] - placedCenter[1]);
+        return true;
+    }
+
     /**
      * 既存ファイルを上書きしないパスを返す。上書きを避けるため連番の接尾辞を付ける。
      * @param {string} filePath - 調べるパス
@@ -1004,17 +1132,12 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
      * @param {RasterItem} item - 書き出す埋め込み画像
      * @param {string} baseName - 拡張子を除いたファイル名
      * @param {object} [reuseCache] - 書き出したPSDの控え。同じ名前・カラースペース・等倍の寸法の画像は、先に書き出したPSDを使い回す
-     * @returns {{file: File, reused: boolean}} リンク先のPSDファイルと、使い回したかどうか
+     * @returns {{file: File, reused: boolean, normalized: boolean}} リンク先のPSDファイル、使い回したかどうか、変形をすべて外して書き出したかどうか
      */
     function exportEmbeddedImageAsPSD(doc, item, baseName, reuseCache) {
         var linksFolder = getLinksFolder(doc);
         var imageColorSpace = item.imageColorSpace;
         var scaleAndRotation = getScaleAndRotation(item);
-
-        /* 0で割ると変形行列が壊れるため、等倍に戻せない画像はここで中止 */
-        if (!scaleAndRotation.scaleX || !scaleAndRotation.scaleY) {
-            throw new Error("拡大率を取得できませんでした。");
-        }
 
         var previousInteractionLevel = app.userInteractionLevel;
         app.userInteractionLevel = UserInteractionLevel.DONTDISPLAYALERTS;
@@ -1023,20 +1146,30 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         var exportedFile;
         var reuseKey = "";
         var isReused = false;
+        var isNormalized = false;
 
         try {
             var workingImage = item.duplicate(exportDocument.layers[0], ElementPlacement.PLACEATBEGINNING);
 
-            /* 拡大率100%、回転角0°に戻してからアートボードを合わせる */
-            var transformMatrix = app.getRotationMatrix(-scaleAndRotation.rotation);
-            transformMatrix = app.concatenateScaleMatrix(transformMatrix,
-                100 / scaleAndRotation.scaleX * 100,
-                100 / scaleAndRotation.scaleY * 100);
-            workingImage.transform(transformMatrix, true, true, true, true, true);
+            /* 行列から拡大・回転・傾き・反転をすべて外し、1ピクセル＝1ptの素の画像にする（回転は配置後に加え直す）
+               Remove scale, rotation, skew and reflection; rotation is put back after placing */
+            isNormalized = setLinearPart(workingImage, { a: 1, b: 0, c: 0, d: 1 });
+            if (!isNormalized) {
+                /* 外せないときは従来どおり、蓄積された回転角と拡大率だけを戻す / Fallback: the previous method */
+                /* 0で割ると変形行列が壊れるため、等倍に戻せない画像はここで中止 */
+                if (!scaleAndRotation.scaleX || !scaleAndRotation.scaleY) {
+                    throw new Error("拡大率を取得できませんでした。");
+                }
+                var transformMatrix = app.getRotationMatrix(-scaleAndRotation.rotation);
+                transformMatrix = app.concatenateScaleMatrix(transformMatrix,
+                    100 / scaleAndRotation.scaleX * 100,
+                    100 / scaleAndRotation.scaleY * 100);
+                workingImage.transform(transformMatrix, true, true, true, true, true);
+            }
             workingImage.position = [0, workingImage.height];
 
             /* 同じ画像を複数配置しているときは、1つのPSDにまとめてリンクする / Several placements of one image share one PSD */
-            reuseKey = baseName.toLowerCase() + "|" + String(imageColorSpace) + "|"
+            reuseKey = baseName.toLowerCase() + "|" + String(imageColorSpace) + "|" + (isNormalized ? "n" : "f") + "|"
                 + Math.round(workingImage.width * 10) + "x" + Math.round(workingImage.height * 10);
             if (reuseCache && reuseCache[reuseKey] && reuseCache[reuseKey].exists) {
                 exportedFile = reuseCache[reuseKey];
@@ -1058,7 +1191,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             throw new Error("PSDを書き出せませんでした。");
         }
         if (reuseCache && !isReused) reuseCache[reuseKey] = exportedFile;
-        return { file: exportedFile, reused: isReused };
+        return { file: exportedFile, reused: isReused, normalized: isNormalized };
     }
 
     // =========================================
@@ -2590,6 +2723,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             var targetFile = getEmbeddedSourceFile(item);
             var isExported = false;
             var isReusedExport = false;
+            var isNormalizedExport = false;
 
             /* 元ファイルが不明なら、埋め込み画像自体をPSDに書き出してリンク先にする */
             if (!targetFile) {
@@ -2607,6 +2741,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
                         targetFile = exportResult.file;
                         isExported = true;
                         isReusedExport = exportResult.reused;
+                        isNormalizedExport = exportResult.normalized;
                     } catch (e) {
                         failureText = "PSD書き出しに失敗: " + e.message;
                     }
@@ -2623,12 +2758,26 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             }
 
             var status = { actionPlayed: false };
+            /* 置き換えで元の画像は消えるため、変形と中心を先に控える / Record the transform before the item is replaced */
+            var rasterLinear = getLinearPart(item.matrix);
+            var rasterCenter = getItemCenter(item);
 
             try {
                 /* 書き出し済みのPSDはすでに収集先にあるため、収集処理は不要 */
                 var result = processRasterItem(doc, item, targetFile, options.collect && !isExported, status);
                 placedList.push(result.placedItem);
                 successCount++;
+
+                /* 回転を外して書き出したPSDは、配置後に元の拡大・回転・位置へ戻す / Put the rotation back on the placed PSD */
+                if (isNormalizedExport) {
+                    var isRestored = false;
+                    try {
+                        isRestored = restorePlacedTransform(result.placedItem, rasterLinear, rasterCenter);
+                    } catch (eRestore) {
+                        isRestored = false;
+                    }
+                    if (!isRestored) warningList.push(itemName + "：回転・拡大率を元に戻せませんでした");
+                }
 
                 if (result.collectError) warningList.push(itemName + "：" + result.collectError);
 

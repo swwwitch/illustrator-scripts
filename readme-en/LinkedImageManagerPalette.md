@@ -199,13 +199,13 @@ Turns the selected embedded image back into a linked image. A temporary action (
 The link target is resolved in this order:
 
 1. If the embedded image still knows its source file and that file exists, it links to it
-2. Otherwise the image is **reset to 100% scale and 0° rotation and exported as a PSD into the `Links` folder**, and linked to that
+2. Otherwise the image is **stripped of its scale, rotation, skew and reflection and exported as a PSD into the `Links` folder**, and linked to that. After placing, the original scale, rotation and position are put back
 
 The export name is looked up in a layer or parent group name with an extension, then the original file name shown in the Links panel, then the original file names in the XMP manifest, then falls back to `image1`, `image2`, and so on. A numbered suffix is added when a file of the same name exists, so nothing is overwritten.
 
 The Links panel's file name comes from the embedded entries of the XMP manifest, matched to the embedded images by order. It is not used when the counts differ (for example with rasterized artwork), when it disagrees with an image whose name is known, or when the document is unsaved and the order cannot be confirmed.
 
-When the same image is placed several times, placements with the same name, color space and 100% size are **linked to a single PSD** (no extra `(2)` or `(3)` files).
+When the same image is placed several times, placements with the same name, color space and 100% size are **linked to a single PSD** (no extra `(2)` or `(3)` files). Rotation and reflection are removed before export, so a rotated placement shares the PSD with an unrotated one.
 
 **Unembed All** targets every embedded image shown in the list (after the status and artboard filters) and asks for confirmation with the count first.
 
@@ -304,6 +304,7 @@ The ◀ ▶ artboard stepper draws its triangles as vectors on the button face r
 
 ## Changelog
 
+- v1.7.2 (2026-12-22) Unembedding now also removes rotation, skew and reflection from the exported PSD and puts them back after placing. Fixed rotated and unrotated placements of one image being exported as separate PSDs
 - v1.7.1 (2026-12-22) Fixed the remaining embedded images going back to "(Unknown File Name)" until the document was saved, after some of them were unembedded
 - v1.7.0 (2026-12-22) Embedded images now show the original file name from the Links panel, which is also used as the export name when unembedding. Embedded images with a known name are grouped by Group Same Files. Added Unembed All. Several placements of the same image are linked to a single PSD
 - v1.6.12 (2026-12-17) Shortened Dropbox paths now also drop the `Dropbox-shared/` shared folder

@@ -29,7 +29,7 @@
   - The list shows the planned file name (`name.psd`) and "(export as PSD)"
   - The name is looked up in this order: a name with a file extension → the original file name shown in the Links panel → layer name → XMP manifest → `image1`, `image2`…
   - The Links panel's file name comes from the embedded entries of the XMP manifest, matched to the embedded images by order. It is not used when the counts differ, when it disagrees with an image whose name is known, or when the document is unsaved and the order cannot be confirmed
-  - Several placements of the same image (same name, color space and 100% size) are linked to a single PSD
+  - Several placements of the same image (same name, color space and 100% size) are linked to a single PSD; rotation and reflection are removed before export, so rotated placements share it too
   - The extension is stripped and characters that are illegal in file names (`\ / : * ? " < > |`) are replaced with underscores
   - An incremental suffix (e.g. `myPhoto(2).psd`) is added when a file of the same name exists, so existing files are never overwritten
 - Collect after relinking (copy into the "Links" folder next to the document)
@@ -44,10 +44,11 @@
 1. Collect the target images and resolve the export names for the whole document up front
 2. Get the original file of each image (`item.file`); when unavailable, export a PSD as follows
    1. Duplicate the image into a temporary document
-   2. Reset the scale to 100% and the rotation to 0°, then fit the artboard to the image
+   2. Remove the scale, rotation, skew and reflection, then fit the artboard to the image
    3. Export a PSD into the "Links" folder and close the temporary document
 3. Select only the target image, build the temporary `adobe_placeDocument` action, then `loadAction` → `doScript` → `unloadAction`
-4. When collecting is enabled and the file is not a freshly exported PSD, copy it into the "Links" folder and repoint the link
+4. Put the original scale, rotation, skew, reflection and position back on images replaced with an exported PSD
+5. When collecting is enabled and the file is not a freshly exported PSD, copy it into the "Links" folder and repoint the link
 5. Select the resulting linked images and show the summary
 
 ### Settings
@@ -102,3 +103,4 @@ Editable in the "Settings" block at the top of the script.
 - v1.0.17 (2026-12-17): Shortened Dropbox paths now also drop the `Dropbox-shared/` shared folder
 - v1.0.18 (2026-12-22): Images with an unknown source are exported under the original file name shown in the Links panel. Several placements of the same image are linked to a single PSD
 - v1.0.19 (2026-12-22): Fixed the remaining images not getting the Links panel's name when the script is run again without saving after unembedding some of them
+- v1.0.20 (2026-12-22): The exported PSD now has rotation, skew and reflection removed too, and they are put back after placing. Fixed rotated and unrotated placements of one image being exported as separate PSDs

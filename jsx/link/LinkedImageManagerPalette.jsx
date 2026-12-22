@@ -10,7 +10,7 @@ Name=リンク画像の管理
 Name[en]=Linked image management
 Author=Masahiro Takano (@swwwitch)
 Target-App=Illustrator
-Version=1.7.1
+Version=1.7.2
 Release-Date=2026-04-24
 Tags=link,リンク
 X-com.swwwitch-Script-Name=LinkedImageManagerPalette
@@ -74,7 +74,7 @@ var SCRIPT_META = readScriptMeta();
 /* SCRIPTMETA の写し。helpers/sync-scriptmeta.py が SCRIPTMETA から書く（手で直さない）
    A copy of SCRIPTMETA written by helpers/sync-scriptmeta.py; do not edit by hand */
 var SCRIPT_META_COPY = {
-    "Version": "1.7.1",
+    "Version": "1.7.2",
     "Name": "リンク画像の管理",
     "X-com.swwwitch-Script-Name": "LinkedImageManagerPalette",
     "X-com.swwwitch-Updated": "2026-12-22",
@@ -283,7 +283,8 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             EXPORT_FAILED: { ja: "PSDを書き出せませんでした", en: "Could not export the PSD" },
             DOC_NOT_SAVED: { ja: "ドキュメントが保存されていません", en: "The document has not been saved" },
             LINKS_FOLDER_FAILED: { ja: "「Links」フォルダーを作成できませんでした", en: "Could not create the \"Links\" folder" },
-            COPY_FAILED: { ja: "リンクファイルを複製できませんでした", en: "Could not copy the linked file" }
+            COPY_FAILED: { ja: "リンクファイルを複製できませんでした", en: "Could not copy the linked file" },
+            TRANSFORM_RESTORE_FAILED: { ja: "回転・拡大率を元に戻せませんでした（リンクには置き換え済み）", en: "Could not restore the rotation and scale (the link is already in place)" }
         },
 
         button: {
@@ -2727,6 +2728,85 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         return filePath;
     }
 
+    /* ===== 変形行列（拡大・回転・傾き・反転の部分 a, b, c, d）/ Transformation matrix (linear part) ===== */
+    function w_getLinearPart(matrix) {
+        return { a: matrix.mValueA, b: matrix.mValueB, c: matrix.mValueC, d: matrix.mValueD };
+    }
+
+    /* 2 つの線形部分の積（p を先に、q をあとに適用）*/
+    function w_multiplyLinear(p, q) {
+        return { a: p.a * q.a + p.b * q.c, b: p.a * q.b + p.b * q.d, c: p.c * q.a + p.d * q.c, d: p.c * q.b + p.d * q.d };
+    }
+
+    /* 線形部分の逆。潰れていて逆がなければ null */
+    function w_invertLinear(p) {
+        var determinant = p.a * p.d - p.b * p.c;
+        if (Math.abs(determinant) < 1e-12) return null;
+        return { a: p.d / determinant, b: -p.b / determinant, c: -p.c / determinant, d: p.a / determinant };
+    }
+
+    /* 線形部分から、移動を含まない Matrix を作る */
+    function w_toTransformMatrix(p) {
+        var matrix = app.getIdentityMatrix();
+        matrix.mValueA = p.a;
+        matrix.mValueB = p.b;
+        matrix.mValueC = p.c;
+        matrix.mValueD = p.d;
+        matrix.mValueTX = 0;
+        matrix.mValueTY = 0;
+        return matrix;
+    }
+
+    /* 2 つの線形部分がほぼ等しいか */
+    function w_isSameLinear(p, q) {
+        var tolerance = 1e-3 * Math.max(1, Math.abs(q.a), Math.abs(q.b), Math.abs(q.c), Math.abs(q.d));
+        return Math.abs(p.a - q.a) < tolerance && Math.abs(p.b - q.b) < tolerance
+            && Math.abs(p.c - q.c) < tolerance && Math.abs(p.d - q.d) < tolerance;
+    }
+
+    /* アイテムの拡大・回転・傾き・反転を、中心を基準に目標の線形部分へそろえる。
+       transform() の掛ける順序は結果で確かめ、合わなければ元に戻して逆の順序を試す。そろえられなければ false（元の状態のまま）*/
+    function w_setLinearPart(item, targetLinear) {
+        var currentLinear = w_getLinearPart(item.matrix);
+        if (w_isSameLinear(currentLinear, targetLinear)) return true;
+        var inverseLinear = w_invertLinear(currentLinear);
+        if (!inverseLinear) return false;
+        var candidates = [w_multiplyLinear(inverseLinear, targetLinear), w_multiplyLinear(targetLinear, inverseLinear)];
+        for (var i = 0; i < candidates.length; i++) {
+            var undoLinear = w_invertLinear(candidates[i]);
+            if (!undoLinear) continue;
+            try {
+                item.transform(w_toTransformMatrix(candidates[i]), true, true, true, true, true, Transformation.CENTER);
+            } catch (e) {
+                return false;
+            }
+            if (w_isSameLinear(w_getLinearPart(item.matrix), targetLinear)) return true;
+            /* 順序が合わなかったので元に戻す / Wrong order: undo */
+            try {
+                item.transform(w_toTransformMatrix(undoLinear), true, true, true, true, true, Transformation.CENTER);
+            } catch (e2) {
+                return false;
+            }
+        }
+        return false;
+    }
+
+    /* アイテムの中心（geometricBounds の中央）*/
+    function w_getItemCenter(item) {
+        var bounds = item.geometricBounds;
+        return [(bounds[0] + bounds[2]) / 2, (bounds[1] + bounds[3]) / 2];
+    }
+
+    /* 書き出した PSD に置き換えたリンク画像を、元の埋め込み画像と同じ拡大・回転・傾き・反転と中心に戻す。
+       RasterItem と PlacedItem は行列の表し方が異なり、同じ見た目なら b・d の符号が逆になる（実測）*/
+    function w_restorePlacedTransform(placedItem, rasterLinear, rasterCenter) {
+        var targetLinear = { a: rasterLinear.a, b: -rasterLinear.b, c: rasterLinear.c, d: -rasterLinear.d };
+        if (!w_setLinearPart(placedItem, targetLinear)) return false;
+        var placedCenter = w_getItemCenter(placedItem);
+        placedItem.translate(rasterCenter[0] - placedCenter[0], rasterCenter[1] - placedCenter[1]);
+        return true;
+    }
+
     /* 書き出し用の新規ドキュメントを作成 */
     function w_createExportDocument(documentTitle, imageColorSpace) {
         var documentPreset = new DocumentPreset();
@@ -2770,25 +2850,31 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         var linksFolder = w_getLinksFolder(doc);
         var imageColorSpace = item.imageColorSpace;
         var scaleAndRotation = w_getScaleAndRotation(item);
-        /* 0 で割ると変形行列が壊れるため、等倍に戻せない画像はここで中止 */
-        if (!scaleAndRotation.scaleX || !scaleAndRotation.scaleY) throw new Error("SCALE_UNAVAILABLE");
         var previousInteractionLevel = app.userInteractionLevel;
         app.userInteractionLevel = UserInteractionLevel.DONTDISPLAYALERTS;
         var exportDocument = null;
         var exportedFile = null;
         var reuseKey = "";
         var isReused = false;
+        var isNormalized = false;
         try {
             /* 作成に失敗しても警告の表示を元に戻すよう、try の中で作る / Created inside try so the alert level is restored even when this fails */
             exportDocument = w_createExportDocument(baseName, imageColorSpace);
             var workingImage = item.duplicate(exportDocument.layers[0], ElementPlacement.PLACEATBEGINNING);
-            var transformMatrix = app.getRotationMatrix(-scaleAndRotation.rotation);
-            transformMatrix = app.concatenateScaleMatrix(transformMatrix,
-                100 / scaleAndRotation.scaleX * 100,
-                100 / scaleAndRotation.scaleY * 100);
-            workingImage.transform(transformMatrix, true, true, true, true, true);
+            /* 拡大・回転・傾き・反転をすべて外し、1 ピクセル＝1 pt の素の画像にする（回転は配置後に加え直す）
+               Remove scale, rotation, skew and reflection; they are put back after placing */
+            isNormalized = w_setLinearPart(workingImage, { a: 1, b: 0, c: 0, d: 1 });
+            if (!isNormalized) {
+                /* 外せないときは従来どおり、蓄積された回転角と拡大率だけを戻す / Fallback: the previous method */
+                if (!scaleAndRotation.scaleX || !scaleAndRotation.scaleY) throw new Error("SCALE_UNAVAILABLE");
+                var transformMatrix = app.getRotationMatrix(-scaleAndRotation.rotation);
+                transformMatrix = app.concatenateScaleMatrix(transformMatrix,
+                    100 / scaleAndRotation.scaleX * 100,
+                    100 / scaleAndRotation.scaleY * 100);
+                workingImage.transform(transformMatrix, true, true, true, true, true);
+            }
             workingImage.position = [0, workingImage.height];
-            reuseKey = baseName.toLowerCase() + "|" + String(imageColorSpace) + "|" + Math.round(workingImage.width * 10) + "x" + Math.round(workingImage.height * 10);
+            reuseKey = baseName.toLowerCase() + "|" + String(imageColorSpace) + "|" + (isNormalized ? "n" : "f") + "|" + Math.round(workingImage.width * 10) + "x" + Math.round(workingImage.height * 10);
             if (reuseCache && reuseCache[reuseKey] && reuseCache[reuseKey].exists) {
                 exportedFile = reuseCache[reuseKey];
                 isReused = true;
@@ -2805,7 +2891,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         }
         if (!exportedFile || !exportedFile.exists) throw new Error("EXPORT_FAILED");
         if (reuseCache && !isReused) reuseCache[reuseKey] = exportedFile;
-        return { file: exportedFile, reused: isReused };
+        return { file: exportedFile, reused: isReused, normalized: isNormalized };
     }
 
     /* indices の埋め込み画像をリンク画像へ戻す。collect が true なら「Links」フォルダーへ収集。
@@ -2832,6 +2918,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
                 var targetFile = w_getEmbeddedSourceFile(item);
                 var isExported = false;
                 var isReusedExport = false;
+                var isNormalizedExport = false;
                 if (!targetFile) {
                     if (!w_isSupportedColorSpace(w_tryGet(function () { return item.imageColorSpace; }, null))) {
                         skipped++;
@@ -2844,6 +2931,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
                         targetFile = exportResult.file;
                         isExported = true;
                         isReusedExport = exportResult.reused;
+                        isNormalizedExport = exportResult.normalized;
                     } catch (eExport) {
                         failed++;
                         details.push({ name: itemName, code: String(eExport.message) });
@@ -2851,9 +2939,17 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
                     }
                 }
                 var status = { actionPlayed: false };
+                /* 置き換えで元の画像は消えるため、変形と中心を先に控える / Record the transform before the item is replaced */
+                var rasterLinear = w_getLinearPart(item.matrix);
+                var rasterCenter = w_getItemCenter(item);
                 try {
                     var placedItem = w_relinkByAction(doc, item, targetFile, status);
                     placedList.push(placedItem);
+                    /* 回転を外して書き出した PSD は、配置後に元の拡大・回転・位置へ戻す / Put the rotation back on the placed PSD */
+                    if (isNormalizedExport) {
+                        var isRestored = w_tryGet(function () { return w_restorePlacedTransform(placedItem, rasterLinear, rasterCenter); }, false);
+                        if (!isRestored) details.push({ name: itemName, code: "TRANSFORM_RESTORE_FAILED" });
+                    }
                     /* 書き出した PSD はすでに収集先にあるため、収集は不要 */
                     if (collect && !isExported) {
                         try {
@@ -3019,6 +3115,8 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         w_collectLink, w_getEmbeddedSourceFile, w_getImageNameFromItem, w_getManifestFileNames,
         w_fillNamesFromManifest, w_toSafeBaseName, w_buildExportNameMap, w_isSupportedColorSpace,
         w_getAccumulatedRotation, w_getScaleAndRotation, w_getNonOverwritingFilePath,
+        w_getLinearPart, w_multiplyLinear, w_invertLinear, w_toTransformMatrix, w_isSameLinear, w_setLinearPart,
+        w_getItemCenter, w_restorePlacedTransform,
         w_createExportDocument, w_exportDocumentAsPSD, w_exportEmbeddedImageAsPSD, w_unembed,
         w_verify, w_probeDelete, w_del, w_docFolder, w_copyText
     ].concat(TEMPORARY_ACTION_WORKER_FUNCS);
