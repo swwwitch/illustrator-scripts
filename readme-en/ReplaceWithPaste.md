@@ -14,6 +14,8 @@ This script replaces the contents of the selected text frames with the text on t
 
 With nothing selected, it creates a new text frame with the default formatting where the paste lands, which is the center of the view. When a group is selected, every text frame inside it is processed.
 
+When a symbol instance is selected, the text inside that symbol is replaced. The symbol definition is rewritten, so other instances of the same symbol change too.
+
 When the clipboard holds something other than text (shapes, images, and so on), each selected object is replaced with it. The pasted contents are centered on the original object, and you choose the sizing: Keep Size, Fit Long Side, or Fit Short Side (fitting scales proportionally).
 
 To fill in the lines one at a time instead, use the derived [ReplaceTextWithPasteSequential.jsx](ReplaceTextWithPasteSequential.md). That one pastes the clipboard at the center of the artboard when nothing is selected.
@@ -23,6 +25,7 @@ To fill in the lines one at a time instead, use the derived [ReplaceTextWithPast
 - Replaces the contents of every selected text frame at once
 - Creates a new text frame with the default formatting where the paste lands — the center of the view — when nothing is selected
 - Walks into groups and clip groups, and processes the text frames inside them
+- Also replaces the text inside selected symbols (by rewriting the symbol definition)
 - When the clipboard holds something other than text, replaces the selected objects with it (keep size, fit the long side, or fit the short side; centered and kept in the same stacking position)
 - Supports point type, area type, and type on a path
 - Keeps the selection intact across the run
@@ -39,14 +42,14 @@ To fill in the lines one at a time instead, use the derived [ReplaceTextWithPast
 1. Save the current selection.
 2. Clear the selection, run a normal paste twice, then read the contents and bounds from the text frame pasted the second time. (The first paste only refreshes Illustrator's cached clipboard; whatever it pastes is removed right away.)
 3. Remove the pasted objects and restore the saved selection. When the paste arrives as a group, look for a text frame inside it.
-4. When text is found, replace the contents of the selected text frames, or create a new one when nothing was selected.
+4. When text is found, replace the contents of the selected text frames, or create a new one when nothing was selected. Each selected symbol is expanded on a work layer, its text is replaced, and the symbol is swapped for the new definition (keeping its name).
 5. When no text is found, paste again for each selected object, size the paste as chosen, and remove the original. With nothing selected, paste at the center of the view as usual.
 
 ## Scope
 
 | | Objects |
 | --- | --- |
-| Handled (text copied) | Text frames, and text frames inside groups and clip groups |
+| Handled (text copied) | Text frames, text frames inside groups and clip groups, and the text inside symbols |
 | Handled (non-text copied) | The selected objects, text frames included |
 | Not handled | Locked objects |
 
@@ -71,6 +74,8 @@ To run from a keyboard shortcut without the dialog, set `SHOW_SIZE_DIALOG` to `f
 - A new text frame lands wherever Illustrator pastes (the center of the view), not at the coordinates it was copied from.
 - A new text frame uses the default formatting. The font and size of the copied text are not carried over.
 - Alignment and character styles of the original text frame are preserved; only the contents are replaced.
+- Text inside a symbol is replaced by rewriting the symbol definition. Instances that were not selected change too, and symbol options such as the registration point are reset. When the text is already the same, the definition is left as is.
+- Text inside a symbol nested in another symbol is not handled.
 - Illustrator has no undo-grouping API, so undoing this run takes multiple steps.
 - Original idea by Gorolib Design
 
@@ -96,4 +101,5 @@ To run from a keyboard shortcut without the dialog, set `SHOW_SIZE_DIALOG` to `f
 - v2.0.12 (2026-11-05) Moved the version from the title bar to the bottom left of the dialog, small and dimmed (shared part added)
 - v2.0.13 (2026-11-20) Clicking the script name and version at the bottom left opens About This Script (copy the script name, open the README and other links, show in Finder; shared part updated)
 - v2.0.14 (2026-12-02) The version, the README and other links, and the name used for saved settings now keep working even when the SCRIPTMETA block at the top is removed for redistribution (shared part updated)
+- v2.1.0 (2026-12-24) Added symbol support: with text copied and a symbol instance selected, the text inside the symbol is replaced and the definition is swapped (symbols inside groups included)
 
