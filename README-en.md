@@ -399,6 +399,7 @@ After release, we continue to fix bugs and make adjustments through daily use.
 - [Register the appearance as a graphic style](readme-en/RegisterGraphicStyleWithText.md)
 - [Select every other object in stacking order](readme-en/SelectAlternateItems.md)
 - [Run "Select > Same > Appearance" from several referen…](readme-en/SelectSameAppearanceMulti.md)
+- [Set the selected paths to a solid black stroke](readme-en/SetBlackStroke.md)
 - [Apply a favorite arrowhead and stroke settings at once](readme-en/SmartStrokeSettings.md)
 - [Swap the appearance or the text between two objects](readme-en/SwapStyle.md)
 - [Generate rules and backgrounds matching the text fram…](readme-en/TableMaker.md)

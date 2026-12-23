@@ -14,6 +14,8 @@ Release-Date=2024-12-27
 Tags=stroke,線,table,表
 X-com.swwwitch-Script-Name=SetBlackStroke
 X-com.swwwitch-Updated=2026-12-24
+X-com.swwwitch-README-JA=https://github.com/swwwitch/illustrator-scripts/blob/master/readme-ja/SetBlackStroke.md
+X-com.swwwitch-README-EN=https://github.com/swwwitch/illustrator-scripts/blob/master/readme-en/SetBlackStroke.md
 X-com.swwwitch-Source-URL=https://github.com/swwwitch/illustrator-scripts/blob/master/jsx/stroke-table/SetBlackStroke.jsx
 Description-BEGIN
 [ja]
@@ -84,6 +86,8 @@ var SCRIPT_META_COPY = {
     "Name": "選択したパスを黒の実線に設定",
     "X-com.swwwitch-Script-Name": "SetBlackStroke",
     "X-com.swwwitch-Updated": "2026-12-24",
+    "X-com.swwwitch-README-JA": "https://github.com/swwwitch/illustrator-scripts/blob/master/readme-ja/SetBlackStroke.md",
+    "X-com.swwwitch-README-EN": "https://github.com/swwwitch/illustrator-scripts/blob/master/readme-en/SetBlackStroke.md",
     "X-com.swwwitch-Source-URL": "https://github.com/swwwitch/illustrator-scripts/blob/master/jsx/stroke-table/SetBlackStroke.jsx"
 };
 

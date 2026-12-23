@@ -399,6 +399,7 @@ Adobe Illustratorでのデザイン制作に役立つスクリプト集です。
 - [水平線・垂直線を長方形グリッドとして再構成](readme-ja/RectangularGridReverseTool.md)
 - [奇数番目／偶数番目だけを互い違いに選択](readme-ja/SelectAlternateItems.md)
 - [複数のオブジェクトを基準に「共通 > アピアランス」を実行](readme-ja/SelectSameAppearanceMulti.md)
+- [選択したパスを黒の実線に設定](readme-ja/SetBlackStroke.md)
 - [よく使う矢印と線の設定をまとめて適用](readme-ja/SmartStrokeSettings.md)
 - [2つのオブジェクトの見た目または文字列を交換](readme-ja/SwapStyle.md)
 - [テキストフレームの見た目に合わせて罫線と背景を生成](readme-ja/TableMaker.md)
