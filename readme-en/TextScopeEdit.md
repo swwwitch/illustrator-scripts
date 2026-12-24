@@ -48,7 +48,7 @@ Insert paragraph and forced line breaks at the cursor with the buttons at the to
 
 ### Notes
 
-- Editing text in a symbol rewrites the symbol definition. Instances outside the scope change too, and symbol options such as the registration point are reset.
+- Editing text in a symbol rewrites the symbol definition. Instances outside the scope change too. The registration point and the name are kept; other symbol options are reset. When the symbol being rewritten is also used inside another symbol, the original definition is kept with "(old)" added to its name.
 - Edits applied with Update are not reverted by Cancel (use Illustrator's Undo).
 
 ### Article (Japanese)
@@ -57,6 +57,7 @@ https://note.com/dtp_tranist/n/nb845889dd553
 
 ### Update History
 
+- v1.6.6 (2026-12-25) Fixed instances moving when the registration point of the symbol is not the center. Fixed the name of a symbol that is also used inside another symbol changing to "New Symbol"
 - v1.6.5 (2026-12-02) The version, the README and other links, and the name used for saved settings now keep working even when the SCRIPTMETA block at the top is removed for redistribution (shared part updated)
 - v1.6.4 (2026-11-20) Clicking the script name and version at the bottom left opens About This Script (copy the script name, open the README and other links, show in Finder; shared part updated)
 - v1.6.2 (2026-11-05) Moved the version from the title bar to the bottom left of the dialog, small and dimmed (shared part added)

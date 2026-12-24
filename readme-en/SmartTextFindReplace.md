@@ -125,7 +125,7 @@ To find and select
 - Clicking Select Next or Select All clears the preview on screen. It comes back when you change the input or scope.
 - The preview covers only visible, unlocked, standalone text. Text in symbols, hidden or locked text, and threaded text stay unchanged in the preview but are processed by Replace All.
 - "Check symbols" rewrites the symbol definition itself, so instances of the same symbol outside the scope change as well.
-- Symbols are recreated and swapped, so symbol options such as the registration point and 9-slice scaling are reset.
+- Symbols are recreated and swapped. The registration point and the name are kept; other symbol options such as 9-slice scaling are reset. When the symbol being rewritten is also used inside another symbol, the original definition is kept with "(old)" added to its name.
 - With "Check symbols" on, symbols are expanded temporarily in the dialog to count matches. The dialog may open slowly in documents with many symbols.
 - Clicking Replace All or closing with Close saves the entries and settings for the next run.
 - Replace All and the buttons on the English and Cleanup tabs take effect as soon as they are clicked. To revert, close the dialog and use Undo.
@@ -158,4 +158,4 @@ To find and select
 - v1.5.7 (2026-11-05) Moved the version from the title bar to the bottom left of the dialog, small and dimmed (shared part added)
 - v1.5.8 (2026-11-20) Clicking the script name and version at the bottom left opens About This Script (copy the script name, open the README and other links, show in Finder; shared part updated)
 - v1.5.9 (2026-12-02) The version, the README and other links, and the name used for saved settings now keep working even when the SCRIPTMETA block at the top is removed for redistribution (shared part updated)
-
+- v1.5.10 (2026-12-25) Fixed instances moving when the registration point of the symbol is not the center. Fixed the name of a symbol that is also used inside another symbol changing to "New Symbol"

@@ -74,7 +74,7 @@ To run from a keyboard shortcut without the dialog, set `SHOW_SIZE_DIALOG` to `f
 - A new text frame lands wherever Illustrator pastes (the center of the view), not at the coordinates it was copied from.
 - A new text frame uses the default formatting. The font and size of the copied text are not carried over.
 - Alignment and character styles of the original text frame are preserved; only the contents are replaced.
-- Text inside a symbol is replaced by rewriting the symbol definition. Instances that were not selected change too, and symbol options such as the registration point are reset. When the text is already the same, the definition is left as is.
+- Text inside a symbol is replaced by rewriting the symbol definition. Instances that were not selected change too. The registration point and the name are kept; other symbol options are reset. When the symbol being rewritten is also used inside another symbol, the original definition is kept with "(old)" added to its name. When the text is already the same, the definition is left as is.
 - Text inside a symbol nested in another symbol is not handled.
 - Illustrator has no undo-grouping API, so undoing this run takes multiple steps.
 - Original idea by Gorolib Design
@@ -102,4 +102,4 @@ To run from a keyboard shortcut without the dialog, set `SHOW_SIZE_DIALOG` to `f
 - v2.0.13 (2026-11-20) Clicking the script name and version at the bottom left opens About This Script (copy the script name, open the README and other links, show in Finder; shared part updated)
 - v2.0.14 (2026-12-02) The version, the README and other links, and the name used for saved settings now keep working even when the SCRIPTMETA block at the top is removed for redistribution (shared part updated)
 - v2.1.0 (2026-12-24) Added symbol support: with text copied and a symbol instance selected, the text inside the symbol is replaced and the definition is swapped (symbols inside groups included)
-
+- v2.1.1 (2026-12-25): Fixed instances moving when the registration point of the symbol is not the center. Fixed the name of a symbol that is also used inside another symbol changing to "New Symbol"
