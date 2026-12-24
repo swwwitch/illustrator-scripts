@@ -9,11 +9,11 @@ Name=クリップボードの1行目でテキストを置き換える
 Name[en]=Replace text with the first line of the clipboard
 Author=Masahiro Takano (@swwwitch)
 Target-App=Illustrator
-Version=1.1.0
+Version=1.1.1
 Release-Date=2026-08-14
 Tags=text,テキスト
 X-com.swwwitch-Script-Name=ReplaceTextWithPasteSequential
-X-com.swwwitch-Updated=2026-12-24
+X-com.swwwitch-Updated=2026-12-25
 X-com.swwwitch-README-JA=https://github.com/swwwitch/illustrator-scripts/blob/master/readme-ja/ReplaceTextWithPasteSequential.md
 X-com.swwwitch-README-EN=https://github.com/swwwitch/illustrator-scripts/blob/master/readme-en/ReplaceTextWithPasteSequential.md
 X-com.swwwitch-Article-URL=https://note.com/dtp_tranist/n/nf4b285b87940
@@ -73,10 +73,10 @@ var SCRIPT_META = readScriptMeta();
 /* SCRIPTMETA の写し。helpers/sync-scriptmeta.py が SCRIPTMETA から書く（手で直さない）
    A copy of SCRIPTMETA written by helpers/sync-scriptmeta.py; do not edit by hand */
 var SCRIPT_META_COPY = {
-    "Version": "1.1.0",
+    "Version": "1.1.1",
     "Name": "クリップボードの1行目でテキストを置き換える",
     "X-com.swwwitch-Script-Name": "ReplaceTextWithPasteSequential",
-    "X-com.swwwitch-Updated": "2026-12-24",
+    "X-com.swwwitch-Updated": "2026-12-25",
     "X-com.swwwitch-README-JA": "https://github.com/swwwitch/illustrator-scripts/blob/master/readme-ja/ReplaceTextWithPasteSequential.md",
     "X-com.swwwitch-README-EN": "https://github.com/swwwitch/illustrator-scripts/blob/master/readme-en/ReplaceTextWithPasteSequential.md",
     "X-com.swwwitch-Article-URL": "https://note.com/dtp_tranist/n/nf4b285b87940",
@@ -216,11 +216,22 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
                 ja: "シンボル「{symbolName}」を書き換えられませんでした",
                 en: "Failed to update the symbol \"{symbolName}\""
             }
+        },
+        symbol: {
+            /* ほかのシンボルの中で使われていて消せない、元のシンボルの名前 / Name for the old symbol kept because another symbol uses it */
+            keptName: { ja: "{symbolName}（旧）", en: "{symbolName} (old)" }
         }
     };
 
     /* シンボルを展開するための作業レイヤー名 / Name of the work layer used to expand symbols */
     var SYMBOL_WORK_LAYER_NAME = "__ReplaceTextWithPasteSequential_work__";
+    /* シンボルの基準点。[行（上・中・下）][列（左・中・右）] / Symbol registration points as [row][column] */
+    var REGISTRATION_POINTS = [
+        [SymbolRegistrationPoint.SYMBOLTOPLEFTPOINT, SymbolRegistrationPoint.SYMBOLTOPMIDDLEPOINT, SymbolRegistrationPoint.SYMBOLTOPRIGHTPOINT],
+        [SymbolRegistrationPoint.SYMBOLMIDDLELEFTPOINT, SymbolRegistrationPoint.SYMBOLCENTERPOINT, SymbolRegistrationPoint.SYMBOLMIDDLERIGHTPOINT],
+        [SymbolRegistrationPoint.SYMBOLBOTTOMLEFTPOINT, SymbolRegistrationPoint.SYMBOLBOTTOMMIDDLEPOINT, SymbolRegistrationPoint.SYMBOLBOTTOMRIGHTPOINT]
+    ];
+    var REGISTRATION_TOLERANCE = 0.1; /* 基準点が9か所のどれかと一致するとみなす差（pt） / Tolerance (pt) for matching one of the nine points */
 
     // =========================================
     // 選択の操作 / Selection helpers
@@ -1207,41 +1218,102 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     }
 
     /**
+     * シンボルの基準点を調べる。基準点は読み取れないので、中身が同じで基準点が中央のシンボルに差し替えたときのずれから割り出す
+     * @param {Document} doc - 対象のドキュメント
+     * @param {Symbol} symbol - 調べるシンボル
+     * @param {Symbol} centeredSymbol - 中身が同じで、基準点が中央のシンボル
+     * @param {Layer} workLayer - 作業レイヤー
+     * @returns {SymbolRegistrationPoint|null} 基準点。9か所のどれでもなければ null
+     */
+    function findRegistrationPoint(doc, symbol, centeredSymbol, workLayer) {
+        doc.activeLayer = workLayer;
+        var probeItem = doc.symbolItems.add(symbol);
+        var originalBounds = probeItem.geometricBounds;
+        probeItem.symbol = centeredSymbol;
+        var centeredBounds = probeItem.geometricBounds;
+        probeItem.remove();
+
+        var halfWidth = (originalBounds[2] - originalBounds[0]) / 2;
+        var halfHeight = (originalBounds[1] - originalBounds[3]) / 2;
+        var shiftX = centeredBounds[0] - originalBounds[0];
+        var shiftY = centeredBounds[1] - originalBounds[1];
+        /* 左・上なら半分だけ左・上へずれる / A left or top point shifts by half the size to the left or up */
+        var columnStep = (halfWidth > 0) ? Math.round(shiftX / halfWidth) : 0;
+        var rowStep = (halfHeight > 0) ? Math.round(shiftY / halfHeight) : 0;
+        if (Math.abs(columnStep) > 1 || Math.abs(rowStep) > 1) return null;
+        if (Math.abs(shiftX - columnStep * halfWidth) > REGISTRATION_TOLERANCE) return null;
+        if (Math.abs(shiftY - rowStep * halfHeight) > REGISTRATION_TOLERANCE) return null;
+        return REGISTRATION_POINTS[1 - rowStep][1 + columnStep];
+    }
+
+    /**
+     * インスタンスのシンボルを差し替える（ロック・非表示は一時的に外して戻す）
+     * @param {SymbolItem} symbolItem - 対象のインスタンス
+     * @param {Symbol} newSymbol - 新しいシンボル
+     * @param {Symbol|null} centeredSymbol - 元と中身が同じで基準点が中央のシンボル。渡すと、差し替えによるずれを移動して打ち消す
+     * @returns {void}
+     */
+    function swapInstanceSymbol(symbolItem, newSymbol, centeredSymbol) {
+        var stateRecords = [];
+        try {
+            unlockAndRevealAncestors(symbolItem, stateRecords);
+            if (centeredSymbol) {
+                var originalBounds = symbolItem.geometricBounds;
+                symbolItem.symbol = centeredSymbol;
+                var centeredBounds = symbolItem.geometricBounds;
+                symbolItem.translate(originalBounds[0] - centeredBounds[0], originalBounds[1] - centeredBounds[1]);
+            }
+            symbolItem.symbol = newSymbol;
+        } finally {
+            restoreItemStates(stateRecords);
+        }
+    }
+
+    /**
      * 新しいシンボルを作り、元のシンボルのインスタンスをすべて差し替えて、元のシンボルと入れ替える
      * @param {Document} doc - 対象のドキュメント
      * @param {Symbol} oldSymbol - 元のシンボル
      * @param {GroupItem} contentGroup - 新しい定義にするアート
+     * @param {SymbolRegistrationPoint|null} registrationPoint - 元のシンボルの基準点。9か所のどれでもなければ null
+     * @param {Symbol} centeredSymbol - 元と中身が同じで、基準点が中央のシンボル
      * @returns {boolean} 差し替えられたら true
      */
-    function replaceSymbolDefinition(doc, oldSymbol, contentGroup) {
-        var newSymbol = doc.symbols.add(contentGroup);
-        var swappedItems = [];
+    function replaceSymbolDefinition(doc, oldSymbol, contentGroup, registrationPoint, centeredSymbol) {
+        var newSymbol = doc.symbols.add(contentGroup, registrationPoint || SymbolRegistrationPoint.SYMBOLCENTERPOINT);
+        var offsetSymbol = registrationPoint ? null : centeredSymbol;
+        var swappedRecords = [];
+        var i;
         /* 編集できないインスタンスがあれば、差し替えた分を戻して新しいシンボルを消す / If an instance cannot be edited, undo the swaps and drop the new symbol */
         try {
-            for (var i = 0; i < doc.symbolItems.length; i++) {
+            for (i = 0; i < doc.symbolItems.length; i++) {
                 var symbolItem = doc.symbolItems[i];
                 if (symbolItem.symbol !== oldSymbol) continue;
-                var stateRecords = [];
-                try {
-                    unlockAndRevealAncestors(symbolItem, stateRecords);
-                    symbolItem.symbol = newSymbol;
-                    swappedItems.push(symbolItem);
-                } finally {
-                    restoreItemStates(stateRecords);
-                }
+                swappedRecords.push({ symbolItem: symbolItem, originalPosition: symbolItem.position });
+                swapInstanceSymbol(symbolItem, newSymbol, offsetSymbol);
             }
         } catch (e) {
-            for (var j = 0; j < swappedItems.length; j++) swappedItems[j].symbol = oldSymbol;
+            for (i = 0; i < swappedRecords.length; i++) {
+                try {
+                    var stateRecords = [];
+                    unlockAndRevealAncestors(swappedRecords[i].symbolItem, stateRecords);
+                    swappedRecords[i].symbolItem.symbol = oldSymbol;
+                    swappedRecords[i].symbolItem.position = swappedRecords[i].originalPosition;
+                    restoreItemStates(stateRecords);
+                } catch (e2) { /* 編集できないものは差し替わっていない / An item that cannot be edited was never swapped */ }
+            }
             newSymbol.remove();
             return false;
         }
 
         var symbolName = oldSymbol.name;
-        /* 別のシンボルの中から使われていると消せないので、そのときは元のシンボルを残す / An old symbol used inside another symbol cannot be removed, so keep it */
         try {
             oldSymbol.remove();
-            newSymbol.name = symbolName;
-        } catch (e2) { }
+        } catch (e3) {
+            /* 別のシンボルの中から使われていると消せず、名前だけ変わる（Deleted Symbol 7 など）ので、わかる名前にして残す
+               An old symbol used inside another symbol cannot be removed and only gets renamed, so keep it under a clear name */
+            try { oldSymbol.name = getLabel("symbol.keptName", { symbolName: symbolName }); } catch (e4) { /* 同じ名前がある / the name is taken */ }
+        }
+        newSymbol.name = symbolName;
         return true;
     }
 
@@ -1283,15 +1355,22 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             for (var i = 0; i < targetSymbols.length; i++) {
                 var symbolName = "";
                 var contentGroup = null;
+                var centeredSymbol = null;
                 try {
                     symbolName = targetSymbols[i].name;
                     contentGroup = expandSymbolToGroup(doc, targetSymbols[i], workLayer);
+                    /* 基準点は、中身を書き換える前に調べる / Find the registration point before changing the content */
+                    centeredSymbol = doc.symbols.add(contentGroup, SymbolRegistrationPoint.SYMBOLCENTERPOINT);
+                    var registrationPoint = findRegistrationPoint(doc, targetSymbols[i], centeredSymbol, workLayer);
                     if (applyTextInSymbolContent(contentGroup, textContent)
-                        && !replaceSymbolDefinition(doc, targetSymbols[i], contentGroup)) {
+                        && !replaceSymbolDefinition(doc, targetSymbols[i], contentGroup, registrationPoint, centeredSymbol)) {
                         addUniqueError(errorMessages, getLabel("alert.symbolUpdateFailed", { symbolName: symbolName }));
                     }
                 } catch (e) {
                     addUniqueError(errorMessages, getLabel("alert.symbolUpdateFailed", { symbolName: symbolName }) + " : " + e);
+                }
+                if (centeredSymbol) {
+                    try { centeredSymbol.remove(); } catch (e3) { /* 消えている / already gone */ }
                 }
                 if (contentGroup) {
                     try { contentGroup.remove(); } catch (e2) { /* 消えている / already gone */ }

@@ -70,8 +70,8 @@ Assigning a keyboard shortcut lets you work through the list with nothing but se
 - Blank lines, including whitespace-only ones, are skipped. They are also dropped from the clipboard that gets written back, so later runs never meet them either.
 - Illustrator holds on to whatever it copied itself, so the first paste after another application changes the clipboard still brings back the old contents. To work around this, the script pastes twice and uses the result of the second paste.
 - Alignment and character styles of the original text frame are preserved; only the contents are replaced.
-- Text inside a symbol is replaced by rewriting the symbol definition. Instances that were not selected change too, and symbol options such as the registration point are reset. When a symbol holds several text frames, all of them receive the same first line. When the text is already the same, the definition is left as is.
-- Text inside a symbol nested in another symbol is not handled.
+- Text inside a symbol is replaced by rewriting the symbol definition. Instances that were not selected change too. The registration point and the name are kept; other symbol options are reset. When a symbol holds several text frames, all of them receive the same first line. When the text is already the same, the definition is left as is.
+- Text inside a symbol nested in another symbol is not handled. When the symbol being rewritten is also used inside another symbol, the original definition is kept with "(old)" added to its name.
 - Illustrator has no undo-grouping API, and the script also creates and removes a temporary text frame, so undoing a run takes multiple steps.
 - Original idea by Gorolib Design
 
@@ -84,4 +84,5 @@ Assigning a keyboard shortcut lets you work through the list with nothing but se
 - v1.0.0 (20260814): Initial release
 - v1.0.5 (2026-10-04) Japanese labels now end with " :" (half-width space and colon) (shared part update)
 - v1.0.6 (2026-12-02) The version, the README and other links, and the name used for saved settings now keep working even when the SCRIPTMETA block at the top is removed for redistribution (shared part updated)
+- v1.1.1 (2026-12-25) Fixed instances moving when the registration point of the symbol is not the center. Fixed the name of a symbol that is also used inside another symbol changing to "New Symbol"
 - v1.1.0 (2026-12-24) Added symbol support: with a symbol instance selected, the first line is applied to the text inside the symbol and the definition is swapped (symbols inside groups included)
