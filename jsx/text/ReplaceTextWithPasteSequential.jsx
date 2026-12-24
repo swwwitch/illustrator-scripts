@@ -9,21 +9,21 @@ Name=クリップボードの1行目でテキストを置き換える
 Name[en]=Replace text with the first line of the clipboard
 Author=Masahiro Takano (@swwwitch)
 Target-App=Illustrator
-Version=1.0.6
+Version=1.1.0
 Release-Date=2026-08-14
 Tags=text,テキスト
 X-com.swwwitch-Script-Name=ReplaceTextWithPasteSequential
-X-com.swwwitch-Updated=2026-12-02
+X-com.swwwitch-Updated=2026-12-24
 X-com.swwwitch-README-JA=https://github.com/swwwitch/illustrator-scripts/blob/master/readme-ja/ReplaceTextWithPasteSequential.md
 X-com.swwwitch-README-EN=https://github.com/swwwitch/illustrator-scripts/blob/master/readme-en/ReplaceTextWithPasteSequential.md
 X-com.swwwitch-Article-URL=https://note.com/dtp_tranist/n/nf4b285b87940
 X-com.swwwitch-Source-URL=https://github.com/swwwitch/illustrator-scripts/blob/master/jsx/text/ReplaceTextWithPasteSequential.jsx
 Description-BEGIN
 [ja]
-クリップボードの複数行テキストから1行目を取り出して、選択中のテキストフレームに適用します（空行は読み飛ばします）。
+クリップボードの複数行テキストから1行目を取り出して、選択中のテキストフレームとシンボル内のテキストに適用します（空行は読み飛ばします）。
 適用した行はクリップボードから取り除かれるため、繰り返し実行すると次の行へ順に進みます。
 [en]
-Takes the first line of the multi-line text on the clipboard and applies it to the selected text frame, skipping blank lines.
+Takes the first line of the multi-line text on the clipboard and applies it to the selected text frames and the text in the selected symbols, skipping blank lines.
 The line used is removed from the clipboard, so running it again moves on to the next one.
 Description-END
 SCRIPTMETA-END
@@ -73,10 +73,10 @@ var SCRIPT_META = readScriptMeta();
 /* SCRIPTMETA の写し。helpers/sync-scriptmeta.py が SCRIPTMETA から書く（手で直さない）
    A copy of SCRIPTMETA written by helpers/sync-scriptmeta.py; do not edit by hand */
 var SCRIPT_META_COPY = {
-    "Version": "1.0.6",
+    "Version": "1.1.0",
     "Name": "クリップボードの1行目でテキストを置き換える",
     "X-com.swwwitch-Script-Name": "ReplaceTextWithPasteSequential",
-    "X-com.swwwitch-Updated": "2026-12-02",
+    "X-com.swwwitch-Updated": "2026-12-24",
     "X-com.swwwitch-README-JA": "https://github.com/swwwitch/illustrator-scripts/blob/master/readme-ja/ReplaceTextWithPasteSequential.md",
     "X-com.swwwitch-README-EN": "https://github.com/swwwitch/illustrator-scripts/blob/master/readme-en/ReplaceTextWithPasteSequential.md",
     "X-com.swwwitch-Article-URL": "https://note.com/dtp_tranist/n/nf4b285b87940",
@@ -211,9 +211,16 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             replaceError: {
                 ja: "テキスト置換中にエラーが発生しました：\n",
                 en: "An error occurred while replacing text:\n"
+            },
+            symbolUpdateFailed: {
+                ja: "シンボル「{symbolName}」を書き換えられませんでした",
+                en: "Failed to update the symbol \"{symbolName}\""
             }
         }
     };
+
+    /* シンボルを展開するための作業レイヤー名 / Name of the work layer used to expand symbols */
+    var SYMBOL_WORK_LAYER_NAME = "__ReplaceTextWithPasteSequential_work__";
 
     // =========================================
     // 選択の操作 / Selection helpers
@@ -1077,11 +1084,228 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     }
 
     // =========================================
+    // シンボル内のテキスト / Text in symbols
+    // =========================================
+
+    /**
+     * 配列の中でのオブジェクトの位置を返す（DOM の参照どうしは === で比べる）
+     * @param {Object[]} items - 探す配列
+     * @param {Object} target - 探すオブジェクト
+     * @returns {number} 位置。無ければ -1
+     */
+    function indexOfItem(items, target) {
+        for (var i = 0; i < items.length; i++) {
+            if (items[i] === target) return i;
+        }
+        return -1;
+    }
+
+    /**
+     * 選択からシンボルインスタンスを集め、使われているシンボルを重複なく返す（グループの中も含む）
+     * @param {*} source - doc.selection など
+     * @returns {Symbol[]} シンボルの配列
+     */
+    function collectSelectionSymbols(source) {
+        var symbolItems = collectSelectionItems(source, {
+            accept: function (item) { return item.typename === "SymbolItem"; },
+            unique: false
+        });
+        var uniqueSymbols = [];
+        for (var i = 0; i < symbolItems.length; i++) {
+            var symbol = null;
+            try { symbol = symbolItems[i].symbol; } catch (e) { /* 読めないインスタンス / unreadable instance */ }
+            if (symbol && indexOfItem(uniqueSymbols, symbol) === -1) uniqueSymbols.push(symbol);
+        }
+        return uniqueSymbols;
+    }
+
+    /**
+     * 自身と親の非表示・ロックを一時的に解除し、元に戻すための記録を追加する
+     * @param {PageItem} pageItem - 対象のアイテム
+     * @param {Object[]} stateRecords - { target, propertyName, originalValue } の追加先
+     * @returns {void}
+     */
+    function unlockAndRevealAncestors(pageItem, stateRecords) {
+        for (var node = pageItem; node && node.typename !== "Document"; node = node.parent) {
+            /* ロック中は表示を切り替えられないことがあるので、先にロックを外す / Unlock first, as a locked item may refuse to change visibility */
+            if (node.locked) {
+                stateRecords.push({ target: node, propertyName: "locked", originalValue: true });
+                node.locked = false;
+            }
+            if (node.typename === "Layer") {
+                if (!node.visible) {
+                    stateRecords.push({ target: node, propertyName: "visible", originalValue: false });
+                    node.visible = true;
+                }
+            } else if (node.hidden) {
+                stateRecords.push({ target: node, propertyName: "hidden", originalValue: true });
+                node.hidden = false;
+            }
+        }
+    }
+
+    /**
+     * 一時的に変えた非表示・ロックを元に戻す（変えたときと逆の順に）
+     * @param {Object[]} stateRecords - unlockAndRevealAncestors() の記録
+     * @returns {void}
+     */
+    function restoreItemStates(stateRecords) {
+        for (var i = stateRecords.length - 1; i >= 0; i--) {
+            stateRecords[i].target[stateRecords[i].propertyName] = stateRecords[i].originalValue;
+        }
+    }
+
+    /**
+     * 作業レイヤーを作って処理を実行し、終わったら作業レイヤーを消してアクティブレイヤーを戻す
+     * 選択は解除したままにする（呼び出し元で選択し直す）
+     * @param {Document} doc - 対象のドキュメント
+     * @param {Function} work - (workLayer) を受け取る処理
+     * @returns {void}
+     */
+    function withSymbolWorkLayer(doc, work) {
+        var savedActiveLayer = doc.activeLayer;
+        var workLayer = doc.layers.add();
+        workLayer.name = SYMBOL_WORK_LAYER_NAME;
+        try {
+            work(workLayer);
+        } finally {
+            workLayer.remove();
+            doc.activeLayer = savedActiveLayer;
+            setSelection(doc, null);
+        }
+    }
+
+    /**
+     * シンボルの中身を作業レイヤーに展開し、1つのグループにまとめて返す
+     * @param {Document} doc - 対象のドキュメント
+     * @param {Symbol} symbol - 展開するシンボル
+     * @param {Layer} workLayer - 作業レイヤー（空であること）
+     * @returns {GroupItem} シンボルの中身をまとめたグループ
+     */
+    function expandSymbolToGroup(doc, symbol, workLayer) {
+        doc.activeLayer = workLayer;
+        var workInstance = doc.symbolItems.add(symbol);
+        setSelection(doc, null);
+        workInstance.selected = true;
+        workInstance.breakLink();
+
+        /* 解除の生成物はページアイテムかサブレイヤーのどちらかで出るので、作業レイヤーの中身を全部まとめる
+           breakLink yields page items or a sublayer, so gather everything on the work layer */
+        var contentGroup = workLayer.groupItems.add();
+        var i;
+        for (i = workLayer.pageItems.length - 1; i >= 0; i--) {
+            if (workLayer.pageItems[i] !== contentGroup) workLayer.pageItems[i].move(contentGroup, ElementPlacement.PLACEATEND);
+        }
+        for (i = workLayer.layers.length - 1; i >= 0; i--) {
+            var subLayer = workLayer.layers[i];
+            while (subLayer.pageItems.length > 0) {
+                subLayer.pageItems[0].move(contentGroup, ElementPlacement.PLACEATEND);
+            }
+            subLayer.remove();
+        }
+        return contentGroup;
+    }
+
+    /**
+     * 新しいシンボルを作り、元のシンボルのインスタンスをすべて差し替えて、元のシンボルと入れ替える
+     * @param {Document} doc - 対象のドキュメント
+     * @param {Symbol} oldSymbol - 元のシンボル
+     * @param {GroupItem} contentGroup - 新しい定義にするアート
+     * @returns {boolean} 差し替えられたら true
+     */
+    function replaceSymbolDefinition(doc, oldSymbol, contentGroup) {
+        var newSymbol = doc.symbols.add(contentGroup);
+        var swappedItems = [];
+        /* 編集できないインスタンスがあれば、差し替えた分を戻して新しいシンボルを消す / If an instance cannot be edited, undo the swaps and drop the new symbol */
+        try {
+            for (var i = 0; i < doc.symbolItems.length; i++) {
+                var symbolItem = doc.symbolItems[i];
+                if (symbolItem.symbol !== oldSymbol) continue;
+                var stateRecords = [];
+                try {
+                    unlockAndRevealAncestors(symbolItem, stateRecords);
+                    symbolItem.symbol = newSymbol;
+                    swappedItems.push(symbolItem);
+                } finally {
+                    restoreItemStates(stateRecords);
+                }
+            }
+        } catch (e) {
+            for (var j = 0; j < swappedItems.length; j++) swappedItems[j].symbol = oldSymbol;
+            newSymbol.remove();
+            return false;
+        }
+
+        var symbolName = oldSymbol.name;
+        /* 別のシンボルの中から使われていると消せないので、そのときは元のシンボルを残す / An old symbol used inside another symbol cannot be removed, so keep it */
+        try {
+            oldSymbol.remove();
+            newSymbol.name = symbolName;
+        } catch (e2) { }
+        return true;
+    }
+
+    /**
+     * 展開したシンボルの中のテキストフレームの内容を置き換える（ロック・非表示は一時的に外して戻す）
+     * @param {GroupItem} contentGroup - expandSymbolToGroup() の結果
+     * @param {string} textContent - 適用するテキスト
+     * @returns {boolean} 内容が変わったテキストがあれば true
+     */
+    function applyTextInSymbolContent(contentGroup, textContent) {
+        var symbolFrames = collectSelectionTextFrames(contentGroup, { unique: false });
+        var isChanged = false;
+        for (var i = 0; i < symbolFrames.length; i++) {
+            if (symbolFrames[i].contents === textContent) continue;
+            var stateRecords = [];
+            try {
+                unlockAndRevealAncestors(symbolFrames[i], stateRecords);
+                symbolFrames[i].contents = textContent;
+                isChanged = true;
+            } finally {
+                restoreItemStates(stateRecords);
+            }
+        }
+        return isChanged;
+    }
+
+    /**
+     * シンボル内のテキストをクリップボードのテキストで置き換え、シンボルの定義を差し替える
+     * 定義を差し替えるので、選択していないインスタンスも変わる。テキストが同じなら定義は差し替えない
+     * @param {Document} doc - 対象のドキュメント
+     * @param {Symbol[]} targetSymbols - 対象のシンボル（collectSelectionSymbols() の結果）
+     * @param {string} textContent - 適用するテキスト
+     * @param {string[]} errorMessages - 発生したエラーの収集先（呼び出し元でまとめて通知する）
+     * @returns {void}
+     */
+    function applyTextToSymbols(doc, targetSymbols, textContent, errorMessages) {
+        if (targetSymbols.length === 0) return;
+        withSymbolWorkLayer(doc, function (workLayer) {
+            for (var i = 0; i < targetSymbols.length; i++) {
+                var symbolName = "";
+                var contentGroup = null;
+                try {
+                    symbolName = targetSymbols[i].name;
+                    contentGroup = expandSymbolToGroup(doc, targetSymbols[i], workLayer);
+                    if (applyTextInSymbolContent(contentGroup, textContent)
+                        && !replaceSymbolDefinition(doc, targetSymbols[i], contentGroup)) {
+                        addUniqueError(errorMessages, getLabel("alert.symbolUpdateFailed", { symbolName: symbolName }));
+                    }
+                } catch (e) {
+                    addUniqueError(errorMessages, getLabel("alert.symbolUpdateFailed", { symbolName: symbolName }) + " : " + e);
+                }
+                if (contentGroup) {
+                    try { contentGroup.remove(); } catch (e2) { /* 消えている / already gone */ }
+                }
+            }
+        });
+    }
+
+    // =========================================
     // メイン処理 / Main
     // =========================================
 
     /**
-     * クリップボードの1行目を選択中のテキストフレームへ適用し、残りをクリップボードへ書き戻す。
+     * クリップボードの1行目を選択中のテキストフレームとシンボル内のテキストへ適用し、残りをクリップボードへ書き戻す。
      * 適用先が無い場合は、1行目をウィンドウ中央へ貼り付ける。
      * @returns {void}
      */
@@ -1104,8 +1328,9 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
 
         /* グループやクリップグループの中は、ペーストを挟んで参照が古くなる前にたどっておく / Walk into groups before the paste cycle can stale the references */
         var targetFrames = collectSelectionTextFrames(originalSelection, { unique: false });
+        var targetSymbols = collectSelectionSymbols(originalSelection);
         /* 適用先が無いときは、1行目をウィンドウ中央へ貼り付けて残りをクリップボードへ戻す / Without a target, paste the first line at the center of the window and keep the rest */
-        if (targetFrames.length === 0) {
+        if (targetFrames.length === 0 && targetSymbols.length === 0) {
             pasteFirstLineAtViewCenter(doc);
             return;
         }
@@ -1117,6 +1342,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
 
         var errorMessages = [];
         applyTextToFrames(targetFrames, splitResult.firstLine, errorMessages);
+        applyTextToSymbols(doc, targetSymbols, splitResult.firstLine, errorMessages);
         /* 選択数だけダイアログが出ないよう、まとめて1回だけ知らせる / Report every failure in a single alert */
         if (errorMessages.length > 0) {
             alert(getLabel("alert.replaceError") + errorMessages.join("\n"));
