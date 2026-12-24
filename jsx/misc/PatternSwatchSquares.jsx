@@ -6,15 +6,15 @@ app.preferences.setBooleanPreference('ShowExternalJSXWarning', false);
 SCRIPTMETA-BEGIN
 Script-ID=com.swwwitch.illustrator.PatternSwatchSquares
 Meta-Default-language=ja
-Name=パターン・グラデーションのスウォッチの見本を作成
-Name[en]=Create samples of pattern and gradient swatches
+Name=スウォッチ・グラフィックスタイルの見本を作成
+Name[en]=Create samples of swatches and graphic styles
 Author=Masahiro Takano (@swwwitch)
 Target-App=Illustrator
-Version=1.1.6
+Version=1.2.0
 Release-Date=2026-10-27
 Tags=misc,その他
 X-com.swwwitch-Script-Name=PatternSwatchSquares
-X-com.swwwitch-Updated=2026-12-09
+X-com.swwwitch-Updated=2026-12-25
 X-com.swwwitch-README-JA=https://github.com/swwwitch/illustrator-scripts/blob/master/readme-ja/PatternSwatchSquares.md
 X-com.swwwitch-README-EN=https://github.com/swwwitch/illustrator-scripts/blob/master/readme-en/PatternSwatchSquares.md
 X-com.swwwitch-Article-URL=https://note.com/dtp_tranist/n/nbf88198f1581
@@ -22,10 +22,10 @@ X-com.swwwitch-Source-URL=https://github.com/swwwitch/illustrator-scripts/blob/m
 Description-BEGIN
 [ja]
 Illustrator 付属のスウォッチライブラリ（パターン・グラデーション）やドキュメントのスウォッチを、長方形に1つずつ適用して並べた見本を作ります。
-ライブラリは複数選べ、ライブラリごとのブロックを縦に並べて、作業中のアートボードの中央に置きます。
+ライブラリは複数選べ、ライブラリごとのブロックを縦に並べて、作業中のアートボードの中央に置きます。選択しているテキストを元に、付属のグラフィックスタイルを1つずつ適用した見本も作れます。
 [en]
 Creates samples by filling rectangles, one per swatch, with Illustrator's bundled swatch libraries (patterns and gradients) or the document's swatches.
-Several libraries can be chosen; one block per library is stacked vertically and centered on the active artboard.
+Several libraries can be chosen; one block per library is stacked vertically and centered on the active artboard. It can also create samples of the bundled graphic styles from the selected text.
 Description-END
 SCRIPTMETA-END
 */
@@ -74,10 +74,10 @@ var SCRIPT_META = readScriptMeta();
 /* SCRIPTMETA の写し。helpers/sync-scriptmeta.py が SCRIPTMETA から書く（手で直さない）
    A copy of SCRIPTMETA written by helpers/sync-scriptmeta.py; do not edit by hand */
 var SCRIPT_META_COPY = {
-    "Version": "1.1.6",
-    "Name": "パターン・グラデーションのスウォッチの見本を作成",
+    "Version": "1.2.0",
+    "Name": "スウォッチ・グラフィックスタイルの見本を作成",
     "X-com.swwwitch-Script-Name": "PatternSwatchSquares",
-    "X-com.swwwitch-Updated": "2026-12-09",
+    "X-com.swwwitch-Updated": "2026-12-25",
     "X-com.swwwitch-README-JA": "https://github.com/swwwitch/illustrator-scripts/blob/master/readme-ja/PatternSwatchSquares.md",
     "X-com.swwwitch-README-EN": "https://github.com/swwwitch/illustrator-scripts/blob/master/readme-en/PatternSwatchSquares.md",
     "X-com.swwwitch-Article-URL": "https://note.com/dtp_tranist/n/nbf88198f1581",
@@ -114,7 +114,10 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     var DEFAULT_ADD_TITLE = false;    /* ［ライブラリ名］の初期値 / Library Name is off by default */
     var DEFAULT_SHOW_SWATCH_NAMES = false; /* ［スウォッチ名］の初期値 / Swatch Name is off by default */
     var DEFAULT_PREVIEW = true;       /* ［プレビュー（長方形のみ）］の初期値 / Preview is on by default */
-    var SQUARES_PER_ROW = 10;         /* 1行に並べる数 / Squares per row */
+    var SQUARES_PER_ROW = 10;         /* 1行に並べる数（グラフィックスタイルでは上限） / Squares per row (the maximum for graphic styles) */
+    var DEFAULT_STYLE_MARGIN = 40;    /* グラフィックスタイルの見本どうしの間隔の初期値（pt） / Default gap between the graphic style samples */
+    var KEEP_CHARACTER_COLOR = false; /* グラフィックスタイルの見本で、元の文字の色を残すか。残すと、スタイルの塗りが文字の色に隠れることがある / keep the character color in the style samples; it can cover the fills of the style */
+    var STYLE_READ_ATTEMPTS = 10;     /* グラフィックスタイルを読めなかったときに、ライブラリの写しを開いて試す回数の上限 / Maximum attempts, each with a fresh copy of the library, when its graphic styles cannot be read */
     var TITLE_FONT_SIZE = 14;         /* タイトルの文字サイズ（pt） / Title font size */
     var TITLE_GAP = 10;               /* 長方形（スウォッチ名）の上端とタイトルの下端の間隔（pt） / Gap below the title */
     var SWATCH_NAME_FONT_SIZE = 5;    /* スウォッチ名の文字サイズ（pt） / Swatch name font size */
@@ -131,6 +134,8 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     var PREVIEW_HAIRLINE_WIDTH = 0.5; /* 線幅 0 のときのプレビューの線幅（pt） / preview stroke when the weight is 0 */
     var COLOR_SWATCH_SIZE = [40, 20]; /* 線のカラーの色見本の大きさ / size of the stroke color swatch */
     var LIBRARY_LIST_WIDTH = 200;     /* ライブラリ一覧のチェックボックスの幅 / width of the checkboxes in the library list */
+    var SOURCE_TEXT_WIDTH = 220;      /* 元のテキストの表示幅 / width of the source text display */
+    var PREVIEW_CHECKBOX_WIDTH = 200; /* ［プレビュー］の幅（タブで文言が変わるので確保） / width of the preview checkbox, whose text depends on the tab */
     var DIVIDER_HEIGHT = 2;           /* 一覧の区切り線の高さ / height of the list dividers */
 
     // UIレイアウト（再利用パーツ） / UI layout (reusable)
@@ -2313,9 +2318,16 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     /* 日英ラベル定義 / Japanese-English label definitions */
     var LABELS = {
         dialog: {
-            title: { ja: "スウォッチの見本を作成", en: "Swatch Samples" }
+            title: { ja: "スウォッチ・グラフィックスタイルの見本を作成", en: "Swatch and Graphic Style Samples" }
+        },
+        tab: {
+            swatch: { ja: "スウォッチ", en: "Swatches" },
+            graphicStyle: { ja: "グラフィックスタイル", en: "Graphic Styles" }
         },
         panel: {
+            sourceText: { ja: "元のテキスト", en: "Source Text" },
+            styleKind: { ja: "種類", en: "Kind" },
+            layout: { ja: "配置", en: "Layout" },
             swatch: { ja: "スウォッチ", en: "Swatches" },
             libraryList: { ja: "ライブラリ", en: "Libraries" },
             square: { ja: "長方形", en: "Rectangle" },
@@ -2327,6 +2339,8 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             patternClassic: { ja: "パターン（クラシック）", en: "Patterns (Classic)" },
             gradient: { ja: "グラデーション", en: "Gradients" },
             gradientClassic: { ja: "グラデーション（クラシック）", en: "Gradients (Classic)" },
+            graphicStyle: { ja: "グラフィックスタイル", en: "Graphic Styles" },
+            graphicStyleClassic: { ja: "グラフィックスタイル（クラシック）", en: "Graphic Styles (Classic)" },
             library: { ja: "ライブラリ", en: "Library" },
             document: { ja: "ドキュメント", en: "Document" },
             selectedSwatches: { ja: "選択したスウォッチ", en: "Selected Swatches" },
@@ -2335,7 +2349,10 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         checkbox: {
             libraryName: { ja: "ライブラリ名（ドキュメント名）", en: "Library Name (Document Name)" },
             swatchName: { ja: "スウォッチ名", en: "Swatch Name" },
-            preview: { ja: "プレビュー（長方形のみ）", en: "Preview (Rectangles Only)" }
+            styleLibraryName: { ja: "ライブラリ名", en: "Library Name" },
+            styleName: { ja: "スタイル名", en: "Style Name" },
+            preview: { ja: "プレビュー（長方形のみ）", en: "Preview (Rectangles Only)" },
+            previewText: { ja: "プレビュー（テキストのみ）", en: "Preview (Text Only)" }
         },
         fieldLabel: {
             width: { ja: "幅", en: "Width" },
@@ -2361,6 +2378,11 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             },
             swatchName: { ja: "各長方形の上に、スウォッチ名を入れます", en: "Adds the swatch name above each rectangle" },
             preview: { ja: "設定を変えるたびに、長方形の並び（パターン・グラデーションは塗らない）をドキュメントに描いて確かめます", en: "Draws the layout of the rectangles in the document as you change the settings (without the patterns or gradients)" },
+            sourceText: { ja: "スクリプトの実行時に選択していたテキスト。複製して使うので、元のテキストは変わりません", en: "The text selected when the script was run. It is duplicated, so the original stays as is" },
+            styleMargin: { ja: "テキストどうしの間隔。ライブラリのブロックの間はこの2倍", en: "Spacing between the texts; blocks of libraries are spaced twice this" },
+            styleLibraryName: { ja: "各ブロックの左上のテキストの上に、ライブラリ名を入れます", en: "Adds the library name above the top-left text of each block" },
+            styleName: { ja: "各テキストの上に、グラフィックスタイル名を入れます", en: "Adds the graphic style name above each text" },
+            previewText: { ja: "設定を変えるたびに、テキストの並び（グラフィックスタイルは適用しない）をドキュメントに描いて確かめます", en: "Draws the layout of the texts in the document as you change the settings (without the graphic styles)" },
             stepUp: {
                 ja: "値を増やす（shift＋クリックで10の倍数へ、option＋クリックで0.1ずつ）",
                 en: "Increase (Shift-click to snap to 10s, Option-click by 0.1)"
@@ -2385,67 +2407,88 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             noSelectedSwatch: { ja: "スウォッチパネルでスウォッチが選択されていません", en: "No swatch is selected in the Swatches panel." },
             noDocumentSwatch: { ja: "このドキュメントには使えるスウォッチがありません", en: "This document has no usable swatches." },
             noLibraryFolder: { ja: "Illustrator 付属のスウォッチライブラリが見つかりません", en: "Illustrator's bundled swatch libraries were not found." },
+            noStyleLibraryFolder: { ja: "Illustrator 付属のグラフィックスタイルライブラリが見つかりません", en: "Illustrator's bundled graphic style libraries were not found." },
+            noGraphicStyle: { ja: "グラフィックスタイルがありません", en: "There are no graphic styles." },
+            noSourceText: { ja: "テキストを選択してから、スクリプトを実行してください", en: "Select text, then run the script." },
             noCheckedLibrary: { ja: "一覧でライブラリにチェックを入れてください", en: "Check at least one library in the list." }
+        },
+        message: {
+            noSourceText: { ja: "（テキストを選択していません）", en: "(No text selected)" }
         }
     };
 
     // =========================================
-    // スウォッチの種類 / Swatch kinds
+    // ライブラリの種類 / Library kinds
     // =========================================
 
-    /* 種類ごとの色の typename・ライブラリの場所（Illustrator のプリセットからの相対パス。言語ごとに候補を並べる）・
+    /* 種類ごとの中身の typename（色、または GraphicStyle）・ライブラリの場所（Illustrator のプリセットからの相対パス。言語ごとに候補を並べる）・
        サブフォルダーも探すか・ラベル。クラシックでない種類はフォルダー直下のファイルだけ（クラシックのフォルダーは含めない）
-       Per kind: color typename, library folders relative to the presets (candidates per language), whether to search subfolders, labels.
+       Per kind: content typename (a color or GraphicStyle), library folders relative to the presets (candidates per language), whether to search subfolders, labels.
        Non-classic kinds take only the files directly in the folder (not the classic folder) */
-    var SWATCH_KINDS = {
+    var LIBRARY_KINDS = {
         pattern: {
-            colorTypename: "PatternColor",
+            contentTypename: "PatternColor",
             librarySubpaths: ["スウォッチ/パターン", "Swatches/Patterns"],
             includesSubfolders: false,
             radioLabel: "radio.pattern",
             emptyAlert: "alert.noPattern"
         },
         patternClassic: {
-            colorTypename: "PatternColor",
+            contentTypename: "PatternColor",
             librarySubpaths: ["スウォッチ/パターン/パターン (クラシック)", "Swatches/Patterns/Patterns (Classic)"],
             includesSubfolders: true,
             radioLabel: "radio.patternClassic",
             emptyAlert: "alert.noPattern"
         },
         gradient: {
-            colorTypename: "GradientColor",
+            contentTypename: "GradientColor",
             librarySubpaths: ["スウォッチ/グラデーション", "Swatches/Gradients"],
             includesSubfolders: false,
             radioLabel: "radio.gradient",
             emptyAlert: "alert.noGradient"
         },
         gradientClassic: {
-            colorTypename: "GradientColor",
+            contentTypename: "GradientColor",
             librarySubpaths: ["スウォッチ/グラデーション/グラデーション (クラシック)", "Swatches/Gradients/Gradients (Classic)"],
             includesSubfolders: true,
             radioLabel: "radio.gradientClassic",
             emptyAlert: "alert.noGradient"
+        },
+        graphicStyle: {
+            contentTypename: "GraphicStyle",
+            librarySubpaths: ["グラフィックスタイル", "Graphic Styles"],
+            includesSubfolders: false,
+            radioLabel: "radio.graphicStyle",
+            emptyAlert: "alert.noGraphicStyle"
+        },
+        graphicStyleClassic: {
+            contentTypename: "GraphicStyle",
+            librarySubpaths: ["グラフィックスタイル/グラフィックスタイル (クラシック)", "Graphic Styles/Graphic Styles (Classic)"],
+            includesSubfolders: true,
+            radioLabel: "radio.graphicStyleClassic",
+            emptyAlert: "alert.noGraphicStyle"
         }
     };
     var SWATCH_KIND_KEYS = ["pattern", "patternClassic", "gradient", "gradientClassic"]; /* ラジオボタンの並び / radio button order */
+    var STYLE_KIND_KEYS = ["graphicStyle", "graphicStyleClassic"]; /* グラフィックスタイルの種類の並び / graphic style kinds */
 
     // =========================================
     // スウォッチライブラリ / Swatch libraries
     // =========================================
 
     /**
-     * 種類のスウォッチライブラリのファイルを返す（Illustrator 付属のフォルダーが見つからなければ空）
-     * @param {string} kindKey - SWATCH_KINDS のキー
+     * 種類のライブラリのファイルを返す（Illustrator 付属のフォルダーが見つからなければ空）
+     * @param {string} kindKey - LIBRARY_KINDS のキー
      * @returns {Array<File|null>} ライブラリのファイル。サブフォルダーの切れ目は null（一覧の区切り線）
      */
     function getKindLibraryFiles(kindKey) {
         var illustratorPath = app.path.fsName;
         var presetsRoots = [illustratorPath + "/Presets.localized/" + app.locale, illustratorPath + "/Presets/" + app.locale];
-        var swatchKind = SWATCH_KINDS[kindKey];
+        var libraryKind = LIBRARY_KINDS[kindKey];
         for (var i = 0; i < presetsRoots.length; i++) {
-            for (var j = 0; j < swatchKind.librarySubpaths.length; j++) {
-                var libraryFolder = new Folder(presetsRoots[i] + "/" + swatchKind.librarySubpaths[j]);
-                if (libraryFolder.exists) return collectLibraryFiles(libraryFolder, swatchKind.includesSubfolders);
+            for (var j = 0; j < libraryKind.librarySubpaths.length; j++) {
+                var libraryFolder = new Folder(presetsRoots[i] + "/" + libraryKind.librarySubpaths[j]);
+                if (libraryFolder.exists) return collectLibraryFiles(libraryFolder, libraryKind.includesSubfolders);
             }
         }
         return [];
@@ -2541,35 +2584,47 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     }
 
     /**
-     * ライブラリのファイルを開く（すでに開いていればそのドキュメント）。開くときの警告は出さない
+     * ライブラリのファイルを開く（すでに開いていればそのドキュメント）。
+     * 警告は closeLibraryDocument() で閉じるまで出さない（Illustrator が背面にあると、警告を出せるまで止まるため）
      * @param {File} libraryFile - スウォッチライブラリのファイル
-     * @returns {{doc: Document, wasAlreadyOpen: boolean}} 開いたドキュメントと、もともと開いていたか
+     * @returns {{doc: Document, wasAlreadyOpen: boolean, previousInteractionLevel: UserInteractionLevel}} 開いたドキュメントと、もともと開いていたか、元の警告の設定
      */
     function openLibraryDocument(libraryFile) {
         var documentCountBefore = app.documents.length;
         var previousInteractionLevel = app.userInteractionLevel;
         app.userInteractionLevel = UserInteractionLevel.DONTDISPLAYALERTS;
-        var libraryDoc;
-        /* 開けなくても警告の設定は戻す / Restore the alert setting even when the file cannot be opened */
+        /* 開けなかったときは、ここで警告の設定を戻す / Restore the alert setting here only when the file cannot be opened */
         try {
-            libraryDoc = app.open(libraryFile);
-        } finally {
+            var libraryDoc = app.open(libraryFile);
+            app.activeDocument = libraryDoc;
+            /* 数が増えなければ、すでに開いていたドキュメント / If the count did not grow, it was already open */
+            return {
+                doc: libraryDoc,
+                wasAlreadyOpen: (app.documents.length === documentCountBefore),
+                previousInteractionLevel: previousInteractionLevel
+            };
+        } catch (e) {
             app.userInteractionLevel = previousInteractionLevel;
+            throw e;
         }
-        app.activeDocument = libraryDoc;
-        /* 数が増えなければ、すでに開いていたドキュメント / If the count did not grow, it was already open */
-        return { doc: libraryDoc, wasAlreadyOpen: (app.documents.length === documentCountBefore) };
     }
 
     /**
-     * 開いたライブラリを閉じ（もともと開いていたものは残し）、元のドキュメントに戻る
-     * @param {{doc: Document, wasAlreadyOpen: boolean}} openedLibrary - openLibraryDocument() の戻り値
+     * 開いたライブラリを閉じ（もともと開いていたものは残し）、元のドキュメントと警告の設定に戻る
+     * @param {{doc: Document, wasAlreadyOpen: boolean, previousInteractionLevel: UserInteractionLevel}} openedLibrary - openLibraryDocument() の戻り値
      * @param {Document} targetDoc - 戻るドキュメント
      * @returns {void}
      */
     function closeLibraryDocument(openedLibrary, targetDoc) {
-        if (!openedLibrary.wasAlreadyOpen) openedLibrary.doc.close(SaveOptions.DONOTSAVECHANGES);
-        app.activeDocument = targetDoc;
+        try {
+            if (!openedLibrary.wasAlreadyOpen) openedLibrary.doc.close(SaveOptions.DONOTSAVECHANGES);
+            app.activeDocument = targetDoc;
+        } finally {
+            app.userInteractionLevel = openedLibrary.previousInteractionLevel;
+            if (openedLibrary.temporaryFile) openedLibrary.temporaryFile.remove();
+            /* 写しで読み直したときは、読めなかったほうも閉じる / After reading a copy, close the unreadable one as well */
+            if (openedLibrary.unreadableLibrary) closeLibraryDocument(openedLibrary.unreadableLibrary, targetDoc);
+        }
     }
 
     // =========================================
@@ -2632,6 +2687,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
      * @property {number} strokeWidth - 線幅（pt）。0 なら線なし
      * @property {Color} strokeColor - 線の色
      * @property {boolean} showSwatchNames - 長方形の上にスウォッチ名を入れるなら true
+     * @property {number} columnCount - 1行に並べる数
      */
 
     /**
@@ -2789,31 +2845,34 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     }
 
     /**
-     * ライブラリを開いてスウォッチ名だけを読み、閉じる（取り込まない）
+     * ライブラリを開いてスウォッチ名（グラフィックスタイル名）だけを読み、閉じる（取り込まない）
      * @param {Document} targetDoc - 読み終えたあとに戻るドキュメント
-     * @param {File} libraryFile - スウォッチライブラリのファイル
-     * @param {string} colorTypename - 色の typename
-     * @returns {string[]} スウォッチ名
+     * @param {File} libraryFile - ライブラリのファイル
+     * @param {string} contentTypename - 色の typename、または "GraphicStyle"
+     * @returns {string[]} 名前
      */
-    function readLibrarySwatchNames(targetDoc, libraryFile, colorTypename) {
-        var openedLibrary = openLibraryDocument(libraryFile);
+    function readLibraryNames(targetDoc, libraryFile, contentTypename) {
+        var isStyleLibrary = (contentTypename === "GraphicStyle");
+        var openedLibrary = isStyleLibrary ? openStyleLibrary(targetDoc, libraryFile) : openLibraryDocument(libraryFile);
         /* 読めなくても開いたライブラリは閉じる / Close the library even when reading fails */
         try {
-            return getSwatchNames(filterSwatchesByColorType(openedLibrary.doc.swatches, colorTypename));
+            if (isStyleLibrary) return getSwatchNames(openedLibrary.styleEntries);
+            return getSwatchNames(filterSwatchesByColorType(openedLibrary.doc.swatches, contentTypename));
         } finally {
             closeLibraryDocument(openedLibrary, targetDoc);
         }
     }
 
     /**
-     * スウォッチごとに長方形を描き、SQUARES_PER_ROW 個ずつ折り返して並べる（左上を原点に置く。位置はあとで動かす）。
+     * スウォッチ（グラフィックスタイル）ごとに見本を描き、squareLayout.columnCount 個ずつ折り返して並べる（左上を原点に置く。位置はあとで動かす）。
      * スウォッチ名を入れるときは、各長方形の上に左端をそろえて置き、その分だけ行の間を広げる
      * @param {Layer} targetLayer - 描く先のレイヤー（スウォッチを持つドキュメントのもの）
      * @param {Array<Swatch|SwatchEntry>} fillSwatches - 適用するスウォッチ（name と color を読む）
      * @param {SquareLayout} squareLayout - 長方形の大きさと間隔
-     * @returns {PageItem[]} 描いた長方形（先頭が左上）と、そのあとにスウォッチ名
+     * @param {Function} drawSample - (targetLayer, left, top, squareLayout, スウォッチ) を受け取り、見本を1つ描いて返す関数
+     * @returns {PageItem[]} 描いた見本（先頭が左上）と、そのあとにスウォッチ名
      */
-    function drawSwatchSquareGrid(targetLayer, fillSwatches, squareLayout) {
+    function drawSampleGrid(targetLayer, fillSwatches, squareLayout, drawSample) {
         var nameSpace = getSwatchNameSpace(squareLayout);
         var pitchX = squareLayout.width + squareLayout.margin;
         var pitchY = nameSpace + squareLayout.height + squareLayout.margin;
@@ -2821,9 +2880,9 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         var squares = [];
         var swatchNames = [];
         for (var i = 0; i < fillSwatches.length; i++) {
-            var squareLeft = (i % SQUARES_PER_ROW) * pitchX;
-            var squareTop = -nameSpace - Math.floor(i / SQUARES_PER_ROW) * pitchY;
-            squares.push(drawSwatchSquare(targetLayer, squareLeft, squareTop, squareLayout, fillSwatches[i]));
+            var squareLeft = (i % squareLayout.columnCount) * pitchX;
+            var squareTop = -nameSpace - Math.floor(i / squareLayout.columnCount) * pitchY;
+            squares.push(drawSample(targetLayer, squareLeft, squareTop, squareLayout, fillSwatches[i]));
             if (squareLayout.showSwatchNames) {
                 swatchNames.push(addPointTextAt(targetLayer, fillSwatches[i].name, SWATCH_NAME_FONT_SIZE, squareLeft, squareTop + SWATCH_NAME_GAP));
             }
@@ -2953,6 +3012,186 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     }
 
     // =========================================
+    // グラフィックスタイルの見本 / Graphic style samples
+    // =========================================
+
+    /**
+     * @typedef {Object} StyleEntry
+     * @property {string} name - ライブラリでのスタイル名
+     * @property {GraphicStyle} [graphicStyle] - ライブラリのグラフィックスタイル（ライブラリを開いている間だけ使う）
+     * @property {TextFrame} [styledText] - スタイルを適用して、描く先のレイヤーに持ち込んだテキスト
+     */
+
+    /**
+     * 選択範囲から元にするテキストを探す（複数あれば最初の1つ。グループの中も探す）
+     * @param {Document} doc - 対象のドキュメント
+     * @returns {TextFrame|null} テキスト。無ければ null
+     */
+    function findSelectedText(doc) {
+        var currentSelection = doc.selection;
+        if (!currentSelection) return null;
+        /* 文字の編集中は TextRange が返る / While editing text the selection is a TextRange */
+        if (currentSelection.typename === "TextRange") return currentSelection.story.textFrames[0];
+        return findTextFrameIn(currentSelection);
+    }
+
+    /**
+     * オブジェクトの並びから、最初のテキストを探す
+     * @param {PageItem[]|PageItems} pageItems - 探すオブジェクト
+     * @returns {TextFrame|null} テキスト。無ければ null
+     */
+    function findTextFrameIn(pageItems) {
+        for (var i = 0; i < pageItems.length; i++) {
+            if (pageItems[i].typename === "TextFrame") return pageItems[i];
+            if (pageItems[i].typename !== "GroupItem") continue;
+            var foundText = findTextFrameIn(pageItems[i].pageItems);
+            if (foundText) return foundText;
+        }
+        return null;
+    }
+
+    /**
+     * ドキュメントのグラフィックスタイルを返す（先頭の［デフォルト］は除く）
+     * @param {Document} doc - 対象のドキュメント
+     * @returns {StyleEntry[]} グラフィックスタイル
+     */
+    function getStyleEntries(doc) {
+        var styleEntries = [];
+        for (var i = 1; i < doc.graphicStyles.length; i++) {
+            var graphicStyle = doc.graphicStyles[i];
+            styleEntries.push({ name: graphicStyle.name, graphicStyle: graphicStyle });
+        }
+        return styleEntries;
+    }
+
+    /**
+     * グラフィックスタイルライブラリを開き、スタイルを読む。
+     * ドキュメントの開閉を重ねると、一部のスタイルだけ読めないことがある（MRAP エラー）。同じドキュメントでは待っても読めず、
+     * 閉じて開き直しても繰り返しやすいので、読めなかったものを開いたまま、ファイルの写しを開いて読む
+     * @param {Document} targetDoc - 失敗したときに戻るドキュメント
+     * @param {File} libraryFile - グラフィックスタイルライブラリのファイル
+     * @returns {Object} openLibraryDocument() の戻り値に styleEntries（StyleEntry[]）を加えたもの。closeLibraryDocument() で閉じる
+     */
+    function openStyleLibrary(targetDoc, libraryFile) {
+        var openedLibrary = openLibraryDocument(libraryFile);
+        try {
+            for (var attempt = 1; ; attempt++) {
+                try {
+                    openedLibrary.styleEntries = getStyleEntries(openedLibrary.doc);
+                    return openedLibrary;
+                } catch (e) {
+                    if (attempt >= STYLE_READ_ATTEMPTS) throw e;
+                    var temporaryFile = new File(Folder.temp + "/" + SCRIPT_NAME + "_" + new Date().getTime() + "_" + attempt + ".ai");
+                    if (!libraryFile.copy(temporaryFile)) throw e;
+                    var openedCopy = openLibraryDocument(temporaryFile);
+                    openedCopy.temporaryFile = temporaryFile;
+                    openedCopy.unreadableLibrary = openedLibrary;
+                    openedLibrary = openedCopy;
+                }
+            }
+        } catch (e) {
+            closeLibraryDocument(openedLibrary, targetDoc);
+            throw e;
+        }
+    }
+
+    /**
+     * ライブラリのグラフィックスタイルを元のテキストの複製に適用し、描く先のレイヤーに持ち込む（位置はあとで動かす）。
+     * 持ち込んだあとのスタイルを読み直すとエラー（MRAP）になることがあるので、適用はライブラリ側で済ませる
+     * @param {Layer} targetLayer - 描く先のレイヤー（作業中のドキュメントのもの）
+     * @param {File} libraryFile - グラフィックスタイルライブラリのファイル
+     * @param {TextFrame} sourceText - 元のテキスト
+     * @returns {StyleEntry[]} スタイル名と、スタイルを適用したテキスト
+     */
+    function importLibraryStyleEntries(targetLayer, libraryFile, sourceText) {
+        var targetDoc = app.activeDocument;
+        var openedLibrary = openStyleLibrary(targetDoc, libraryFile);
+        var libraryDoc = openedLibrary.doc;
+        var workLayer = null;
+        var styleEntries = [];
+        /* 途中で失敗しても、開いたライブラリを閉じて元のドキュメントに戻す / Close the library and return to the document even on failure */
+        try {
+            var isSameColorSpace = (libraryDoc.documentColorSpace === targetDoc.documentColorSpace);
+            workLayer = libraryDoc.layers.add();
+            var libraryText = sourceText.duplicate(workLayer, ElementPlacement.PLACEATEND);
+            for (var i = 0; i < openedLibrary.styleEntries.length; i++) {
+                var styleEntry = openedLibrary.styleEntries[i];
+                var keepsCharacterColor = KEEP_CHARACTER_COLOR || !hasStylePaint(workLayer, styleEntry.graphicStyle);
+                var workText = libraryText.duplicate(workLayer, ElementPlacement.PLACEATEND);
+                if (!keepsCharacterColor) clearCharacterColor(workText);
+                styleEntry.graphicStyle.applyTo(workText);
+                var styledText = workText.duplicate(targetLayer, ElementPlacement.PLACEATEND);
+                styleEntries.push({ name: styleEntry.name, styledText: styledText });
+                /* カラーモードの異なるライブラリを通ると色の値が変わるので、元の色に戻す / Passing through a library in another color mode changes the values, so restore them */
+                if (keepsCharacterColor && !isSameColorSpace) copyCharacterColors(sourceText, styledText);
+            }
+        } catch (e) {
+            for (var j = 0; j < styleEntries.length; j++) styleEntries[j].styledText.remove();
+            throw e;
+        } finally {
+            if (workLayer && openedLibrary.wasAlreadyOpen) workLayer.remove();
+            closeLibraryDocument(openedLibrary, targetDoc);
+        }
+        return styleEntries;
+    }
+
+    /**
+     * グラフィックスタイルが塗りか線を持つか。持たないもの（ほかのスタイルに足して使う［追加］など）は、文字の色を消すと何も見えなくなる
+     * @param {Layer} workLayer - 試すための長方形を置くレイヤー
+     * @param {GraphicStyle} graphicStyle - 調べるスタイル
+     * @returns {boolean} 塗りか線があれば true
+     */
+    function hasStylePaint(workLayer, graphicStyle) {
+        var testSquare = workLayer.pathItems.rectangle(0, 0, 10, 10);
+        graphicStyle.applyTo(testSquare);
+        var hasPaint = testSquare.filled || testSquare.stroked;
+        testSquare.remove();
+        return hasPaint;
+    }
+
+    /**
+     * 文字の塗りと線をなしにする（文字の色が残っていると、スタイルの塗りに重なる）
+     * @param {TextFrame} textFrame - 対象のテキスト
+     * @returns {void}
+     */
+    function clearCharacterColor(textFrame) {
+        var textAttributes = textFrame.textRange.characterAttributes;
+        textAttributes.fillColor = new NoColor();
+        textAttributes.strokeColor = new NoColor();
+    }
+
+    /**
+     * 文字の塗りと線の色を、1文字ずつ写す
+     * @param {TextFrame} sourceText - 元のテキスト
+     * @param {TextFrame} targetText - 写す先のテキスト（同じ文字数）
+     * @returns {void}
+     */
+    function copyCharacterColors(sourceText, targetText) {
+        for (var i = 0; i < sourceText.characters.length; i++) {
+            var sourceAttributes = sourceText.characters[i].characterAttributes;
+            var targetAttributes = targetText.characters[i].characterAttributes;
+            targetAttributes.fillColor = sourceAttributes.fillColor;
+            targetAttributes.strokeColor = sourceAttributes.strokeColor;
+        }
+    }
+
+    /**
+     * グラフィックスタイルの見本のテキストを置く
+     * @param {TextFrame} sourceText - 元のテキスト
+     * @param {Layer} targetLayer - 置く先のレイヤー
+     * @param {number} left - 左端の X 座標
+     * @param {number} top - 上端の Y 座標
+     * @param {StyleEntry|SwatchEntry} styleEntry - 置くスタイル（styledText が無ければ、プレビュー用に元のテキストを複製する）
+     * @returns {TextFrame} 置いたテキスト
+     */
+    function placeStyledText(sourceText, targetLayer, left, top, styleEntry) {
+        var styledText = styleEntry.styledText || sourceText.duplicate(targetLayer, ElementPlacement.PLACEATEND);
+        var textBounds = styledText.geometricBounds;
+        styledText.translate(left - textBounds[0], top - textBounds[1]);
+        return styledText;
+    }
+
+    // =========================================
     // ダイアログの設定 / Dialog settings
     // =========================================
 
@@ -2963,7 +3202,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
 
     /**
      * @typedef {Object} DialogSettings
-     * @property {string} kindKey - SWATCH_KINDS のキー
+     * @property {string} kindKey - LIBRARY_KINDS のキー
      * @property {boolean} useDocument - ドキュメントのスウォッチを使うなら true
      * @property {boolean} selectedSwatchesOnly - ドキュメントのとき、スウォッチパネルで選択しているものだけなら true
      * @property {Object} checkedLibraries - 種類ごとに、チェックを入れたライブラリの fsName（{ fsName: true }）
@@ -2975,6 +3214,11 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
      * @property {Color} strokeColor - 線の色
      * @property {boolean} addTitle - 各ブロックの左上の長方形の上にライブラリ名を入れるなら true
      * @property {boolean} showSwatchNames - 長方形の上にスウォッチ名を入れるなら true
+     * @property {boolean} useGraphicStyle - ［グラフィックスタイル］タブで作るなら true
+     * @property {string} styleKindKey - グラフィックスタイルの種類（LIBRARY_KINDS のキー）
+     * @property {number} styleMargin - グラフィックスタイルの見本どうしの間隔（pt）
+     * @property {boolean} addStyleTitle - グラフィックスタイルの各ブロックにライブラリ名を入れるなら true
+     * @property {boolean} showStyleNames - 各テキストの上にスタイル名を入れるなら true
      */
 
     /**
@@ -2995,7 +3239,11 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             strokeWidth: DEFAULT_STROKE_WIDTH,
             strokeColor: createBlackColor(doc),
             addTitle: DEFAULT_ADD_TITLE,
-            showSwatchNames: DEFAULT_SHOW_SWATCH_NAMES
+            showSwatchNames: DEFAULT_SHOW_SWATCH_NAMES,
+            styleKindKey: STYLE_KIND_KEYS[0],
+            styleMargin: DEFAULT_STYLE_MARGIN,
+            addStyleTitle: DEFAULT_ADD_TITLE,
+            showStyleNames: DEFAULT_SHOW_SWATCH_NAMES
         };
         var settings = $.global[DIALOG_SETTINGS_KEY] || {};
         for (var settingKey in defaultSettings) {
@@ -3169,11 +3417,12 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
      * ［ライブラリ］パネル（右カラム）を作る。種類ごとのチェックボックスの一覧を最初にすべて作って重ねておき、
      * 種類を切り替えたら表示する一覧だけを入れ替える（表示後に足したコントロールは描かれないことがあるため）
      * @param {Group} parent - 追加先
+     * @param {string[]} kindKeys - 一覧にする種類（LIBRARY_KINDS のキー）
      * @param {DialogSettings} settings - 前回の設定（種類ごとにチェックしたライブラリ）
      * @param {Function} onSettingsChange - チェックを変えたあとに呼ぶ関数
-     * @returns {{showKind: Function, setEnabled: Function, getCheckedFiles: Function, getCheckedNamesByKind: Function, getEntryCount: Function}} 一覧を操作する関数
+     * @returns {{showKind: Function, setEnabled: Function, getCheckedFiles: Function, storeCheckedNames: Function, getEntryCount: Function}} 一覧を操作する関数
      */
-    function buildLibraryListPanel(parent, settings, onSettingsChange) {
+    function buildLibraryListPanel(parent, kindKeys, settings, onSettingsChange) {
         var libraryPanel = parent.add("panel", undefined, getLabel("panel.libraryList"));
         setupPanel(libraryPanel, 6);
         libraryPanel.helpTip = getLabel("tooltip.libraryList");
@@ -3184,8 +3433,8 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
 
         /* 種類ごとの { group, entries: [{ file, checkbox }] } / per kind: the list group and its rows */
         var kindLists = {};
-        for (var i = 0; i < SWATCH_KIND_KEYS.length; i++) {
-            var kindKey = SWATCH_KIND_KEYS[i];
+        for (var i = 0; i < kindKeys.length; i++) {
+            var kindKey = kindKeys[i];
             kindLists[kindKey] = addLibraryCheckboxList(kindListsHost, getKindLibraryFiles(kindKey), settings.checkedLibraries[kindKey], handleCheckboxClick);
         }
 
@@ -3197,7 +3446,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         var selectAllButton = selectButtonRow.add("button", undefined, getLabel("button.selectAll"));
         var deselectAllButton = selectButtonRow.add("button", undefined, getLabel("button.deselectAll"));
 
-        var currentKindKey = SWATCH_KIND_KEYS[0];
+        var currentKindKey = kindKeys[0];
 
         /**
          * チェックボックスをクリックしたあとの処理。option＋クリックなら、クリックしたものだけにするか、すべてにチェックを入れる
@@ -3243,7 +3492,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
 
         /**
          * 種類の一覧だけを表示する
-         * @param {string} kindKey - SWATCH_KINDS のキー
+         * @param {string} kindKey - LIBRARY_KINDS のキー
          * @returns {void}
          */
         function showKind(kindKey) {
@@ -3273,9 +3522,8 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             showKind: showKind,
             setEnabled: function (isEnabled) { libraryPanel.enabled = isEnabled; },
             getCheckedFiles: getCheckedFiles,
-            /* 種類ごとのチェック（表示していない種類も） / Checked libraries per kind, including hidden kinds */
-            getCheckedNamesByKind: function () {
-                var checkedNamesByKind = {};
+            /* 種類ごとのチェックを checkedNamesByKind に書き足す（表示していない種類も） / Add the checked libraries per kind, including hidden kinds */
+            storeCheckedNames: function (checkedNamesByKind) {
                 for (var listKey in kindLists) {
                     if (!kindLists.hasOwnProperty(listKey)) continue;
                     var checkedNames = {};
@@ -3285,7 +3533,6 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
                     }
                     checkedNamesByKind[listKey] = checkedNames;
                 }
-                return checkedNamesByKind;
             },
             getEntryCount: function () { return kindLists[currentKindKey].entries.length; }
         };
@@ -3321,14 +3568,14 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
 
         addDivider(swatchPanel);
         var kindLabelPaths = [];
-        for (var i = 0; i < SWATCH_KIND_KEYS.length; i++) kindLabelPaths.push(SWATCH_KINDS[SWATCH_KIND_KEYS[i]].radioLabel);
+        for (var i = 0; i < SWATCH_KIND_KEYS.length; i++) kindLabelPaths.push(LIBRARY_KINDS[SWATCH_KIND_KEYS[i]].radioLabel);
         var kindRadios = addRadioRow(swatchPanel, kindLabelPaths, true);
 
         var currentKindIndex = Math.max(0, indexOfKindKey(settings.kindKey));
 
         /**
          * 今の種類のキーを返す
-         * @returns {string} SWATCH_KINDS のキー
+         * @returns {string} LIBRARY_KINDS のキー
          */
         function getKindKey() {
             return SWATCH_KIND_KEYS[currentKindIndex];
@@ -3382,7 +3629,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
 
     /**
      * SWATCH_KIND_KEYS の中での種類の位置を返す
-     * @param {string} kindKey - SWATCH_KINDS のキー
+     * @param {string} kindKey - LIBRARY_KINDS のキー
      * @returns {number} 位置（無ければ -1）
      */
     function indexOfKindKey(kindKey) {
@@ -3526,6 +3773,82 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     }
 
     /**
+     * ［グラフィックスタイル］タブの左カラム（元のテキスト・種類・配置・テキストを追加）を作る
+     * @param {Group} parent - 追加先
+     * @param {DialogSettings} settings - 前回の設定
+     * @param {TextFrame|null} sourceText - 元のテキスト
+     * @param {{label: string, pointsPerUnit: number}} rulerUnit - 定規の単位
+     * @param {Object} libraryList - buildLibraryListPanel() の戻り値
+     * @param {Function} onSettingsChange - 値を変えたあとに呼ぶ関数
+     * @returns {{getKindKey: Function, marginField: EditText, libraryNameCheckbox: Checkbox, styleNameCheckbox: Checkbox}} 結果を読むための関数とコントロール
+     */
+    function buildStylePanels(parent, settings, sourceText, rulerUnit, libraryList, onSettingsChange) {
+        var sourcePanel = parent.add("panel", undefined, getLabel("panel.sourceText"));
+        setupPanel(sourcePanel, 6);
+        var sourceLabel = sourcePanel.add("statictext", undefined, sourceText ? sourceText.contents.replace(/[\r\n\x03]+/g, " ") : getLabel("message.noSourceText"), { truncate: "end" });
+        sourceLabel.preferredSize.width = SOURCE_TEXT_WIDTH;
+        sourceLabel.helpTip = getLabel("tooltip.sourceText");
+
+        var kindPanel = parent.add("panel", undefined, getLabel("panel.styleKind"));
+        setupPanel(kindPanel, 6);
+        var kindLabelPaths = [];
+        for (var i = 0; i < STYLE_KIND_KEYS.length; i++) kindLabelPaths.push(LIBRARY_KINDS[STYLE_KIND_KEYS[i]].radioLabel);
+        var kindRadios = addRadioRow(kindPanel, kindLabelPaths, true);
+
+        /**
+         * 選んでいる種類のキーを返す
+         * @returns {string} LIBRARY_KINDS のキー
+         */
+        function getKindKey() {
+            for (var j = 0; j < kindRadios.length; j++) {
+                if (kindRadios[j].value) return STYLE_KIND_KEYS[j];
+            }
+            return STYLE_KIND_KEYS[0];
+        }
+
+        for (var k = 0; k < kindRadios.length; k++) {
+            kindRadios[k].value = (STYLE_KIND_KEYS[k] === settings.styleKindKey);
+            kindRadios[k].onClick = function () {
+                libraryList.showKind(getKindKey());
+                onSettingsChange();
+            };
+        }
+        libraryList.showKind(getKindKey());
+
+        var layoutPanel = parent.add("panel", undefined, getLabel("panel.layout"));
+        setupPanel(layoutPanel, 6);
+        var marginField = addUnitField(layoutPanel, "fieldLabel.margin", settings.styleMargin, rulerUnit, 0);
+        marginField.helpTip = getLabel("tooltip.styleMargin");
+        watchUnitField(marginField, onSettingsChange);
+
+        var textPanel = parent.add("panel", undefined, getLabel("panel.text"));
+        setupPanel(textPanel, 6);
+        var libraryNameCheckbox = textPanel.add("checkbox", undefined, getLabel("checkbox.styleLibraryName"));
+        libraryNameCheckbox.value = settings.addStyleTitle;
+        libraryNameCheckbox.helpTip = getLabel("tooltip.styleLibraryName");
+        libraryNameCheckbox.onClick = onSettingsChange;
+        var styleNameCheckbox = textPanel.add("checkbox", undefined, getLabel("checkbox.styleName"));
+        styleNameCheckbox.value = settings.showStyleNames;
+        styleNameCheckbox.helpTip = getLabel("tooltip.styleName");
+        styleNameCheckbox.onClick = onSettingsChange;
+
+        return { getKindKey: getKindKey, marginField: marginField, libraryNameCheckbox: libraryNameCheckbox, styleNameCheckbox: styleNameCheckbox };
+    }
+
+    /**
+     * 2カラムを並べる group をタブに作る
+     * @param {Tab} parentTab - 追加先のタブ
+     * @returns {{left: Group, right: Group}} 左右のカラム
+     */
+    function addTabColumns(parentTab) {
+        var columnsGroup = parentTab.add("group");
+        columnsGroup.orientation = "row";
+        columnsGroup.alignChildren = ["fill", "top"];
+        columnsGroup.spacing = COLUMN_SPACING;
+        return { left: addColumn(columnsGroup), right: addColumn(columnsGroup) };
+    }
+
+    /**
      * ダイアログ下部のボタン行（左に［プレビュー（長方形のみ）］、右に［キャンセル］［OK］）を作る
      * @param {Window} dialog - ダイアログ
      * @param {Object} sampleSession - createSampleSession() の戻り値
@@ -3536,6 +3859,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     function buildDialogButtonRow(dialog, sampleSession, updatePreview, canClose) {
         var buttonRow = addButtonRow(dialog);
         var previewCheckbox = buttonRow.leftGroup.add("checkbox", undefined, getLabel("checkbox.preview"));
+        previewCheckbox.preferredSize.width = PREVIEW_CHECKBOX_WIDTH;
         previewCheckbox.helpTip = getLabel("tooltip.preview");
         previewCheckbox.value = DEFAULT_PREVIEW;
         previewCheckbox.onClick = function () {
@@ -3584,14 +3908,22 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
      * @param {Document} doc - 対象のドキュメント
      * @param {Layer} targetLayer - 描く先のレイヤー
      * @param {SampleRequest} sampleRequest - 描く内容
-     * @param {Function} getLibraryEntries - (libraryFile, colorTypename) を受け取り SwatchEntry[] を返す関数
+     * @param {Function} getLibraryEntries - (libraryFile, contentTypename) を受け取り SwatchEntry[] を返す関数
      * @param {boolean} isOutlineOnly - プレビュー用に塗らずに描くなら true
      * @param {number} artboardIndex - 中央に置くアートボードの番号
+     * @param {TextFrame|null} sourceText - グラフィックスタイルの見本の元のテキスト
      * @returns {PageItem[]} 描いたオブジェクト（スウォッチが無ければ空）
      */
-    function drawSampleBlocks(doc, targetLayer, sampleRequest, getLibraryEntries, isOutlineOnly, artboardIndex) {
+    function drawSampleBlocks(doc, targetLayer, sampleRequest, getLibraryEntries, isOutlineOnly, artboardIndex, sourceText) {
         var settings = sampleRequest.settings;
-        var squareLayout = {
+        var useGraphicStyle = settings.useGraphicStyle;
+        if (useGraphicStyle && !sourceText) return [];
+        var drawSample = useGraphicStyle ? function (sampleLayer, left, top, sampleLayout, styleEntry) {
+            return placeStyledText(sourceText, sampleLayer, left, top, styleEntry);
+        } : drawSwatchSquare;
+        var addTitle = useGraphicStyle ? settings.addStyleTitle : settings.addTitle;
+        var squareLayout = useGraphicStyle ? null : {
+            columnCount: SQUARES_PER_ROW,
             width: settings.width,
             height: settings.height,
             margin: settings.margin,
@@ -3611,8 +3943,8 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
          */
         function appendBlock(fillSwatches, titleText) {
             if (fillSwatches.length === 0) return;
-            var blockItems = drawSwatchSquareGrid(targetLayer, fillSwatches, squareLayout);
-            if (settings.addTitle) blockItems.push(addGridTitle(targetLayer, blockItems[0], titleText, squareLayout));
+            var blockItems = drawSampleGrid(targetLayer, fillSwatches, squareLayout, drawSample);
+            if (addTitle) blockItems.push(addGridTitle(targetLayer, blockItems[0], titleText, squareLayout));
             /* ブロックの間は長方形の間隔の2倍 / Blocks are spaced twice the spacing */
             blockTop = placeBlockAt(blockItems, blockTop) - squareLayout.margin * 2;
             createdItems = createdItems.concat(blockItems);
@@ -3622,24 +3954,32 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         app.coordinateSystem = CoordinateSystem.DOCUMENTCOORDINATESYSTEM;
         /* 途中で失敗しても座標系を戻す / Restore the coordinate system even on failure */
         try {
-            if (settings.useDocument) {
+            var artboardRect = doc.artboards[artboardIndex].artboardRect;
+            var sourceBounds = useGraphicStyle ? sourceText.geometricBounds : null;
+            if (useGraphicStyle) squareLayout = createStyleLayout(sourceBounds, artboardRect, settings);
+
+            if (!useGraphicStyle && settings.useDocument) {
                 var documentSwatches = getDocumentSwatches(doc, null, settings.selectedSwatchesOnly);
                 if (isOutlineOnly) documentSwatches = toOutlineEntries(getSwatchNames(documentSwatches));
                 appendBlock(documentSwatches, doc.name.replace(/\.[^.]+$/, ""));
             } else {
-                var colorTypename = SWATCH_KINDS[settings.kindKey].colorTypename;
+                var contentTypename = LIBRARY_KINDS[useGraphicStyle ? settings.styleKindKey : settings.kindKey].contentTypename;
                 for (var i = 0; i < sampleRequest.libraryFiles.length; i++) {
                     var libraryFile = sampleRequest.libraryFiles[i];
-                    appendBlock(getLibraryEntries(libraryFile, colorTypename), getLibraryDisplayName(libraryFile));
+                    appendBlock(getLibraryEntries(libraryFile, contentTypename), getLibraryDisplayName(libraryFile));
                 }
             }
             if (createdItems.length === 0) return createdItems;
 
             /* 全体をアートボードの中央へ。ライブラリを開くと表示が変わるので、画面の中心は使わない
                Center everything on the artboard; the view changes when a library is opened, so the view center is not used */
-            var artboardRect = doc.artboards[artboardIndex].artboardRect;
             var allBounds = getItemsBounds(createdItems);
-            translateItems(createdItems, (artboardRect[0] + artboardRect[2]) / 2 - (allBounds[0] + allBounds[2]) / 2, (artboardRect[1] + artboardRect[3]) / 2 - (allBounds[1] + allBounds[3]) / 2);
+            var offsetX = (artboardRect[0] + artboardRect[2]) / 2 - (allBounds[0] + allBounds[2]) / 2;
+            /* グラフィックスタイルは、元のテキストに重ならないようその下に置く / Style samples go below the source text so they do not cover it */
+            var offsetY = useGraphicStyle ?
+                sourceBounds[3] - squareLayout.margin * 2 - allBounds[1] :
+                (artboardRect[1] + artboardRect[3]) / 2 - (allBounds[1] + allBounds[3]) / 2;
+            translateItems(createdItems, offsetX, offsetY);
             return createdItems;
         } finally {
             app.coordinateSystem = previousCoordinateSystem;
@@ -3647,12 +3987,34 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     }
 
     /**
+     * グラフィックスタイルの見本の並べ方を決める（大きさは元のテキスト。1行の数はアートボードの幅に収まる数で、上限は SQUARES_PER_ROW）
+     * @param {number[]} sourceBounds - 元のテキストの範囲 [左, 上, 右, 下]
+     * @param {number[]} artboardRect - アートボードの範囲 [左, 上, 右, 下]
+     * @param {DialogSettings} settings - 設定
+     * @returns {SquareLayout} 並べ方（線は使わない）
+     */
+    function createStyleLayout(sourceBounds, artboardRect, settings) {
+        var textWidth = sourceBounds[2] - sourceBounds[0];
+        var pitchX = textWidth + settings.styleMargin;
+        /* 幅の無いテキストで 0 で割らない / Avoid dividing by zero for text without width */
+        var fittingCount = (pitchX > 0) ? Math.floor((artboardRect[2] - artboardRect[0] + settings.styleMargin) / pitchX) : 1;
+        return {
+            width: textWidth,
+            height: sourceBounds[1] - sourceBounds[3],
+            margin: settings.styleMargin,
+            showSwatchNames: settings.showStyleNames,
+            columnCount: Math.max(1, Math.min(SQUARES_PER_ROW, fittingCount))
+        };
+    }
+
+    /**
      * 見本を描く作業をまとめる（プレビューの描き直しと、取り消したときの後始末）。
      * プレビューはライブラリのスウォッチ名だけを読んで長方形を描き、確定したときにだけスウォッチを取り込んで塗る
      * @param {Document} doc - 対象のドキュメント
+     * @param {TextFrame|null} sourceText - グラフィックスタイルの見本の元のテキスト
      * @returns {{render: Function, clear: Function, cancel: Function}} 描く・消す・取り消す関数
      */
-    function createSampleSession(doc) {
+    function createSampleSession(doc, sourceText) {
         var layerCountBefore = doc.layers.length;
         var artboardIndex = doc.artboards.getActiveArtboardIndex(); /* 実行した時点の作業中のアートボード / the active artboard when run */
         var targetLayer = null;
@@ -3670,30 +4032,32 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
 
         /**
          * ライブラリのスウォッチを返す（初めてのときだけ取り込む）
-         * @param {File} libraryFile - スウォッチライブラリのファイル
-         * @param {string} colorTypename - 色の typename
-         * @returns {SwatchEntry[]} スウォッチ
+         * @param {File} libraryFile - ライブラリのファイル
+         * @param {string} contentTypename - 色の typename、または "GraphicStyle"
+         * @returns {Array<SwatchEntry|StyleEntry>} スウォッチ（グラフィックスタイル）
          */
-        function getLibraryEntries(libraryFile, colorTypename) {
-            var importKey = libraryFile.fsName + "|" + colorTypename;
-            if (!importsByKey[importKey]) importsByKey[importKey] = importLibrarySwatchEntries(doc, libraryFile, colorTypename);
+        function getLibraryEntries(libraryFile, contentTypename) {
+            /* グラフィックスタイルは見本のテキストそのものを持ち込むので、控えて使い回さない / Style entries are the sample texts themselves, so they are not cached */
+            if (contentTypename === "GraphicStyle") return importLibraryStyleEntries(getTargetLayer(), libraryFile, sourceText);
+            var importKey = libraryFile.fsName + "|" + contentTypename;
+            if (!importsByKey[importKey]) importsByKey[importKey] = importLibrarySwatchEntries(doc, libraryFile, contentTypename);
             return importsByKey[importKey];
         }
 
         /**
          * プレビュー用に、ライブラリのスウォッチ名だけを返す（取り込まない）。
          * 読んだ名前は Illustrator の終了まで $.global に控え、次の実行からはライブラリを開かない
-         * @param {File} libraryFile - スウォッチライブラリのファイル
-         * @param {string} colorTypename - 色の typename
+         * @param {File} libraryFile - ライブラリのファイル
+         * @param {string} contentTypename - 色の typename、または "GraphicStyle"
          * @returns {SwatchEntry[]} 色が null の見本
          */
-        function getLibraryOutlineEntries(libraryFile, colorTypename) {
+        function getLibraryOutlineEntries(libraryFile, contentTypename) {
             var namesCache = $.global[LIBRARY_NAMES_CACHE_KEY];
             if (!namesCache) namesCache = $.global[LIBRARY_NAMES_CACHE_KEY] = {};
             /* 更新日時を含めて、ライブラリが更新されたら読み直す / Include the modified time so an updated library is read again */
             var modifiedTime = libraryFile.modified ? libraryFile.modified.getTime() : 0;
-            var namesKey = libraryFile.fsName + "|" + modifiedTime + "|" + colorTypename;
-            if (!namesCache[namesKey]) namesCache[namesKey] = readLibrarySwatchNames(doc, libraryFile, colorTypename);
+            var namesKey = libraryFile.fsName + "|" + modifiedTime + "|" + contentTypename;
+            if (!namesCache[namesKey]) namesCache[namesKey] = readLibraryNames(doc, libraryFile, contentTypename);
             return toOutlineEntries(namesCache[namesKey]);
         }
 
@@ -3715,7 +4079,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         function render(sampleRequest, isPreview) {
             clear();
             var getEntries = isPreview ? getLibraryOutlineEntries : getLibraryEntries;
-            drawnItems = drawSampleBlocks(doc, getTargetLayer(), sampleRequest, getEntries, isPreview, artboardIndex);
+            drawnItems = drawSampleBlocks(doc, getTargetLayer(), sampleRequest, getEntries, isPreview, artboardIndex, sourceText);
             return drawnItems;
         }
 
@@ -3737,12 +4101,13 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     // =========================================
 
     /**
-     * 設定のダイアログを表示する（左に設定、右にライブラリの一覧）。［プレビュー］がオンなら、変えるたびに描き直す
+     * 設定のダイアログを表示する（タブごとに、左に設定、右にライブラリの一覧）。テキストを選択していれば［グラフィックスタイル］タブから始める。［プレビュー］がオンなら、変えるたびに描き直す
      * @param {Document} doc - 対象のドキュメント
      * @param {Object} sampleSession - createSampleSession() の戻り値
+     * @param {TextFrame|null} sourceText - グラフィックスタイルの見本の元のテキスト
      * @returns {SampleRequest|null} 選んだ内容。キャンセルなら null
      */
-    function showSettingsDialog(doc, sampleSession) {
+    function showSettingsDialog(doc, sampleSession, sourceText) {
         var settings = loadDialogSettings(doc);
         var rulerUnit = getUnitInfo();
         var strokeUnit = getUnitInfo("strokeUnits");
@@ -3761,19 +4126,37 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         var dialog = new Window("dialog", getLabel("dialog.title"));
         setupWindow(dialog);
 
-        var columnsGroup = dialog.add("group");
-        columnsGroup.orientation = "row";
-        columnsGroup.alignChildren = ["fill", "top"];
-        columnsGroup.spacing = COLUMN_SPACING;
-        var leftColumn = addColumn(columnsGroup);
-        var rightColumn = addColumn(columnsGroup);
+        var sampleTabs = dialog.add("tabbedpanel");
+        sampleTabs.alignChildren = "fill";
+        var swatchTab = sampleTabs.add("tab", undefined, getLabel("tab.swatch"));
+        setupTab(swatchTab);
+        var styleTab = sampleTabs.add("tab", undefined, getLabel("tab.graphicStyle"));
+        setupTab(styleTab);
+        var isStyleTab = !!sourceText; /* 今のタブ / the current tab */
+
+        var swatchColumns = addTabColumns(swatchTab);
+        var leftColumn = swatchColumns.left;
 
         /* 一覧は先に作る（左の種類の切り替えで入れ替えるため） / Build the list first so the kind radios can switch it */
-        var libraryList = buildLibraryListPanel(rightColumn, settings, updatePreview);
+        var libraryList = buildLibraryListPanel(swatchColumns.right, SWATCH_KIND_KEYS, settings, updatePreview);
         var swatchControls = buildSwatchPanel(leftColumn, settings, libraryList, updatePreview);
         var squareControls = buildSquarePanel(leftColumn, settings, rulerUnit, updatePreview);
         var strokeControls = buildStrokePanel(leftColumn, settings, strokeUnit, updatePreview);
         var textControls = buildTextPanel(leftColumn, settings, updatePreview);
+
+        var styleColumns = addTabColumns(styleTab);
+        var styleLibraryList = buildLibraryListPanel(styleColumns.right, STYLE_KIND_KEYS, settings, updatePreview);
+        var styleControls = buildStylePanels(styleColumns.left, settings, sourceText, rulerUnit, styleLibraryList, updatePreview);
+
+        /**
+         * ［プレビュー］の文言を今のタブに合わせる
+         * @returns {void}
+         */
+        function updatePreviewLabel() {
+            var previewKey = isStyleTab ? "previewText" : "preview";
+            previewCheckbox.text = getLabel("checkbox." + previewKey);
+            previewCheckbox.helpTip = getLabel("tooltip." + previewKey);
+        }
 
         /**
          * 今のダイアログの内容を読む（控えには書かない）
@@ -3793,27 +4176,48 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
                 strokeWidth: readUnitFieldPt(strokeControls.strokeWidthField, strokeUnit),
                 strokeColor: strokeControls.strokeColorSwatch.swatchColor,
                 addTitle: textControls.libraryNameCheckbox.value,
-                showSwatchNames: textControls.swatchNameCheckbox.value
+                showSwatchNames: textControls.swatchNameCheckbox.value,
+                useGraphicStyle: isStyleTab,
+                styleKindKey: styleControls.getKindKey(),
+                styleMargin: readUnitFieldPt(styleControls.marginField, rulerUnit),
+                addStyleTitle: styleControls.libraryNameCheckbox.value,
+                showStyleNames: styleControls.styleNameCheckbox.value
             };
-            return {
-                settings: currentSettings,
-                libraryFiles: currentSettings.useDocument ? [] : libraryList.getCheckedFiles()
-            };
+            var libraryFiles = [];
+            if (isStyleTab) libraryFiles = styleLibraryList.getCheckedFiles();
+            else if (!currentSettings.useDocument) libraryFiles = libraryList.getCheckedFiles();
+            return { settings: currentSettings, libraryFiles: libraryFiles };
         }
 
         previewCheckbox = buildDialogButtonRow(dialog, sampleSession, updatePreview, function () {
             /* ライブラリのとき、一覧が空かチェックが無ければ閉じない / For libraries, stay open when the list is empty or nothing is checked */
-            if (!swatchControls.isLibrarySource()) return true;
-            if (libraryList.getEntryCount() === 0) {
-                alert(getLabel("alert.noLibraryFolder"));
+            if (isStyleTab && !sourceText) {
+                alert(getLabel("alert.noSourceText"));
                 return false;
             }
-            if (libraryList.getCheckedFiles().length === 0) {
+            if (!isStyleTab && !swatchControls.isLibrarySource()) return true;
+            var activeList = isStyleTab ? styleLibraryList : libraryList;
+            if (activeList.getEntryCount() === 0) {
+                alert(getLabel(isStyleTab ? "alert.noStyleLibraryFolder" : "alert.noLibraryFolder"));
+                return false;
+            }
+            if (activeList.getCheckedFiles().length === 0) {
                 alert(getLabel("alert.noCheckedLibrary"));
                 return false;
             }
             return true;
         });
+
+        sampleTabs.selection = isStyleTab ? styleTab : swatchTab;
+        updatePreviewLabel();
+        sampleTabs.onChange = function () {
+            var isStyleTabNow = (sampleTabs.selection === styleTab);
+            /* 表示したときにも呼ばれるので、変わったときだけ描き直す / Also fires on show, so redraw only on a real change */
+            if (isStyleTabNow === isStyleTab) return;
+            isStyleTab = isStyleTabNow;
+            updatePreviewLabel();
+            updatePreview();
+        };
 
         /* 開いたときに最初のプレビューを描く（onShow は prepareDialogWindow の前に入れ、その中から呼ばせる）
            Draw the first preview when the dialog opens (set before prepareDialogWindow, which chains it) */
@@ -3823,7 +4227,10 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         if (dialog.show() !== 1) return null;
 
         var sampleRequest = collectSampleRequest();
-        sampleRequest.settings.checkedLibraries = libraryList.getCheckedNamesByKind();
+        var checkedNamesByKind = {};
+        libraryList.storeCheckedNames(checkedNamesByKind);
+        styleLibraryList.storeCheckedNames(checkedNamesByKind);
+        sampleRequest.settings.checkedLibraries = checkedNamesByKind;
         $.global[DIALOG_SETTINGS_KEY] = sampleRequest.settings;
         return sampleRequest;
     }
@@ -3838,7 +4245,8 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
      * @returns {string} 警告のパス
      */
     function getEmptyAlertPath(settings) {
-        if (!settings.useDocument) return SWATCH_KINDS[settings.kindKey].emptyAlert;
+        if (settings.useGraphicStyle) return LIBRARY_KINDS[settings.styleKindKey].emptyAlert;
+        if (!settings.useDocument) return LIBRARY_KINDS[settings.kindKey].emptyAlert;
         return settings.selectedSwatchesOnly ? "alert.noSelectedSwatch" : "alert.noDocumentSwatch";
     }
 
@@ -3853,8 +4261,11 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         }
 
         var doc = app.activeDocument;
-        var sampleSession = createSampleSession(doc);
-        var sampleRequest = showSettingsDialog(doc, sampleSession);
+        var sourceText = findSelectedText(doc); /* 実行した時点で選択しているテキスト / the text selected when run */
+        /* 文字の編集中なら、テキストの選択に切り替える / Leave text editing by selecting the text itself */
+        if (sourceText && doc.selection.typename === "TextRange") doc.selection = [sourceText];
+        var sampleSession = createSampleSession(doc, sourceText);
+        var sampleRequest = showSettingsDialog(doc, sampleSession, sourceText);
         if (sampleRequest === null) {
             sampleSession.cancel();
             app.redraw();
