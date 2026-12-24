@@ -92,6 +92,7 @@ The dialog box has two tabs, Swatches and Graphic Styles. It opens on Graphic St
 
 ### Update History
 
+- v1.2.1 (2026-12-25) Fixed an issue where clicking OK on the Graphic Styles tab created swatch samples
 - v1.2.0 (2026-12-25) Added the Graphic Styles tab, which creates samples by applying the styles of Illustrator's bundled graphic style libraries to copies of the text selected when the script is run
 - v1.1.6 (2026-12-09) The stepper buttons are no longer redrawn before the dialog appears, which could slow down opening it (shared part updated)
 - v1.1.5 (2026-12-02) The version, the README and other links, and the name used for saved settings now keep working even when the SCRIPTMETA block at the top is removed for redistribution (shared part updated)

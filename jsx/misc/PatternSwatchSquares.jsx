@@ -10,7 +10,7 @@ Name=スウォッチ・グラフィックスタイルの見本を作成
 Name[en]=Create samples of swatches and graphic styles
 Author=Masahiro Takano (@swwwitch)
 Target-App=Illustrator
-Version=1.2.0
+Version=1.2.1
 Release-Date=2026-10-27
 Tags=misc,その他
 X-com.swwwitch-Script-Name=PatternSwatchSquares
@@ -74,7 +74,7 @@ var SCRIPT_META = readScriptMeta();
 /* SCRIPTMETA の写し。helpers/sync-scriptmeta.py が SCRIPTMETA から書く（手で直さない）
    A copy of SCRIPTMETA written by helpers/sync-scriptmeta.py; do not edit by hand */
 var SCRIPT_META_COPY = {
-    "Version": "1.2.0",
+    "Version": "1.2.1",
     "Name": "スウォッチ・グラフィックスタイルの見本を作成",
     "X-com.swwwitch-Script-Name": "PatternSwatchSquares",
     "X-com.swwwitch-Updated": "2026-12-25",
@@ -4211,6 +4211,8 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         sampleTabs.selection = isStyleTab ? styleTab : swatchTab;
         updatePreviewLabel();
         sampleTabs.onChange = function () {
+            /* 閉じるときにも、選択が空の状態で呼ばれる。［スウォッチ］に切り替えたと扱わない / Also fires with no selection while closing; do not take it as a switch to Swatches */
+            if (!sampleTabs.selection) return;
             var isStyleTabNow = (sampleTabs.selection === styleTab);
             /* 表示したときにも呼ばれるので、変わったときだけ描き直す / Also fires on show, so redraw only on a real change */
             if (isStyleTabNow === isStyleTab) return;
