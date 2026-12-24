@@ -1,8 +1,8 @@
 # スウォッチ・グラフィックスタイルの見本を作成
 
-[![Direct](https://img.shields.io/badge/Direct%20Link-PatternSwatchSquares.jsx-ffcc00.svg)](https://github.com/swwwitch/illustrator-scripts/blob/master/jsx/misc/PatternSwatchSquares.jsx)
+[![Direct](https://img.shields.io/badge/Direct%20Link-SwatchStyleSampler.jsx-ffcc00.svg)](https://github.com/swwwitch/illustrator-scripts/blob/master/jsx/misc/SwatchStyleSampler.jsx)
 
-[![English](https://img.shields.io/badge/README-English-4b8bbe.svg)](https://github.com/swwwitch/illustrator-scripts/blob/master/readme-en/PatternSwatchSquares.md)
+[![English](https://img.shields.io/badge/README-English-4b8bbe.svg)](https://github.com/swwwitch/illustrator-scripts/blob/master/readme-en/SwatchStyleSampler.md)
 
 [![Direct](https://img.shields.io/badge/Back%20to%20home-All%20scripts-cccccc.svg)](https://github.com/swwwitch/illustrator-scripts/blob/master/README.md)
 
@@ -92,6 +92,7 @@ Illustrator 付属のスウォッチライブラリ（パターン・グラデ�
 
 ### 更新履歴
 
+- v1.2.2（2026-12-25）スクリプト名を PatternSwatchSquares から SwatchStyleSampler に変更
 - v1.2.1（2026-12-25）［グラフィックスタイル］タブで［OK］をクリックしても、スウォッチの見本が作られる問題を修正
 - v1.2.0（2026-12-25）［グラフィックスタイル］タブを追加。スクリプトの実行時に選択しているテキストを元に、Illustrator 付属のグラフィックスタイルライブラリのスタイルを1つずつ適用した見本を作れるようにした
 - v1.1.6（2026-12-09）∧∨ボタンの描き直しを、ダイアログボックスが表示される前は省くようにした（開くのが遅くなる原因になっていた。共通部品の更新）

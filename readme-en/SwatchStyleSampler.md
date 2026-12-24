@@ -1,8 +1,8 @@
 # Create samples of swatches and graphic styles
 
-[![Direct](https://img.shields.io/badge/Direct%20Link-PatternSwatchSquares.jsx-ffcc00.svg)](https://github.com/swwwitch/illustrator-scripts/blob/master/jsx/misc/PatternSwatchSquares.jsx)
+[![Direct](https://img.shields.io/badge/Direct%20Link-SwatchStyleSampler.jsx-ffcc00.svg)](https://github.com/swwwitch/illustrator-scripts/blob/master/jsx/misc/SwatchStyleSampler.jsx)
 
-[![Japanese](https://img.shields.io/badge/README-Japanese-4b8bbe.svg)](https://github.com/swwwitch/illustrator-scripts/blob/master/readme-ja/PatternSwatchSquares.md)
+[![Japanese](https://img.shields.io/badge/README-Japanese-4b8bbe.svg)](https://github.com/swwwitch/illustrator-scripts/blob/master/readme-ja/SwatchStyleSampler.md)
 
 [![Direct](https://img.shields.io/badge/Back%20to%20home-All%20scripts-cccccc.svg)](https://github.com/swwwitch/illustrator-scripts/blob/master/README.md)
 
@@ -92,6 +92,7 @@ The dialog box has two tabs, Swatches and Graphic Styles. It opens on Graphic St
 
 ### Update History
 
+- v1.2.2 (2026-12-25) Renamed the script from PatternSwatchSquares to SwatchStyleSampler
 - v1.2.1 (2026-12-25) Fixed an issue where clicking OK on the Graphic Styles tab created swatch samples
 - v1.2.0 (2026-12-25) Added the Graphic Styles tab, which creates samples by applying the styles of Illustrator's bundled graphic style libraries to copies of the text selected when the script is run
 - v1.1.6 (2026-12-09) The stepper buttons are no longer redrawn before the dialog appears, which could slow down opening it (shared part updated)

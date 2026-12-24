@@ -1,24 +1,24 @@
 #target illustrator
-#targetengine "PatternSwatchSquaresEngine"
+#targetengine "SwatchStyleSamplerEngine"
 app.preferences.setBooleanPreference('ShowExternalJSXWarning', false);
 
 /*
 SCRIPTMETA-BEGIN
-Script-ID=com.swwwitch.illustrator.PatternSwatchSquares
+Script-ID=com.swwwitch.illustrator.SwatchStyleSampler
 Meta-Default-language=ja
 Name=スウォッチ・グラフィックスタイルの見本を作成
 Name[en]=Create samples of swatches and graphic styles
 Author=Masahiro Takano (@swwwitch)
 Target-App=Illustrator
-Version=1.2.1
+Version=1.2.2
 Release-Date=2026-10-27
 Tags=misc,その他
-X-com.swwwitch-Script-Name=PatternSwatchSquares
+X-com.swwwitch-Script-Name=SwatchStyleSampler
 X-com.swwwitch-Updated=2026-12-25
-X-com.swwwitch-README-JA=https://github.com/swwwitch/illustrator-scripts/blob/master/readme-ja/PatternSwatchSquares.md
-X-com.swwwitch-README-EN=https://github.com/swwwitch/illustrator-scripts/blob/master/readme-en/PatternSwatchSquares.md
+X-com.swwwitch-README-JA=https://github.com/swwwitch/illustrator-scripts/blob/master/readme-ja/SwatchStyleSampler.md
+X-com.swwwitch-README-EN=https://github.com/swwwitch/illustrator-scripts/blob/master/readme-en/SwatchStyleSampler.md
 X-com.swwwitch-Article-URL=https://note.com/dtp_tranist/n/nbf88198f1581
-X-com.swwwitch-Source-URL=https://github.com/swwwitch/illustrator-scripts/blob/master/jsx/misc/PatternSwatchSquares.jsx
+X-com.swwwitch-Source-URL=https://github.com/swwwitch/illustrator-scripts/blob/master/jsx/misc/SwatchStyleSampler.jsx
 Description-BEGIN
 [ja]
 Illustrator 付属のスウォッチライブラリ（パターン・グラデーション）やドキュメントのスウォッチを、長方形に1つずつ適用して並べた見本を作ります。
@@ -74,14 +74,14 @@ var SCRIPT_META = readScriptMeta();
 /* SCRIPTMETA の写し。helpers/sync-scriptmeta.py が SCRIPTMETA から書く（手で直さない）
    A copy of SCRIPTMETA written by helpers/sync-scriptmeta.py; do not edit by hand */
 var SCRIPT_META_COPY = {
-    "Version": "1.2.1",
+    "Version": "1.2.2",
     "Name": "スウォッチ・グラフィックスタイルの見本を作成",
-    "X-com.swwwitch-Script-Name": "PatternSwatchSquares",
+    "X-com.swwwitch-Script-Name": "SwatchStyleSampler",
     "X-com.swwwitch-Updated": "2026-12-25",
-    "X-com.swwwitch-README-JA": "https://github.com/swwwitch/illustrator-scripts/blob/master/readme-ja/PatternSwatchSquares.md",
-    "X-com.swwwitch-README-EN": "https://github.com/swwwitch/illustrator-scripts/blob/master/readme-en/PatternSwatchSquares.md",
+    "X-com.swwwitch-README-JA": "https://github.com/swwwitch/illustrator-scripts/blob/master/readme-ja/SwatchStyleSampler.md",
+    "X-com.swwwitch-README-EN": "https://github.com/swwwitch/illustrator-scripts/blob/master/readme-en/SwatchStyleSampler.md",
     "X-com.swwwitch-Article-URL": "https://note.com/dtp_tranist/n/nbf88198f1581",
-    "X-com.swwwitch-Source-URL": "https://github.com/swwwitch/illustrator-scripts/blob/master/jsx/misc/PatternSwatchSquares.jsx"
+    "X-com.swwwitch-Source-URL": "https://github.com/swwwitch/illustrator-scripts/blob/master/jsx/misc/SwatchStyleSampler.jsx"
 };
 
 /**
