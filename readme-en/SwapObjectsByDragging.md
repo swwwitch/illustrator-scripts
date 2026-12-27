@@ -17,6 +17,7 @@
 
 - Swaps just two objects, or changes the order
 - Detects whether the objects form a row, a column or a grid
+- Swaps whole rows or columns of a grid
 - Keeps either the gaps or a reference point (nine points, such as the center or top left)
 - Can use the visible size, including strokes and effects
 - Numbers the shapes in their original order
@@ -35,6 +36,21 @@
 3. Drag a shape in the schematic onto the one to swap it with (repeat as often as you like)
 4. Change On Drop and Position Reference if needed, or use Shift and Reverse to change the whole order
 5. Click OK
+
+### Rows and Columns panel
+
+Choose whether to move whole rows or columns. Available only for a grid.
+
+| Item | Description |
+| --- | --- |
+| None | Moves the objects one by one. This is the default. |
+| Rows | Treats each row as one group and moves whole rows up and down. |
+| Columns | Treats each column as one group and moves whole columns left and right. |
+
+- Each row or column is framed in gray (K60) in the schematic. You can also drag it by the empty space inside the frame.
+- Shift and Reverse also work on whole rows or columns.
+- You can switch at any time. The objects stay where you moved them; only the grouping changes.
+- The objects on the artboard are not actually grouped.
 
 ### On Drop panel
 
@@ -74,12 +90,13 @@ With Reorder, the insertion point depends on the arrangement.
 
 ### Settings
 
-Click the gear icon at the bottom left of the dialog to change how the red frame on the artboard works.
+Click the gear icon at the bottom left of the dialog to change what is shown on the artboard.
 
 | Item | Description |
 | --- | --- |
 | Show a Red Frame on the Dragged Object | When off, no frame is shown. On by default. |
 | Remove After Drop | 0 to 10 seconds; the default is 0.6. With 0, the frame disappears as soon as you drop the shape. |
+| Hide Selection Edges While Running | When on, the edges of the selected objects (paths and anchor points) are hidden while the script runs. On by default. |
 
 - These are saved when you click OK in Settings, and stay even if you then cancel the schematic dialog.
 
@@ -97,6 +114,7 @@ Change these in the User Settings block at the top of the script.
 | `TARGET_FRAME_RGB`, `TARGET_FRAME_CMYK` | Red | Color of the frame on the artboard |
 | `TARGET_FRAME_STROKE_WIDTH` | `10` | Stroke width of the frame (pt) |
 | `TARGET_FRAME_OPACITY` | `50` | Opacity of the frame (%) |
+| `DEFAULT_HIDES_EDGES` | `true` | Initial state of Hide Selection Edges While Running; later runs start with the previous settings |
 | `DEFAULT_SHOWS_FRAME` | `true` | Initial state of Show a Red Frame on the Dragged Object; later runs start with the previous settings |
 | `DEFAULT_FRAME_HOLD_SECONDS` | `0.6` | Initial value of Remove After Drop (seconds); later runs start with the previous settings |
 
@@ -105,14 +123,17 @@ Change these in the User Settings block at the top of the script.
 - A group moves as one object. In the schematic, you can also drag it by the space inside its frame. A clip group is drawn and measured by its mask.
 - Only positions change; the stacking order stays the same.
 - The numbers show the original order (left to right, top to bottom). Shapes drawn smaller than the number have none.
-- Settings are saved to `illustrator-scripts/SwapObjectsByDragging.json` in `Folder.userData` when you click OK. For a grid the reference point is not remembered; it starts from the point that matches the existing alignment.
+- Rows and Columns is not remembered; it always starts with None.
+- Everything except the items in Settings is saved to `illustrator-scripts/SwapObjectsByDragging.json` in `Folder.userData` when you click OK. For a grid the reference point is not remembered; it starts from the point that matches the existing alignment.
 - The red frame is drawn on a temporary top layer, "SwapObjectsByDragging Preview". The layer is removed 0.6 seconds after the drop (change it in Settings); the dialog does not respond until then.
-- The selection edges (paths and anchor points) are hidden while the script runs and restored when it ends. If Hide Edges was already on, they are shown only while it runs.
+- The selection edges are restored when the script ends. If Hide Edges was already on, they would show only while it runs, so turn off Hide Selection Edges While Running in Settings.
 - With a single object selected, the script only shows the schematic.
 - Shows an alert and stops when no document is open or nothing is selected.
 
 ### Update History
 
+- v1.7.0 (2026-12-27) Added the Rows and Columns panel to move whole rows or columns
+- v1.6.0 (2026-12-27) Settings lets you choose whether to hide the selection edges while the script runs
 - v1.5.0 (2026-12-27) Added the Shift button. While you drag a shape, its object is marked with a red frame on the artboard, which stays for 0.6 seconds after the drop (adjustable in Settings). Selection edges are hidden while the script runs. Changed the dialog title and the button layout. Renamed from SelectionSchematic to SwapObjectsByDragging
 - v1.4.1 (2026-12-27) The drop position is highlighted in green while you drag
 - v1.4.0 (2026-12-27) Added shape numbers, group frames and the Reverse button; the dialog now opens with the previous settings
