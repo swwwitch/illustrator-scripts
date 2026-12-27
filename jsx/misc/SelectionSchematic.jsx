@@ -10,7 +10,7 @@ Name=模式図のドラッグ＆ドロップでオブジェクトを入れ替え
 Name[en]=Swap or reorder objects by dragging shapes in a schematic
 Author=Masahiro Takano (@swwwitch)
 Target-App=Illustrator
-Version=1.3.1
+Version=1.4.0
 Release-Date=2026-12-27
 Tags=misc,その他
 X-com.swwwitch-Script-Name=SelectionSchematic
@@ -71,7 +71,7 @@ var SCRIPT_META = readScriptMeta();
 /* SCRIPTMETA の写し。helpers/sync-scriptmeta.py が SCRIPTMETA から書く（手で直さない）
    A copy of SCRIPTMETA written by helpers/sync-scriptmeta.py; do not edit by hand */
 var SCRIPT_META_COPY = {
-    "Version": "1.3.1",
+    "Version": "1.4.0",
     "Name": "模式図のドラッグ＆ドロップでオブジェクトを入れ替え",
     "X-com.swwwitch-Script-Name": "SelectionSchematic",
     "X-com.swwwitch-Updated": "2026-12-27",
@@ -108,7 +108,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
 
     var DRAG_THRESHOLD = 3;        /* これより動かしたらドラッグとみなす（px） / movement that starts a drag */
     var HIT_TOLERANCE = 3;         /* 細い線もつかめるよう、当たり判定に足す幅（px） / extra hit area for thin lines */
-    var DEFAULT_DROP_MODE = "swap"; /* ドロップしたときの動きの初期値："swap"＝2つだけ入れ替え、"reorder"＝並び順を変える / initial drop behavior: "swap" exchanges just two, "reorder" changes the order */
+    var DEFAULT_DROP_MODE = "swap"; /* ドロップしたときの動きの初期値（2回目からは前回の設定）："swap"＝2つだけ入れ替え、"reorder"＝並び順を変える / drop behavior on the first run: "swap" exchanges just two, "reorder" changes the order */
 
     // =========================================
     // レイアウト / Layout
@@ -116,6 +116,10 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
 
     var CANVAS_SIZE = [360, 270];  /* 描画域（px） / canvas size */
     var CANVAS_PADDING = 20;       /* 描画域の内側の余白（px） / padding inside the canvas */
+    var NUMBER_FONT_SIZE = 10;     /* 図形に付ける番号の文字サイズ（px） / font size of the shape numbers */
+    var NUMBER_PADDING = [4, 1];   /* 番号の札の余白 [左右, 上下]（px） / padding of the number badge */
+    var GROUP_FRAME_OUTSET = 4;    /* グループの枠を、中の図形から離す距離（px） / gap between a group's shapes and its frame */
+    var GROUP_FRAME_DASH = [4, 3]; /* グループの枠の破線 [線分, 間隔]（px） / dash and gap of the group frame */
     var TEXT_MAX_SIZE = 24;        /* 模式図の文字サイズの上限（px） / largest text size */
     var TEXT_MIN_SIZE = 7;         /* これより小さくなる文字は描かない（px） / smaller text is not drawn */
 
@@ -303,6 +307,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             useVisibleBounds: { ja: "見た目のサイズを使う（線幅・効果を含む）", en: "Use Visible Size (Including Strokes and Effects)" }
         },
         tooltip: {
+            reverse: { ja: "今の並び順をまとめて逆にします。", en: "Reverses the whole current order." },
             reset: { ja: "すべて最初の位置に戻します。［ドロップしたとき］と［位置の基準］の設定は変わりません。", en: "Puts everything back where it was. The On Drop and Position Reference settings stay as they are." },
             keepGaps: { ja: "全体の両端の位置と、隣どうしの間隔を保って入れ替えます。格子状の並びでは選べません。", en: "Keeps the outer edges and the gaps between neighbors. Not available for a grid." },
             useAnchor: { ja: "それぞれの中心や左上などの位置を保って入れ替えます。大きさが異なると、間隔は変わります。", en: "Keeps each position measured at the center, top left, etc. Gaps change when sizes differ." },
@@ -310,6 +315,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             useVisibleBounds: { ja: "オフのときは、線幅・効果を含まないパスのサイズで計算します。", en: "When off, path sizes without strokes and effects are used." }
         },
         button: {
+            reverse: { ja: "逆順", en: "Reverse" },
             reset: { ja: "リセット", en: "Reset" },
             ok: { ja: "OK", en: "OK" },
             cancel: { ja: "キャンセル", en: "Cancel" },
@@ -733,7 +739,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
 
     /**
      * 選択を、背面→前面の順の「まとまり」（選択1つ分）にする。描くものが無いオブジェクトは外す
-     * まとまり（unit）：{ item, shapes, box: 計算に使う境界（測れなければ null。下向きが正）, geometricBox / visibleBox: 線幅・効果を含まない／含む境界, offsetX / offsetY: 実物を動かした量 }
+     * まとまり（unit）：{ item, shapes, isGroup: クリップグループ以外のグループか, box: 計算に使う境界（測れなければ null。下向きが正）, geometricBox / visibleBox: 線幅・効果を含まない／含む境界, offsetX / offsetY: 実物を動かした量 }
      * @param {PageItem[]} selectedItems - 選択（前面→背面の順）
      * @returns {Object[]} まとまりの配列
      */
@@ -746,11 +752,20 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             if (shapes.length === 0) continue;
             var geometricBox = getUnitBox(selectedItems[i], false);
             units.push({
-                item: selectedItems[i], shapes: shapes, box: geometricBox, geometricBox: geometricBox,
+                item: selectedItems[i], shapes: shapes, isGroup: isPlainGroup(selectedItems[i]), box: geometricBox, geometricBox: geometricBox,
                 visibleBox: getUnitBox(selectedItems[i], true) || geometricBox, offsetX: 0, offsetY: 0
             });
         }
         return units;
+    }
+
+    /**
+     * クリップグループ以外のグループかを返す（クリップグループはマスクの形1つで描くので、枠を付けない）
+     * @param {PageItem} item - 対象のオブジェクト
+     * @returns {boolean} グループなら true
+     */
+    function isPlainGroup(item) {
+        return item.typename === "GroupItem" && !getClipMaskItem(item);
     }
 
     /**
@@ -1021,6 +1036,511 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     }
 
     // UI の明暗（再利用パーツ）ここまで / End of the reusable UI theme
+
+    // 設定の保存（再利用パーツ） / Settings store (reusable)
+
+    var SETTINGS_STORE_FOLDER_NAME = "illustrator-scripts"; /* Folder.userData の下に作るフォルダー / folder created under Folder.userData */
+    var SETTINGS_STORE_MAX_DEPTH = 32;                                /* 入れ子の上限（循環参照よけ）/ nesting limit (guards against cycles) */
+
+    /**
+     * 設定の保存先を作る。寿命は "session"（Illustrator の終了まで）か "persistent"（ファイルに保存）
+     * @param {string} storeName - 保存名（ふつうは SCRIPT_NAME）。ファイル名と $.global のキーに使う
+     * @param {string} lifetime - "session" または "persistent"
+     * @param {Object} [storeOptions] - { legacy: function () → 旧形式の保存値のオブジェクト|null }
+     * @returns {{load: Function, save: Function, clear: Function}} 読み込み・保存・消去の関数
+     */
+    function createSettingsStore(storeName, lifetime, storeOptions) {
+        var isPersistent = (lifetime === "persistent");
+        var legacyReader = (storeOptions && typeof storeOptions.legacy === "function") ? storeOptions.legacy : null;
+        var safeStoreName = String(storeName).replace(/[\\\/:*?"<>|]/g, "_");
+        var sessionKey = "__" + safeStoreName + "_Settings";
+        var settingsFile = isPersistent
+            ? new File(Folder.userData + "/" + SETTINGS_STORE_FOLDER_NAME + "/" + safeStoreName + ".json")
+            : null;
+
+        /**
+         * 保存してある文字列を返す
+         * @returns {string|null} 保存文字列。1度も保存していなければ null
+         */
+        function readStoredText() {
+            if (!isPersistent) {
+                return (typeof $.global[sessionKey] === "string") ? $.global[sessionKey] : null;
+            }
+            return settingsStoreReadTextFile(settingsFile);
+        }
+
+        /**
+         * 文字列を保存する
+         * @param {string} storedText - 保存する文字列
+         * @returns {boolean} 保存できたら true
+         */
+        function writeStoredText(storedText) {
+            if (!isPersistent) {
+                $.global[sessionKey] = storedText;
+                return true;
+            }
+            return settingsStoreWriteTextFile(settingsFile, storedText);
+        }
+
+        /**
+         * 保存値を読み込み、既定値と突き合わせて返す（型の合わない値・知らない項目は捨てる）
+         * @param {Object} defaultSettings - 既定値
+         * @returns {Object} 設定（毎回新しいオブジェクト）
+         */
+        function load(defaultSettings) {
+            var savedSettings = null;
+            try {
+                var storedText = readStoredText();
+                if (storedText !== null) {
+                    savedSettings = settingsStoreParse(storedText);
+                } else if (legacyReader) {
+                    savedSettings = legacyReader();
+                }
+            } catch (e) {
+                $.writeln("SettingsStore.load(" + storeName + "): " + e);
+                savedSettings = null;
+            }
+            return settingsStoreMerge(defaultSettings, savedSettings);
+        }
+
+        /**
+         * 設定を保存する
+         * @param {Object} settingValues - 保存する値
+         * @returns {boolean} 保存できたら true
+         */
+        function save(settingValues) {
+            try {
+                return writeStoredText(settingsStoreSerialize(settingValues, "", 0));
+            } catch (e) {
+                $.writeln("SettingsStore.save(" + storeName + "): " + e);
+                return false;
+            }
+        }
+
+        /**
+         * 保存を消す。旧形式を読み継ぐストアでは空の保存を書き、旧設定が戻らないようにする
+         * @returns {boolean} 消せたら true
+         */
+        function clear() {
+            if (legacyReader) return writeStoredText("{}");
+            if (!isPersistent) {
+                try { delete $.global[sessionKey]; } catch (e) { $.global[sessionKey] = undefined; }
+                return true;
+            }
+            try {
+                return settingsFile.exists ? settingsFile.remove() : true;
+            } catch (e) {
+                $.writeln("SettingsStore.clear(" + storeName + "): " + e);
+                return false;
+            }
+        }
+
+        return { load: load, save: save, clear: clear };
+    }
+
+    /**
+     * 旧形式の設定ファイルを読む（key=value の行 / toSource / JSON を自動判別。eval は使わない）
+     * @param {File|string} legacyFileOrPath - 旧ファイルかそのパス
+     * @returns {Object|null} 読み込んだ値（key=value は値がすべて文字列）。無い・読めないときは null
+     */
+    function readSettingsLegacyFile(legacyFileOrPath) {
+        try {
+            var legacyFile = (legacyFileOrPath instanceof File) ? legacyFileOrPath : new File(legacyFileOrPath);
+            var legacyText = settingsStoreReadTextFile(legacyFile);
+            return (legacyText === null) ? null : settingsStoreParseLegacyText(legacyText);
+        } catch (e) {
+            $.writeln("readSettingsLegacyFile: " + e);
+            return null;
+        }
+    }
+
+    /**
+     * app.preferences に文字列で保存していた旧設定を読む（形式は readSettingsLegacyFile と同じく自動判別）
+     * @param {string} preferenceKey - 環境設定のキー
+     * @returns {Object|null} 読み込んだ値。無い・読めないときは null
+     */
+    function readSettingsLegacyPreference(preferenceKey) {
+        try {
+            var legacyText = app.preferences.getStringPreference(preferenceKey);
+            if (!legacyText) return null;
+            return settingsStoreParseLegacyText(String(legacyText));
+        } catch (e) {
+            $.writeln("readSettingsLegacyPreference: " + e);
+            return null;
+        }
+    }
+
+    /**
+     * テキストファイルを UTF-8 で読む
+     * @param {File} textFile - 読むファイル
+     * @returns {string|null} 中身。ファイルが無ければ null
+     */
+    function settingsStoreReadTextFile(textFile) {
+        if (!textFile.exists) return null;
+        textFile.encoding = "UTF-8";
+        if (!textFile.open("r")) throw new Error("cannot open " + textFile.fsName);
+        try {
+            return textFile.read().replace(/^\uFEFF/, "");
+        } finally {
+            textFile.close();
+        }
+    }
+
+    /**
+     * テキストファイルを UTF-8 で書く（フォルダーが無ければ作る）
+     * @param {File} textFile - 書くファイル
+     * @param {string} fileText - 中身
+     * @returns {boolean} 書けたら true
+     */
+    function settingsStoreWriteTextFile(textFile, fileText) {
+        try {
+            var parentFolder = textFile.parent;
+            if (!parentFolder.exists && !parentFolder.create()) throw new Error("cannot create " + parentFolder.fsName);
+            textFile.encoding = "UTF-8";
+            textFile.lineFeed = "Unix";
+            if (!textFile.open("w")) throw new Error("cannot open " + textFile.fsName);
+            try {
+                textFile.write(fileText);
+            } finally {
+                textFile.close();
+            }
+            return true;
+        } catch (e) {
+            $.writeln("SettingsStore write: " + e);
+            return false;
+        }
+    }
+
+    /**
+     * 値が配列か
+     * @param {*} checkedValue - 調べる値
+     * @returns {boolean} 配列なら true
+     */
+    function settingsStoreIsArray(checkedValue) {
+        return Object.prototype.toString.call(checkedValue) === "[object Array]";
+    }
+
+    /**
+     * 値が素のオブジェクト（{ } で作ったもの）か
+     * @param {*} checkedValue - 調べる値
+     * @returns {boolean} 素のオブジェクトなら true
+     */
+    function settingsStoreIsPlainObject(checkedValue) {
+        return checkedValue !== null && typeof checkedValue === "object"
+            && Object.prototype.toString.call(checkedValue) === "[object Object]"
+            && checkedValue.constructor === Object;
+    }
+
+    /**
+     * 文字列を JSON の文字列リテラルにする（ASCII 以外は \uXXXX にして、文字コードの取り違えに強くする）
+     * @param {string} sourceText - 文字列
+     * @returns {string} 引用符つきの文字列
+     */
+    function settingsStoreQuote(sourceText) {
+        var quotedText = "\"";
+        for (var i = 0; i < sourceText.length; i++) {
+            var charCode = sourceText.charCodeAt(i);
+            var oneChar = sourceText.charAt(i);
+            if (oneChar === "\"" || oneChar === "\\") quotedText += "\\" + oneChar;
+            else if (oneChar === "\n") quotedText += "\\n";
+            else if (oneChar === "\r") quotedText += "\\r";
+            else if (oneChar === "\t") quotedText += "\\t";
+            else if (charCode < 0x20 || charCode > 0x7E) quotedText += "\\u" + ("0000" + charCode.toString(16)).slice(-4);
+            else quotedText += oneChar;
+        }
+        return quotedText + "\"";
+    }
+
+    /**
+     * 値を JSON の文字列にする（オブジェクトは1項目1行、中身が値だけの配列は1行）。
+     * undefined・関数・DOM オブジェクトは項目ごと省き、配列の中では null にする。有限でない数値は null
+     * @param {*} sourceValue - 値
+     * @param {string} indentText - 今の字下げ
+     * @param {number} depth - 入れ子の深さ
+     * @returns {string|undefined} JSON の文字列。書けない値は undefined
+     */
+    function settingsStoreSerialize(sourceValue, indentText, depth) {
+        if (depth > SETTINGS_STORE_MAX_DEPTH) throw new Error("settings are nested too deeply");
+        if (sourceValue === null) return "null";
+        var valueType = typeof sourceValue;
+        if (valueType === "boolean") return sourceValue ? "true" : "false";
+        if (valueType === "number") return isFinite(sourceValue) ? String(sourceValue) : "null";
+        if (valueType === "string") return settingsStoreQuote(sourceValue);
+        var innerIndent = indentText + "  ";
+        var itemTexts = [];
+        var i;
+        if (settingsStoreIsArray(sourceValue)) {
+            var hasNested = false;
+            for (i = 0; i < sourceValue.length; i++) {
+                var itemText = settingsStoreSerialize(sourceValue[i], innerIndent, depth + 1);
+                itemTexts.push(itemText === undefined ? "null" : itemText);
+                if (sourceValue[i] !== null && typeof sourceValue[i] === "object") hasNested = true;
+            }
+            if (!itemTexts.length) return "[]";
+            if (!hasNested) return "[" + itemTexts.join(", ") + "]";
+            return "[\n" + innerIndent + itemTexts.join(",\n" + innerIndent) + "\n" + indentText + "]";
+        }
+        if (settingsStoreIsPlainObject(sourceValue)) {
+            for (var key in sourceValue) {
+                if (!sourceValue.hasOwnProperty(key)) continue;
+                var memberText = settingsStoreSerialize(sourceValue[key], innerIndent, depth + 1);
+                if (memberText !== undefined) itemTexts.push(settingsStoreQuote(key) + ": " + memberText);
+            }
+            if (!itemTexts.length) return "{}";
+            return "{\n" + innerIndent + itemTexts.join(",\n" + innerIndent) + "\n" + indentText + "}";
+        }
+        return undefined; /* 関数・DOM オブジェクトなど / functions, DOM objects, etc. */
+    }
+
+    /**
+     * JSON（と toSource の出力）を読む。eval は使わない。
+     * キーの引用符なし・'…' の文字列・全体の ( ) ・末尾のカンマ・(void 0) も受け付ける
+     * @param {string} sourceText - 読む文字列
+     * @returns {*} 読み込んだ値
+     */
+    function settingsStoreParse(sourceText) {
+        var readPos = 0;
+        var textLength = sourceText.length;
+
+        /**
+         * 読み取り位置で失敗を知らせる
+         * @param {string} reasonText - 理由
+         * @returns {void}
+         */
+        function fail(reasonText) {
+            throw new Error("settings parse error at " + readPos + ": " + reasonText);
+        }
+
+        /**
+         * 空白を読み飛ばす
+         * @returns {void}
+         */
+        function skipSpaces() {
+            while (readPos < textLength && /\s/.test(sourceText.charAt(readPos))) readPos++;
+        }
+
+        /**
+         * 識別子（英数字・_・$）を読む
+         * @returns {string} 識別子。無ければ空文字
+         */
+        function readWord() {
+            var startPos = readPos;
+            while (readPos < textLength && /[\w$]/.test(sourceText.charAt(readPos))) readPos++;
+            return sourceText.substring(startPos, readPos);
+        }
+
+        /**
+         * 引用符で囲んだ文字列を読む（" と ' のどちらでも）
+         * @returns {string} 文字列
+         */
+        function readString() {
+            var quoteChar = sourceText.charAt(readPos++);
+            var resultText = "";
+            while (readPos < textLength) {
+                var oneChar = sourceText.charAt(readPos++);
+                if (oneChar === quoteChar) return resultText;
+                if (oneChar !== "\\") { resultText += oneChar; continue; }
+                var escapeChar = sourceText.charAt(readPos++);
+                if (escapeChar === "n") resultText += "\n";
+                else if (escapeChar === "r") resultText += "\r";
+                else if (escapeChar === "t") resultText += "\t";
+                else if (escapeChar === "b") resultText += "\b";
+                else if (escapeChar === "f") resultText += "\f";
+                else if (escapeChar === "v") resultText += "\v";
+                else if (escapeChar === "0") resultText += "\0";
+                else if (escapeChar === "u" || escapeChar === "x") {
+                    var hexLength = (escapeChar === "u") ? 4 : 2;
+                    var hexText = sourceText.substr(readPos, hexLength);
+                    if (!new RegExp("^[0-9A-Fa-f]{" + hexLength + "}$").test(hexText)) fail("bad escape");
+                    resultText += String.fromCharCode(parseInt(hexText, 16));
+                    readPos += hexLength;
+                } else resultText += escapeChar;
+            }
+            fail("unterminated string");
+        }
+
+        /**
+         * 値を1つ読む
+         * @param {number} depth - 入れ子の深さ
+         * @returns {*} 値
+         */
+        function readValue(depth) {
+            if (depth > SETTINGS_STORE_MAX_DEPTH) fail("nested too deeply");
+            skipSpaces();
+            var oneChar = sourceText.charAt(readPos);
+            if (oneChar === "{") return readObject(depth);
+            if (oneChar === "[") return readArray(depth);
+            if (oneChar === "\"" || oneChar === "'") return readString();
+            if (oneChar === "(") {
+                readPos++;
+                var innerValue = readValue(depth + 1);
+                skipSpaces();
+                if (sourceText.charAt(readPos) !== ")") fail("expected )");
+                readPos++;
+                return innerValue;
+            }
+            var numberMatch = /^-?(\d+\.?\d*|\.\d+)([eE][+\-]?\d+)?/.exec(sourceText.substring(readPos, readPos + 64));
+            if (numberMatch) {
+                readPos += numberMatch[0].length;
+                return Number(numberMatch[0]);
+            }
+            var wordText = readWord();
+            if (wordText === "true") return true;
+            if (wordText === "false") return false;
+            if (wordText === "null") return null;
+            if (wordText === "NaN") return NaN;
+            if (wordText === "Infinity") return Infinity;
+            if (wordText === "void") { readValue(depth + 1); return undefined; } /* toSource の (void 0) */
+            fail("unexpected " + (wordText || oneChar || "end of text"));
+        }
+
+        /**
+         * 配列を読む
+         * @param {number} depth - 入れ子の深さ
+         * @returns {Array} 配列
+         */
+        function readArray(depth) {
+            var resultArray = [];
+            readPos++;
+            skipSpaces();
+            while (sourceText.charAt(readPos) !== "]") {
+                resultArray.push(readValue(depth + 1));
+                skipSpaces();
+                if (sourceText.charAt(readPos) === ",") { readPos++; skipSpaces(); continue; }
+                if (sourceText.charAt(readPos) !== "]") fail("expected , or ]");
+            }
+            readPos++;
+            return resultArray;
+        }
+
+        /**
+         * オブジェクトを読む（__proto__ のキーは捨てる）
+         * @param {number} depth - 入れ子の深さ
+         * @returns {Object} オブジェクト
+         */
+        function readObject(depth) {
+            var resultObject = {};
+            readPos++;
+            skipSpaces();
+            while (sourceText.charAt(readPos) !== "}") {
+                var keyChar = sourceText.charAt(readPos);
+                var memberKey = (keyChar === "\"" || keyChar === "'") ? readString() : readWord();
+                if (memberKey === "") fail("expected a key");
+                skipSpaces();
+                if (sourceText.charAt(readPos) !== ":") fail("expected :");
+                readPos++;
+                var memberValue = readValue(depth + 1);
+                if (memberKey !== "__proto__") resultObject[memberKey] = memberValue;
+                skipSpaces();
+                if (sourceText.charAt(readPos) === ",") { readPos++; skipSpaces(); continue; }
+                if (sourceText.charAt(readPos) !== "}") fail("expected , or }");
+            }
+            readPos++;
+            return resultObject;
+        }
+
+        var parsedValue = readValue(0);
+        skipSpaces();
+        if (readPos < textLength) fail("unexpected text after the value");
+        return parsedValue;
+    }
+
+    /**
+     * 旧形式の文字列を読む。{ [ ( で始まれば JSON / toSource、それ以外は key=value の行とみなす
+     * @param {string} legacyText - 旧形式の文字列
+     * @returns {Object|null} 読み込んだ値
+     */
+    function settingsStoreParseLegacyText(legacyText) {
+        var trimmedText = legacyText.replace(/^\uFEFF/, "").replace(/^\s+|\s+$/g, "");
+        if (trimmedText === "") return null;
+        if (/^[\{\[\(]/.test(trimmedText)) return settingsStoreParse(trimmedText);
+        var keyValues = {};
+        var textLines = trimmedText.split(/\r\n|\r|\n/);
+        for (var i = 0; i < textLines.length; i++) {
+            var separatorIndex = textLines[i].indexOf("=");
+            if (separatorIndex < 1) continue;
+            var lineKey = textLines[i].substring(0, separatorIndex).replace(/^\s+|\s+$/g, "");
+            if (lineKey !== "" && lineKey !== "__proto__") keyValues[lineKey] = textLines[i].substring(separatorIndex + 1);
+        }
+        return keyValues;
+    }
+
+    /**
+     * 値を深くコピーする（素のデータだけ。関数・DOM オブジェクトは null）
+     * @param {*} sourceValue - コピー元
+     * @returns {*} コピー
+     */
+    function settingsStoreClone(sourceValue) {
+        if (sourceValue === null || typeof sourceValue !== "object") {
+            return (typeof sourceValue === "function" || sourceValue === undefined) ? null : sourceValue;
+        }
+        var i;
+        if (settingsStoreIsArray(sourceValue)) {
+            var arrayCopy = [];
+            for (i = 0; i < sourceValue.length; i++) arrayCopy.push(settingsStoreClone(sourceValue[i]));
+            return arrayCopy;
+        }
+        if (!settingsStoreIsPlainObject(sourceValue)) return null;
+        var objectCopy = {};
+        for (var key in sourceValue) {
+            if (sourceValue.hasOwnProperty(key)) objectCopy[key] = settingsStoreClone(sourceValue[key]);
+        }
+        return objectCopy;
+    }
+
+    /**
+     * 保存値を既定値と突き合わせる。型は既定値に合わせ、合わなければ既定値を使う。
+     * 既定値が {} か null なら中身を問わず受け取り、配列は配列なら受け取る。既定値に無い項目は捨てる
+     * @param {*} defaultValue - 既定値
+     * @param {*} savedValue - 保存値
+     * @returns {*} 突き合わせた値（新しいオブジェクト）
+     */
+    function settingsStoreMerge(defaultValue, savedValue) {
+        if (defaultValue === null || defaultValue === undefined) {
+            return (savedValue === undefined) ? null : settingsStoreClone(savedValue);
+        }
+        var defaultType = typeof defaultValue;
+        var savedType = typeof savedValue;
+        if (defaultType === "boolean") {
+            if (savedType === "boolean") return savedValue;
+            if (savedValue === 1 || savedValue === "1" || savedValue === "true") return true;
+            if (savedValue === 0 || savedValue === "0" || savedValue === "false") return false;
+            return defaultValue;
+        }
+        if (defaultType === "number") {
+            if (savedType === "number" && isFinite(savedValue)) return savedValue;
+            if (savedType === "string" && /\S/.test(savedValue)) {
+                var parsedNumber = Number(savedValue);
+                if (isFinite(parsedNumber)) return parsedNumber;
+            }
+            return defaultValue;
+        }
+        if (defaultType === "string") {
+            if (savedType === "string") return savedValue;
+            if (savedType === "number" && isFinite(savedValue)) return String(savedValue);
+            if (savedType === "boolean") return String(savedValue);
+            return defaultValue;
+        }
+        if (settingsStoreIsArray(defaultValue)) {
+            return settingsStoreClone(settingsStoreIsArray(savedValue) ? savedValue : defaultValue);
+        }
+        if (defaultType === "object") {
+            var savedIsObject = settingsStoreIsPlainObject(savedValue);
+            var hasDefaultKeys = false;
+            var mergedObject = {};
+            for (var key in defaultValue) {
+                if (!defaultValue.hasOwnProperty(key)) continue;
+                hasDefaultKeys = true;
+                mergedObject[key] = settingsStoreMerge(defaultValue[key], savedIsObject ? savedValue[key] : undefined);
+            }
+            /* 既定値が {} なら自由な入れ物として中身ごと受け取る / an empty default {} is a free-form map */
+            if (!hasDefaultKeys && savedIsObject) return settingsStoreClone(savedValue);
+            return mergedObject;
+        }
+        return defaultValue;
+    }
+
+    // 設定の保存（再利用パーツ）ここまで / End of the reusable settings store
 
     // 基準点ウィジェット（再利用パーツ） / Anchor widget (reusable)
 
@@ -1471,11 +1991,13 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         if (isDarkUI()) {
             return {
                 background: [0.16, 0.16, 0.16, 1], frame: [0.4, 0.4, 0.4, 1], outline: [0.55, 0.75, 0.95, 1],
+                groupFrame: [0.95, 0.65, 0.35, 1], groupFill: [0.27, 0.22, 0.17, 1],
                 path: [0.22, 0.36, 0.5, 1], text: [0.28, 0.28, 0.28, 1], image: [0.33, 0.33, 0.33, 1], box: [0.33, 0.33, 0.33, 1]
             };
         }
         return {
             background: [1, 1, 1, 1], frame: [0.7, 0.7, 0.7, 1], outline: [0.15, 0.4, 0.65, 1],
+            groupFrame: [0.85, 0.45, 0.1, 1], groupFill: [1, 0.95, 0.88, 1],
             path: [0.78, 0.88, 0.97, 1], text: [0.95, 0.95, 0.95, 1], image: [0.88, 0.88, 0.88, 1], box: [0.88, 0.88, 0.88, 1]
         };
     }
@@ -1926,6 +2448,14 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
                 if (isPointNearShape(units[i].shapes[j], localX, localY)) return units[i];
             }
         }
+        /* 図形に当たらなければ、グループの枠の中のアキもつかめるようにする / otherwise the space inside a group frame counts too */
+        for (var g = units.length - 1; g >= 0; g--) {
+            var unit = units[g];
+            if (!unit.isGroup || !unit.box || unit === excludedUnit) continue;
+            var groupX = x - unit.offsetX * scale, groupY = y - unit.offsetY * scale;
+            if (groupX >= unit.canvasBox.left && groupX <= unit.canvasBox.right &&
+                groupY >= unit.canvasBox.top && groupY <= unit.canvasBox.bottom) return unit;
+        }
         return null;
     }
 
@@ -2034,10 +2564,11 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
      * @param {Object} arrangement - 並び
      * @param {Object[]} units - まとまり（背面→前面の順）
      * @param {number} scale - 倍率（px / pt）
+     * @param {string} dropMode - ドロップしたときの動き（"swap" / "reorder"）
      * @returns {Object} ドラッグの状態 { unit, moveX, moveY, isMoving, mode }（描画が読む。mode は "swap" / "reorder"）
      */
-    function enableDragReorder(schematicCanvas, arrangement, units, scale) {
-        var dragState = { unit: null, startX: 0, startY: 0, moveX: 0, moveY: 0, isMoving: false, mode: DEFAULT_DROP_MODE };
+    function enableDragReorder(schematicCanvas, arrangement, units, scale, dropMode) {
+        var dragState = { unit: null, startX: 0, startY: 0, moveX: 0, moveY: 0, isMoving: false, mode: dropMode };
 
         /* 動かした距離を読み取る / Read how far the pointer has moved */
         function updateMovement(mouseEvent) {
@@ -2084,6 +2615,107 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     }
 
     /**
+     * 最初の並び順の番号をまとまりに持たせる
+     * @param {Object} arrangement - 並び
+     * @returns {void}
+     */
+    function assignUnitNumbers(arrangement) {
+        for (var i = 0; i < arrangement.initialUnits.length; i++) {
+            arrangement.initialUnits[i].numberText = String(i + 1);
+        }
+    }
+
+    /**
+     * まとまりをすべて囲む、模式図での範囲を返す（グループは枠の分だけ広い）
+     * @param {Object[]} shapes - 部品の配列（座標は描画域の px）
+     * @param {boolean} isGroup - グループなら true
+     * @returns {{left: number, top: number, right: number, bottom: number}} 範囲
+     */
+    function getCanvasBox(shapes, isGroup) {
+        var canvasBox = { left: Infinity, top: Infinity, right: -Infinity, bottom: -Infinity };
+        eachOutline(shapes, function (outline) {
+            for (var i = 0; i < outline.points.length; i++) {
+                canvasBox.left = Math.min(canvasBox.left, outline.points[i][0]);
+                canvasBox.right = Math.max(canvasBox.right, outline.points[i][0]);
+                canvasBox.top = Math.min(canvasBox.top, outline.points[i][1]);
+                canvasBox.bottom = Math.max(canvasBox.bottom, outline.points[i][1]);
+            }
+        });
+        var outset = isGroup ? GROUP_FRAME_OUTSET : 0;
+        return {
+            left: canvasBox.left - outset, top: canvasBox.top - outset,
+            right: canvasBox.right + outset, bottom: canvasBox.bottom + outset
+        };
+    }
+
+    /**
+     * グループの範囲を、薄い地色で塗る
+     * @param {ScriptUIGraphics} canvasGraphics - 描画先
+     * @param {Object} unit - まとまり
+     * @param {number} shiftX - 右へずらす量（px）
+     * @param {number} shiftY - 下へずらす量（px）
+     * @param {Object} colors - getSchematicColors() の戻り値
+     * @returns {void}
+     */
+    function fillGroupArea(canvasGraphics, unit, shiftX, shiftY, colors) {
+        fillThumbnailRect(canvasGraphics, unit.canvasBox.left + shiftX, unit.canvasBox.top + shiftY,
+            unit.canvasBox.right - unit.canvasBox.left, unit.canvasBox.bottom - unit.canvasBox.top, colors.groupFill);
+    }
+
+    /**
+     * グループの中の図形を、破線の枠で囲む
+     * @param {ScriptUIGraphics} canvasGraphics - 描画先
+     * @param {Object} unit - まとまり
+     * @param {number} shiftX - 右へずらす量（px）
+     * @param {number} shiftY - 下へずらす量（px）
+     * @param {Object} colors - getSchematicColors() の戻り値
+     * @param {number} frameWidth - 枠の太さ（px）
+     * @returns {void}
+     */
+    function drawGroupFrame(canvasGraphics, unit, shiftX, shiftY, colors, frameWidth) {
+        var left = unit.canvasBox.left + shiftX, top = unit.canvasBox.top + shiftY;
+        var right = unit.canvasBox.right + shiftX, bottom = unit.canvasBox.bottom + shiftY;
+        var framePen = canvasGraphics.newPen(canvasGraphics.PenType.SOLID_COLOR, colors.groupFrame, frameWidth);
+        var dashStep = GROUP_FRAME_DASH[0] + GROUP_FRAME_DASH[1];
+        /* ScriptUI に破線は無いので、短い線を並べる / ScriptUI has no dashed pen, so draw short segments */
+        for (var x = left; x < right; x += dashStep) {
+            var dashRight = Math.min(x + GROUP_FRAME_DASH[0], right);
+            tracePoints(canvasGraphics, [[x, top], [dashRight, top]], false);
+            canvasGraphics.strokePath(framePen);
+            tracePoints(canvasGraphics, [[x, bottom], [dashRight, bottom]], false);
+            canvasGraphics.strokePath(framePen);
+        }
+        for (var y = top; y < bottom; y += dashStep) {
+            var dashBottom = Math.min(y + GROUP_FRAME_DASH[0], bottom);
+            tracePoints(canvasGraphics, [[left, y], [left, dashBottom]], false);
+            canvasGraphics.strokePath(framePen);
+            tracePoints(canvasGraphics, [[right, y], [right, dashBottom]], false);
+            canvasGraphics.strokePath(framePen);
+        }
+    }
+
+    /**
+     * まとまりの左上に、最初の並び順の番号を描く（番号の札より小さい図形には描かない）
+     * @param {ScriptUIGraphics} canvasGraphics - 描画先
+     * @param {Object} unit - まとまり
+     * @param {number} shiftX - 右へずらす量（px）
+     * @param {number} shiftY - 下へずらす量（px）
+     * @param {Object} colors - getSchematicColors() の戻り値
+     * @returns {void}
+     */
+    function drawUnitNumber(canvasGraphics, unit, shiftX, shiftY, colors) {
+        if (!unit.numberText) return;
+        var numberFont = getThumbnailFont(canvasGraphics, NUMBER_FONT_SIZE);
+        var numberSize = measureThumbnailText(canvasGraphics, unit.numberText, numberFont);
+        var badgeWidth = numberSize[0] + NUMBER_PADDING[0] * 2, badgeHeight = numberSize[1] + NUMBER_PADDING[1] * 2;
+        if (unit.canvasBox.right - unit.canvasBox.left < badgeWidth && unit.canvasBox.bottom - unit.canvasBox.top < badgeHeight) return;
+        var badgeLeft = unit.canvasBox.left + shiftX, badgeTop = unit.canvasBox.top + shiftY;
+        fillThumbnailRect(canvasGraphics, badgeLeft, badgeTop, badgeWidth, badgeHeight, unit.isGroup ? colors.groupFrame : colors.outline);
+        canvasGraphics.drawString(unit.numberText, canvasGraphics.newPen(canvasGraphics.PenType.SOLID_COLOR, colors.background, 1),
+            badgeLeft + NUMBER_PADDING[0], badgeTop + NUMBER_PADDING[1], numberFont);
+    }
+
+    /**
      * まとまりをすべて描く（ドラッグ中のものは、いちばん前面に太い輪郭で）
      * @param {ScriptUIGraphics} canvasGraphics - 描画先
      * @param {Object[]} units - まとまり（背面→前面の順）
@@ -2095,7 +2727,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
      */
     function drawUnits(canvasGraphics, units, arrangement, dragState, scale, colors) {
         var draggedUnit = dragState && dragState.isMoving ? dragState.unit : null;
-        var previewUnits = [], previewOffsets = [];
+        var previewUnits = [], previewOffsets = [], placements = [];
         if (draggedUnit && dragState.mode === "swap") {
             /* 相手だけを、入れ替えたあとの位置に描く / draw only the partner at its swapped position */
             var swapTarget = findSwapTarget(units, dragState, scale);
@@ -2107,20 +2739,33 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             previewUnits = getDroppedOrder(arrangement, draggedUnit, dragState.moveX / scale, dragState.moveY / scale);
             previewOffsets = getArrangedOffsets(arrangement, previewUnits);
         }
+        /* 描く位置を先に決める / settle every position first */
         for (var i = 0; i < units.length; i++) {
             if (units[i] === draggedUnit) continue;
             var offset = [units[i].offsetX, units[i].offsetY];
             for (var j = 0; j < previewUnits.length; j++) {
                 if (previewUnits[j] === units[i]) offset = previewOffsets[j];
             }
-            drawUnit(units[i], offset[0] * scale, offset[1] * scale, 1);
+            placements.push({ unit: units[i], shiftX: offset[0] * scale, shiftY: offset[1] * scale });
+        }
+        /* グループの地色は、ほかの図形を隠さないようにいちばん背面に描く / group fills go at the back so they hide nothing */
+        for (var g = 0; g < placements.length; g++) {
+            if (placements[g].unit.isGroup) fillGroupArea(canvasGraphics, placements[g].unit, placements[g].shiftX, placements[g].shiftY, colors);
+        }
+        for (var p = 0; p < placements.length; p++) drawUnit(placements[p].unit, placements[p].shiftX, placements[p].shiftY, 1);
+        /* 番号は、前面の図形に隠れないよう図形のあとに描く / numbers come after the shapes so front shapes do not hide them */
+        for (var n = 0; n < placements.length; n++) {
+            drawUnitNumber(canvasGraphics, placements[n].unit, placements[n].shiftX, placements[n].shiftY, colors);
         }
         if (draggedUnit) {
-            drawUnit(draggedUnit, draggedUnit.offsetX * scale + dragState.moveX, draggedUnit.offsetY * scale + dragState.moveY, 2);
+            var draggedX = draggedUnit.offsetX * scale + dragState.moveX, draggedY = draggedUnit.offsetY * scale + dragState.moveY;
+            drawUnit(draggedUnit, draggedX, draggedY, 2);
+            drawUnitNumber(canvasGraphics, draggedUnit, draggedX, draggedY, colors);
         }
 
         /* まとまり1つを、ずらして描く（px） / Draw one unit shifted by pixels */
         function drawUnit(unit, shiftX, shiftY, outlineWidth) {
+            if (unit.isGroup) drawGroupFrame(canvasGraphics, unit, shiftX, shiftY, colors, outlineWidth);
             for (var k = 0; k < unit.shapes.length; k++) {
                 drawShape(canvasGraphics, getOffsetShape(unit.shapes[k], shiftX, shiftY), colors, outlineWidth);
             }
@@ -3075,15 +3720,18 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     // ダイアログの位置と不透明度（再利用パーツ）ここまで / End of the reusable dialog position and opacity
 
     /**
-     * 位置の基準を選ぶパネルを加える。変えるたびに、今の並び順のまま実物の位置を直す
+     * 位置の基準を選ぶパネルを加える。変えるたびに、今の並び順のまま実物の位置を直す。
+     * 格子では、間隔と基準点の設定を使わず、書き換えもしない（基準点は元のそろえ方から決める）
      * @param {Window} schematicDialog - ダイアログ
      * @param {Object} arrangement - 並び
+     * @param {Object} dialogSettings - 保存する設定（keepsGaps・anchorIndex・usesVisibleBounds を書き換える）
      * @param {Function} onChange - 実物を動かしたあとに呼ぶ関数
      * @returns {void}
      */
-    function addPositionReferencePanel(schematicDialog, arrangement, onChange) {
+    function addPositionReferencePanel(schematicDialog, arrangement, dialogSettings, onChange) {
         var isGrid = arrangement.kind === "grid";
-        var anchorIndex = arrangement.defaultAnchor;
+        var keepsGaps = !isGrid && dialogSettings.keepsGaps;
+        var anchorIndex = isGrid ? arrangement.defaultAnchor : resolveAnchorWidgetIndex(dialogSettings.anchorIndex);
         var referencePanel = schematicDialog.add("panel", undefined, getLabel("panel.positionReference"));
         setupPanel(referencePanel);
         var referenceRow = referencePanel.add("group");
@@ -3094,13 +3742,13 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         var keepGapsRadio = radioGroup.add("radiobutton", undefined, getLabel("radio.keepGaps"));
         keepGapsRadio.helpTip = getLabel("tooltip.keepGaps");
         keepGapsRadio.enabled = !isGrid;
-        keepGapsRadio.value = !isGrid;
+        keepGapsRadio.value = keepsGaps;
         var useAnchorRadio = radioGroup.add("radiobutton", undefined, getLabel("radio.useAnchor"));
         useAnchorRadio.helpTip = getLabel("tooltip.useAnchor");
-        useAnchorRadio.value = isGrid;
+        useAnchorRadio.value = !keepsGaps;
         /* 基準点は間隔を保つときは未選択にし、クリックしたら［基準点を保つ］に切り替える
            No cell is selected while keeping gaps; clicking a cell switches to the reference point */
-        var anchorWidget = addAnchorWidget(referenceRow, isGrid ? anchorIndex : ANCHOR_WIDGET_NONE, function (clickedIndex) {
+        var anchorWidget = addAnchorWidget(referenceRow, keepsGaps ? ANCHOR_WIDGET_NONE : anchorIndex, function (clickedIndex) {
             anchorIndex = clickedIndex;
             keepGapsRadio.value = false;
             useAnchorRadio.value = true;
@@ -3109,10 +3757,15 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         anchorWidget.helpTip = getLabel("tooltip.anchor");
         var visibleBoundsCheckbox = referencePanel.add("checkbox", undefined, getLabel("checkbox.useVisibleBounds"));
         visibleBoundsCheckbox.helpTip = getLabel("tooltip.useVisibleBounds");
+        visibleBoundsCheckbox.value = dialogSettings.usesVisibleBounds;
 
         /* 画面の値で計算し直す / Recalculate from the current values */
         function updateReference() {
             setPositionReference(arrangement, keepGapsRadio.value, anchorIndex, visibleBoundsCheckbox.value === true);
+            dialogSettings.usesVisibleBounds = visibleBoundsCheckbox.value === true;
+            if (isGrid) return;
+            dialogSettings.keepsGaps = keepGapsRadio.value === true;
+            dialogSettings.anchorIndex = anchorIndex;
         }
 
         /* 計算し直して、実物を動かす / Recalculate and move the objects */
@@ -3138,9 +3791,10 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
      * ドロップしたときの動き（2つを入れ替え／並び順を変更）のパネルと、その説明を足す
      * @param {Window} schematicDialog - ダイアログ
      * @param {Object} dragState - ドラッグの状態（mode を書き換える）
+     * @param {Object} dialogSettings - 保存する設定（dropMode を書き換える）
      * @returns {void}
      */
-    function addDropModePanel(schematicDialog, dragState) {
+    function addDropModePanel(schematicDialog, dragState, dialogSettings) {
         var modePanel = schematicDialog.add("panel", undefined, getLabel("panel.dropMode"));
         setupPanel(modePanel);
         var modeRow = modePanel.add("group");
@@ -3155,6 +3809,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         /* 選んだ動きと説明を合わせる / keep the mode and the hint in step */
         function updateMode() {
             dragState.mode = swapRadio.value ? "swap" : "reorder";
+            dialogSettings.dropMode = dragState.mode;
             hintText.text = getLabel(swapRadio.value ? "text.swapHint" : "text.dragHint");
         }
         swapRadio.onClick = updateMode;
@@ -3170,8 +3825,11 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
      */
     function showSchematicDialog(units, scale) {
         var colors = getSchematicColors();
+        for (var i = 0; i < units.length; i++) units[i].canvasBox = getCanvasBox(units[i].shapes, units[i].isGroup);
         var arrangement = createArrangement(units);
         var dragState = null;
+        var settingsStore = createSettingsStore(SCRIPT_NAME, "persistent");
+        var dialogSettings = settingsStore.load({ dropMode: DEFAULT_DROP_MODE, keepsGaps: true, anchorIndex: 4, usesVisibleBounds: false });
         var schematicDialog = new Window("dialog", getLabel("dialog.title"));
         setupWindow(schematicDialog);
         var schematicCanvas = addThumbnailCanvas(schematicDialog, CANVAS_SIZE, function (canvasGraphics, canvasWidth, canvasHeight) {
@@ -3180,9 +3838,10 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             strokeThumbnailRect(canvasGraphics, 0, 0, canvasWidth, canvasHeight, colors.frame);
         });
         if (arrangement) {
-            dragState = enableDragReorder(schematicCanvas, arrangement, units, scale);
-            addDropModePanel(schematicDialog, dragState);
-            addPositionReferencePanel(schematicDialog, arrangement, function () { redrawThumbnailCanvas(schematicCanvas); });
+            assignUnitNumbers(arrangement);
+            dragState = enableDragReorder(schematicCanvas, arrangement, units, scale, dialogSettings.dropMode);
+            addDropModePanel(schematicDialog, dragState, dialogSettings);
+            addPositionReferencePanel(schematicDialog, arrangement, dialogSettings, function () { redrawThumbnailCanvas(schematicCanvas); });
         }
         var buttonRow = addButtonRow(schematicDialog);
         if (arrangement) {
@@ -3190,6 +3849,12 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             resetButton.helpTip = getLabel("tooltip.reset");
             resetButton.onClick = function () {
                 restoreUnits(arrangement);
+                redrawThumbnailCanvas(schematicCanvas);
+            };
+            var reverseButton = buttonRow.leftGroup.add("button", undefined, getLabel("button.reverse"));
+            reverseButton.helpTip = getLabel("tooltip.reverse");
+            reverseButton.onClick = function () {
+                applyOrder(arrangement, arrangement.units.slice(0).reverse());
                 redrawThumbnailCanvas(schematicCanvas);
             };
             buttonRow.rightGroup.add("button", undefined, getLabel("button.cancel"), { name: "cancel" });
@@ -3201,7 +3866,10 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         addVersionFooter(schematicDialog);
         prepareDialogWindow(schematicDialog, SCRIPT_NAME);
         /* OK 以外（キャンセル・Esc・閉じるボタン）は、最初の位置に戻す / anything but OK puts the objects back */
-        if (schematicDialog.show() !== 1 && arrangement) restoreUnits(arrangement);
+        var isAccepted = schematicDialog.show() === 1;
+        if (!arrangement) return;
+        if (isAccepted) settingsStore.save(dialogSettings);
+        else restoreUnits(arrangement);
     }
 
     // =========================================

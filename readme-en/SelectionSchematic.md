@@ -19,8 +19,12 @@
 - Detects whether the objects form a row, a column or a grid
 - Keeps either the gaps or a reference point (nine points, such as the center or top left)
 - Can use the visible size, including strokes and effects
+- Numbers the shapes in their original order
+- Marks groups with an orange dashed frame and a light tint
+- Reverse flips the whole order at once
 - Shows the resulting order in the schematic while you drag
 - Reset puts everything back and keeps the dialog open (Cancel puts everything back and closes it)
+- Remembers the previous settings
 - Japanese / English UI
 
 ### Usage
@@ -60,7 +64,7 @@ Change these in the User Settings block at the top of the script.
 
 | Variable | Default | Description |
 | --- | --- | --- |
-| `DEFAULT_DROP_MODE` | `"swap"` | Initial choice in On Drop (`"swap"` = Swap Two, `"reorder"` = Reorder) |
+| `DEFAULT_DROP_MODE` | `"swap"` | Initial choice in On Drop; later runs start with the previous settings (`"swap"` = Swap Two, `"reorder"` = Reorder) |
 | `CURVE_DIVISIONS` | `12` | Number of straight segments per curve in the schematic |
 | `MAX_DETAILED_ITEMS` | `500` | Maximum number of objects drawn in detail; the rest are drawn as rectangles |
 | `DRAG_THRESHOLD` | `3` | Movement that counts as a drag (px) |
@@ -68,13 +72,16 @@ Change these in the User Settings block at the top of the script.
 
 ### Notes
 
-- A group moves as one object. A clip group is drawn and measured by its mask.
+- A group moves as one object. In the schematic, you can also drag it by the space inside its frame. A clip group is drawn and measured by its mask.
 - Only positions change; the stacking order stays the same.
+- The numbers show the original order (left to right, top to bottom). Shapes drawn smaller than the number have none.
+- Settings are saved to `illustrator-scripts/SelectionSchematic.json` in `Folder.userData` when you click OK. For a grid the reference point is not remembered; it starts from the point that matches the existing alignment.
 - With a single object selected, the script only shows the schematic.
 - Shows an alert and stops when no document is open or nothing is selected.
 
 ### Update History
 
+- v1.4.0 (2026-12-27) Added shape numbers, group frames and the Reverse button; the dialog now opens with the previous settings
 - v1.3.1 (2026-12-27) Added the Reset button
 - v1.3.0 (2026-12-27) Added the On Drop panel (Swap Two / Reorder) and the Position Reference panel (Keep Gaps / Keep Reference Point / Use Visible Size)
 - v1.2.0 (2026-12-27) Added support for grids
