@@ -55,11 +55,15 @@ Illustrator does not expose the key object to scripting. This script therefore p
 
 To set a key object, select several objects and then click the one you want as the base again with the Selection tool (it gets a thicker outline).
 
-When the key object cannot be identified, the "Key object" row is dimmed. That happens when:
+When the key object cannot be identified, clicking Width or Height in the "Key object" row shows a schematic of the selection. Click the shape you want as the base, then OK, and everything is matched to its width (height). That happens when:
 
 - no key object is set;
 - the Align panel is set to "Align to Artboard" (every object moves);
-- only one object is selected, or several objects share the same bounds (the candidate cannot be narrowed to one).
+- several objects share the same bounds (the candidate cannot be narrowed to one).
+
+"Choose..." at the right of the row opens the schematic at any time to change the base, even when a key object is set.
+
+The row is dimmed when only one object is selected.
 
 ### "Ref. side" vs. "Max / Min"
 
@@ -172,6 +176,7 @@ The key-object detection is based on the idea published in this article.
 
 ## Update history
 
+- v1.6.0 (2026-12-28) The key object can now be chosen by clicking it in a schematic when none is set. Added a "Choose..." button to change it
 - v1.5.11 (2026-12-09) The stepper buttons are no longer redrawn before the dialog appears, which could slow down opening it (shared part updated)
 - v1.5.10 (2026-12-02) The version, the README and other links, and the name used for saved settings now keep working even when the SCRIPTMETA block at the top is removed for redistribution (shared part updated)
 - v1.5.9 (2026-11-20) Clicking the script name and version at the bottom left opens About This Script (copy the script name, open the README and other links, show in Finder; shared part updated)

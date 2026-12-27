@@ -21,6 +21,7 @@
 - Swaps whole rows or columns of a grid
 - Swaps only the text, keeping positions and formatting
 - Swaps only the appearance (fill, stroke, effects, etc.), keeping positions and text
+- Swaps only the contents of clip groups, keeping the masks
 - Scales objects proportionally to fit the size of the one they replace
 - Swaps the stacking order along with the positions
 - Pins objects that should not move (Option-click)
@@ -75,6 +76,7 @@ Choose whether to move whole rows or columns. Available only for a grid.
 | Reorder | Inserts the shape where you drop it, and the shapes in between shift along. |
 | Swap Text Only | Drop a shape onto another to swap only their text; positions and formatting stay. Not available when there is no text to swap. |
 | Swap Appearance Only | Drop a shape onto another to swap fill, stroke, effects, opacity, etc.; positions and text stay. Not available when no two objects can be swapped this way. |
+| Swap Clipped Contents Only | Drop a shape onto another to swap only the contents of their clip groups; the masks stay as they are. Not available when no two objects can be swapped this way. |
 
 With Reorder, the insertion point depends on the arrangement.
 
@@ -94,6 +96,14 @@ Swap Appearance Only works as follows.
 - It works between paths (including compound paths), or between text objects. Groups, images, clip groups and threaded text are not included.
 - For text, the font, size, leading, tracking, etc. are swapped too. Mixed formatting is unified to that of the first character.
 - The whole appearance, including effects and multiple fills, is swapped by way of temporary graphic styles. If these cannot be created, only the fill, stroke, opacity and blending mode are swapped.
+
+Swap Clipped Contents Only works as follows.
+
+- It works between clip groups, or between groups with the same number of clip groups, which are paired in stacking order.
+- Contents are placed by matching the centers of the masks. When the masks differ in size, the contents are scaled proportionally so that no gaps appear (regardless of Fit to the Other's Size).
+- Sizes are always calculated from the original contents, so repeated swaps do not make them grow.
+- Clip groups whose contents include hidden or locked objects, and objects containing threaded text, are not included.
+- The schematic shows only the shape of the mask, so it does not change. Check the result on the artboard.
 
 ### Position Reference panel
 
@@ -175,7 +185,7 @@ Change these in the User Settings block at the top of the script (variables star
 
 | Variable | Default | Description |
 | --- | --- | --- |
-| `DEFAULT_DROP_MODE` | `"swap"` | Initial choice in On Drop; later runs start with the previous settings (`"swap"` = Swap Two, `"reorder"` = Reorder, `"text"` = Swap Text Only, `"look"` = Swap Appearance Only) |
+| `DEFAULT_DROP_MODE` | `"swap"` | Initial choice in On Drop; later runs start with the previous settings (`"swap"` = Swap Two, `"reorder"` = Reorder, `"text"` = Swap Text Only, `"look"` = Swap Appearance Only, `"clip"` = Swap Clipped Contents Only) |
 | `DEFAULT_FITS_FRAME` | `false` | Initial state of Fit to the Other's Size; later runs start with the previous settings |
 | `DEFAULT_SWAPS_DEPTH` | `false` | Initial state of Swap Stacking Order Too; later runs start with the previous settings |
 | `SCHEMATIC_CURVE_DIVISIONS` | `12` | Number of straight segments per curve in the schematic |
@@ -209,6 +219,7 @@ Change these in the User Settings block at the top of the script (variables star
 
 ### Update History
 
+- v1.13.0 (2026-12-28) Added Swap Clipped Contents Only to the On Drop panel
 - v1.12.1 (2026-12-28) Moved the schematic drawing code into a shared part (behavior unchanged; three settings now start with SCHEMATIC_)
 - v1.12.0 (2026-12-28) Added step-by-step undo and redo (Cmd+Z, Cmd+Shift+Z), Swap Appearance Only, Fit to the Other's Size, Swap Stacking Order Too, and pinning (Option-click)
 - v1.11.0 (2026-12-28) The dialog now also opens when just two objects are selected. It opens with them already swapped, so you can go straight to the options

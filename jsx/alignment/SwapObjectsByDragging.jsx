@@ -10,7 +10,7 @@ Name=模式図のドラッグ＆ドロップでオブジェクトを入れ替え
 Name[en]=Swap or reorder objects by dragging shapes in a schematic
 Author=Masahiro Takano (@swwwitch)
 Target-App=Illustrator
-Version=1.12.1
+Version=1.13.0
 Release-Date=2026-12-27
 Tags=alignment,整列
 X-com.swwwitch-Script-Name=SwapObjectsByDragging
@@ -71,7 +71,7 @@ var SCRIPT_META = readScriptMeta();
 /* SCRIPTMETA の写し。helpers/sync-scriptmeta.py が SCRIPTMETA から書く（手で直さない）
    A copy of SCRIPTMETA written by helpers/sync-scriptmeta.py; do not edit by hand */
 var SCRIPT_META_COPY = {
-    "Version": "1.12.1",
+    "Version": "1.13.0",
     "Name": "模式図のドラッグ＆ドロップでオブジェクトを入れ替え",
     "X-com.swwwitch-Script-Name": "SwapObjectsByDragging",
     "X-com.swwwitch-Updated": "2026-12-28",
@@ -105,7 +105,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
 
 
     var DRAG_THRESHOLD = 3;        /* これより動かしたらドラッグとみなす（px） / movement that starts a drag */
-    var DEFAULT_DROP_MODE = "swap"; /* ドロップしたときの動きの初期値（2回目からは前回の設定）："swap"＝2つだけ入れ替え、"reorder"＝並び順を変える、"text"＝文字列だけ入れ替え、"look"＝見た目だけ入れ替え / drop behavior on the first run: "swap" exchanges just two, "reorder" changes the order, "text" exchanges only the text, "look" only the appearance */
+    var DEFAULT_DROP_MODE = "swap"; /* ドロップしたときの動きの初期値（2回目からは前回の設定）："swap"＝2つだけ入れ替え、"reorder"＝並び順を変える、"text"＝文字列だけ入れ替え、"look"＝見た目だけ入れ替え、"clip"＝クリップグループの中身だけ入れ替え / drop behavior on the first run: "swap" exchanges just two, "reorder" changes the order, "text" exchanges only the text, "look" only the appearance, "clip" only the contents of clip groups */
     var DEFAULT_FITS_FRAME = false; /* ［大きさを相手に合わせる］の初期値（2回目からは前回の設定） / initial state of Fit to the Other's Size */
     var DEFAULT_SWAPS_DEPTH = false; /* ［重なり順も入れ替える］の初期値（2回目からは前回の設定） / initial state of Swap Stacking Order Too */
 
@@ -327,6 +327,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             reorder: { ja: "並び順を変更", en: "Reorder" },
             swapText: { ja: "文字列のみ入れ替え", en: "Swap Text Only" },
             swapLook: { ja: "見た目のみ入れ替え", en: "Swap Appearance Only" },
+            swapClip: { ja: "クリップグループの中身のみ入れ替え", en: "Swap Clipped Contents Only" },
             keepGaps: { ja: "間隔を保つ", en: "Keep Gaps" },
             useAnchor: { ja: "基準点を保つ", en: "Keep Reference Point" }
         },
@@ -349,6 +350,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             swapTwo: { ja: "別の図形の上にドロップすると、2つだけを入れ替えます。", en: "Drop a shape onto another to swap just the two." },
             swapText: { ja: "別の図形の上にドロップすると、位置と書式はそのままで、文字列だけを入れ替えます。テキスト（またはテキストの数が同じグループ）どうしで使えます。一部の文字だけ書式が異なるテキストは、先頭の文字の書式にそろいます。", en: "Drop a shape onto another to swap only their text; positions and formatting stay. Works between text objects, or groups with the same number of text objects. Mixed formatting is unified to that of the first character." },
             swapLook: { ja: "別の図形の上にドロップすると、位置と文字列はそのままで、見た目（塗り・線・効果・不透明度など）だけを入れ替えます。パスどうし、テキストどうしで使えます。テキストでは、フォントと文字サイズも入れ替えます。", en: "Drop a shape onto another to swap only their appearance (fill, stroke, effects, opacity, etc.). Works between paths, or between text objects; for text, the font and size are swapped too." },
+            swapClip: { ja: "別の図形の上にドロップすると、マスクの形と位置はそのままで、クリップグループの中身だけを入れ替えます。中身は、相手のマスクに余白が出ないように、縦横比を保ったまま拡大・縮小します。クリップグループ（または、クリップグループの数が同じグループ）どうしで使えます。", en: "Drop a shape onto another to swap only the contents of their clip groups; the masks stay as they are. Contents are scaled proportionally so they still cover the other mask. Works between clip groups, or groups with the same number of clip groups." },
             fitFrame: { ja: "縦横比を保ったまま、入れ替える相手の大きさに収まるように拡大・縮小します。行・列の単位で動かすときと［転置］では、大きさは変わりません。線幅は、環境設定の［線幅と効果も拡大・縮小］に従います。", en: "Scales each object proportionally to fit within the size of the one it replaces. Sizes do not change when moving whole rows or columns, or with Transpose. Strokes follow the Scale Strokes & Effects preference." },
             swapDepth: { ja: "位置と一緒に、前面・背面の順番も入れ替えます。異なるレイヤーやグループにあるものどうしと、行・列の単位で動かすとき、［転置］では変わりません。", en: "Swaps the front-to-back order along with the positions. Nothing changes between different layers or groups, when moving whole rows or columns, or with Transpose." },
             canvas: { ja: "図形をドラッグ＆ドロップして入れ替えます。option＋クリックで、動かさないように固定（もう一度で解除）します。", en: "Drag and drop the shapes to swap them. Option-click a shape to pin it in place (again to release it)." },
@@ -3225,13 +3227,14 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
      * @param {Object[]} units - まとまり（背面→前面の順）
      * @param {Object} dragState - ドラッグの状態
      * @param {number} scale - 倍率（px / pt）
-     * @returns {Object|null} 相手のまとまり（無ければ null。固定したものと、文字列・見た目だけを入れ替えるときに入れ替えられない相手も null）
+     * @returns {Object|null} 相手のまとまり（無ければ null。固定したものと、文字列・見た目・クリップグループの中身だけを入れ替えるときに入れ替えられない相手も null）
      */
     function findSwapTarget(units, dragState, scale) {
         var targetUnit = findUnitAt(units, scale, dragState.startX + dragState.moveX, dragState.startY + dragState.moveY, dragState.unit);
         if (!targetUnit || isUnitPinned(targetUnit)) return null;
         if (dragState.mode === "text" && !canSwapText(dragState.unit, targetUnit)) return null;
         if (dragState.mode === "look" && !canSwapLook(dragState.unit, targetUnit)) return null;
+        if (dragState.mode === "clip" && !canSwapClip(dragState.unit, targetUnit)) return null;
         return targetUnit;
     }
 
@@ -3310,11 +3313,11 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
      * @param {Object} arrangement - 並び
      * @param {Object[]} units - まとまり（背面→前面の順）
      * @param {{scale: number}} view - 模式図の倍率（px / pt）
-     * @param {string} dropMode - ドロップしたときの動き（"swap" / "reorder" / "text" / "look"）
+     * @param {string} dropMode - ドロップしたときの動き（"swap" / "reorder" / "text" / "look" / "clip"）
      * @param {Function} onDrop - 入れ替えるときに呼ぶ関数。動き、動かしていたもの、相手（"reorder" では新しい並び順）を渡す。赤い枠を残すまとまりを返す
      * @param {Function} onPin - option＋クリックしたまとまりを渡して呼ぶ関数
      * @param {Function} onChange - ドラッグを始めたときと、離したあと（実物を動かしたあと）に呼ぶ関数。実物を動かしたときは、動かしたまとまりを渡す
-     * @returns {Object} ドラッグの状態 { unit, moveX, moveY, isMoving, mode }（描画が読む。mode は "swap" / "reorder" / "text" / "look"）
+     * @returns {Object} ドラッグの状態 { unit, moveX, moveY, isMoving, mode }（描画が読む。mode は "swap" / "reorder" / "text" / "look" / "clip"）
      */
     function enableDragReorder(schematicCanvas, arrangement, units, view, dropMode, onDrop, onPin, onChange) {
         var dragState = { unit: null, startX: 0, startY: 0, moveX: 0, moveY: 0, isMoving: false, mode: dropMode };
@@ -3582,7 +3585,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     }
 
     // =========================================
-    // 文字列・見た目の入れ替え / Text and appearance swap
+    // 文字列・見た目・クリップグループの中身の入れ替え / Text, appearance and clipped contents swap
     // =========================================
 
     /**
@@ -3631,9 +3634,9 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     }
 
     /**
-     * 文字列（見た目）を入れ替えられる組み合わせが1つでもあるか
+     * 文字列（見た目、クリップグループの中身）を入れ替えられる組み合わせが1つでもあるか
      * @param {Object[]} units - まとまりの配列
-     * @param {Function} canSwap - canSwapText または canSwapLook
+     * @param {Function} canSwap - canSwapText・canSwapLook・canSwapClip のどれか
      * @returns {boolean} あれば true
      */
     function hasSwappablePair(units, canSwap) {
@@ -3695,6 +3698,164 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             if (getLookKind(itemsA[i]) !== getLookKind(itemsB[i])) return false;
         }
         return true;
+    }
+
+    /**
+     * まとまりの中の、中身を入れ替えられるクリップグループを返す（行・列は並び順。クリップグループの中のクリップグループは中身として扱う）。
+     * つながっているテキスト（スレッド）を含むものは、控えから戻すとつながりが切れるので対象外
+     * @param {Object} unit - まとまり
+     * @returns {Object[]} { group: クリップグループ, owner: まとまり, homeWidth / homeHeight: 今の中身が最初に入っていたマスクの大きさ } の配列
+     */
+    function getUnitClipFrames(unit) {
+        if (unit.members) {
+            var memberFrames = [];
+            for (var i = 0; i < unit.members.length; i++) memberFrames = memberFrames.concat(getUnitClipFrames(unit.members[i]));
+            return memberFrames;
+        }
+        /* 中身の元の大きさも持つので、控えておく / kept, since it also holds the home size of the contents */
+        if (!unit.clipFrames) {
+            unit.clipFrames = [];
+            appendClipFrames(unit.item, unit, unit.clipFrames);
+            if (unit.clipFrames.length > 0 && hasThreadedText(unit.item)) unit.clipFrames = [];
+        }
+        return unit.clipFrames;
+    }
+
+    /**
+     * オブジェクトの中のクリップグループを集める。隠したもの・ロックしたもの、中身が無いもの、中身に隠した・ロックしたものがあるものは除く
+     * @param {PageItem} item - 対象のオブジェクト
+     * @param {Object} owner - オブジェクトを持つまとまり
+     * @param {Object[]} clipFrames - 結果を足す配列
+     * @returns {void}
+     */
+    function appendClipFrames(item, owner, clipFrames) {
+        if (item.typename !== "GroupItem" || item.hidden === true || item.locked === true) return;
+        var maskItem = getClipMaskItem(item);
+        var i;
+        if (!maskItem) {
+            for (i = 0; i < item.pageItems.length; i++) appendClipFrames(item.pageItems[i], owner, clipFrames);
+            return;
+        }
+        var contentItems = getClipContents(item);
+        for (i = 0; i < contentItems.length; i++) {
+            if (contentItems[i].hidden === true || contentItems[i].locked === true) return;
+        }
+        var maskBox = getUnitBox(maskItem, false);
+        if (contentItems.length === 0 || !maskBox || maskBox.right - maskBox.left <= 0 || maskBox.bottom - maskBox.top <= 0) return;
+        /* 大きさを相手に合わせているときも、元の大きさで持つ / store the original size even while fitted */
+        clipFrames.push({
+            group: item, owner: owner,
+            homeWidth: (maskBox.right - maskBox.left) / owner.fitScale, homeHeight: (maskBox.bottom - maskBox.top) / owner.fitScale
+        });
+    }
+
+    /**
+     * クリップグループの中身（マスク以外）を、前面→背面の順に返す
+     * @param {GroupItem} clipGroup - クリップグループ
+     * @returns {PageItem[]} 中身の配列
+     */
+    function getClipContents(clipGroup) {
+        var maskItem = getClipMaskItem(clipGroup);
+        var contentItems = [];
+        for (var i = 0; i < clipGroup.pageItems.length; i++) {
+            if (clipGroup.pageItems[i] !== maskItem) contentItems.push(clipGroup.pageItems[i]);
+        }
+        return contentItems;
+    }
+
+    /**
+     * ほかとつながっているテキスト（スレッド）を含むか
+     * @param {PageItem} item - 対象のオブジェクト
+     * @returns {boolean} 含むなら true
+     */
+    function hasThreadedText(item) {
+        if (item.typename === "TextFrame") return item.story.textFrames.length > 1;
+        if (item.typename !== "GroupItem") return false;
+        for (var i = 0; i < item.pageItems.length; i++) {
+            if (hasThreadedText(item.pageItems[i])) return true;
+        }
+        return false;
+    }
+
+    /**
+     * 2つのまとまりの、クリップグループの中身を入れ替えられるか（クリップグループが同じ数だけあるか）
+     * @param {Object} unitA - まとまり
+     * @param {Object} unitB - まとまり
+     * @returns {boolean} 入れ替えられるなら true
+     */
+    function canSwapClip(unitA, unitB) {
+        var frameCount = getUnitClipFrames(unitA).length;
+        return frameCount > 0 && frameCount === getUnitClipFrames(unitB).length;
+    }
+
+    /**
+     * 2つのクリップグループの中身を交換する。マスクは変えない
+     * @param {Object} frameA - getUnitClipFrames() の要素
+     * @param {Object} frameB - getUnitClipFrames() の要素
+     * @returns {void}
+     */
+    function exchangeClipContents(frameA, frameB) {
+        var boxA = getUnitBox(getClipMaskItem(frameA.group), false), boxB = getUnitBox(getClipMaskItem(frameB.group), false);
+        var contentsA = getClipContents(frameA.group), contentsB = getClipContents(frameB.group);
+        placeClipContents(contentsA, frameA, boxA, frameB.group, boxB);
+        placeClipContents(contentsB, frameB, boxB, frameA.group, boxA);
+        var homeWidth = frameA.homeWidth, homeHeight = frameA.homeHeight;
+        frameA.homeWidth = frameB.homeWidth;
+        frameA.homeHeight = frameB.homeHeight;
+        frameB.homeWidth = homeWidth;
+        frameB.homeHeight = homeHeight;
+        frameA.owner.textFrames = null; /* 中のテキストも移るので読み直す / the text inside moves too */
+        frameB.owner.textFrames = null;
+    }
+
+    /**
+     * 中身を別のクリップグループへ移し、マスクの中心どうしを合わせて、余白が出ない大きさにする。
+     * 倍率は、いつも最初に入っていたマスクとの比から求めるので、何度入れ替えても大きくなっていかない
+     * The scale always comes from the mask the contents started in, so repeated swaps never accumulate
+     * @param {PageItem[]} contentItems - 中身（前面→背面の順）
+     * @param {Object} sourceFrame - 今入っているクリップグループの記録（homeWidth・homeHeight を使う）
+     * @param {Object} sourceBox - 今のマスクの境界
+     * @param {GroupItem} targetGroup - 移す先のクリップグループ
+     * @param {Object} targetBox - 移す先のマスクの境界
+     * @returns {void}
+     */
+    function placeClipContents(contentItems, sourceFrame, sourceBox, targetGroup, targetBox) {
+        var ratio = getCoverScale(targetBox, sourceFrame) / getCoverScale(sourceBox, sourceFrame);
+        var sourceCenter = getBoxCenter(sourceBox), targetCenter = getBoxCenter(targetBox);
+        var linePercent = app.preferences.getBooleanPreference("scaleLineWeight") ? ratio * 100 : 100;
+        for (var i = 0; i < contentItems.length; i++) {
+            var contentItem = contentItems[i];
+            contentItem.move(targetGroup, ElementPlacement.PLACEATEND);
+            var oldCenter = getRawCenter(contentItem);
+            if (!isNearlySameCoordinate(ratio, 1, 0.000001)) {
+                contentItem.resize(ratio * 100, ratio * 100, true, true, true, true, linePercent, Transformation.CENTER);
+            }
+            var newCenter = getRawCenter(contentItem);
+            contentItem.translate(
+                targetCenter[0] + (oldCenter[0] - sourceCenter[0]) * ratio - newCenter[0],
+                newCenter[1] - (targetCenter[1] + (oldCenter[1] - sourceCenter[1]) * ratio)
+            );
+        }
+    }
+
+    /**
+     * マスクをすき間なく覆うための、中身の倍率を返す
+     * @param {Object} maskBox - マスクの境界
+     * @param {Object} clipFrame - 中身の記録（homeWidth・homeHeight を使う）
+     * @returns {number} 最初の大きさに対する倍率
+     */
+    function getCoverScale(maskBox, clipFrame) {
+        return Math.max((maskBox.right - maskBox.left) / clipFrame.homeWidth, (maskBox.bottom - maskBox.top) / clipFrame.homeHeight);
+    }
+
+    /**
+     * 線幅・効果を含まない外接矩形の中心を返す（下向きが正。クリップグループでも、中身を含む全体で測る）
+     * @param {PageItem} item - 対象のオブジェクト
+     * @returns {number[]} [x, y]
+     */
+    function getRawCenter(item) {
+        var bounds = item.geometricBounds;
+        return [(bounds[0] + bounds[2]) / 2, -(bounds[1] + bounds[3]) / 2];
     }
 
     // 一時アクション（再利用パーツ） / Temporary action (reusable)
@@ -3936,11 +4097,12 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     }
 
     /**
-     * 文字列・見た目の入れ替えと、元に戻す処理を作る。
+     * 文字列・見た目・クリップグループの中身の入れ替えと、元に戻す処理を作る。
+     * クリップグループを含むものは、中身がまとまりの間を行き来するので、まとまりごと控える（ほかは書き換えるものだけ）
      * 文字列を書き換えると一部の文字だけの書式が失われ、見た目も個別には戻せないので、書き換える前に複製を非表示の一時レイヤーに控え、戻すときは複製と差し替える
      * Rewriting loses mixed formatting and appearance, so keep a duplicate on a hidden layer and put it back on restore
      * @param {Document} doc - 対象のドキュメント
-     * @returns {{swapText: Function, swapLook: Function, restore: Function, finish: Function}} swapText(unitA, unitB)・swapLook(unitA, unitB)＝入れ替える、restore()＝元のオブジェクトに戻し、戻したまとまりの配列を返す、finish()＝控えを消す
+     * @returns {{swapText: Function, swapLook: Function, swapClip: Function, restore: Function, finish: Function}} swapText(unitA, unitB)・swapLook(unitA, unitB)・swapClip(unitA, unitB)＝入れ替える、restore()＝元のオブジェクトに戻し、戻したまとまりの配列を返す、finish()＝控えを消す
      */
     function createContentSwapper(doc) {
         var backups = []; /* { unit, frame, copy, movedX, movedY } */
@@ -3952,7 +4114,8 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
                 for (var m = 0; m < unit.members.length; m++) backUpUnit(unit.members[m], getItems);
                 return;
             }
-            var items = getItems(unit), newItems = [], i;
+            /* クリップグループを含むなら、まとまりごと控える / units with clip groups are backed up whole */
+            var items = getUnitClipFrames(unit).length > 0 ? [unit.item] : getItems(unit), newItems = [], i;
             for (i = 0; i < items.length; i++) {
                 if (!hasBackup(items[i])) newItems.push(items[i]);
             }
@@ -4012,6 +4175,11 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
                 var itemsA = getUnitLookItems(unitA), itemsB = getUnitLookItems(unitB);
                 for (var i = 0; i < itemsA.length; i++) exchangeItemLook(doc, itemsA[i], itemsB[i]);
             },
+            swapClip: function (unitA, unitB) {
+                backUpPair(unitA, unitB, getUnitClipFrames); /* まとまりごと控える / backs up the whole units */
+                var framesA = getUnitClipFrames(unitA), framesB = getUnitClipFrames(unitB);
+                for (var i = 0; i < framesA.length; i++) exchangeClipContents(framesA[i], framesB[i]);
+            },
             restore: function () {
                 var restoredUnits = [];
                 if (backupLayer) backupLayer.visible = true;
@@ -4023,6 +4191,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
                     if (backup.unit.item === backup.frame) backup.unit.item = backup.copy;
                     backup.frame.remove();
                     backup.unit.textFrames = null;
+                    backup.unit.clipFrames = null;
                     if (restoredUnits[restoredUnits.length - 1] !== backup.unit) restoredUnits.push(backup.unit);
                 }
                 removeBackupLayer();
@@ -5917,16 +6086,15 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     }
 
     /**
-     * ドロップしたときの動き（2つを入れ替え／並び順を変更／文字列のみ・見た目のみ入れ替え）のパネルを足す
+     * ドロップしたときの動き（2つを入れ替え／並び順を変更／文字列のみ・見た目のみ・クリップグループの中身のみ入れ替え）のパネルを足す
      * @param {Group} parent - 追加先
      * @param {Object} dragState - ドラッグの状態（mode を書き換える）
      * @param {Object} dialogSettings - 保存する設定（選び直したら dropMode を書き換える）
-     * @param {boolean} hasText - 文字列を入れ替えられるものがあるなら true
-     * @param {boolean} hasLook - 見た目を入れ替えられるものがあるなら true
+     * @param {Object[]} units - まとまりの配列（入れ替えられるものが無い項目は、選べないようにする）
      * @param {Function} onSelect - 選び直したあとに呼ぶ関数
      * @returns {RadioButton} 選んだラジオボタン
      */
-    function addDropModePanel(parent, dragState, dialogSettings, hasText, hasLook, onSelect) {
+    function addDropModePanel(parent, dragState, dialogSettings, units, onSelect) {
         var modePanel = parent.add("panel", undefined, getLabel("panel.dropMode"));
         setupPanel(modePanel);
         var modeColumn = addRadioColumn(modePanel);
@@ -5934,10 +6102,12 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             swap: addModeRadio("swap", "swapTwo"),
             reorder: addModeRadio("reorder", "reorder"),
             text: addModeRadio("text", "swapText"),
-            look: addModeRadio("look", "swapLook")
+            look: addModeRadio("look", "swapLook"),
+            clip: addModeRadio("clip", "swapClip")
         };
-        modeRadios.text.enabled = hasText;
-        modeRadios.look.enabled = hasLook;
+        modeRadios.text.enabled = hasSwappablePair(units, canSwapText);
+        modeRadios.look.enabled = hasSwappablePair(units, canSwapLook);
+        modeRadios.clip.enabled = hasSwappablePair(units, canSwapClip);
         if (!modeRadios.hasOwnProperty(dialogSettings.dropMode)) dialogSettings.dropMode = "swap"; /* 壊れた設定 / broken settings */
         /* 前回の動きが今の選択で使えなければ、今回だけ［2つを入れ替え］にする / if the previous choice does not suit this selection, fall back for this run only */
         dragState.mode = modeRadios[dialogSettings.dropMode].enabled ? dialogSettings.dropMode : "swap";
@@ -6108,7 +6278,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
                 syncPositionReference();
                 refreshView();
             });
-            var dropModeRadio = addDropModePanel(modeColumn, dragState, dialogSettings, hasSwappablePair(units, canSwapText), hasSwappablePair(units, canSwapLook), function () {
+            var dropModeRadio = addDropModePanel(modeColumn, dragState, dialogSettings, units, function () {
                 if (!isPair) return;
                 /* 2つだけのときは、選んだ動きで最初の状態から入れ替え直す / redo the swap from the original state in the chosen mode */
                 steps = [getPairStep()];
@@ -6217,7 +6387,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
 
         function runStep(step) {
             var oldOrder = arrangement.units;
-            if (step.kind === "text" || step.kind === "look") {
+            if (step.kind === "text" || step.kind === "look" || step.kind === "clip") {
                 exchangeContent(step.kind, oldOrder[step.first], oldOrder[step.second]);
                 return;
             }
@@ -6312,10 +6482,11 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             redrawThumbnailCanvas(schematicCanvas);
         }
 
-        /* 2つの文字列だけを入れ替え、文字数で        /* 2つの文字列・見た目だけを入れ替え、変わった大きさを測り直す / Swap only the text or appearance of two units, then measure their new sizes */
+        /* 2つの文字列・見た目・クリップグループの中身だけを入れ替え、変わった大きさを測り直す / Swap only the text, appearance or clipped contents of two units, then measure their new sizes */
         function exchangeContent(kind, unitA, unitB) {
             if (kind === "text") contentSwapper.swapText(unitA, unitB);
-            else contentSwapper.swapLook(unitA, unitB);
+            else if (kind === "look") contentSwapper.swapLook(unitA, unitB);
+            else contentSwapper.swapClip(unitA, unitB);
             remeasureChangedUnit(unitA, view);
             remeasureChangedUnit(unitB, view);
             if (lineGrouping) {
