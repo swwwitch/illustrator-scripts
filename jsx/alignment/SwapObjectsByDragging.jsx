@@ -10,19 +10,19 @@ Name=模式図のドラッグ＆ドロップでオブジェクトを入れ替え
 Name[en]=Swap or reorder objects by dragging shapes in a schematic
 Author=Masahiro Takano (@swwwitch)
 Target-App=Illustrator
-Version=1.9.0
+Version=1.10.0
 Release-Date=2026-12-27
 Tags=alignment,整列
 X-com.swwwitch-Script-Name=SwapObjectsByDragging
-X-com.swwwitch-Updated=2026-12-27
+X-com.swwwitch-Updated=2026-12-28
 X-com.swwwitch-README-JA=https://github.com/swwwitch/illustrator-scripts/blob/master/readme-ja/SwapObjectsByDragging.md
 X-com.swwwitch-README-EN=https://github.com/swwwitch/illustrator-scripts/blob/master/readme-en/SwapObjectsByDragging.md
 X-com.swwwitch-Source-URL=https://github.com/swwwitch/illustrator-scripts/blob/master/jsx/alignment/SwapObjectsByDragging.jsx
 Description-BEGIN
 [ja]
-選択しているオブジェクトの形・位置関係・重なり順を、ダイアログボックスの中に模式図として描画します。図形を別の図形の上にドラッグ＆ドロップすると、実物のその2つだけを入れ替えます（並び順を変える動きにも切り替えられます）。間隔か基準点（中心・左上など）を保って動かします（横・縦・格子状の並びに対応）。
+選択しているオブジェクトの形・位置関係・重なり順を、ダイアログボックスの中に模式図として描画します。図形を別の図形の上にドラッグ＆ドロップすると、実物のその2つだけを入れ替えます（並び順を変える動き、文字列だけを入れ替える動きにも切り替えられます）。間隔か基準点（中心・左上など）を保って動かします（横・縦・格子状の並びに対応）。選択が2つだけのときは、ダイアログボックスを表示せずに入れ替えます（optionキーを押しながら実行すると表示）。
 [en]
-Draws the shapes, relative positions and stacking order of the selected objects as a schematic in a dialog. Drop a shape onto another to swap just those two actual objects, or switch to reordering the whole row, column or grid. Objects move keeping either the gaps or a reference point (center, top left, etc.).
+Draws the shapes, relative positions and stacking order of the selected objects as a schematic in a dialog. Drop a shape onto another to swap just those two actual objects, or switch to reordering the whole row, column or grid, or to swapping only the text. Objects move keeping either the gaps or a reference point (center, top left, etc.). With just two objects selected, they are swapped right away without the dialog (hold Option while running to open it).
 Description-END
 SCRIPTMETA-END
 */
@@ -71,10 +71,10 @@ var SCRIPT_META = readScriptMeta();
 /* SCRIPTMETA の写し。helpers/sync-scriptmeta.py が SCRIPTMETA から書く（手で直さない）
    A copy of SCRIPTMETA written by helpers/sync-scriptmeta.py; do not edit by hand */
 var SCRIPT_META_COPY = {
-    "Version": "1.9.0",
+    "Version": "1.10.0",
     "Name": "模式図のドラッグ＆ドロップでオブジェクトを入れ替え",
     "X-com.swwwitch-Script-Name": "SwapObjectsByDragging",
-    "X-com.swwwitch-Updated": "2026-12-27",
+    "X-com.swwwitch-Updated": "2026-12-28",
     "X-com.swwwitch-README-JA": "https://github.com/swwwitch/illustrator-scripts/blob/master/readme-ja/SwapObjectsByDragging.md",
     "X-com.swwwitch-README-EN": "https://github.com/swwwitch/illustrator-scripts/blob/master/readme-en/SwapObjectsByDragging.md",
     "X-com.swwwitch-Source-URL": "https://github.com/swwwitch/illustrator-scripts/blob/master/jsx/alignment/SwapObjectsByDragging.jsx"
@@ -108,7 +108,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
 
     var DRAG_THRESHOLD = 3;        /* これより動かしたらドラッグとみなす（px） / movement that starts a drag */
     var HIT_TOLERANCE = 3;         /* 細い線もつかめるよう、当たり判定に足す幅（px） / extra hit area for thin lines */
-    var DEFAULT_DROP_MODE = "swap"; /* ドロップしたときの動きの初期値（2回目からは前回の設定）："swap"＝2つだけ入れ替え、"reorder"＝並び順を変える / drop behavior on the first run: "swap" exchanges just two, "reorder" changes the order */
+    var DEFAULT_DROP_MODE = "swap"; /* ドロップしたときの動きの初期値（2回目からは前回の設定）："swap"＝2つだけ入れ替え、"reorder"＝並び順を変える、"text"＝文字列だけ入れ替え / drop behavior on the first run: "swap" exchanges just two, "reorder" changes the order, "text" exchanges only the text */
 
     /* ドラッグしているオブジェクトを囲む、アートボード上の枠 / Frame drawn around the object being dragged */
     var TARGET_FRAME_RGB = [255, 0, 0];         /* RGB ドキュメントの線の色 / stroke color in RGB documents */
@@ -127,6 +127,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     var DEFAULT_FRAME_HOLD_SECONDS = 0.6;       /* ドロップしたあと、枠が消えるまでの時間の初期値（秒。［設定］で変更） / seconds the frame stays after a drop on the first run; change it in Settings */
     var FRAME_FADE_INTERVAL = 40;               /* 薄くする間隔（ミリ秒） / milliseconds between fade steps */
     var FRAME_HOLD_SECONDS_MAX = 10;            /* 枠が消えるまでの時間の上限（秒）。待っている間は操作できない / upper limit; the dialog does not respond while waiting */
+    var TEXT_BACKUP_LAYER_NAME = "SwapObjectsByDragging Backup"; /* 元のテキストの控えを置く、非表示の一時レイヤーの名前 / hidden temporary layer that keeps the original text */
     var TARGET_FRAME_LAYER_NAME = "SwapObjectsByDragging Preview"; /* 枠を描く一時レイヤーの名前 / temporary layer name */
 
     // =========================================
@@ -330,6 +331,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             lineColumn: { ja: "列", en: "Columns" },
             swapTwo: { ja: "2つを入れ替え", en: "Swap Two" },
             reorder: { ja: "並び順を変更", en: "Reorder" },
+            swapText: { ja: "文字列のみ入れ替え", en: "Swap Text Only" },
             keepGaps: { ja: "間隔を保つ", en: "Keep Gaps" },
             useAnchor: { ja: "基準点を保つ", en: "Keep Reference Point" }
         },
@@ -348,6 +350,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             lineColumn: { ja: "列ごとにまとめて、列単位で左右に入れ替えます。格子状の並びのときに選べます。（C）", en: "Treats each column as one group and moves whole columns left and right. Available for a grid. (C)" },
             reorder: { ja: "図形をドラッグ＆ドロップすると、並び順を入れ替えます。", en: "Drag and drop a shape to reorder the objects." },
             swapTwo: { ja: "別の図形の上にドロップすると、2つだけを入れ替えます。", en: "Drop a shape onto another to swap just the two." },
+            swapText: { ja: "別の図形の上にドロップすると、位置と書式はそのままで、文字列だけを入れ替えます。テキスト（またはテキストの数が同じグループ）どうしで使えます。一部の文字だけ書式が異なるテキストは、先頭の文字の書式にそろいます。", en: "Drop a shape onto another to swap only their text; positions and formatting stay. Works between text objects, or groups with the same number of text objects. Mixed formatting is unified to that of the first character." },
             settings: { ja: "設定：赤い枠、選択の境界線、バウンディングボックスの表示を変えます。", en: "Settings: changes the red frame, the selection edges and the bounding box on the artboard." },
             hideEdges: { ja: "パスやアンカーポイントの表示を隠し、終了時に元に戻します。実行前から［境界線を隠す］にしている場合は、オフにしてください。", en: "Hides the paths and anchor points, and restores them at the end. Turn this off if Hide Edges is already on." },
             hideBoundingBox: { ja: "選択範囲を囲む枠とハンドルを隠し、終了時に元に戻します。実行前から隠している場合は、そのままにします。", en: "Hides the box and handles around the selection, and restores them at the end. Nothing changes if they are already hidden." },
@@ -801,7 +804,8 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             var geometricBox = getUnitBox(selectedItems[i], false);
             units.push({
                 item: selectedItems[i], shapes: shapes, isGroup: isPlainGroup(selectedItems[i]), box: geometricBox, geometricBox: geometricBox,
-                visibleBox: getUnitBox(selectedItems[i], true) || geometricBox, offsetX: 0, offsetY: 0
+                visibleBox: getUnitBox(selectedItems[i], true) || geometricBox, offsetX: 0, offsetY: 0,
+                movedX: 0, movedY: 0 /* 実物を動かした量の合計 / total distance the actual object has moved */
             });
         }
         return units;
@@ -965,7 +969,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
      * 部品の座標を、縦横比を保って描画域の中央に収まる px に書き換える
      * @param {Object[]} shapes - 模式図の部品
      * @param {boolean} [isOnCanvas] - 座標がすでに描画域の px（下向きが正）なら true
-     * @returns {number} 倍率（元の座標の1が何 px か）
+     * @returns {{scale: number, originX: number, originY: number}} 倍率（元の座標の1が何 px か）と、元の座標の 0 が来る位置（px）
      */
     function fitShapesToCanvas(shapes, isOnCanvas) {
         var minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
@@ -990,7 +994,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
                 ];
             }
         });
-        return scale;
+        return { scale: scale, originX: CANVAS_SIZE[0] / 2 - centerX * scale, originY: CANVAS_SIZE[1] / 2 - centerY * scale * directionY };
     }
 
     /**
@@ -2514,6 +2518,8 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             }
         } else {
             unit.item.translate(distanceX, -distanceY);
+            unit.movedX += distanceX;
+            unit.movedY += distanceY;
         }
         unit.offsetX = offsetX;
         unit.offsetY = offsetY;
@@ -2527,8 +2533,8 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
      * 格子の並びを、行ごと・列ごとにまとめる切り替えを作る
      * @param {Object} arrangement - 格子の並び（まとめ方に合わせて書き換える）
      * @param {Object[]} units - 描画とドラッグに使うまとまりの配列（中身を入れ替える）
-     * @param {{scale: number}} view - 模式図の倍率（px / pt）。転置で全体の形が変わったら書き換える
-     * @returns {{setMode: Function, transpose: Function, restore: Function}} setMode("none" / "row" / "column")＝まとめ方を変える、transpose()＝行と列を入れ替える、restore()＝実物を最初の位置に戻す（まとめ方は保つ）。どれも、あとで setPositionReference() が必要
+     * @param {{scale: number, originX: number, originY: number}} view - 模式図の倍率（px / pt）と原点（px）。転置で全体の形が変わったら書き換える
+     * @returns {{setMode: Function, transpose: Function, refresh: Function, restore: Function}} setMode("none" / "row" / "column")＝まとめ方を変える、transpose()＝行と列を入れ替える、refresh()＝中のものの大きさが変わったときに作り直す、restore()＝実物を最初の位置に戻す（まとめ方は保つ）。どれも、あとで setPositionReference() が必要
      */
     function createLineGrouping(arrangement, units, view) {
         var baseUnits = units.slice(0);
@@ -2582,7 +2588,10 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         function refitView() {
             var allShapes = [];
             for (var i = 0; i < baseUnits.length; i++) allShapes = allShapes.concat(baseUnits[i].shapes);
-            view.scale *= fitShapesToCanvas(allShapes, true);
+            var refit = fitShapesToCanvas(allShapes, true);
+            view.scale *= refit.scale;
+            view.originX = view.originX * refit.scale + refit.originX;
+            view.originY = view.originY * refit.scale + refit.originY;
             for (var j = 0; j < baseUnits.length; j++) baseUnits[j].canvasBox = getCanvasBox(baseUnits[j].shapes, baseUnits[j].isGroup);
         }
 
@@ -2631,6 +2640,11 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
                 refitView();
                 rebuild(currentMode);
                 app.redraw();
+            },
+            refresh: function () {
+                readCells();
+                rebaseUnits();
+                rebuild(currentMode);
             },
             restore: function () {
                 for (var i = 0; i < gridUnits.length; i++) {
@@ -2869,10 +2883,12 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
      * @param {Object[]} units - まとまり（背面→前面の順）
      * @param {Object} dragState - ドラッグの状態
      * @param {number} scale - 倍率（px / pt）
-     * @returns {Object|null} 相手のまとまり（無ければ null）
+     * @returns {Object|null} 相手のまとまり（無ければ null。文字列だけを入れ替えるときは、文字列を入れ替えられない相手も null）
      */
     function findSwapTarget(units, dragState, scale) {
-        return findUnitAt(units, scale, dragState.startX + dragState.moveX, dragState.startY + dragState.moveY, dragState.unit);
+        var targetUnit = findUnitAt(units, scale, dragState.startX + dragState.moveX, dragState.startY + dragState.moveY, dragState.unit);
+        if (targetUnit && dragState.mode === "text" && !canSwapText(dragState.unit, targetUnit)) return null;
+        return targetUnit;
     }
 
     /**
@@ -2950,11 +2966,12 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
      * @param {Object} arrangement - 並び
      * @param {Object[]} units - まとまり（背面→前面の順）
      * @param {{scale: number}} view - 模式図の倍率（px / pt）
-     * @param {string} dropMode - ドロップしたときの動き（"swap" / "reorder"）
+     * @param {string} dropMode - ドロップしたときの動き（"swap" / "reorder" / "text"）
+     * @param {Function} onTextDrop - 文字列だけを入れ替えるときに、2つのまとまり（動かしていたもの、相手）を渡して呼ぶ関数
      * @param {Function} onChange - ドラッグを始めたときと、離したあと（実物を動かしたあと）に呼ぶ関数。実物を動かしたときは、動かしたまとまりを渡す
-     * @returns {Object} ドラッグの状態 { unit, moveX, moveY, isMoving, mode }（描画が読む。mode は "swap" / "reorder"）
+     * @returns {Object} ドラッグの状態 { unit, moveX, moveY, isMoving, mode }（描画が読む。mode は "swap" / "reorder" / "text"）
      */
-    function enableDragReorder(schematicCanvas, arrangement, units, view, dropMode, onChange) {
+    function enableDragReorder(schematicCanvas, arrangement, units, view, dropMode, onTextDrop, onChange) {
         var dragState = { unit: null, startX: 0, startY: 0, moveX: 0, moveY: 0, isMoving: false, mode: dropMode };
 
         /* 動かした距離を読み取る / Read how far the pointer has moved */
@@ -2991,10 +3008,15 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             updateMovement(mouseEvent);
             var droppedUnit = dragState.unit;
             var wasMoving = dragState.isMoving;
-            var swapTarget = wasMoving && dragState.mode === "swap" ? findSwapTarget(units, dragState, view.scale) : null;
+            var swapTarget = wasMoving && dragState.mode !== "reorder" ? findSwapTarget(units, dragState, view.scale) : null;
             dragState.unit = null;
             dragState.isMoving = false;
             if (!wasMoving) return;
+            if (dragState.mode === "text") {
+                if (swapTarget) onTextDrop(droppedUnit, swapTarget);
+                else onChange(null);
+                return;
+            }
             if (dragState.mode === "swap") {
                 /* ほかの図形の上で離したときだけ、その2つを入れ替える / swap only when dropped onto another shape */
                 if (swapTarget) applySwap(arrangement, droppedUnit, swapTarget);
@@ -3173,6 +3195,9 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
                 swapPartner = swapTarget;
                 landingOffset = swapOffsets[0];
             }
+        } else if (draggedUnit && dragState.mode === "text") {
+            /* 位置は変わらないので、相手を強調するだけ / positions stay, so only highlight the partner */
+            swapPartner = findSwapTarget(units, dragState, scale);
         } else if (draggedUnit) {
             previewUnits = getDroppedOrder(arrangement, draggedUnit, dragState.moveX / scale, dragState.moveY / scale);
             previewOffsets = getArrangedOffsets(arrangement, previewUnits);
@@ -3224,6 +3249,202 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     }
 
     // =========================================
+    // 文字列の入れ替え / Text swap
+    // =========================================
+
+    /**
+     * まとまりの中の、文字列を入れ替えられるテキストを返す（グループは中のものすべて、行・列は並び順）
+     * @param {Object} unit - まとまり
+     * @returns {TextFrame[]} テキストの配列
+     */
+    function getUnitTextFrames(unit) {
+        if (unit.members) {
+            var memberFrames = [];
+            for (var i = 0; i < unit.members.length; i++) memberFrames = memberFrames.concat(getUnitTextFrames(unit.members[i]));
+            return memberFrames;
+        }
+        /* ドラッグ中に何度も読むので、控えておく / read repeatedly while dragging, so keep the list */
+        if (!unit.textFrames) {
+            unit.textFrames = [];
+            appendTextFrames(unit.item, unit.textFrames);
+        }
+        return unit.textFrames;
+    }
+
+    /**
+     * オブジェクトの中のテキストを集める。隠したもの・ロックしたもの・ほかとつながっているテキスト（スレッド）は除く
+     * @param {PageItem} item - 対象のオブジェクト
+     * @param {TextFrame[]} textFrames - 結果を足す配列
+     * @returns {void}
+     */
+    function appendTextFrames(item, textFrames) {
+        if (item.hidden === true || item.locked === true) return;
+        if (item.typename === "TextFrame") {
+            if (item.story.textFrames.length === 1) textFrames.push(item);
+        } else if (item.typename === "GroupItem") {
+            for (var i = 0; i < item.pageItems.length; i++) appendTextFrames(item.pageItems[i], textFrames);
+        }
+    }
+
+    /**
+     * 2つのまとまりの文字列を入れ替えられるか（テキストが同じ数だけあるか）
+     * @param {Object} unitA - まとまり
+     * @param {Object} unitB - まとまり
+     * @returns {boolean} 入れ替えられるなら true
+     */
+    function canSwapText(unitA, unitB) {
+        var textCount = getUnitTextFrames(unitA).length;
+        return textCount > 0 && textCount === getUnitTextFrames(unitB).length;
+    }
+
+    /**
+     * 文字列を入れ替えられる組み合わせが1つでもあるか
+     * @param {Object[]} units - まとまりの配列
+     * @returns {boolean} あれば true
+     */
+    function hasSwappableText(units) {
+        for (var i = 0; i < units.length; i++) {
+            for (var j = i + 1; j < units.length; j++) {
+                if (units[i].box && units[j].box && canSwapText(units[i], units[j])) return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * 2つのまとまりの文字列を交換する。位置は動かさない（canSwapText が true の組み合わせで使う）
+     * @param {Object} unitA - まとまり
+     * @param {Object} unitB - まとまり
+     * @returns {void}
+     */
+    function exchangeText(unitA, unitB) {
+        var framesA = getUnitTextFrames(unitA), framesB = getUnitTextFrames(unitB);
+        for (var i = 0; i < framesA.length; i++) {
+            var textA = framesA[i].contents;
+            framesA[i].contents = framesB[i].contents;
+            framesB[i].contents = textA;
+        }
+    }
+
+    /**
+     * 文字列の入れ替えと、元に戻す処理を作る。
+     * 文字列を書き換えると一部の文字だけの書式が失われるので、書き換える前に複製を非表示の一時レイヤーに控え、戻すときは複製と差し替える
+     * Rewriting the text loses mixed formatting, so keep a duplicate on a hidden layer and put it back on restore
+     * @param {Document} doc - 対象のドキュメント
+     * @returns {{swap: Function, restore: Function, finish: Function}} swap(unitA, unitB)＝入れ替える、restore()＝元のテキストに戻し、戻したまとまりの配列を返す、finish()＝控えを消す（控えたことがあれば true）
+     */
+    function createTextSwapper(doc) {
+        var backups = []; /* { unit, frame, copy, movedX, movedY } */
+        var backupLayer = null, wasUsed = false;
+
+        /* まだ控えていないテキストを控える / Back up frames that have no backup yet */
+        function backUpFrames(unit) {
+            if (unit.members) {
+                for (var m = 0; m < unit.members.length; m++) backUpFrames(unit.members[m]);
+                return;
+            }
+            var textFrames = getUnitTextFrames(unit);
+            for (var i = 0; i < textFrames.length; i++) {
+                if (hasBackup(textFrames[i])) continue;
+                backups.push({
+                    unit: unit, frame: textFrames[i], copy: textFrames[i].duplicate(backupLayer, ElementPlacement.PLACEATEND),
+                    movedX: unit.movedX, movedY: unit.movedY
+                });
+            }
+        }
+
+        function hasBackup(textFrame) {
+            for (var i = 0; i < backups.length; i++) {
+                if (backups[i].frame === textFrame) return true;
+            }
+            return false;
+        }
+
+        function openBackupLayer() {
+            if (backupLayer) {
+                backupLayer.visible = true;
+                return;
+            }
+            var activeLayer = doc.activeLayer;
+            backupLayer = doc.layers.add();
+            backupLayer.name = TEXT_BACKUP_LAYER_NAME;
+            doc.activeLayer = activeLayer;
+            wasUsed = true;
+        }
+
+        function removeBackupLayer() {
+            if (backupLayer) removeLayersByName(doc, TEXT_BACKUP_LAYER_NAME);
+            backupLayer = null;
+            backups = [];
+        }
+
+        return {
+            swap: function (unitA, unitB) {
+                openBackupLayer();
+                try {
+                    backUpFrames(unitA);
+                    backUpFrames(unitB);
+                } finally {
+                    backupLayer.visible = false;
+                }
+                exchangeText(unitA, unitB);
+            },
+            restore: function () {
+                var restoredUnits = [];
+                if (backupLayer) backupLayer.visible = true;
+                for (var i = 0; i < backups.length; i++) {
+                    var backup = backups[i];
+                    /* 控えたあとに動かした分だけ、複製もずらす / shift the copy by what the object has moved since the backup */
+                    backup.copy.translate(backup.unit.movedX - backup.movedX, -(backup.unit.movedY - backup.movedY));
+                    backup.copy.move(backup.frame, ElementPlacement.PLACEBEFORE);
+                    if (backup.unit.item === backup.frame) backup.unit.item = backup.copy;
+                    backup.frame.remove();
+                    backup.unit.textFrames = null;
+                    if (restoredUnits[restoredUnits.length - 1] !== backup.unit) restoredUnits.push(backup.unit);
+                }
+                removeBackupLayer();
+                return restoredUnits;
+            },
+            finish: function () {
+                removeBackupLayer();
+                return wasUsed;
+            }
+        };
+    }
+
+    /**
+     * 文字列が変わったまとまりの、境界と模式図の部品を測り直す（行・列は中のものすべて）
+     * @param {Object} unit - まとまり
+     * @param {{scale: number, originX: number, originY: number}} view - 模式図の倍率（px / pt）と原点（px）
+     * @returns {void}
+     */
+    function remeasureUnit(unit, view) {
+        if (unit.members) {
+            for (var m = 0; m < unit.members.length; m++) remeasureUnit(unit.members[m], view);
+            return;
+        }
+        var geometricBox = getUnitBox(unit.item, false);
+        if (!geometricBox) return;
+        var isVisibleBoxUsed = unit.box === unit.visibleBox;
+        /* 境界と部品は、動かす前の位置で持つ / boxes and shapes are kept at the unmoved position */
+        unit.geometricBox = getOffsetBox(geometricBox, -unit.offsetX, -unit.offsetY);
+        unit.visibleBox = getOffsetBox(getUnitBox(unit.item, true) || geometricBox, -unit.offsetX, -unit.offsetY);
+        unit.box = isVisibleBoxUsed ? unit.visibleBox : unit.geometricBox;
+        var shapes = [];
+        appendItemShapes(unit.item, shapes, { itemCount: 0 });
+        eachOutline(shapes, function (outline) {
+            for (var i = 0; i < outline.points.length; i++) {
+                outline.points[i] = [
+                    view.originX + (outline.points[i][0] - unit.offsetX) * view.scale,
+                    view.originY + (-outline.points[i][1] - unit.offsetY) * view.scale
+                ];
+            }
+        });
+        unit.shapes = shapes;
+        unit.canvasBox = getCanvasBox(shapes, unit.isGroup);
+    }
+
+    // =========================================
     // 選択の表示 / Selection display
     // =========================================
 
@@ -3269,11 +3490,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
 
         /* 枠のレイヤーを名前で探して消す（途中で止まったときの残りも消える） / Remove frame layers by name, leftovers included */
         function clearFrame() {
-            for (var i = doc.layers.length - 1; i >= 0; i--) {
-                if (doc.layers[i].name !== TARGET_FRAME_LAYER_NAME) continue;
-                doc.layers[i].locked = false;
-                doc.layers[i].remove();
-            }
+            removeLayersByName(doc, TARGET_FRAME_LAYER_NAME);
             isDrawn = false;
             targetPath = null;
         }
@@ -3328,13 +3545,37 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         function finish() {
             if (!wasUsed) return;
             update(null, []);
-            /* レイヤーの追加・削除で選択が外れることがあるので戻す / adding and removing layers may drop the selection */
-            var selectedItems = [];
-            for (var i = units.length - 1; i >= 0; i--) selectedItems.push(units[i].item);
-            try { doc.selection = selectedItems; } catch (e) { $.writeln("SwapObjectsByDragging selection: " + e); }
+            selectUnits(doc, units);
         }
 
         return { update: update, fadeOut: fadeOut, finish: finish };
+    }
+
+    /**
+     * 名前が同じレイヤーをすべて消す
+     * @param {Document} doc - 対象のドキュメント
+     * @param {string} layerName - レイヤーの名前
+     * @returns {void}
+     */
+    function removeLayersByName(doc, layerName) {
+        for (var i = doc.layers.length - 1; i >= 0; i--) {
+            if (doc.layers[i].name !== layerName) continue;
+            doc.layers[i].locked = false;
+            doc.layers[i].visible = true;
+            doc.layers[i].remove();
+        }
+    }
+
+    /**
+     * まとまりの実物を選択し直す（レイヤーの追加・削除で選択が外れることがあるため）
+     * @param {Document} doc - 対象のドキュメント
+     * @param {Object[]} units - まとまり（背面→前面の順）
+     * @returns {void}
+     */
+    function selectUnits(doc, units) {
+        var selectedItems = [];
+        for (var i = units.length - 1; i >= 0; i--) selectedItems.push(units[i].item);
+        try { doc.selection = selectedItems; } catch (e) { $.writeln("SwapObjectsByDragging selection: " + e); }
     }
 
     /**
@@ -4979,31 +5220,38 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     }
 
     /**
-     * ドロップしたときの動き（2つを入れ替え／並び順を変更）のパネルを足す
+     * ドロップしたときの動き（2つを入れ替え／並び順を変更／文字列のみ入れ替え）のパネルを足す
      * @param {Group} parent - 追加先
      * @param {Object} dragState - ドラッグの状態（mode を書き換える）
-     * @param {Object} dialogSettings - 保存する設定（dropMode を書き換える）
+     * @param {Object} dialogSettings - 保存する設定（選び直したら dropMode を書き換える）
+     * @param {boolean} hasText - 文字列を入れ替えられるものがあるなら true
      * @returns {void}
      */
-    function addDropModePanel(parent, dragState, dialogSettings) {
+    function addDropModePanel(parent, dragState, dialogSettings, hasText) {
         var modePanel = parent.add("panel", undefined, getLabel("panel.dropMode"));
         setupPanel(modePanel);
         var modeColumn = addRadioColumn(modePanel);
-        var swapRadio = modeColumn.add("radiobutton", undefined, getLabel("radio.swapTwo"));
-        swapRadio.helpTip = getLabel("tooltip.swapTwo");
-        var reorderRadio = modeColumn.add("radiobutton", undefined, getLabel("radio.reorder"));
-        reorderRadio.helpTip = getLabel("tooltip.reorder");
-        swapRadio.value = dragState.mode === "swap";
-        reorderRadio.value = !swapRadio.value;
+        var modeRadios = {
+            swap: addModeRadio("swap", "swapTwo"),
+            reorder: addModeRadio("reorder", "reorder"),
+            text: addModeRadio("text", "swapText")
+        };
+        modeRadios.text.enabled = hasText;
+        if (!modeRadios.hasOwnProperty(dialogSettings.dropMode)) dialogSettings.dropMode = "swap"; /* 壊れた設定 / broken settings */
+        /* 前回が［文字列のみ入れ替え］でも、テキストが無ければ今回だけ［2つを入れ替え］にする / without text, fall back for this run only */
+        dragState.mode = dialogSettings.dropMode === "text" && !hasText ? "swap" : dialogSettings.dropMode;
+        modeRadios[dragState.mode].value = true;
 
         /* 選んだ動きを、ドラッグの状態と保存する設定に入れる / store the chosen mode in the drag state and the settings */
-        function updateMode() {
-            dragState.mode = swapRadio.value ? "swap" : "reorder";
-            dialogSettings.dropMode = dragState.mode;
+        function addModeRadio(mode, labelKey) {
+            var modeRadio = modeColumn.add("radiobutton", undefined, getLabel("radio." + labelKey));
+            modeRadio.helpTip = getLabel("tooltip." + labelKey);
+            modeRadio.onClick = function () {
+                dragState.mode = mode;
+                dialogSettings.dropMode = mode;
+            };
+            return modeRadio;
         }
-        swapRadio.onClick = updateMode;
-        reorderRadio.onClick = updateMode;
-        updateMode();
     }
 
     /**
@@ -5077,30 +5325,65 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     }
 
     /**
-     * 模式図のダイアログを表示する。2つ以上あれば、ドラッグ＆ドロップで並び順を入れ替えられる
-     * @param {Object[]} units - まとまり（部品の座標は px）
-     * @param {number} scale - 倍率（px / pt）
-     * @param {{setHidden: Function}} displaySwitch - 選択の境界線とバウンディングボックスの切り替え
-     * @returns {void}
+     * 設定の保存先を開く
+     * @returns {Object} createSettingsStore の戻り値
      */
-    function showSchematicDialog(units, scale, displaySwitch) {
-        var colors = getSchematicColors();
-        for (var i = 0; i < units.length; i++) units[i].canvasBox = getCanvasBox(units[i].shapes, units[i].isGroup);
-        var arrangement = createArrangement(units);
-        var dragState = null;
-        var targetFrame = createTargetFrame(app.activeDocument, units.slice(0)); /* units は行・列のまとまりに入れ替わるので、写しを渡す / units may be swapped for rows or columns */
-        var view = { scale: scale };
-        var lineGrouping = arrangement && arrangement.kind === "grid" ? createLineGrouping(arrangement, units, view) : null;
-        var syncPositionReference = null;
-        var settingsStore = createSettingsStore(SCRIPT_NAME, "persistent", {
+    function openSettingsStore() {
+        return createSettingsStore(SCRIPT_NAME, "persistent", {
             /* 以前の名前（SelectionSchematic）で保存した設定を引き継ぐ / carry over settings saved under the former name */
             legacy: function () { return readSettingsLegacyFile(Folder.userData + "/" + SETTINGS_STORE_FOLDER_NAME + "/SelectionSchematic.json"); }
         });
-        var defaultSettings = {
+    }
+
+    /**
+     * 設定の初期値を返す
+     * @returns {Object} 設定
+     */
+    function getDefaultSettings() {
+        return {
             dropMode: DEFAULT_DROP_MODE, keepsGaps: true, anchorIndex: 4, usesVisibleBounds: false,
             showsFrame: DEFAULT_SHOWS_FRAME, frameHoldSeconds: DEFAULT_FRAME_HOLD_SECONDS,
             hidesEdges: DEFAULT_HIDES_EDGES, hidesBoundingBox: DEFAULT_HIDES_BOUNDING_BOX
         };
+    }
+
+    /**
+     * 2つだけのとき、ダイアログを出さずに入れ替える。結果は、前回の設定でドロップしたときと同じ
+     * @param {Object[]} units - まとまり（2つ）
+     * @returns {boolean} 入れ替えたら true（大きさを測れず、並びを作れなければ false）
+     */
+    function swapPairDirectly(units) {
+        var arrangement = createArrangement(units);
+        if (!arrangement) return false;
+        var savedSettings = openSettingsStore().load(getDefaultSettings());
+        if (savedSettings.dropMode === "text" && canSwapText(units[0], units[1])) {
+            exchangeText(units[0], units[1]);
+            return true;
+        }
+        setPositionReference(arrangement, savedSettings.keepsGaps, resolveAnchorWidgetIndex(savedSettings.anchorIndex), savedSettings.usesVisibleBounds);
+        applySwap(arrangement, units[0], units[1]);
+        return true;
+    }
+
+    /**
+     * 模式図のダイアログを表示する。2つ以上あれば、ドラッグ＆ドロップで並び順を入れ替えられる
+     * @param {Object[]} units - まとまり（部品の座標は px）
+     * @param {{scale: number, originX: number, originY: number}} view - 模式図の倍率（px / pt）と原点（px）
+     * @param {{setHidden: Function}} displaySwitch - 選択の境界線とバウンディングボックスの切り替え
+     * @returns {void}
+     */
+    function showSchematicDialog(units, view, displaySwitch) {
+        var colors = getSchematicColors();
+        for (var i = 0; i < units.length; i++) units[i].canvasBox = getCanvasBox(units[i].shapes, units[i].isGroup);
+        var arrangement = createArrangement(units);
+        var dragState = null;
+        var targetFrame = createTargetFrame(app.activeDocument, units.slice(0));
+        var allUnits = units.slice(0); /* units は行・列のまとまりに入れ替わるので、写しを使う / units may be swapped for rows or columns */
+        var textSwapper = createTextSwapper(app.activeDocument);
+        var lineGrouping = arrangement && arrangement.kind === "grid" ? createLineGrouping(arrangement, units, view) : null;
+        var syncPositionReference = null;
+        var settingsStore = openSettingsStore();
+        var defaultSettings = getDefaultSettings();
         var dialogSettings = settingsStore.load(defaultSettings);
         dialogSettings.frameHoldSeconds = Math.max(0, Math.min(FRAME_HOLD_SECONDS_MAX, dialogSettings.frameHoldSeconds));
         displaySwitch.setHidden(dialogSettings.hidesEdges, dialogSettings.hidesBoundingBox);
@@ -5114,7 +5397,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         schematicCanvas.alignment = ["center", "top"]; /* ほかの欄でダイアログの幅が広がっても、模式図は中央に置く / keep the schematic centered when other rows widen the dialog */
         if (arrangement) {
             assignUnitNumbers(arrangement);
-            dragState = enableDragReorder(schematicCanvas, arrangement, units, view, dialogSettings.dropMode, refreshView);
+            dragState = enableDragReorder(schematicCanvas, arrangement, units, view, dialogSettings.dropMode, swapText, refreshView);
             /* 左に［行列］［ドロップしたとき］、右に［位置の基準］と［繰り上げ］［逆順］［転置］
                Rows and Columns and On Drop on the left; Position Reference and the order buttons on the right */
             var optionColumns = schematicDialog.add("group");
@@ -5128,7 +5411,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
                 syncPositionReference();
                 refreshView();
             });
-            addDropModePanel(modeColumn, dragState, dialogSettings);
+            addDropModePanel(modeColumn, dragState, dialogSettings, hasSwappableText(units));
             syncPositionReference = addPositionReferencePanel(referenceColumn, arrangement, dialogSettings, refreshView);
             addOrderButtons(referenceColumn, arrangement, lineGrouping ? function () {
                 lineGrouping.transpose();
@@ -5171,10 +5454,31 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             return dragState.unit ? false : lineRadios[mode];
         }
 
-        /* 実物を最初の位置に戻す（行・列のまとめ方は保つ） / Put the actual objects back, keeping the grouping */
+        /* 2つの文字列だけを入れ替え、文字数で変わった大きさを測り直す / Swap only the text of two units, then measure their new sizes */
+        function swapText(draggedUnit, targetUnit) {
+            var targetIndex = 0;
+            for (var i = 0; i < arrangement.units.length; i++) {
+                if (arrangement.units[i] === targetUnit) targetIndex = i;
+            }
+            textSwapper.swap(draggedUnit, targetUnit);
+            remeasureUnit(draggedUnit, view);
+            remeasureUnit(targetUnit, view);
+            if (lineGrouping) {
+                lineGrouping.refresh();
+                syncPositionReference();
+            }
+            app.redraw();
+            /* 行・列は作り直されるので、同じ場所のものを囲む / rows and columns are rebuilt, so frame the one in the same place */
+            refreshView(targetUnit.members ? arrangement.units[targetIndex] : targetUnit);
+        }
+
+        /* 実物を最初の位置と文字列に戻す（行・列のまとめ方は保つ） / Put the actual objects back, keeping the grouping */
         function putBack() {
+            var restoredUnits = textSwapper.restore();
+            for (var i = 0; i < restoredUnits.length; i++) remeasureUnit(restoredUnits[i], view);
             if (!lineGrouping) {
                 restoreUnits(arrangement);
+                syncPositionReference();
                 return;
             }
             lineGrouping.restore();
@@ -5215,6 +5519,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         /* OK 以外（キャンセル・Esc・閉じるボタン）は、最初の位置に戻す / anything but OK puts the objects back */
         if (isAccepted) settingsStore.save(dialogSettings);
         else putBack();
+        if (textSwapper.finish()) selectUnits(app.activeDocument, allUnits);
     }
 
     // =========================================
@@ -5222,7 +5527,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     // =========================================
 
     /**
-     * 選択を読み取り、模式図を表示する
+     * 選択を読み取り、模式図を表示する。2つだけのときは、すぐに入れ替える（option キーを押しながら実行すると模式図を表示）
      * @returns {void}
      */
     function main() {
@@ -5245,15 +5550,18 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             alert(getLabel("alert.nothingToDraw"));
             return;
         }
+        /* 2つだけなら相手は決まっているので、ドラッグを待たずに入れ替える / with just two, the partner is obvious, so swap right away */
+        if (units.length === 2 && !ScriptUI.environment.keyboardState.altKey && swapPairDirectly(units)) return;
         var allShapes = [];
         for (var i = 0; i < units.length; i++) allShapes = allShapes.concat(units[i].shapes);
-        var scale = fitShapesToCanvas(allShapes);
+        var view = fitShapesToCanvas(allShapes);
         var displaySwitch = createSelectionDisplaySwitch();
         /* キャンセルや例外でも、必ず元に戻す / always restore, including cancel and errors */
         try {
-            showSchematicDialog(units, scale, displaySwitch);
+            showSchematicDialog(units, view, displaySwitch);
         } finally {
             displaySwitch.setHidden(false, false);
+            removeLayersByName(app.activeDocument, TEXT_BACKUP_LAYER_NAME); /* エラーで止まったときの残り / leftovers after an error */
         }
     }
 
