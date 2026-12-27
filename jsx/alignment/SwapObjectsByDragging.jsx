@@ -10,7 +10,7 @@ Name=模式図のドラッグ＆ドロップでオブジェクトを入れ替え
 Name[en]=Swap or reorder objects by dragging shapes in a schematic
 Author=Masahiro Takano (@swwwitch)
 Target-App=Illustrator
-Version=1.8.0
+Version=1.8.1
 Release-Date=2026-12-27
 Tags=alignment,整列
 X-com.swwwitch-Script-Name=SwapObjectsByDragging
@@ -71,7 +71,7 @@ var SCRIPT_META = readScriptMeta();
 /* SCRIPTMETA の写し。helpers/sync-scriptmeta.py が SCRIPTMETA から書く（手で直さない）
    A copy of SCRIPTMETA written by helpers/sync-scriptmeta.py; do not edit by hand */
 var SCRIPT_META_COPY = {
-    "Version": "1.8.0",
+    "Version": "1.8.1",
     "Name": "模式図のドラッグ＆ドロップでオブジェクトを入れ替え",
     "X-com.swwwitch-Script-Name": "SwapObjectsByDragging",
     "X-com.swwwitch-Updated": "2026-12-27",
@@ -124,7 +124,6 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     var DEFAULT_HIDES_EDGES = true;             /* 実行中に選択の境界線を隠すかの初期値（［設定］で変更。2回目からは前回の設定） / whether selection edges are hidden on the first run; change it in Settings */
     var DEFAULT_SHOWS_FRAME = true;             /* 枠を付けるかの初期値（［設定］で変更。2回目からは前回の設定） / whether the frame is shown on the first run; change it in Settings */
     var DEFAULT_FRAME_HOLD_SECONDS = 0.6;       /* ドロップしたあと、枠が消えるまでの時間の初期値（秒。［設定］で変更） / seconds the frame stays after a drop on the first run; change it in Settings */
-    var FRAME_FADE_SECONDS = 0.4;               /* そのうち、枠がだんだん薄くなる時間（秒。0で薄くせずに消す） / the last part of that time, during which the frame fades out; 0 removes it at once */
     var FRAME_FADE_INTERVAL = 40;               /* 薄くする間隔（ミリ秒） / milliseconds between fade steps */
     var FRAME_HOLD_SECONDS_MAX = 10;            /* 枠が消えるまでの時間の上限（秒）。待っている間は操作できない / upper limit; the dialog does not respond while waiting */
     var TARGET_FRAME_LAYER_NAME = "SwapObjectsByDragging Preview"; /* 枠を描く一時レイヤーの名前 / temporary layer name */
@@ -5034,10 +5033,8 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             if (!landedUnit) return;
             /* 待っている間は描画されないので、先に模式図を画面に出す / nothing is painted while sleeping, so show the schematic first */
             schematicDialog.update();
-            /* 設定の時間の終わりの部分で薄くする（消えるまでの合計は設定どおり） / fade during the last part, so the total matches the setting */
-            var fadeSeconds = Math.min(FRAME_FADE_SECONDS, dialogSettings.frameHoldSeconds);
-            $.sleep(Math.round((dialogSettings.frameHoldSeconds - fadeSeconds) * 1000));
-            targetFrame.fadeOut(fadeSeconds);
+            /* ドロップした直後から、設定の時間をかけて薄くする / fade from the moment of the drop, over the whole set time */
+            targetFrame.fadeOut(dialogSettings.frameHoldSeconds);
             targetFrame.update(null, lineUnits);
         }
 

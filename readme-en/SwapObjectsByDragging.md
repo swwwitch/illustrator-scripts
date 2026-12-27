@@ -23,7 +23,7 @@
 - Numbers the shapes in their original order
 - Marks groups with an orange dashed frame and a light tint
 - Shows the resulting order in the schematic while you drag, with a green frame where the shape will land and a green outline on the shape it swaps with
-- Marks the actual object with a red frame on the artboard while you drag its shape, and for 0.6 seconds at its new position after the drop, fading out at the end
+- Marks the actual object with a red frame on the artboard while you drag its shape, then fades the frame out at the new position over 0.6 seconds after the drop
 - Buttons that change the whole order at once (Cycle and Reverse)
 - Reset puts everything back and keeps the dialog open
 - Remembers the previous settings
@@ -95,7 +95,7 @@ Click the gear icon at the bottom left of the dialog to change what is shown on 
 | Item | Description |
 | --- | --- |
 | Show a Red Frame on the Dragged Object | When off, no frame is shown. On by default. |
-| Remove After Drop | 0 to 10 seconds; the default is 0.6. The frame fades out over the last 0.4 seconds. With 0, the frame disappears as soon as you drop the shape. |
+| Remove After Drop | 0 to 10 seconds; the default is 0.6. The frame starts fading at the drop and fades over this whole time. With 0, the frame disappears as soon as you drop the shape. |
 | Hide Selection Edges While Running | When on, the edges of the selected objects (paths and anchor points) are hidden while the script runs. On by default. |
 
 - These are saved when you click OK in Settings, and stay even if you then cancel the schematic dialog.
@@ -120,7 +120,6 @@ Change these in the User Settings block at the top of the script.
 | `DEFAULT_HIDES_EDGES` | `true` | Initial state of Hide Selection Edges While Running; later runs start with the previous settings |
 | `DEFAULT_SHOWS_FRAME` | `true` | Initial state of Show a Red Frame on the Dragged Object; later runs start with the previous settings |
 | `DEFAULT_FRAME_HOLD_SECONDS` | `0.6` | Initial value of Remove After Drop (seconds); later runs start with the previous settings |
-| `FRAME_FADE_SECONDS` | `0.4` | How long the frame takes to fade out, within that time (seconds); 0 removes it without fading |
 | `FRAME_FADE_INTERVAL` | `40` | Interval between fade steps (milliseconds) |
 
 ### Notes
@@ -137,6 +136,7 @@ Change these in the User Settings block at the top of the script.
 
 ### Update History
 
+- v1.8.1 (2026-12-27) The red frame starts fading as soon as you drop the shape
 - v1.8.0 (2026-12-27) Rows and columns are also framed in gray (K60) on the artboard. Added keyboard shortcuts for None, Rows and Columns (N, R, C). The red frame now fades out. Renamed the Shift button to Cycle
 - v1.7.0 (2026-12-27) Added the Rows and Columns panel to move whole rows or columns
 - v1.6.0 (2026-12-27) Settings lets you choose whether to hide the selection edges while the script runs
