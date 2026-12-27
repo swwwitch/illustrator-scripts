@@ -23,8 +23,8 @@
 - Numbers the shapes in their original order
 - Marks groups with an orange dashed frame and a light tint
 - Shows the resulting order in the schematic while you drag, with a green frame where the shape will land and a green outline on the shape it swaps with
-- Marks the actual object with a red frame on the artboard while you drag its shape, and for 0.6 seconds at its new position after the drop
-- Buttons that change the whole order at once (Shift and Reverse)
+- Marks the actual object with a red frame on the artboard while you drag its shape, and for 0.6 seconds at its new position after the drop, fading out at the end
+- Buttons that change the whole order at once (Cycle and Reverse)
 - Reset puts everything back and keeps the dialog open
 - Remembers the previous settings
 - Japanese / English UI
@@ -34,21 +34,21 @@
 1. Select two or more objects
 2. Run the script
 3. Drag a shape in the schematic onto the one to swap it with (repeat as often as you like)
-4. Change On Drop and Position Reference if needed, or use Shift and Reverse to change the whole order
+4. Change On Drop and Position Reference if needed, or use Cycle and Reverse to change the whole order
 5. Click OK
 
 ### Rows and Columns panel
 
 Choose whether to move whole rows or columns. Available only for a grid.
 
-| Item | Description |
-| --- | --- |
-| None | Moves the objects one by one. This is the default. |
-| Rows | Treats each row as one group and moves whole rows up and down. |
-| Columns | Treats each column as one group and moves whole columns left and right. |
+| Item | Key | Description |
+| --- | --- | --- |
+| None | N | Moves the objects one by one. This is the default. |
+| Rows | R | Treats each row as one group and moves whole rows up and down. |
+| Columns | C | Treats each column as one group and moves whole columns left and right. |
 
-- Each row or column is framed in gray (K60) in the schematic. You can also drag it by the empty space inside the frame.
-- Shift and Reverse also work on whole rows or columns.
+- Each row or column is framed in gray (K60), both in the schematic and on the artboard. In the schematic you can also drag it by the empty space inside the frame.
+- Cycle and Reverse also work on whole rows or columns.
 - You can switch at any time. The objects stay where you moved them; only the grouping changes.
 - The objects on the artboard are not actually grouped.
 
@@ -79,8 +79,8 @@ With Reorder, the insertion point depends on the arrangement.
 
 | Button | Description |
 | --- | --- |
-| Shift | Moves the first object to the end and the others one place forward. Clicking as many times as there are objects brings back the original order. |
-| Shift (Option-click) | Shifts the other way: the last object goes first and the others move one place back. |
+| Cycle | Moves the first object to the end and the others one place forward. Clicking as many times as there are objects brings back the original order. |
+| Cycle (Option-click) | Cycles the other way: the last object goes first and the others move one place back. |
 | Reverse | Reverses the whole current order. |
 | Reset | Puts everything back where it was. The dialog stays open and the settings do not change. |
 | Gear icon | Opens Settings. |
@@ -95,7 +95,7 @@ Click the gear icon at the bottom left of the dialog to change what is shown on 
 | Item | Description |
 | --- | --- |
 | Show a Red Frame on the Dragged Object | When off, no frame is shown. On by default. |
-| Remove After Drop | 0 to 10 seconds; the default is 0.6. With 0, the frame disappears as soon as you drop the shape. |
+| Remove After Drop | 0 to 10 seconds; the default is 0.6. The frame fades out over the last 0.4 seconds. With 0, the frame disappears as soon as you drop the shape. |
 | Hide Selection Edges While Running | When on, the edges of the selected objects (paths and anchor points) are hidden while the script runs. On by default. |
 
 - These are saved when you click OK in Settings, and stay even if you then cancel the schematic dialog.
@@ -114,9 +114,14 @@ Change these in the User Settings block at the top of the script.
 | `TARGET_FRAME_RGB`, `TARGET_FRAME_CMYK` | Red | Color of the frame on the artboard |
 | `TARGET_FRAME_STROKE_WIDTH` | `10` | Stroke width of the frame (pt) |
 | `TARGET_FRAME_OPACITY` | `50` | Opacity of the frame (%) |
+| `LINE_FRAME_RGB`, `LINE_FRAME_CMYK` | K60 | Color of the row and column frames on the artboard |
+| `LINE_FRAME_STROKE_WIDTH` | `4` | Stroke width of the row and column frames (pt) |
+| `LINE_FRAME_OPACITY` | `100` | Opacity of the row and column frames (%) |
 | `DEFAULT_HIDES_EDGES` | `true` | Initial state of Hide Selection Edges While Running; later runs start with the previous settings |
 | `DEFAULT_SHOWS_FRAME` | `true` | Initial state of Show a Red Frame on the Dragged Object; later runs start with the previous settings |
 | `DEFAULT_FRAME_HOLD_SECONDS` | `0.6` | Initial value of Remove After Drop (seconds); later runs start with the previous settings |
+| `FRAME_FADE_SECONDS` | `0.4` | How long the frame takes to fade out, within that time (seconds); 0 removes it without fading |
+| `FRAME_FADE_INTERVAL` | `40` | Interval between fade steps (milliseconds) |
 
 ### Notes
 
@@ -125,13 +130,14 @@ Change these in the User Settings block at the top of the script.
 - The numbers show the original order (left to right, top to bottom). Shapes drawn smaller than the number have none.
 - Rows and Columns is not remembered; it always starts with None.
 - Everything except the items in Settings is saved to `illustrator-scripts/SwapObjectsByDragging.json` in `Folder.userData` when you click OK. For a grid the reference point is not remembered; it starts from the point that matches the existing alignment.
-- The red frame is drawn on a temporary top layer, "SwapObjectsByDragging Preview". The layer is removed 0.6 seconds after the drop (change it in Settings); the dialog does not respond until then.
+- The red frame is drawn on a temporary top layer, "SwapObjectsByDragging Preview". The layer is removed 0.6 seconds after the drop (change it in Settings); the dialog does not respond until then. The gray row and column frames are on the same layer and disappear when you go back to None or close the dialog.
 - The selection edges are restored when the script ends. If Hide Edges was already on, they would show only while it runs, so turn off Hide Selection Edges While Running in Settings.
 - With a single object selected, the script only shows the schematic.
 - Shows an alert and stops when no document is open or nothing is selected.
 
 ### Update History
 
+- v1.8.0 (2026-12-27) Rows and columns are also framed in gray (K60) on the artboard. Added keyboard shortcuts for None, Rows and Columns (N, R, C). The red frame now fades out. Renamed the Shift button to Cycle
 - v1.7.0 (2026-12-27) Added the Rows and Columns panel to move whole rows or columns
 - v1.6.0 (2026-12-27) Settings lets you choose whether to hide the selection edges while the script runs
 - v1.5.0 (2026-12-27) Added the Shift button. While you drag a shape, its object is marked with a red frame on the artboard, which stays for 0.6 seconds after the drop (adjustable in Settings). Selection edges are hidden while the script runs. Changed the dialog title and the button layout. Renamed from SelectionSchematic to SwapObjectsByDragging

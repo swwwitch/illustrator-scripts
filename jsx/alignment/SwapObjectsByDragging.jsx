@@ -10,7 +10,7 @@ Name=模式図のドラッグ＆ドロップでオブジェクトを入れ替え
 Name[en]=Swap or reorder objects by dragging shapes in a schematic
 Author=Masahiro Takano (@swwwitch)
 Target-App=Illustrator
-Version=1.7.0
+Version=1.8.0
 Release-Date=2026-12-27
 Tags=alignment,整列
 X-com.swwwitch-Script-Name=SwapObjectsByDragging
@@ -71,7 +71,7 @@ var SCRIPT_META = readScriptMeta();
 /* SCRIPTMETA の写し。helpers/sync-scriptmeta.py が SCRIPTMETA から書く（手で直さない）
    A copy of SCRIPTMETA written by helpers/sync-scriptmeta.py; do not edit by hand */
 var SCRIPT_META_COPY = {
-    "Version": "1.7.0",
+    "Version": "1.8.0",
     "Name": "模式図のドラッグ＆ドロップでオブジェクトを入れ替え",
     "X-com.swwwitch-Script-Name": "SwapObjectsByDragging",
     "X-com.swwwitch-Updated": "2026-12-27",
@@ -115,9 +115,17 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     var TARGET_FRAME_CMYK = [0, 100, 100, 0];   /* CMYK ドキュメントの線の色 / stroke color in CMYK documents */
     var TARGET_FRAME_STROKE_WIDTH = 10;         /* 線幅（pt） / stroke width (pt) */
     var TARGET_FRAME_OPACITY = 50;              /* 不透明度（%） / opacity (%) */
+    /* ［行列］でまとめた行・列を囲む、アートボード上の枠（K60） / Frames around the rows or columns on the artboard (K60) */
+    var LINE_FRAME_RGB = [102, 102, 102];       /* RGB ドキュメントの線の色 / stroke color in RGB documents */
+    var LINE_FRAME_CMYK = [0, 0, 0, 60];        /* CMYK ドキュメントの線の色 / stroke color in CMYK documents */
+    var LINE_FRAME_STROKE_WIDTH = 4;            /* 線幅（pt） / stroke width (pt) */
+    var LINE_FRAME_OPACITY = 100;               /* 不透明度（%） / opacity (%) */
+
     var DEFAULT_HIDES_EDGES = true;             /* 実行中に選択の境界線を隠すかの初期値（［設定］で変更。2回目からは前回の設定） / whether selection edges are hidden on the first run; change it in Settings */
     var DEFAULT_SHOWS_FRAME = true;             /* 枠を付けるかの初期値（［設定］で変更。2回目からは前回の設定） / whether the frame is shown on the first run; change it in Settings */
     var DEFAULT_FRAME_HOLD_SECONDS = 0.6;       /* ドロップしたあと、枠が消えるまでの時間の初期値（秒。［設定］で変更） / seconds the frame stays after a drop on the first run; change it in Settings */
+    var FRAME_FADE_SECONDS = 0.4;               /* そのうち、枠がだんだん薄くなる時間（秒。0で薄くせずに消す） / the last part of that time, during which the frame fades out; 0 removes it at once */
+    var FRAME_FADE_INTERVAL = 40;               /* 薄くする間隔（ミリ秒） / milliseconds between fade steps */
     var FRAME_HOLD_SECONDS_MAX = 10;            /* 枠が消えるまでの時間の上限（秒）。待っている間は操作できない / upper limit; the dialog does not respond while waiting */
     var TARGET_FRAME_LAYER_NAME = "SwapObjectsByDragging Preview"; /* 枠を描く一時レイヤーの名前 / temporary layer name */
 
@@ -330,11 +338,11 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             useVisibleBounds: { ja: "見た目のサイズを使う", en: "Use Visible Size" }
         },
         tooltip: {
-            shift: { ja: "1番目を末尾に移し、ほかを1つずつ前に繰り上げます。格子状の並びでは、左から右へ、次の行へ、の順です。option＋クリックで逆向き（末尾を1番目に移し、ほかを1つずつ後ろへ）になります。", en: "Moves the first object to the end and the others one place forward. A grid is ordered left to right, then row by row. Option-click to shift the other way." },
+            shift: { ja: "1番目を末尾に移し、ほかを1つずつ前に繰り上げます。格子状の並びでは、左から右へ、次の行へ、の順です。option＋クリックで逆向き（末尾を1番目に移し、ほかを1つずつ後ろへ）になります。", en: "Moves the first object to the end and the others one place forward. A grid is ordered left to right, then row by row. Option-click to cycle the other way." },
             reverse: { ja: "今の並び順をまとめて逆にします。", en: "Reverses the whole current order." },
-            lineNone: { ja: "オブジェクトを1つずつ動かします。", en: "Moves the objects one by one." },
-            lineRow: { ja: "行ごとにまとめて、行単位で上下に入れ替えます。格子状の並びのときに選べます。", en: "Treats each row as one group and moves whole rows up and down. Available for a grid." },
-            lineColumn: { ja: "列ごとにまとめて、列単位で左右に入れ替えます。格子状の並びのときに選べます。", en: "Treats each column as one group and moves whole columns left and right. Available for a grid." },
+            lineNone: { ja: "オブジェクトを1つずつ動かします。（N）", en: "Moves the objects one by one. (N)" },
+            lineRow: { ja: "行ごとにまとめて、行単位で上下に入れ替えます。格子状の並びのときに選べます。（R）", en: "Treats each row as one group and moves whole rows up and down. Available for a grid. (R)" },
+            lineColumn: { ja: "列ごとにまとめて、列単位で左右に入れ替えます。格子状の並びのときに選べます。（C）", en: "Treats each column as one group and moves whole columns left and right. Available for a grid. (C)" },
             reorder: { ja: "図形をドラッグ＆ドロップすると、並び順を入れ替えます。", en: "Drag and drop a shape to reorder the objects." },
             swapTwo: { ja: "別の図形の上にドロップすると、2つだけを入れ替えます。", en: "Drop a shape onto another to swap just the two." },
             settings: { ja: "設定：赤い枠と、選択の境界線の表示を変えます。", en: "Settings: changes the red frame and the selection edges on the artboard." },
@@ -348,7 +356,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             useVisibleBounds: { ja: "オフのときは、線幅・効果を含まないパスのサイズで計算します。", en: "When off, path sizes without strokes and effects are used." }
         },
         button: {
-            shift: { ja: "繰り上げ", en: "Shift" },
+            shift: { ja: "繰り上げ", en: "Cycle" },
             reverse: { ja: "逆順", en: "Reverse" },
             reset: { ja: "リセット", en: "Reset" },
             ok: { ja: "OK", en: "OK" },
@@ -3128,13 +3136,16 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     // =========================================
 
     /**
-     * 模式図でドラッグしているオブジェクトを、最上位の一時レイヤーに描く枠で囲む
+     * 模式図でドラッグしているオブジェクトと、まとめた行・列を、最上位の一時レイヤーに描く枠で囲む
      * @param {Document} doc - 対象のドキュメント
      * @param {Object[]} units - まとまり（閉じるときに選択を戻すのに使う）
-     * @returns {{update: Function, finish: Function}} update(unit)＝枠を描き直す（null で消す）、finish()＝枠を消して選択を戻す
+     * @returns {{update: Function, fadeOut: Function, finish: Function}} update(unit, lineUnits)＝枠を描き直す（unit は赤、lineUnits の残りは K60。null と空の配列で消す）、fadeOut(seconds)＝赤い枠をだんだん薄くする、finish()＝枠を消して選択を戻す
      */
     function createTargetFrame(doc, units) {
         var isDrawn = false, wasUsed = false;
+        var targetPath = null; /* 動かすものを囲む赤い枠 / the red frame */
+        var targetStyle = { rgb: TARGET_FRAME_RGB, cmyk: TARGET_FRAME_CMYK, width: TARGET_FRAME_STROKE_WIDTH, opacity: TARGET_FRAME_OPACITY };
+        var lineStyle = { rgb: LINE_FRAME_RGB, cmyk: LINE_FRAME_CMYK, width: LINE_FRAME_STROKE_WIDTH, opacity: LINE_FRAME_OPACITY };
 
         /* 枠のレイヤーを名前で探して消す（途中で止まったときの残りも消える） / Remove frame layers by name, leftovers included */
         function clearFrame() {
@@ -3144,20 +3155,28 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
                 doc.layers[i].remove();
             }
             isDrawn = false;
+            targetPath = null;
         }
 
-        function update(unit) {
-            if (!unit && !isDrawn) return;
+        function update(unit, lineUnits) {
+            var hasFrames = unit !== null || lineUnits.length > 0;
+            if (!hasFrames && !isDrawn) return;
             var activeLayer = null;
             /* 枠は目印なので、描けなくても入れ替えは続ける / the frame is only a marker, so a failure must not stop the work */
             try {
                 activeLayer = doc.activeLayer;
                 if (activeLayer.name === TARGET_FRAME_LAYER_NAME) activeLayer = null;
                 clearFrame();
-                if (unit) {
+                if (hasFrames) {
                     wasUsed = true;
                     isDrawn = true;
-                    drawTargetFrame(doc, getActualBounds(unit));
+                    var frameLayer = createFrameLayer(doc);
+                    for (var i = 0; i < lineUnits.length; i++) {
+                        if (lineUnits[i] !== unit) drawUnitFrame(doc, frameLayer, lineUnits[i], lineStyle);
+                    }
+                    if (unit) targetPath = drawUnitFrame(doc, frameLayer, unit, targetStyle);
+                    frameLayer.printable = false;
+                    frameLayer.locked = true;
                 }
             } catch (e) {
                 $.writeln("SwapObjectsByDragging frame: " + e);
@@ -3166,16 +3185,36 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             app.redraw();
         }
 
+        /* 赤い枠を、seconds 秒かけてだんだん薄くする。描き直しが遅くても時間が延びないよう、経過時間から濃さを決める
+           Fade the red frame out. The opacity follows the elapsed time, so slow redraws do not stretch the fade */
+        function fadeOut(seconds) {
+            if (!targetPath || seconds <= 0) return;
+            try {
+                targetPath.layer.locked = false;
+                var startTime = new Date().getTime();
+                var progress = 0;
+                while (progress < 1) {
+                    $.sleep(FRAME_FADE_INTERVAL);
+                    progress = Math.min(1, (new Date().getTime() - startTime) / (seconds * 1000));
+                    targetPath.opacity = targetStyle.opacity * (1 - progress);
+                    app.redraw();
+                }
+            } catch (e) {
+                /* 薄くできなくても、このあと枠ごと消える / the frame is removed afterwards anyway */
+                $.writeln("SwapObjectsByDragging fade: " + e);
+            }
+        }
+
         function finish() {
             if (!wasUsed) return;
-            update(null);
+            update(null, []);
             /* レイヤーの追加・削除で選択が外れることがあるので戻す / adding and removing layers may drop the selection */
             var selectedItems = [];
             for (var i = units.length - 1; i >= 0; i--) selectedItems.push(units[i].item);
             try { doc.selection = selectedItems; } catch (e) { $.writeln("SwapObjectsByDragging selection: " + e); }
         }
 
-        return { update: update, finish: finish };
+        return { update: update, fadeOut: fadeOut, finish: finish };
     }
 
     /**
@@ -3198,51 +3237,268 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     }
 
     /**
-     * 最上位に一時レイヤーを作り、範囲を囲む枠を描く
+     * 枠を描く一時レイヤーを、最上位に作る
      * @param {Document} doc - 対象のドキュメント
-     * @param {number[]} frameBounds - [左, 上, 右, 下]（pt）
-     * @returns {void}
+     * @returns {Layer} レイヤー
      */
-    function drawTargetFrame(doc, frameBounds) {
-        if (!frameBounds) return;
+    function createFrameLayer(doc) {
         var frameLayer = doc.layers.add();
         frameLayer.name = TARGET_FRAME_LAYER_NAME;
         frameLayer.zOrder(ZOrderMethod.BRINGTOFRONT);
+        return frameLayer;
+    }
+
+    /**
+     * まとまりの実物を囲む枠を描く
+     * @param {Document} doc - 対象のドキュメント
+     * @param {Layer} frameLayer - 描く先のレイヤー
+     * @param {Object} unit - まとまり
+     * @param {{rgb: number[], cmyk: number[], width: number, opacity: number}} frameStyle - 枠の見た目
+     * @returns {PathItem|null} 枠。測れなければ null
+     */
+    function drawUnitFrame(doc, frameLayer, unit, frameStyle) {
+        var frameBounds = getActualBounds(unit);
+        if (!frameBounds) return null;
         var framePath = frameLayer.pathItems.rectangle(frameBounds[1], frameBounds[0], frameBounds[2] - frameBounds[0], frameBounds[1] - frameBounds[3]);
         framePath.filled = false;
         framePath.stroked = true;
-        framePath.strokeColor = createTargetFrameColor(doc);
-        framePath.strokeWidth = TARGET_FRAME_STROKE_WIDTH;
+        framePath.strokeColor = createFrameColor(doc, frameStyle);
+        framePath.strokeWidth = frameStyle.width;
         framePath.strokeDashes = [];
-        framePath.opacity = TARGET_FRAME_OPACITY;
-        frameLayer.printable = false;
-        frameLayer.locked = true;
+        framePath.opacity = frameStyle.opacity;
+        return framePath;
     }
 
     /**
      * 枠の線の色を、ドキュメントのカラーモードに合わせて作る
      * @param {Document} doc - 対象のドキュメント
+     * @param {{rgb: number[], cmyk: number[]}} frameStyle - 枠の見た目
      * @returns {CMYKColor|RGBColor} 線の色
      */
-    function createTargetFrameColor(doc) {
+    function createFrameColor(doc, frameStyle) {
         if (doc.documentColorSpace === DocumentColorSpace.CMYK) {
             var cmykColor = new CMYKColor();
-            cmykColor.cyan = TARGET_FRAME_CMYK[0];
-            cmykColor.magenta = TARGET_FRAME_CMYK[1];
-            cmykColor.yellow = TARGET_FRAME_CMYK[2];
-            cmykColor.black = TARGET_FRAME_CMYK[3];
+            cmykColor.cyan = frameStyle.cmyk[0];
+            cmykColor.magenta = frameStyle.cmyk[1];
+            cmykColor.yellow = frameStyle.cmyk[2];
+            cmykColor.black = frameStyle.cmyk[3];
             return cmykColor;
         }
         var rgbColor = new RGBColor();
-        rgbColor.red = TARGET_FRAME_RGB[0];
-        rgbColor.green = TARGET_FRAME_RGB[1];
-        rgbColor.blue = TARGET_FRAME_RGB[2];
+        rgbColor.red = frameStyle.rgb[0];
+        rgbColor.green = frameStyle.rgb[1];
+        rgbColor.blue = frameStyle.rgb[2];
         return rgbColor;
     }
 
     // =========================================
     // ダイアログ / Dialog
     // =========================================
+
+    // キーボードショートカット（再利用パーツ） / Keyboard shortcuts (reusable)
+
+    /* 入力中はショートカットを止めるコントロールの種類 / Control types that swallow keys while focused */
+    var KEY_SHORTCUT_TYPING_TYPES = { edittext: true, dropdownlist: true, listbox: true };
+
+    /* 修飾キーの並び順（キーの表記をそろえる）/ Canonical order of modifiers in a key spec */
+    var KEY_SHORTCUT_MODIFIERS = ["SHIFT", "ALT", "CMD"];
+
+    /* 修飾キーの別名 / Aliases accepted for the modifiers */
+    var KEY_SHORTCUT_MODIFIER_ALIASES = {
+        SHIFT: "SHIFT",
+        ALT: "ALT", OPTION: "ALT", OPT: "ALT",
+        CMD: "CMD", COMMAND: "CMD", META: "CMD", CTRL: "CMD", CONTROL: "CMD"
+    };
+
+    /**
+     * キーの指定（"Shift+R" など）を、照合用の表記（"SHIFT+R"）にそろえる
+     * @param {string} keySpec - キーの指定。修飾キーは "Shift+" / "Alt+" / "Cmd+" を前に付ける
+     * @returns {string} 照合用の表記（大文字、修飾キーは SHIFT → ALT → CMD の順）
+     */
+    function normalizeKeyShortcutSpec(keySpec) {
+        var specParts = String(keySpec).split("+");
+        var baseKey = specParts.pop().toUpperCase();
+        var modifierFlags = {};
+        for (var i = 0; i < specParts.length; i++) {
+            var modifierName = KEY_SHORTCUT_MODIFIER_ALIASES[specParts[i].toUpperCase()];
+            if (modifierName) modifierFlags[modifierName] = true;
+        }
+        return buildKeyShortcutSpec(modifierFlags, baseKey);
+    }
+
+    /**
+     * 修飾キーの状態とキー名から照合用の表記を組み立てる
+     * @param {Object} modifierFlags - { SHIFT: true, ALT: true, CMD: true } のうち押されているもの
+     * @param {string} baseKey - 大文字のキー名
+     * @returns {string} 照合用の表記
+     */
+    function buildKeyShortcutSpec(modifierFlags, baseKey) {
+        var specText = "";
+        for (var i = 0; i < KEY_SHORTCUT_MODIFIERS.length; i++) {
+            if (modifierFlags[KEY_SHORTCUT_MODIFIERS[i]]) specText += KEY_SHORTCUT_MODIFIERS[i] + "+";
+        }
+        return specText + baseKey;
+    }
+
+    /**
+     * keydown イベントから照合用の表記を作る。修飾キーはイベントと keyboardState の両方を見る
+     * @param {Object} keyEvent - keydown イベント
+     * @returns {string} 照合用の表記。キー名が無いときは空文字
+     */
+    function readKeyShortcutSpec(keyEvent) {
+        if (!keyEvent || !keyEvent.keyName) return "";
+        var keyboardState = {};
+        try { keyboardState = ScriptUI.environment.keyboardState; } catch (e) { }
+        var modifierFlags = {
+            SHIFT: !!(keyEvent.shiftKey || keyboardState.shiftKey),
+            ALT: !!(keyEvent.altKey || keyboardState.altKey),
+            CMD: !!(keyEvent.metaKey || keyEvent.ctrlKey || keyboardState.metaKey || keyboardState.ctrlKey)
+        };
+        return buildKeyShortcutSpec(modifierFlags, String(keyEvent.keyName).toUpperCase());
+    }
+
+    /**
+     * コントロールが押せる状態か（自分と親がすべて有効で表示中か）を返す
+     * @param {Object} control - コントロール
+     * @returns {boolean} 押せるなら true
+     */
+    function isKeyShortcutControlUsable(control) {
+        for (var node = control; node; node = node.parent) {
+            if (node.enabled === false || node.visible === false) return false;
+        }
+        return true;
+    }
+
+    /**
+     * キーを受けたコントロールが、文字を入力する欄か
+     * @param {Object} focusedControl - イベントの発生元
+     * @param {Object[]} numericFields - 数値だけの欄（ショートカットを効かせる）
+     * @returns {boolean} 入力中としてショートカットを止めるなら true
+     */
+    function isKeyShortcutTypingTarget(focusedControl, numericFields) {
+        if (!focusedControl || !KEY_SHORTCUT_TYPING_TYPES[focusedControl.type]) return false;
+        for (var i = 0; i < numericFields.length; i++) {
+            if (numericFields[i] === focusedControl) return false;
+        }
+        return true;
+    }
+
+    /**
+     * コントロールをクリックしたときと同じ動作をする
+     * ラジオは同じ親のラジオを外して選び、チェックボックスは反転してから onClick を呼ぶ
+     * @param {Object} control - ラジオボタン・チェックボックス・ボタンなど
+     * @returns {void}
+     */
+    function pressKeyShortcutControl(control) {
+        if (control.type === "radiobutton") {
+            /* 同じ親の直下だけが排他になるので、クリックと同じく兄弟を外す / Clear siblings like a click would */
+            var siblings = control.parent ? control.parent.children : [];
+            for (var i = 0; i < siblings.length; i++) {
+                if (siblings[i] !== control && siblings[i].type === "radiobutton") siblings[i].value = false;
+            }
+            control.value = true;
+        } else if (control.type === "checkbox") {
+            control.value = !control.value;
+        }
+        if (typeof control.onClick === "function") {
+            control.onClick.call(control);
+        } else if (control.type === "button" && typeof control.notify === "function") {
+            /* onClick の無い OK・キャンセルは notify で既定の動作（閉じる）を起こす / Let default buttons close the dialog */
+            control.notify("onClick");
+        }
+    }
+
+    /**
+     * 1つのショートカットを実行する
+     * @param {Object|Function} shortcutTarget - コントロール、または関数
+     * @param {Object} keyEvent - keydown イベント
+     * @returns {boolean} キーを使ったなら true（false なら文字をそのまま通す）
+     */
+    function runKeyShortcutTarget(shortcutTarget, keyEvent) {
+        var targetControl = shortcutTarget;
+        if (typeof shortcutTarget === "function") {
+            var runResult = shortcutTarget(keyEvent);
+            if (runResult === false || runResult === null) return false;
+            if (!runResult || typeof runResult !== "object" || !runResult.type) return true;
+            targetControl = runResult;
+        }
+        /* 無効なコントロールのキーも使ったことにして、数値欄へ文字を入れない / Consume the key even when disabled */
+        if (isKeyShortcutControlUsable(targetControl)) pressKeyShortcutControl(targetControl);
+        return true;
+    }
+
+    /**
+     * キーの指定に修飾キーの表示名を当てて、ツールチップ用の表記にする
+     * @param {string} normalizedSpec - 照合用の表記（"SHIFT+R" など）
+     * @returns {string} 表示用の表記（"Shift+R" など）
+     */
+    function formatKeyShortcutLabel(normalizedSpec) {
+        var isMac = ($.os.indexOf("Mac") === 0);
+        var displayNames = { SHIFT: "Shift", ALT: isMac ? "Option" : "Alt", CMD: isMac ? "Cmd" : "Ctrl" };
+        var specParts = normalizedSpec.split("+");
+        var baseKey = specParts.pop();
+        var labelText = "";
+        for (var i = 0; i < specParts.length; i++) labelText += displayNames[specParts[i]] + "+";
+        if (baseKey.length > 1) baseKey = baseKey.charAt(0) + baseKey.substring(1).toLowerCase();
+        return labelText + baseKey;
+    }
+
+    /**
+     * コントロールのツールチップの末尾にキーを足す（すでに書いてあれば足さない）
+     * @param {Object} control - コントロール
+     * @param {string} normalizedSpec - 照合用の表記
+     * @returns {void}
+     */
+    function appendKeyShortcutToTip(control, normalizedSpec) {
+        var keyLabel = formatKeyShortcutLabel(normalizedSpec);
+        var currentTip = control.helpTip ? String(control.helpTip) : "";
+        if (currentTip.indexOf("（" + keyLabel) >= 0 || currentTip.indexOf("(" + keyLabel) >= 0) return;
+        var keySuffix = (uiLang === "ja") ? "（" + keyLabel + "）" : " (" + keyLabel + ")";
+        control.helpTip = currentTip ? currentTip + keySuffix : keyLabel;
+    }
+
+    /**
+     * ダイアログ・パレットに文字キーのショートカットを付ける
+     * @param {Window} targetWindow - キーを受けるダイアログ・パレット
+     * @param {Object} shortcutMap - { "L": ラジオ, "Shift+R": ボタン, "G": 関数, "Escape": { target: 関数, inFields: true } }
+     * @param {Object} [shortcutOptions] - numericFields（数値だけの欄の配列）/ afterKey（キーを使ったあとに呼ぶ関数）/ showInTip（ツールチップにキーを足す）
+     * @returns {Object} 照合用の表記 → { target, inFields } の表（テスト・デバッグ用）
+     */
+    function addKeyShortcuts(targetWindow, shortcutMap, shortcutOptions) {
+        var shortcutSettings = shortcutOptions || {};
+        var numericFields = shortcutSettings.numericFields || [];
+        var bindingTable = {};
+
+        for (var keySpec in shortcutMap) {
+            if (!shortcutMap.hasOwnProperty(keySpec)) continue;
+            var mapEntry = shortcutMap[keySpec];
+            if (!mapEntry) continue;
+            var isWrapped = (typeof mapEntry === "object" && !mapEntry.type && mapEntry.target);
+            var normalizedSpec = normalizeKeyShortcutSpec(keySpec);
+            bindingTable[normalizedSpec] = {
+                target: isWrapped ? mapEntry.target : mapEntry,
+                inFields: !!(isWrapped && mapEntry.inFields)
+            };
+            var tipControl = bindingTable[normalizedSpec].target;
+            if (shortcutSettings.showInTip && typeof tipControl === "object" && tipControl.type) {
+                appendKeyShortcutToTip(tipControl, normalizedSpec);
+            }
+        }
+
+        /* キャプチャで受けて、数値欄に文字が入る前に止める / Capture phase keeps the letter out of numeric fields */
+        targetWindow.addEventListener("keydown", function (keyEvent) {
+            var binding = bindingTable[readKeyShortcutSpec(keyEvent)];
+            if (!binding) return;
+            if (!binding.inFields && isKeyShortcutTypingTarget(keyEvent.target, numericFields)) return;
+            if (!runKeyShortcutTarget(binding.target, keyEvent)) return;
+            if (keyEvent.preventDefault) keyEvent.preventDefault();
+            if (typeof shortcutSettings.afterKey === "function") shortcutSettings.afterKey(keyEvent);
+        }, true);
+
+        return bindingTable;
+    }
+
+    // キーボードショートカット（再利用パーツ）ここまで / End of the reusable keyboard shortcuts
 
     // ボタン行（再利用パーツ） / Button row (reusable)
 
@@ -4541,7 +4797,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
      * @param {Window} schematicDialog - ダイアログ
      * @param {boolean} isAvailable - 選べるなら true
      * @param {Function} onSelect - 選んだまとめ方（"none" / "row" / "column"）を渡して呼ぶ関数
-     * @returns {void}
+     * @returns {Object} まとめ方 → ラジオボタン（none・row・column）
      */
     function addLineModePanel(schematicDialog, isAvailable, onSelect) {
         var linePanel = schematicDialog.add("panel", undefined, getLabel("panel.lineMode"));
@@ -4549,9 +4805,13 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         var lineRow = linePanel.add("group");
         setupRow(lineRow);
         lineRow.enabled = isAvailable;
-        addLineRadio("none", "lineNone").value = true;
-        addLineRadio("row", "lineRow");
-        addLineRadio("column", "lineColumn");
+        var lineRadios = {
+            none: addLineRadio("none", "lineNone"),
+            row: addLineRadio("row", "lineRow"),
+            column: addLineRadio("column", "lineColumn")
+        };
+        lineRadios.none.value = true;
+        return lineRadios;
 
         function addLineRadio(mode, labelKey) {
             var lineRadio = lineRow.add("radiobutton", undefined, getLabel("radio." + labelKey));
@@ -4694,7 +4954,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         if (arrangement) {
             assignUnitNumbers(arrangement);
             dragState = enableDragReorder(schematicCanvas, arrangement, units, scale, dialogSettings.dropMode, refreshView);
-            addLineModePanel(schematicDialog, lineGrouping !== null, function (mode) {
+            var lineRadios = addLineModePanel(schematicDialog, lineGrouping !== null, function (mode) {
                 lineGrouping.setMode(mode);
                 syncPositionReference();
                 refreshView();
@@ -4707,6 +4967,11 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             referenceColumns.spacing = COLUMN_SPACING;
             syncPositionReference = addPositionReferencePanel(referenceColumns, arrangement, dialogSettings, refreshView);
             addOrderButtons(referenceColumns, arrangement, refreshView);
+            addKeyShortcuts(schematicDialog, {
+                "N": function () { return getIdleRadio("none"); },
+                "R": function () { return getIdleRadio("row"); },
+                "C": function () { return getIdleRadio("column"); }
+            });
         }
         var buttonRow = addButtonRow(schematicDialog);
         if (arrangement) {
@@ -4732,6 +4997,11 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         addVersionFooter(schematicDialog);
         prepareDialogWindow(schematicDialog, SCRIPT_NAME);
 
+        /* キーで選ぶラジオを返す。ドラッグの途中でまとめ方が変わらないよう、つかんでいる間は使わない / No switching while a shape is held */
+        function getIdleRadio(mode) {
+            return dragState.unit ? false : lineRadios[mode];
+        }
+
         /* 実物を最初の位置に戻す（行・列のまとめ方は保つ） / Put the actual objects back, keeping the grouping */
         function putBack() {
             if (!lineGrouping) {
@@ -4752,18 +5022,23 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             edgeSwitch.setHidden(dialogSettings.hidesEdges);
         }
 
-        /* ドラッグしている間は実物を枠で囲み、模式図を描き直す。ドロップで動かしたとき（droppedUnit）は、移動先にも少しの間だけ枠を残す
-           Frame the actual object while dragging, then redraw the schematic. After a drop, keep the frame at the new position for a moment */
+        /* 行・列にまとめているときは、実物も行・列ごとに K60 の枠で囲む。
+           ドラッグしている間は実物を赤い枠で囲み、模式図を描き直す。ドロップで動かしたとき（droppedUnit）は、移動先にも少しの間だけ枠を残す
+           Rows and columns are framed in K60 on the artboard too. Frame the actual object in red while dragging, then redraw the schematic. After a drop, keep the frame at the new position for a moment */
         function refreshView(droppedUnit) {
             var landedUnit = droppedUnit && dialogSettings.showsFrame && dialogSettings.frameHoldSeconds > 0 ? droppedUnit : null;
             var draggedUnit = dragState.isMoving && dialogSettings.showsFrame ? dragState.unit : null;
-            targetFrame.update(draggedUnit || landedUnit);
+            var lineUnits = arrangement.movesLines ? arrangement.units : [];
+            targetFrame.update(draggedUnit || landedUnit, lineUnits);
             redrawThumbnailCanvas(schematicCanvas);
             if (!landedUnit) return;
             /* 待っている間は描画されないので、先に模式図を画面に出す / nothing is painted while sleeping, so show the schematic first */
             schematicDialog.update();
-            $.sleep(Math.round(dialogSettings.frameHoldSeconds * 1000));
-            targetFrame.update(null);
+            /* 設定の時間の終わりの部分で薄くする（消えるまでの合計は設定どおり） / fade during the last part, so the total matches the setting */
+            var fadeSeconds = Math.min(FRAME_FADE_SECONDS, dialogSettings.frameHoldSeconds);
+            $.sleep(Math.round((dialogSettings.frameHoldSeconds - fadeSeconds) * 1000));
+            targetFrame.fadeOut(fadeSeconds);
+            targetFrame.update(null, lineUnits);
         }
 
         var isAccepted = schematicDialog.show() === 1;
