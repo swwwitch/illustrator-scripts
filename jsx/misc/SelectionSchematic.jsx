@@ -10,7 +10,7 @@ Name=選択オブジェクトの模式図をダイアログボックスに描画
 Name[en]=Draw a schematic of the selected objects in a dialog
 Author=Masahiro Takano (@swwwitch)
 Target-App=Illustrator
-Version=1.0.0
+Version=1.1.0
 Release-Date=2026-12-27
 Tags=misc,その他
 X-com.swwwitch-Script-Name=SelectionSchematic
@@ -18,9 +18,9 @@ X-com.swwwitch-Updated=2026-12-27
 X-com.swwwitch-Source-URL=https://github.com/swwwitch/illustrator-scripts/blob/master/jsx/misc/SelectionSchematic.jsx
 Description-BEGIN
 [ja]
-選択しているオブジェクトの形・位置関係・重なり順を、ダイアログボックスの中に模式図として描画します。
+選択しているオブジェクトの形・位置関係・重なり順を、ダイアログボックスの中に模式図として描画します。図形をドラッグ＆ドロップすると、間隔を保ったまま実物の並び順を入れ替えます。
 [en]
-Draws the shapes, relative positions and stacking order of the selected objects as a schematic in a dialog.
+Draws the shapes, relative positions and stacking order of the selected objects as a schematic in a dialog. Drag and drop a shape to reorder the actual objects while keeping the gaps.
 Description-END
 SCRIPTMETA-END
 */
@@ -69,7 +69,7 @@ var SCRIPT_META = readScriptMeta();
 /* SCRIPTMETA の写し。helpers/sync-scriptmeta.py が SCRIPTMETA から書く（手で直さない）
    A copy of SCRIPTMETA written by helpers/sync-scriptmeta.py; do not edit by hand */
 var SCRIPT_META_COPY = {
-    "Version": "1.0.0",
+    "Version": "1.1.0",
     "Name": "選択オブジェクトの模式図をダイアログボックスに描画",
     "X-com.swwwitch-Script-Name": "SelectionSchematic",
     "X-com.swwwitch-Updated": "2026-12-27",
@@ -101,6 +101,9 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
 
     var CURVE_DIVISIONS = 12;      /* 曲線1区間を直線に分ける数 / line segments per curve */
     var MAX_DETAILED_ITEMS = 500;  /* 形まで読むオブジェクトの上限（超えた分は外接矩形） / items drawn in detail; the rest become boxes */
+
+    var DRAG_THRESHOLD = 3;        /* これより動かしたらドラッグとみなす（px） / movement that starts a drag */
+    var HIT_TOLERANCE = 3;         /* 細い線もつかめるよう、当たり判定に足す幅（px） / extra hit area for thin lines */
 
     // =========================================
     // レイアウト / Layout
@@ -277,7 +280,12 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         dialog: {
             title: { ja: "選択オブジェクトの模式図", en: "Selection Schematic" }
         },
+        text: {
+            dragHint: { ja: "図形をドラッグ＆ドロップすると、並び順を入れ替えます。", en: "Drag and drop a shape to reorder the objects." }
+        },
         button: {
+            ok: { ja: "OK", en: "OK" },
+            cancel: { ja: "キャンセル", en: "Cancel" },
             close: { ja: "閉じる", en: "Close" }
         },
         alert: {
@@ -697,15 +705,21 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
        Shape record; coordinates are document points with y pointing up */
 
     /**
-     * 選択を、背面→前面の順の模式図の部品にする
+     * 選択を、背面→前面の順の「まとまり」（選択1つ分）にする。描くものが無いオブジェクトは外す
+     * まとまり（unit）：{ item, shapes, bounds: 境界（測れなければ null）, start / end: 並びの向きの範囲, offset: 実物を動かした量 }
      * @param {PageItem[]} selectedItems - 選択（前面→背面の順）
-     * @returns {Object[]} 模式図の部品
+     * @returns {Object[]} まとまりの配列
      */
-    function collectSchematicShapes(selectedItems) {
-        var shapes = [];
+    function collectSchematicUnits(selectedItems) {
+        var units = [];
         var progress = { itemCount: 0 };
-        for (var i = selectedItems.length - 1; i >= 0; i--) appendItemShapes(selectedItems[i], shapes, progress);
-        return shapes;
+        for (var i = selectedItems.length - 1; i >= 0; i--) {
+            var shapes = [];
+            appendItemShapes(selectedItems[i], shapes, progress);
+            if (shapes.length === 0) continue;
+            units.push({ item: selectedItems[i], shapes: shapes, bounds: getClipAwareBounds(selectedItems[i], false), start: 0, end: 0, offset: 0 });
+        }
+        return units;
     }
 
     /**
@@ -856,7 +870,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     /**
      * 部品の座標を、縦横比を保って描画域の中央に収まる px に書き換える
      * @param {Object[]} shapes - 模式図の部品
-     * @returns {void}
+     * @returns {number} 倍率（1pt が何 px か）
      */
     function fitShapesToCanvas(shapes) {
         var minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
@@ -880,6 +894,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
                 ];
             }
         });
+        return scale;
     }
 
     /**
@@ -1092,6 +1107,25 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     }
 
     /**
+     * 部品をずらした写しを返す
+     * @param {Object} shape - 模式図の部品（座標は px）
+     * @param {number} offsetX - 右へずらす量（px）
+     * @param {number} offsetY - 下へずらす量（px）
+     * @returns {Object} ずらした部品
+     */
+    function getOffsetShape(shape, offsetX, offsetY) {
+        var outlines = [];
+        for (var i = 0; i < shape.outlines.length; i++) {
+            var points = [];
+            for (var j = 0; j < shape.outlines[i].points.length; j++) {
+                points.push([shape.outlines[i].points[j][0] + offsetX, shape.outlines[i].points[j][1] + offsetY]);
+            }
+            outlines.push({ points: points, closed: shape.outlines[i].closed });
+        }
+        return { kind: shape.kind, outlines: outlines, filled: shape.filled, text: shape.text };
+    }
+
+    /**
      * 点をつないだパスを今のパスにする
      * @param {ScriptUIGraphics} canvasGraphics - 描画先
      * @param {Array} points - [[x, y], …]
@@ -1110,14 +1144,15 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
      * @param {ScriptUIGraphics} canvasGraphics - 描画先
      * @param {Object} shape - 模式図の部品（座標は px）
      * @param {Object} colors - getSchematicColors() の戻り値
+     * @param {number} outlineWidth - 輪郭の太さ（px）
      * @returns {void}
      */
-    function drawShape(canvasGraphics, shape, colors) {
+    function drawShape(canvasGraphics, shape, colors, outlineWidth) {
         if (shape.filled) {
             tracePoints(canvasGraphics, joinOutlines(shape.outlines), true);
             canvasGraphics.fillPath(canvasGraphics.newBrush(canvasGraphics.BrushType.SOLID_COLOR, colors[shape.kind]));
         }
-        var outlinePen = canvasGraphics.newPen(canvasGraphics.PenType.SOLID_COLOR, colors.outline, 1);
+        var outlinePen = canvasGraphics.newPen(canvasGraphics.PenType.SOLID_COLOR, colors.outline, outlineWidth);
         for (var i = 0; i < shape.outlines.length; i++) {
             tracePoints(canvasGraphics, shape.outlines[i].points, shape.outlines[i].closed);
             canvasGraphics.strokePath(outlinePen);
@@ -1154,6 +1189,268 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
                 return;
             }
             fontSize--;
+        }
+    }
+
+    // =========================================
+    // 並び順の入れ替え / Reordering
+    // =========================================
+
+    /* 並び（arrangement）：{ isHorizontal, units: 並び順のまとまり, firstStart: 先頭の位置, gaps: 隣との間隔 }
+       位置は pt で、横は右向き、縦は下向きを正とする
+       Positions are in points; right is positive for rows, down is positive for columns */
+
+    /**
+     * まとまりの並びを調べる。中心の広がりが大きいほうを並びの向きとする
+     * @param {Object[]} units - まとまりの配列（start・end を書き込む）
+     * @returns {Object|null} 並び（入れ替えられるものが2つ未満なら null）
+     */
+    function createArrangement(units) {
+        var orderedUnits = [];
+        var minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+        for (var i = 0; i < units.length; i++) {
+            var bounds = units[i].bounds;
+            if (!bounds) continue;
+            var centerX = (bounds[0] + bounds[2]) / 2, centerY = (bounds[1] + bounds[3]) / 2;
+            minX = Math.min(minX, centerX);
+            maxX = Math.max(maxX, centerX);
+            minY = Math.min(minY, centerY);
+            maxY = Math.max(maxY, centerY);
+            orderedUnits.push(units[i]);
+        }
+        if (orderedUnits.length < 2) return null;
+        var isHorizontal = maxX - minX >= maxY - minY;
+        for (var j = 0; j < orderedUnits.length; j++) {
+            var unit = orderedUnits[j];
+            unit.start = isHorizontal ? unit.bounds[0] : -unit.bounds[1];
+            unit.end = isHorizontal ? unit.bounds[2] : -unit.bounds[3];
+        }
+        orderedUnits.sort(function (unitA, unitB) { return getUnitCenter(unitA) - getUnitCenter(unitB); });
+        var gaps = [];
+        for (var k = 1; k < orderedUnits.length; k++) gaps.push(orderedUnits[k].start - orderedUnits[k - 1].end);
+        return { isHorizontal: isHorizontal, units: orderedUnits, firstStart: orderedUnits[0].start, gaps: gaps };
+    }
+
+    /**
+     * まとまりの、今の中心の位置を返す
+     * @param {Object} unit - まとまり
+     * @returns {number} 並びの向きの位置（pt）
+     */
+    function getUnitCenter(unit) {
+        return (unit.start + unit.end) / 2 + unit.offset;
+    }
+
+    /**
+     * 並び順を変えたときに、それぞれをどれだけ動かすかを返す（先頭の位置と、隣との間隔は保つ）
+     * @param {Object} arrangement - 並び
+     * @param {Object[]} orderedUnits - 新しい並び順
+     * @returns {number[]} 最初の位置からの移動量（orderedUnits と同じ順、pt）
+     */
+    function getArrangedOffsets(arrangement, orderedUnits) {
+        var offsets = [];
+        var position = arrangement.firstStart;
+        for (var i = 0; i < orderedUnits.length; i++) {
+            offsets.push(position - orderedUnits[i].start);
+            position += orderedUnits[i].end - orderedUnits[i].start;
+            if (i < arrangement.gaps.length) position += arrangement.gaps[i];
+        }
+        return offsets;
+    }
+
+    /**
+     * 1つをドラッグした位置に置いたときの並び順を返す（ほかの図形の中心を越えたら入れ替わる）
+     * @param {Object} arrangement - 並び
+     * @param {Object} draggedUnit - ドラッグしているまとまり
+     * @param {number} dragDistance - 並びの向きに動かした距離（pt）
+     * @returns {Object[]} 新しい並び順
+     */
+    function getDroppedOrder(arrangement, draggedUnit, dragDistance) {
+        var draggedCenter = getUnitCenter(draggedUnit) + dragDistance;
+        var orderedUnits = [];
+        var insertIndex = 0;
+        for (var i = 0; i < arrangement.units.length; i++) {
+            if (arrangement.units[i] === draggedUnit) continue;
+            orderedUnits.push(arrangement.units[i]);
+            if (getUnitCenter(arrangement.units[i]) < draggedCenter) insertIndex = orderedUnits.length;
+        }
+        orderedUnits.splice(insertIndex, 0, draggedUnit);
+        return orderedUnits;
+    }
+
+    /**
+     * 実物のオブジェクトを、新しい並び順の位置へ動かす
+     * @param {Object} arrangement - 並び（units を書き換える）
+     * @param {Object[]} orderedUnits - 新しい並び順
+     * @returns {void}
+     */
+    function applyOrder(arrangement, orderedUnits) {
+        var offsets = getArrangedOffsets(arrangement, orderedUnits);
+        for (var i = 0; i < orderedUnits.length; i++) moveUnit(arrangement, orderedUnits[i], offsets[i]);
+        arrangement.units = orderedUnits;
+        app.redraw();
+    }
+
+    /**
+     * 実物のオブジェクトを、すべて最初の位置に戻す
+     * @param {Object} arrangement - 並び
+     * @returns {void}
+     */
+    function restoreUnits(arrangement) {
+        for (var i = 0; i < arrangement.units.length; i++) moveUnit(arrangement, arrangement.units[i], 0);
+        app.redraw();
+    }
+
+    /**
+     * まとまり1つの実物を動かす
+     * @param {Object} arrangement - 並び
+     * @param {Object} unit - まとまり
+     * @param {number} offset - 最初の位置からの移動量（pt）
+     * @returns {void}
+     */
+    function moveUnit(arrangement, unit, offset) {
+        var distance = offset - unit.offset;
+        if (isNearlySameCoordinate(distance, 0)) return;
+        if (arrangement.isHorizontal) unit.item.translate(distance, 0);
+        else unit.item.translate(0, -distance);
+        unit.offset = offset;
+    }
+
+    /**
+     * 模式図の点にある、いちばん前面のまとまりを返す
+     * @param {Object} arrangement - 並び
+     * @param {Object[]} units - まとまり（背面→前面の順）
+     * @param {number} scale - 倍率（px / pt）
+     * @param {number} x - 描画域の左からの位置（px）
+     * @param {number} y - 描画域の上からの位置（px）
+     * @returns {Object|null} まとまり（無ければ null）
+     */
+    function findUnitAt(arrangement, units, scale, x, y) {
+        for (var i = units.length - 1; i >= 0; i--) {
+            if (!units[i].bounds) continue;
+            var shift = units[i].offset * scale;
+            var localX = arrangement.isHorizontal ? x - shift : x;
+            var localY = arrangement.isHorizontal ? y : y - shift;
+            for (var j = 0; j < units[i].shapes.length; j++) {
+                if (isPointNearShape(units[i].shapes[j], localX, localY)) return units[i];
+            }
+        }
+        return null;
+    }
+
+    /**
+     * 点が部品の外接矩形の中（HIT_TOLERANCE の余裕つき）にあるか
+     * @param {Object} shape - 模式図の部品（座標は px）
+     * @param {number} x - 横の位置（px）
+     * @param {number} y - 縦の位置（px）
+     * @returns {boolean} 中なら true
+     */
+    function isPointNearShape(shape, x, y) {
+        var minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+        eachOutline([shape], function (outline) {
+            for (var i = 0; i < outline.points.length; i++) {
+                minX = Math.min(minX, outline.points[i][0]);
+                maxX = Math.max(maxX, outline.points[i][0]);
+                minY = Math.min(minY, outline.points[i][1]);
+                maxY = Math.max(maxY, outline.points[i][1]);
+            }
+        });
+        return x >= minX - HIT_TOLERANCE && x <= maxX + HIT_TOLERANCE && y >= minY - HIT_TOLERANCE && y <= maxY + HIT_TOLERANCE;
+    }
+
+    /**
+     * 模式図の図形をドラッグ＆ドロップできるようにする。
+     * ドラッグ中は、ほかの図形を入れ替え後の位置に描いて見せ、離したときに実物を動かす
+     * @param {Group} schematicCanvas - 描画域
+     * @param {Object} arrangement - 並び
+     * @param {Object[]} units - まとまり（背面→前面の順）
+     * @param {number} scale - 倍率（px / pt）
+     * @returns {Object} ドラッグの状態 { unit, moveX, moveY, isMoving }（描画が読む）
+     */
+    function enableDragReorder(schematicCanvas, arrangement, units, scale) {
+        var dragState = { unit: null, startX: 0, startY: 0, moveX: 0, moveY: 0, isMoving: false };
+
+        /* 動かした距離を読み取る / Read how far the pointer has moved */
+        function updateMovement(mouseEvent) {
+            dragState.moveX = mouseEvent.clientX - dragState.startX;
+            dragState.moveY = mouseEvent.clientY - dragState.startY;
+            if (Math.abs(dragState.moveX) > DRAG_THRESHOLD || Math.abs(dragState.moveY) > DRAG_THRESHOLD) dragState.isMoving = true;
+        }
+
+        schematicCanvas.addEventListener("mousedown", function (mouseEvent) {
+            dragState.unit = findUnitAt(arrangement, units, scale, mouseEvent.clientX, mouseEvent.clientY);
+            dragState.startX = mouseEvent.clientX;
+            dragState.startY = mouseEvent.clientY;
+            dragState.moveX = 0;
+            dragState.moveY = 0;
+            dragState.isMoving = false;
+        });
+        schematicCanvas.addEventListener("mousemove", function (mouseEvent) {
+            if (!dragState.unit) return;
+            var previousX = dragState.moveX, previousY = dragState.moveY;
+            updateMovement(mouseEvent);
+            /* 同じ位置では描き直さない（ちらつきを抑える） / skip redundant redraws to reduce flicker */
+            if (!dragState.isMoving || (previousX === dragState.moveX && previousY === dragState.moveY)) return;
+            redrawThumbnailCanvas(schematicCanvas);
+        });
+        schematicCanvas.addEventListener("mouseup", function (mouseEvent) {
+            if (!dragState.unit) return;
+            updateMovement(mouseEvent);
+            var droppedUnit = dragState.unit;
+            var wasMoving = dragState.isMoving;
+            dragState.unit = null;
+            dragState.isMoving = false;
+            if (!wasMoving) return;
+            applyOrder(arrangement, getDroppedOrder(arrangement, droppedUnit, getDragDistance(arrangement, dragState, scale)));
+            redrawThumbnailCanvas(schematicCanvas);
+        });
+        return dragState;
+    }
+
+    /**
+     * ドラッグした距離のうち、並びの向きの分を返す
+     * @param {Object} arrangement - 並び
+     * @param {Object} dragState - enableDragReorder() の戻り値
+     * @param {number} scale - 倍率（px / pt）
+     * @returns {number} 距離（pt）
+     */
+    function getDragDistance(arrangement, dragState, scale) {
+        return (arrangement.isHorizontal ? dragState.moveX : dragState.moveY) / scale;
+    }
+
+    /**
+     * まとまりをすべて描く（ドラッグ中のものは、いちばん前面に太い輪郭で）
+     * @param {ScriptUIGraphics} canvasGraphics - 描画先
+     * @param {Object[]} units - まとまり（背面→前面の順）
+     * @param {Object|null} arrangement - 並び（入れ替えられないときは null）
+     * @param {Object|null} dragState - ドラッグの状態（入れ替えられないときは null）
+     * @param {number} scale - 倍率（px / pt）
+     * @param {Object} colors - getSchematicColors() の戻り値
+     * @returns {void}
+     */
+    function drawUnits(canvasGraphics, units, arrangement, dragState, scale, colors) {
+        var draggedUnit = dragState && dragState.isMoving ? dragState.unit : null;
+        var previewUnits = [], previewOffsets = [];
+        if (draggedUnit) {
+            previewUnits = getDroppedOrder(arrangement, draggedUnit, getDragDistance(arrangement, dragState, scale));
+            previewOffsets = getArrangedOffsets(arrangement, previewUnits);
+        }
+        for (var i = 0; i < units.length; i++) {
+            if (units[i] === draggedUnit) continue;
+            var offset = units[i].offset;
+            for (var j = 0; j < previewUnits.length; j++) {
+                if (previewUnits[j] === units[i]) offset = previewOffsets[j];
+            }
+            drawUnit(units[i], offset, 0, 0, 1);
+        }
+        if (draggedUnit) drawUnit(draggedUnit, draggedUnit.offset, dragState.moveX, dragState.moveY, 2);
+
+        /* 並びの向きの移動量（pt）と、マウスの移動量（px）を足して描く / Draw with the arranged offset plus the pointer movement */
+        function drawUnit(unit, arrangedOffset, moveX, moveY, outlineWidth) {
+            var shift = arrangedOffset * scale;
+            var isRow = !arrangement || arrangement.isHorizontal;
+            for (var k = 0; k < unit.shapes.length; k++) {
+                drawShape(canvasGraphics, getOffsetShape(unit.shapes[k], (isRow ? shift : 0) + moveX, (isRow ? 0 : shift) + moveY), colors, outlineWidth);
+            }
         }
     }
 
@@ -2105,25 +2402,38 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     // ダイアログの位置と不透明度（再利用パーツ）ここまで / End of the reusable dialog position and opacity
 
     /**
-     * 模式図のダイアログを表示する
-     * @param {Object[]} shapes - 模式図の部品（座標は px）
+     * 模式図のダイアログを表示する。2つ以上あれば、ドラッグ＆ドロップで並び順を入れ替えられる
+     * @param {Object[]} units - まとまり（部品の座標は px）
+     * @param {number} scale - 倍率（px / pt）
      * @returns {void}
      */
-    function showSchematicDialog(shapes) {
+    function showSchematicDialog(units, scale) {
         var colors = getSchematicColors();
+        var arrangement = createArrangement(units);
+        var dragState = null;
         var schematicDialog = new Window("dialog", getLabel("dialog.title"));
         setupWindow(schematicDialog);
-        addThumbnailCanvas(schematicDialog, CANVAS_SIZE, function (canvasGraphics, canvasWidth, canvasHeight) {
+        var schematicCanvas = addThumbnailCanvas(schematicDialog, CANVAS_SIZE, function (canvasGraphics, canvasWidth, canvasHeight) {
             fillThumbnailRect(canvasGraphics, 0, 0, canvasWidth, canvasHeight, colors.background);
-            for (var i = 0; i < shapes.length; i++) drawShape(canvasGraphics, shapes[i], colors);
+            drawUnits(canvasGraphics, units, arrangement, dragState, scale, colors);
             strokeThumbnailRect(canvasGraphics, 0, 0, canvasWidth, canvasHeight, colors.frame);
         });
+        if (arrangement) {
+            dragState = enableDragReorder(schematicCanvas, arrangement, units, scale);
+            schematicDialog.add("statictext", undefined, getLabel("text.dragHint"));
+        }
         var buttonRow = addButtonRow(schematicDialog);
-        buttonRow.rightGroup.add("button", undefined, getLabel("button.close"), { name: "ok" });
+        if (arrangement) {
+            buttonRow.rightGroup.add("button", undefined, getLabel("button.cancel"), { name: "cancel" });
+            buttonRow.rightGroup.add("button", undefined, getLabel("button.ok"), { name: "ok" });
+        } else {
+            buttonRow.rightGroup.add("button", undefined, getLabel("button.close"), { name: "ok" });
+        }
         alignRightOnlyButtonRow(buttonRow);
         addVersionFooter(schematicDialog);
         prepareDialogWindow(schematicDialog, SCRIPT_NAME);
-        schematicDialog.show();
+        /* OK 以外（キャンセル・Esc・閉じるボタン）は、最初の位置に戻す / anything but OK puts the objects back */
+        if (schematicDialog.show() !== 1 && arrangement) restoreUnits(arrangement);
     }
 
     // =========================================
@@ -2149,13 +2459,14 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             alert(getLabel("alert.noSelection"));
             return;
         }
-        var shapes = collectSchematicShapes(selectedItems);
-        if (shapes.length === 0) {
+        var units = collectSchematicUnits(selectedItems);
+        if (units.length === 0) {
             alert(getLabel("alert.nothingToDraw"));
             return;
         }
-        fitShapesToCanvas(shapes);
-        showSchematicDialog(shapes);
+        var allShapes = [];
+        for (var i = 0; i < units.length; i++) allShapes = allShapes.concat(units[i].shapes);
+        showSchematicDialog(units, fitShapesToCanvas(allShapes));
     }
 
     main();
