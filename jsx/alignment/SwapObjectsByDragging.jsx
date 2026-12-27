@@ -10,7 +10,7 @@ Name=模式図のドラッグ＆ドロップでオブジェクトを入れ替え
 Name[en]=Swap or reorder objects by dragging shapes in a schematic
 Author=Masahiro Takano (@swwwitch)
 Target-App=Illustrator
-Version=1.10.0
+Version=1.11.0
 Release-Date=2026-12-27
 Tags=alignment,整列
 X-com.swwwitch-Script-Name=SwapObjectsByDragging
@@ -20,9 +20,9 @@ X-com.swwwitch-README-EN=https://github.com/swwwitch/illustrator-scripts/blob/ma
 X-com.swwwitch-Source-URL=https://github.com/swwwitch/illustrator-scripts/blob/master/jsx/alignment/SwapObjectsByDragging.jsx
 Description-BEGIN
 [ja]
-選択しているオブジェクトの形・位置関係・重なり順を、ダイアログボックスの中に模式図として描画します。図形を別の図形の上にドラッグ＆ドロップすると、実物のその2つだけを入れ替えます（並び順を変える動き、文字列だけを入れ替える動きにも切り替えられます）。間隔か基準点（中心・左上など）を保って動かします（横・縦・格子状の並びに対応）。選択が2つだけのときは、ダイアログボックスを表示せずに入れ替えます（optionキーを押しながら実行すると表示）。
+選択しているオブジェクトの形・位置関係・重なり順を、ダイアログボックスの中に模式図として描画します。図形を別の図形の上にドラッグ＆ドロップすると、実物のその2つだけを入れ替えます（並び順を変える動き、文字列だけを入れ替える動きにも切り替えられます）。間隔か基準点（中心・左上など）を保って動かします（横・縦・格子状の並びに対応）。選択が2つだけのときは、ドラッグ＆ドロップしなくても、入れ替えた状態でダイアログボックスが開きます。
 [en]
-Draws the shapes, relative positions and stacking order of the selected objects as a schematic in a dialog. Drop a shape onto another to swap just those two actual objects, or switch to reordering the whole row, column or grid, or to swapping only the text. Objects move keeping either the gaps or a reference point (center, top left, etc.). With just two objects selected, they are swapped right away without the dialog (hold Option while running to open it).
+Draws the shapes, relative positions and stacking order of the selected objects as a schematic in a dialog. Drop a shape onto another to swap just those two actual objects, or switch to reordering the whole row, column or grid, or to swapping only the text. Objects move keeping either the gaps or a reference point (center, top left, etc.). With just two objects selected, the dialog opens with them already swapped, so no dragging is needed.
 Description-END
 SCRIPTMETA-END
 */
@@ -71,7 +71,7 @@ var SCRIPT_META = readScriptMeta();
 /* SCRIPTMETA の写し。helpers/sync-scriptmeta.py が SCRIPTMETA から書く（手で直さない）
    A copy of SCRIPTMETA written by helpers/sync-scriptmeta.py; do not edit by hand */
 var SCRIPT_META_COPY = {
-    "Version": "1.10.0",
+    "Version": "1.11.0",
     "Name": "模式図のドラッグ＆ドロップでオブジェクトを入れ替え",
     "X-com.swwwitch-Script-Name": "SwapObjectsByDragging",
     "X-com.swwwitch-Updated": "2026-12-28",
@@ -5225,9 +5225,10 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
      * @param {Object} dragState - ドラッグの状態（mode を書き換える）
      * @param {Object} dialogSettings - 保存する設定（選び直したら dropMode を書き換える）
      * @param {boolean} hasText - 文字列を入れ替えられるものがあるなら true
+     * @param {Function} onSelect - 選び直したあとに呼ぶ関数
      * @returns {void}
      */
-    function addDropModePanel(parent, dragState, dialogSettings, hasText) {
+    function addDropModePanel(parent, dragState, dialogSettings, hasText, onSelect) {
         var modePanel = parent.add("panel", undefined, getLabel("panel.dropMode"));
         setupPanel(modePanel);
         var modeColumn = addRadioColumn(modePanel);
@@ -5249,6 +5250,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             modeRadio.onClick = function () {
                 dragState.mode = mode;
                 dialogSettings.dropMode = mode;
+                onSelect();
             };
             return modeRadio;
         }
@@ -5348,25 +5350,8 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     }
 
     /**
-     * 2つだけのとき、ダイアログを出さずに入れ替える。結果は、前回の設定でドロップしたときと同じ
-     * @param {Object[]} units - まとまり（2つ）
-     * @returns {boolean} 入れ替えたら true（大きさを測れず、並びを作れなければ false）
-     */
-    function swapPairDirectly(units) {
-        var arrangement = createArrangement(units);
-        if (!arrangement) return false;
-        var savedSettings = openSettingsStore().load(getDefaultSettings());
-        if (savedSettings.dropMode === "text" && canSwapText(units[0], units[1])) {
-            exchangeText(units[0], units[1]);
-            return true;
-        }
-        setPositionReference(arrangement, savedSettings.keepsGaps, resolveAnchorWidgetIndex(savedSettings.anchorIndex), savedSettings.usesVisibleBounds);
-        applySwap(arrangement, units[0], units[1]);
-        return true;
-    }
-
-    /**
-     * 模式図のダイアログを表示する。2つ以上あれば、ドラッグ＆ドロップで並び順を入れ替えられる
+     * 模式図のダイアログを表示する。2つ以上あれば、ドラッグ＆ドロップで並び順を入れ替えられる。
+     * 2つだけのときは、ドラッグを待たずに入れ替えた状態で開く
      * @param {Object[]} units - まとまり（部品の座標は px）
      * @param {{scale: number, originX: number, originY: number}} view - 模式図の倍率（px / pt）と原点（px）
      * @param {{setHidden: Function}} displaySwitch - 選択の境界線とバウンディングボックスの切り替え
@@ -5376,6 +5361,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         var colors = getSchematicColors();
         for (var i = 0; i < units.length; i++) units[i].canvasBox = getCanvasBox(units[i].shapes, units[i].isGroup);
         var arrangement = createArrangement(units);
+        var isPair = arrangement !== null && units.length === 2; /* 2つだけなら入れ替える相手は決まっている / with just two, the partner is obvious */
         var dragState = null;
         var targetFrame = createTargetFrame(app.activeDocument, units.slice(0));
         var allUnits = units.slice(0); /* units は行・列のまとまりに入れ替わるので、写しを使う / units may be swapped for rows or columns */
@@ -5411,7 +5397,13 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
                 syncPositionReference();
                 refreshView();
             });
-            addDropModePanel(modeColumn, dragState, dialogSettings, hasSwappableText(units));
+            addDropModePanel(modeColumn, dragState, dialogSettings, hasSwappableText(units), function () {
+                if (!isPair) return;
+                /* 2つだけのときは、選んだ動きで最初の状態から入れ替え直す / redo the swap from the original state in the chosen mode */
+                putBack();
+                swapPair();
+                refreshView();
+            });
             syncPositionReference = addPositionReferencePanel(referenceColumn, arrangement, dialogSettings, refreshView);
             addOrderButtons(referenceColumn, arrangement, lineGrouping ? function () {
                 lineGrouping.transpose();
@@ -5448,28 +5440,40 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         alignRightOnlyButtonRow(buttonRow);
         addVersionFooter(schematicDialog);
         prepareDialogWindow(schematicDialog, SCRIPT_NAME);
+        if (isPair) swapPair();
 
         /* キーで選ぶラジオを返す。ドラッグの途中でまとめ方が変わらないよう、つかんでいる間は使わない / No switching while a shape is held */
         function getIdleRadio(mode) {
             return dragState.unit ? false : lineRadios[mode];
         }
 
-        /* 2つの文字列だけを入れ替え、文字数で変わった大きさを測り直す / Swap only the text of two units, then measure their new sizes */
+        /* 2つだけのときの入れ替え。［ドロップしたとき］の設定に従う / Swap the only two units, following the On Drop setting */
+        function swapPair() {
+            if (dragState.mode === "text") exchangeUnitText(units[0], units[1]);
+            else applySwap(arrangement, units[0], units[1]);
+        }
+
+        /* 文字列だけをドロップで入れ替える / Swap only the text on a drop */
         function swapText(draggedUnit, targetUnit) {
             var targetIndex = 0;
             for (var i = 0; i < arrangement.units.length; i++) {
                 if (arrangement.units[i] === targetUnit) targetIndex = i;
             }
-            textSwapper.swap(draggedUnit, targetUnit);
-            remeasureUnit(draggedUnit, view);
-            remeasureUnit(targetUnit, view);
+            exchangeUnitText(draggedUnit, targetUnit);
+            /* 行・列は作り直されるので、同じ場所のものを囲む / rows and columns are rebuilt, so frame the one in the same place */
+            refreshView(targetUnit.members ? arrangement.units[targetIndex] : targetUnit);
+        }
+
+        /* 2つの文字列だけを入れ替え、文字数で変わった大きさを測り直す / Swap only the text of two units, then measure their new sizes */
+        function exchangeUnitText(unitA, unitB) {
+            textSwapper.swap(unitA, unitB);
+            remeasureUnit(unitA, view);
+            remeasureUnit(unitB, view);
             if (lineGrouping) {
                 lineGrouping.refresh();
                 syncPositionReference();
             }
             app.redraw();
-            /* 行・列は作り直されるので、同じ場所のものを囲む / rows and columns are rebuilt, so frame the one in the same place */
-            refreshView(targetUnit.members ? arrangement.units[targetIndex] : targetUnit);
         }
 
         /* 実物を最初の位置と文字列に戻す（行・列のまとめ方は保つ） / Put the actual objects back, keeping the grouping */
@@ -5527,7 +5531,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     // =========================================
 
     /**
-     * 選択を読み取り、模式図を表示する。2つだけのときは、すぐに入れ替える（option キーを押しながら実行すると模式図を表示）
+     * 選択を読み取り、模式図を表示する
      * @returns {void}
      */
     function main() {
@@ -5550,8 +5554,6 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             alert(getLabel("alert.nothingToDraw"));
             return;
         }
-        /* 2つだけなら相手は決まっているので、ドラッグを待たずに入れ替える / with just two, the partner is obvious, so swap right away */
-        if (units.length === 2 && !ScriptUI.environment.keyboardState.altKey && swapPairDirectly(units)) return;
         var allShapes = [];
         for (var i = 0; i < units.length; i++) allShapes = allShapes.concat(units[i].shapes);
         var view = fitShapesToCanvas(allShapes);

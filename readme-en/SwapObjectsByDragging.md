@@ -15,7 +15,7 @@
 
 ### Features
 
-- Swaps right away, without the dialog, when just two objects are selected
+- With just two objects selected, swaps them as the dialog opens, with no dragging
 - Swaps just two objects, or changes the order
 - Detects whether the objects form a row, a column or a grid
 - Swaps whole rows or columns of a grid
@@ -41,12 +41,11 @@
 
 ### With just two objects selected
 
-The two are swapped as soon as you run the script, without opening the dialog.
+The dialog opens with the two already swapped, so no dragging is needed. If the result is what you want, just click OK.
 
-- The On Drop and Position Reference settings from the last time you clicked OK are used. The result is the same as dropping one onto the other in the schematic.
-- If the last setting was Swap Text Only, only the text is swapped. When the text cannot be swapped (for example, one of them has no text), the positions are swapped instead.
-- To change the settings, hold Option while running the script to open the dialog.
-- Use Edit > Undo to go back.
+- The settings from the last time you clicked OK are used. Changing On Drop or Position Reference redoes the swap with the new setting.
+- If the last setting was Swap Text Only but the text cannot be swapped (for example, one of them has no text), the positions are swapped instead.
+- Reset goes back to the state before the swap. Cancel closes the dialog without swapping.
 
 ### Rows and Columns panel
 
@@ -161,6 +160,7 @@ Change these in the User Settings block at the top of the script.
 
 ### Update History
 
+- v1.11.0 (2026-12-28) The dialog now also opens when just two objects are selected. It opens with them already swapped, so you can go straight to the options
 - v1.10.0 (2026-12-28) Added Swap Text Only to the On Drop panel. With just two objects selected, they are swapped right away without the dialog (hold Option while running to open it)
 - v1.9.0 (2026-12-27) Added the Transpose button, which exchanges rows and columns. The row and column frames on the artboard are slightly thicker and semi-transparent. The bounding box is also hidden while the script runs (can be turned off in Settings). Arranged the panels in two columns (Rows and Columns and On Drop on the left; Position Reference, Cycle, Reverse and Transpose on the right), with the radio buttons on the left stacked vertically
 - v1.8.2 (2026-12-27) Fixed the N, R and C keys, which did not work
