@@ -10,11 +10,11 @@ Name=ページ番号を一括配置
 Name[en]=Place page numbers across artboards
 Author=Masahiro Takano (@swwwitch)
 Target-App=Illustrator
-Version=2.4.1
+Version=2.4.2
 Release-Date=2025-06-25
 Tags=artboard,アートボード
 X-com.swwwitch-Script-Name=AddPageNumberFromTextSelection
-X-com.swwwitch-Updated=2026-12-13
+X-com.swwwitch-Updated=2026-12-27
 X-com.swwwitch-README-JA=https://github.com/swwwitch/illustrator-scripts/blob/master/readme-ja/AddPageNumberFromTextSelection.md
 X-com.swwwitch-README-EN=https://github.com/swwwitch/illustrator-scripts/blob/master/readme-en/AddPageNumberFromTextSelection.md
 X-com.swwwitch-Article-URL=https://note.com/dtp_tranist/n/ndc3d96ffc335
@@ -74,10 +74,10 @@ var SCRIPT_META = readScriptMeta();
 /* SCRIPTMETA の写し。helpers/sync-scriptmeta.py が SCRIPTMETA から書く（手で直さない）
    A copy of SCRIPTMETA written by helpers/sync-scriptmeta.py; do not edit by hand */
 var SCRIPT_META_COPY = {
-    "Version": "2.4.1",
+    "Version": "2.4.2",
     "Name": "ページ番号を一括配置",
     "X-com.swwwitch-Script-Name": "AddPageNumberFromTextSelection",
-    "X-com.swwwitch-Updated": "2026-12-13",
+    "X-com.swwwitch-Updated": "2026-12-27",
     "X-com.swwwitch-README-JA": "https://github.com/swwwitch/illustrator-scripts/blob/master/readme-ja/AddPageNumberFromTextSelection.md",
     "X-com.swwwitch-README-EN": "https://github.com/swwwitch/illustrator-scripts/blob/master/readme-en/AddPageNumberFromTextSelection.md",
     "X-com.swwwitch-Article-URL": "https://note.com/dtp_tranist/n/ndc3d96ffc335",
@@ -1881,7 +1881,11 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
      */
     function isKeyShortcutControlUsable(control) {
         for (var node = control; node; node = node.parent) {
-            if (node.enabled === false || node.visible === false) return false;
+            if (node.enabled === false) return false;
+            /* モーダルのダイアログは表示中も visible が false なので、ウィンドウ自体の visible は見ない
+               A modal dialog reports visible=false even while shown, so ignore it on the window itself */
+            var isWindow = node.type === "dialog" || node.type === "palette" || node.type === "window";
+            if (!isWindow && node.visible === false) return false;
         }
         return true;
     }

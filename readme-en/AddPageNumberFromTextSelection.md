@@ -74,6 +74,7 @@ Z and A do not toggle while the prefix or suffix field has focus — typing take
 
 ### Update History
 
+- v2.4.2 (2026-12-27) Fixed the letter-key shortcuts not working in the dialog (shared part updated)
 - v2.4.1 (2026-12-13) Fitting the window can now be turned on and off with the Fit All in Window checkbox (off returns to the view before the run; the setting is kept for the next run). The controls are now grouped into two panels, Page Number and Options
 - v2.4.0 (2026-12-13) Added Justification: align left, center, or right, keeping the template text's visual position
 - v2.3.1 (2026-12-13) All artboards are now fitted in the window when the script runs, so every previewed number is visible

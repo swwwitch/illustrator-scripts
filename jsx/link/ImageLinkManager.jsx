@@ -10,11 +10,11 @@ Name=配置画像の埋め込み・解除・リンクをまとめて扱う
 Name[en]=Embed, unembed and relink placed images in one dialog
 Author=Masahiro Takano (@swwwitch)
 Target-App=Illustrator
-Version=1.3.13
+Version=1.3.14
 Release-Date=2025-12-21
 Tags=link,リンク
 X-com.swwwitch-Script-Name=ImageLinkManager
-X-com.swwwitch-Updated=2026-12-09
+X-com.swwwitch-Updated=2026-12-27
 X-com.swwwitch-README-JA=https://github.com/swwwitch/illustrator-scripts/blob/master/readme-ja/ImageLinkManager.md
 X-com.swwwitch-README-EN=https://github.com/swwwitch/illustrator-scripts/blob/master/readme-en/ImageLinkManager.md
 X-com.swwwitch-Source-URL=https://github.com/swwwitch/illustrator-scripts/blob/master/jsx/link/ImageLinkManager.jsx
@@ -73,10 +73,10 @@ var SCRIPT_META = readScriptMeta();
 /* SCRIPTMETA の写し。helpers/sync-scriptmeta.py が SCRIPTMETA から書く（手で直さない）
    A copy of SCRIPTMETA written by helpers/sync-scriptmeta.py; do not edit by hand */
 var SCRIPT_META_COPY = {
-    "Version": "1.3.13",
+    "Version": "1.3.14",
     "Name": "配置画像の埋め込み・解除・リンクをまとめて扱う",
     "X-com.swwwitch-Script-Name": "ImageLinkManager",
-    "X-com.swwwitch-Updated": "2026-12-09",
+    "X-com.swwwitch-Updated": "2026-12-27",
     "X-com.swwwitch-README-JA": "https://github.com/swwwitch/illustrator-scripts/blob/master/readme-ja/ImageLinkManager.md",
     "X-com.swwwitch-README-EN": "https://github.com/swwwitch/illustrator-scripts/blob/master/readme-en/ImageLinkManager.md",
     "X-com.swwwitch-Source-URL": "https://github.com/swwwitch/illustrator-scripts/blob/master/jsx/link/ImageLinkManager.jsx"
@@ -332,7 +332,11 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
      */
     function isKeyShortcutControlUsable(control) {
         for (var node = control; node; node = node.parent) {
-            if (node.enabled === false || node.visible === false) return false;
+            if (node.enabled === false) return false;
+            /* モーダルのダイアログは表示中も visible が false なので、ウィンドウ自体の visible は見ない
+               A modal dialog reports visible=false even while shown, so ignore it on the window itself */
+            var isWindow = node.type === "dialog" || node.type === "palette" || node.type === "window";
+            if (!isWindow && node.visible === false) return false;
         }
         return true;
     }

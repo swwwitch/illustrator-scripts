@@ -38,6 +38,7 @@ Example with objects of different sizes and shapes (sample text and font names s
 
 ### Update History
 
+- v1.9.3 (2026-12-27) Fixed the letter-key shortcuts not working in the dialog (shared part updated)
 - v1.9.2 (2026-12-15) Fixed brick and honeycomb arrangements being detected with twice as many columns, leaving horizontal gaps, when Force Grid is off
 - v1.9.1 (2026-12-09) The stepper buttons are no longer redrawn before the dialog appears, which could slow down opening it (shared part updated)
 - v1.9.0 (2026-12-02)

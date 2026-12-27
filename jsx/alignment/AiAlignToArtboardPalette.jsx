@@ -1896,7 +1896,11 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
          */
         function isKeyShortcutControlUsable(control) {
             for (var node = control; node; node = node.parent) {
-                if (node.enabled === false || node.visible === false) return false;
+                if (node.enabled === false) return false;
+                /* モーダルのダイアログは表示中も visible が false なので、ウィンドウ自体の visible は見ない
+                   A modal dialog reports visible=false even while shown, so ignore it on the window itself */
+                var isWindow = node.type === "dialog" || node.type === "palette" || node.type === "window";
+                if (!isWindow && node.visible === false) return false;
             }
             return true;
         }

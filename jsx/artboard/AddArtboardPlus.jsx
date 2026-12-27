@@ -10,12 +10,12 @@ Name=並びを引き継いでアートボードを追加
 Name[en]=Add artboards that follow the existing layout
 Author=Takeshi Umeda (noellabo)
 Target-App=Illustrator
-Version=1.2.12
+Version=1.2.13
 Release-Date=2026-04-15
 Tags=artboard,アートボード
 X-com.swwwitch-Script-Name=AddArtboardPlus
 X-com.swwwitch-Modified-By=Masahiro Takano (@swwwitch)
-X-com.swwwitch-Updated=2026-12-09
+X-com.swwwitch-Updated=2026-12-27
 X-com.swwwitch-README-JA=https://github.com/swwwitch/illustrator-scripts/blob/master/readme-ja/AddArtboardPlus.md
 X-com.swwwitch-README-EN=https://github.com/swwwitch/illustrator-scripts/blob/master/readme-en/AddArtboardPlus.md
 X-com.swwwitch-Article-URL=https://note.com/dtp_tranist/n/naf239a44b8ff
@@ -75,10 +75,10 @@ var SCRIPT_META = readScriptMeta();
 /* SCRIPTMETA の写し。helpers/sync-scriptmeta.py が SCRIPTMETA から書く（手で直さない）
    A copy of SCRIPTMETA written by helpers/sync-scriptmeta.py; do not edit by hand */
 var SCRIPT_META_COPY = {
-    "Version": "1.2.12",
+    "Version": "1.2.13",
     "Name": "並びを引き継いでアートボードを追加",
     "X-com.swwwitch-Script-Name": "AddArtboardPlus",
-    "X-com.swwwitch-Updated": "2026-12-09",
+    "X-com.swwwitch-Updated": "2026-12-27",
     "X-com.swwwitch-README-JA": "https://github.com/swwwitch/illustrator-scripts/blob/master/readme-ja/AddArtboardPlus.md",
     "X-com.swwwitch-README-EN": "https://github.com/swwwitch/illustrator-scripts/blob/master/readme-en/AddArtboardPlus.md",
     "X-com.swwwitch-Article-URL": "https://note.com/dtp_tranist/n/naf239a44b8ff",
@@ -2015,7 +2015,11 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
      */
     function isKeyShortcutControlUsable(control) {
         for (var node = control; node; node = node.parent) {
-            if (node.enabled === false || node.visible === false) return false;
+            if (node.enabled === false) return false;
+            /* モーダルのダイアログは表示中も visible が false なので、ウィンドウ自体の visible は見ない
+               A modal dialog reports visible=false even while shown, so ignore it on the window itself */
+            var isWindow = node.type === "dialog" || node.type === "palette" || node.type === "window";
+            if (!isWindow && node.visible === false) return false;
         }
         return true;
     }

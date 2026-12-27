@@ -10,11 +10,11 @@ Name=アートボードと同じサイズの長方形を描く
 Name[en]=Draw a rectangle the size of the artboard
 Author=Masahiro Takano (@swwwitch)
 Target-App=Illustrator
-Version=1.7.11
+Version=1.7.12
 Release-Date=2025-08-20
 Tags=artboard,アートボード
 X-com.swwwitch-Script-Name=SmartDrawArtboardRectangle
-X-com.swwwitch-Updated=2026-12-09
+X-com.swwwitch-Updated=2026-12-27
 X-com.swwwitch-README-JA=https://github.com/swwwitch/illustrator-scripts/blob/master/readme-ja/SmartDrawArtboardRectangle.md
 X-com.swwwitch-README-EN=https://github.com/swwwitch/illustrator-scripts/blob/master/readme-en/SmartDrawArtboardRectangle.md
 X-com.swwwitch-Article-URL=https://note.com/dtp_tranist/n/n1ba88513a9c8
@@ -74,10 +74,10 @@ var SCRIPT_META = readScriptMeta();
 /* SCRIPTMETA の写し。helpers/sync-scriptmeta.py が SCRIPTMETA から書く（手で直さない）
    A copy of SCRIPTMETA written by helpers/sync-scriptmeta.py; do not edit by hand */
 var SCRIPT_META_COPY = {
-    "Version": "1.7.11",
+    "Version": "1.7.12",
     "Name": "アートボードと同じサイズの長方形を描く",
     "X-com.swwwitch-Script-Name": "SmartDrawArtboardRectangle",
-    "X-com.swwwitch-Updated": "2026-12-09",
+    "X-com.swwwitch-Updated": "2026-12-27",
     "X-com.swwwitch-README-JA": "https://github.com/swwwitch/illustrator-scripts/blob/master/readme-ja/SmartDrawArtboardRectangle.md",
     "X-com.swwwitch-README-EN": "https://github.com/swwwitch/illustrator-scripts/blob/master/readme-en/SmartDrawArtboardRectangle.md",
     "X-com.swwwitch-Article-URL": "https://note.com/dtp_tranist/n/n1ba88513a9c8",
@@ -389,7 +389,11 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
      */
     function isKeyShortcutControlUsable(control) {
         for (var node = control; node; node = node.parent) {
-            if (node.enabled === false || node.visible === false) return false;
+            if (node.enabled === false) return false;
+            /* モーダルのダイアログは表示中も visible が false なので、ウィンドウ自体の visible は見ない
+               A modal dialog reports visible=false even while shown, so ignore it on the window itself */
+            var isWindow = node.type === "dialog" || node.type === "palette" || node.type === "window";
+            if (!isWindow && node.visible === false) return false;
         }
         return true;
     }
