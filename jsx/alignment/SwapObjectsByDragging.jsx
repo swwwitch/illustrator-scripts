@@ -17,6 +17,7 @@ X-com.swwwitch-Script-Name=SwapObjectsByDragging
 X-com.swwwitch-Updated=2026-12-28
 X-com.swwwitch-README-JA=https://github.com/swwwitch/illustrator-scripts/blob/master/readme-ja/SwapObjectsByDragging.md
 X-com.swwwitch-README-EN=https://github.com/swwwitch/illustrator-scripts/blob/master/readme-en/SwapObjectsByDragging.md
+X-com.swwwitch-Article-URL=https://note.com/dtp_tranist/n/nb8f874af2c0e
 X-com.swwwitch-Source-URL=https://github.com/swwwitch/illustrator-scripts/blob/master/jsx/alignment/SwapObjectsByDragging.jsx
 Description-BEGIN
 [ja]
@@ -77,6 +78,7 @@ var SCRIPT_META_COPY = {
     "X-com.swwwitch-Updated": "2026-12-28",
     "X-com.swwwitch-README-JA": "https://github.com/swwwitch/illustrator-scripts/blob/master/readme-ja/SwapObjectsByDragging.md",
     "X-com.swwwitch-README-EN": "https://github.com/swwwitch/illustrator-scripts/blob/master/readme-en/SwapObjectsByDragging.md",
+    "X-com.swwwitch-Article-URL": "https://note.com/dtp_tranist/n/nb8f874af2c0e",
     "X-com.swwwitch-Source-URL": "https://github.com/swwwitch/illustrator-scripts/blob/master/jsx/alignment/SwapObjectsByDragging.jsx"
 };
 

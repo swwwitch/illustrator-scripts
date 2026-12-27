@@ -222,6 +222,10 @@ Change these in the User Settings block at the top of the script (variables star
 - With a single object selected, the script only shows the schematic.
 - Shows an alert and stops when no document is open or nothing is selected.
 
+### Article
+
+[Swap the positions of objects by dragging and dropping in a schematic with an Illustrator script (Japanese)](https://note.com/dtp_tranist/n/nb8f874af2c0e)
+
 ### Update History
 
 - v1.13.2 (2026-12-28) Fixed an issue where Swap Appearance Only added a black stroke to text without one
