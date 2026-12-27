@@ -224,6 +224,7 @@ Change these in the User Settings block at the top of the script (variables star
 
 ### Update History
 
+- v1.13.2 (2026-12-28) Fixed an issue where Swap Appearance Only added a black stroke to text without one
 - v1.13.1 (2026-12-28) Swap Appearance Only no longer swaps the font, size, etc. of text, which made it look as if the text itself had been swapped. Renamed Rows and Columns to Auto Group, with Rows (Horizontal) and Columns (Vertical). Grouped Cycle, Reverse and Transpose in a new Order panel, stacked vertically. Rearranged the panels (Auto Group, Order and Options on the left; On Drop and Position Reference on the right). Split Settings into Red Frame and Selection Display panels. Cycle is now dimmed when only two objects are selected. Shortened some Japanese labels in the On Drop and Options panels
 - v1.13.0 (2026-12-28) Added Swap Clipped Contents Only to the On Drop panel
 - v1.12.1 (2026-12-28) Moved the schematic drawing code into a shared part (behavior unchanged; three settings now start with SCHEMATIC_)

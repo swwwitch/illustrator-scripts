@@ -10,7 +10,7 @@ Name=模式図のドラッグ＆ドロップでオブジェクトを入れ替え
 Name[en]=Swap or reorder objects by dragging shapes in a schematic
 Author=Masahiro Takano (@swwwitch)
 Target-App=Illustrator
-Version=1.13.1
+Version=1.13.2
 Release-Date=2026-12-27
 Tags=alignment,整列
 X-com.swwwitch-Script-Name=SwapObjectsByDragging
@@ -71,7 +71,7 @@ var SCRIPT_META = readScriptMeta();
 /* SCRIPTMETA の写し。helpers/sync-scriptmeta.py が SCRIPTMETA から書く（手で直さない）
    A copy of SCRIPTMETA written by helpers/sync-scriptmeta.py; do not edit by hand */
 var SCRIPT_META_COPY = {
-    "Version": "1.13.1",
+    "Version": "1.13.2",
     "Name": "模式図のドラッグ＆ドロップでオブジェクトを入れ替え",
     "X-com.swwwitch-Script-Name": "SwapObjectsByDragging",
     "X-com.swwwitch-Updated": "2026-12-28",
@@ -4020,12 +4020,8 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     }
 
     /* グラフィックスタイルに登録できないときに、個別に入れ替える属性 / Properties swapped one by one when styles are not available */
-    var LOOK_PATH_PROPERTIES = ["fillColor", "filled", "strokeColor", "stroked", "strokeWidth"];
+    var LOOK_PATH_PROPERTIES = ["fillColor", "strokeColor", "strokeWidth", "filled", "stroked"]; /* 色や線幅を書くと塗り・線が付くことがあるので、有無は最後に / write filled and stroked last: setting a color or width may turn them on */
     var LOOK_ITEM_PROPERTIES = ["opacity", "blendingMode"];
-    /* 文字の塗りと線はグラフィックスタイルに含まれないので、いつも個別に入れ替える。
-       フォントや文字サイズまで入れ替えると、結果が［文字列のみ］とほぼ同じになるので、含めない
-       Character fill and stroke are not part of a graphic style. Font and size stay: swapping them too would look the same as Swap Text Only */
-    var LOOK_TEXT_PROPERTIES = ["fillColor", "strokeColor", "strokeWeight"];
 
     /**
      * 属性を読み取る（読めないものは除く）
@@ -4085,18 +4081,58 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
                 writeProperties(pathB, paintA);
             }
         }
-        if (textB) writeProperties(itemA.textRange.characterAttributes, textB);
-        if (textA) writeProperties(itemB.textRange.characterAttributes, textA);
+        if (textB) writeTextLook(itemA, textB);
+        if (textA) writeTextLook(itemB, textA);
     }
 
     /**
-     * テキストの先頭の文字の塗りと線を読み取る
+     * テキストに、読み取った塗りと線を書き込む。
+     * 線がないテキストに線の色（なし）や線幅を書くと、黒い線が付いてしまうので、相手に線がなければ、線のある文字だけをなしにする
+     * Writing a NoColor stroke or a weight to unstroked text makes a black stroke appear, so only touch what has a stroke
+     * @param {TextFrame} textFrame - 書き込むテキスト
+     * @param {Object} textLook - readTextLook() の戻り値
+     * @returns {void}
+     */
+    function writeTextLook(textFrame, textLook) {
+        writeProperties(textFrame.textRange.characterAttributes, textLook.fill);
+        if (textLook.stroke) {
+            writeProperties(textFrame.textRange.characterAttributes, textLook.stroke);
+            return;
+        }
+        for (var i = 0; i < textFrame.characters.length; i++) {
+            var characterAttributes = textFrame.characters[i].characterAttributes;
+            if (hasCharacterStroke(characterAttributes)) characterAttributes.strokeColor = new NoColor();
+        }
+    }
+
+    /**
+     * 文字に線が付いているか
+     * @param {CharacterAttributes} characterAttributes - 文字の属性
+     * @returns {boolean} 線があれば true
+     */
+    function hasCharacterStroke(characterAttributes) {
+        try {
+            var strokeColor = characterAttributes.strokeColor;
+            return !!strokeColor && strokeColor.typename !== "NoColor";
+        } catch (e) {
+            return false; /* 読めないのは線がないとき / unreadable means no stroke */
+        }
+    }
+
+    /**
+     * テキストの先頭の文字の塗りと線を読み取る（グラフィックスタイルに含まれないので、いつも個別に入れ替える）。
+     * フォントや文字サイズまで入れ替えると、結果が［文字列のみ］とほぼ同じになるので、含めない
+     * Font and size stay: swapping them too would look the same as Swap Text Only
      * @param {TextFrame} textFrame - テキスト
-     * @returns {Array|null} [属性名, 値] の配列（文字がなければ null）
+     * @returns {{fill: Array, stroke: Array|null}|null} それぞれ [属性名, 値] の配列。線がなければ stroke は null（文字がなければ全体が null）
      */
     function readTextLook(textFrame) {
         if (textFrame.characters.length === 0) return null;
-        return readProperties(textFrame.characters[0].characterAttributes, LOOK_TEXT_PROPERTIES);
+        var characterAttributes = textFrame.characters[0].characterAttributes;
+        return {
+            fill: readProperties(characterAttributes, ["fillColor"]),
+            stroke: hasCharacterStroke(characterAttributes) ? readProperties(characterAttributes, ["strokeColor", "strokeWeight"]) : null
+        };
     }
 
     /**
