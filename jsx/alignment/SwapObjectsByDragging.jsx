@@ -10,7 +10,7 @@ Name=模式図のドラッグ＆ドロップでオブジェクトを入れ替え
 Name[en]=Swap or reorder objects by dragging shapes in a schematic
 Author=Masahiro Takano (@swwwitch)
 Target-App=Illustrator
-Version=1.13.0
+Version=1.13.1
 Release-Date=2026-12-27
 Tags=alignment,整列
 X-com.swwwitch-Script-Name=SwapObjectsByDragging
@@ -71,7 +71,7 @@ var SCRIPT_META = readScriptMeta();
 /* SCRIPTMETA の写し。helpers/sync-scriptmeta.py が SCRIPTMETA から書く（手で直さない）
    A copy of SCRIPTMETA written by helpers/sync-scriptmeta.py; do not edit by hand */
 var SCRIPT_META_COPY = {
-    "Version": "1.13.0",
+    "Version": "1.13.1",
     "Name": "模式図のドラッグ＆ドロップでオブジェクトを入れ替え",
     "X-com.swwwitch-Script-Name": "SwapObjectsByDragging",
     "X-com.swwwitch-Updated": "2026-12-28",
@@ -106,15 +106,15 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
 
     var DRAG_THRESHOLD = 3;        /* これより動かしたらドラッグとみなす（px） / movement that starts a drag */
     var DEFAULT_DROP_MODE = "swap"; /* ドロップしたときの動きの初期値（2回目からは前回の設定）："swap"＝2つだけ入れ替え、"reorder"＝並び順を変える、"text"＝文字列だけ入れ替え、"look"＝見た目だけ入れ替え、"clip"＝クリップグループの中身だけ入れ替え / drop behavior on the first run: "swap" exchanges just two, "reorder" changes the order, "text" exchanges only the text, "look" only the appearance, "clip" only the contents of clip groups */
-    var DEFAULT_FITS_FRAME = false; /* ［大きさを相手に合わせる］の初期値（2回目からは前回の設定） / initial state of Fit to the Other's Size */
-    var DEFAULT_SWAPS_DEPTH = false; /* ［重なり順も入れ替える］の初期値（2回目からは前回の設定） / initial state of Swap Stacking Order Too */
+    var DEFAULT_FITS_FRAME = false; /* ［大きさを合わせる］の初期値（2回目からは前回の設定） / initial state of Fit to the Other's Size */
+    var DEFAULT_SWAPS_DEPTH = false; /* ［重なり順も入れ替え］の初期値（2回目からは前回の設定） / initial state of Swap Stacking Order Too */
 
     /* ドラッグしているオブジェクトを囲む、アートボード上の枠 / Frame drawn around the object being dragged */
     var TARGET_FRAME_RGB = [255, 0, 0];         /* RGB ドキュメントの線の色 / stroke color in RGB documents */
     var TARGET_FRAME_CMYK = [0, 100, 100, 0];   /* CMYK ドキュメントの線の色 / stroke color in CMYK documents */
     var TARGET_FRAME_STROKE_WIDTH = 10;         /* 線幅（pt） / stroke width (pt) */
     var TARGET_FRAME_OPACITY = 50;              /* 不透明度（%） / opacity (%) */
-    /* ［行列］でまとめた行・列を囲む、アートボード上の枠（K60） / Frames around the rows or columns on the artboard (K60) */
+    /* ［自動グループ化］でまとめた行・列を囲む、アートボード上の枠（K60） / Frames around the rows or columns on the artboard (K60) */
     var LINE_FRAME_RGB = [102, 102, 102];       /* RGB ドキュメントの線の色 / stroke color in RGB documents */
     var LINE_FRAME_CMYK = [0, 0, 0, 60];        /* CMYK ドキュメントの線の色 / stroke color in CMYK documents */
     var LINE_FRAME_STROKE_WIDTH = 6;            /* 線幅（pt） / stroke width (pt) */
@@ -138,6 +138,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     var LINE_FRAME_OUTSET = 5;     /* 行・列の枠を、中の図形から離す距離（px） / gap between a row or column and its frame */
     var DROP_FRAME_OUTSET = 3;     /* ドロップ先の枠を、図形から離す距離（px） / gap between the drop frame and the shape */
     var RADIO_COLUMN_SPACING = 8;  /* 縦に並べたラジオボタンの間隔（px） / gap between stacked radio buttons */
+    var ORDER_BUTTON_WIDTH = 120;  /* ［並び順］パネルのボタンの幅（px） / width of the buttons in the Order panel */
     var REFERENCE_PANEL_MIN_WIDTH = 240; /* ［位置の基準］パネルの最小幅（px） / minimum width of the position reference panel */
     var CHECKBOX_NOTE_INDENT = 14; /* チェックボックスの補足の字下げ（px）。文の先頭にそろえる / indent of the note under a checkbox label */
 
@@ -314,20 +315,23 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             visibleBoundsNote: { ja: "（線幅・効果を含む）", en: "(Including Strokes and Effects)" }
         },
         panel: {
-            lineMode: { ja: "行列", en: "Rows and Columns" },
+            lineMode: { ja: "自動グループ化", en: "Auto Group" },
             dropMode: { ja: "ドロップしたとき", en: "On Drop" },
             positionReference: { ja: "位置の基準", en: "Position Reference" },
-            options: { ja: "オプション", en: "Options" }
+            options: { ja: "オプション", en: "Options" },
+            order: { ja: "並び順", en: "Order" },
+            redFrame: { ja: "赤い枠", en: "Red Frame" },
+            selectionDisplay: { ja: "選択の表示", en: "Selection Display" }
         },
         radio: {
             lineNone: { ja: "なし", en: "None" },
-            lineRow: { ja: "行", en: "Rows" },
-            lineColumn: { ja: "列", en: "Columns" },
+            lineRow: { ja: "行（横方向）", en: "Rows (Horizontal)" },
+            lineColumn: { ja: "列（縦方向）", en: "Columns (Vertical)" },
             swapTwo: { ja: "2つを入れ替え", en: "Swap Two" },
             reorder: { ja: "並び順を変更", en: "Reorder" },
-            swapText: { ja: "文字列のみ入れ替え", en: "Swap Text Only" },
-            swapLook: { ja: "見た目のみ入れ替え", en: "Swap Appearance Only" },
-            swapClip: { ja: "クリップグループの中身のみ入れ替え", en: "Swap Clipped Contents Only" },
+            swapText: { ja: "文字列のみ", en: "Swap Text Only" },
+            swapLook: { ja: "見た目のみ", en: "Swap Appearance Only" },
+            swapClip: { ja: "クリップグループの中身のみ", en: "Swap Clipped Contents Only" },
             keepGaps: { ja: "間隔を保つ", en: "Keep Gaps" },
             useAnchor: { ja: "基準点を保つ", en: "Keep Reference Point" }
         },
@@ -336,20 +340,20 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             hideEdges: { ja: "実行中は選択の境界線を隠す", en: "Hide Selection Edges While Running" },
             hideBoundingBox: { ja: "実行中はバウンディングボックスを隠す", en: "Hide Bounding Box While Running" },
             useVisibleBounds: { ja: "見た目のサイズを使う", en: "Use Visible Size" },
-            fitFrame: { ja: "大きさを相手に合わせる", en: "Fit to the Other's Size" },
-            swapDepth: { ja: "重なり順も入れ替える", en: "Swap Stacking Order Too" }
+            fitFrame: { ja: "大きさを合わせる", en: "Fit to the Other's Size" },
+            swapDepth: { ja: "重なり順も入れ替え", en: "Swap Stacking Order Too" }
         },
         tooltip: {
-            shift: { ja: "1番目を末尾に移し、ほかを1つずつ前に繰り上げます。格子状の並びでは、左から右へ、次の行へ、の順です。option＋クリックで逆向き（末尾を1番目に移し、ほかを1つずつ後ろへ）になります。", en: "Moves the first object to the end and the others one place forward. A grid is ordered left to right, then row by row. Option-click to cycle the other way." },
+            shift: { ja: "1番目を末尾に移し、ほかを1つずつ前に繰り上げます。格子状の並びでは、左から右へ、次の行へ、の順です。option＋クリックで逆向き（末尾を1番目に移し、ほかを1つずつ後ろへ）になります。3つ以上のときに使えます。", en: "Moves the first object to the end and the others one place forward. A grid is ordered left to right, then row by row. Option-click to cycle the other way. Available for three or more objects." },
             reverse: { ja: "今の並び順をまとめて逆にします。", en: "Reverses the whole current order." },
             transpose: { ja: "行と列を入れ替えます（1行目が1列目になります）。左上の位置と、左右・上下それぞれの間隔を保ちます。格子状の並びで、固定した図形がないときに使えます。", en: "Exchanges rows and columns (the first row becomes the first column). Keeps the top left position and the horizontal and vertical gaps. Available for a grid with no pinned shapes." },
             lineNone: { ja: "オブジェクトを1つずつ動かします。（N）", en: "Moves the objects one by one. (N)" },
-            lineRow: { ja: "行ごとにまとめて、行単位で上下に入れ替えます。格子状の並びのときに選べます。（R）", en: "Treats each row as one group and moves whole rows up and down. Available for a grid. (R)" },
-            lineColumn: { ja: "列ごとにまとめて、列単位で左右に入れ替えます。格子状の並びのときに選べます。（C）", en: "Treats each column as one group and moves whole columns left and right. Available for a grid. (C)" },
+            lineRow: { ja: "行ごとにまとめて、行単位で上下に入れ替えます。アートボード上のオブジェクトは、グループ化しません。格子状の並びのときに選べます。（R）", en: "Treats each row as one group and moves whole rows up and down. The objects on the artboard are not actually grouped. Available for a grid. (R)" },
+            lineColumn: { ja: "列ごとにまとめて、列単位で左右に入れ替えます。アートボード上のオブジェクトは、グループ化しません。格子状の並びのときに選べます。（C）", en: "Treats each column as one group and moves whole columns left and right. The objects on the artboard are not actually grouped. Available for a grid. (C)" },
             reorder: { ja: "図形をドラッグ＆ドロップすると、並び順を入れ替えます。", en: "Drag and drop a shape to reorder the objects." },
             swapTwo: { ja: "別の図形の上にドロップすると、2つだけを入れ替えます。", en: "Drop a shape onto another to swap just the two." },
             swapText: { ja: "別の図形の上にドロップすると、位置と書式はそのままで、文字列だけを入れ替えます。テキスト（またはテキストの数が同じグループ）どうしで使えます。一部の文字だけ書式が異なるテキストは、先頭の文字の書式にそろいます。", en: "Drop a shape onto another to swap only their text; positions and formatting stay. Works between text objects, or groups with the same number of text objects. Mixed formatting is unified to that of the first character." },
-            swapLook: { ja: "別の図形の上にドロップすると、位置と文字列はそのままで、見た目（塗り・線・効果・不透明度など）だけを入れ替えます。パスどうし、テキストどうしで使えます。テキストでは、フォントと文字サイズも入れ替えます。", en: "Drop a shape onto another to swap only their appearance (fill, stroke, effects, opacity, etc.). Works between paths, or between text objects; for text, the font and size are swapped too." },
+            swapLook: { ja: "別の図形の上にドロップすると、位置と文字列はそのままで、見た目（塗り・線・効果・不透明度など）だけを入れ替えます。パスどうし、テキストどうしで使えます。テキストでは、フォントと文字サイズはそのままです。一部の文字だけ色が異なるテキストは、先頭の文字の色にそろいます。", en: "Drop a shape onto another to swap only their appearance (fill, stroke, effects, opacity, etc.). Works between paths, or between text objects. Text keeps its font and size; mixed colors are unified to that of the first character." },
             swapClip: { ja: "別の図形の上にドロップすると、マスクの形と位置はそのままで、クリップグループの中身だけを入れ替えます。中身は、相手のマスクに余白が出ないように、縦横比を保ったまま拡大・縮小します。クリップグループ（または、クリップグループの数が同じグループ）どうしで使えます。", en: "Drop a shape onto another to swap only the contents of their clip groups; the masks stay as they are. Contents are scaled proportionally so they still cover the other mask. Works between clip groups, or groups with the same number of clip groups." },
             fitFrame: { ja: "縦横比を保ったまま、入れ替える相手の大きさに収まるように拡大・縮小します。行・列の単位で動かすときと［転置］では、大きさは変わりません。線幅は、環境設定の［線幅と効果も拡大・縮小］に従います。", en: "Scales each object proportionally to fit within the size of the one it replaces. Sizes do not change when moving whole rows or columns, or with Transpose. Strokes follow the Scale Strokes & Effects preference." },
             swapDepth: { ja: "位置と一緒に、前面・背面の順番も入れ替えます。異なるレイヤーやグループにあるものどうしと、行・列の単位で動かすとき、［転置］では変わりません。", en: "Swaps the front-to-back order along with the positions. Nothing changes between different layers or groups, when moving whole rows or columns, or with Transpose." },
@@ -2287,7 +2291,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
        位置の基準は setPositionReference() が入れる：keepsGaps（間隔を保つか）、firstStart・gaps（先頭の位置と隣との間隔）、
        slots・ratioX・ratioY（並び順の置き場所と、その基準点）。1列だけが startKey・endKey を持つ。
        位置は pt で、横は右向き、縦は下向きを正とする
-       fitsFrame（大きさを相手に合わせるか）と view（模式図の倍率と原点）は、ダイアログが入れる
+       fitsFrame（大きさを合わせるか）と view（模式図の倍率と原点）は、ダイアログが入れる
        Positions are in points; right and down are positive */
 
     var isRedrawPaused = false; /* まとめてやり直している間は描き直さない / no repaint while replaying several steps */
@@ -2709,7 +2713,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         redrawArtwork();
     }
 
-    /* 大きさを相手に合わせるときは、置き場所ごとに枠（最初にそこにあったものの大きさ）があり、まとまりは枠に収まる大きさで置く。
+    /* 大きさを合わせるときは、置き場所ごとに枠（最初にそこにあったものの大きさ）があり、まとまりは枠に収まる大きさで置く。
        まとまりは今の枠を frame に持ち、入れ替えると枠を交換する。倍率は元の大きさから決めるので、何度入れ替えても小さくならない
        When fitting sizes, every place has a frame (the size of what was there first) and units are scaled to fit it.
        A unit keeps its current frame; swapping exchanges frames. The scale is taken from the original size, so it never drifts */
@@ -4018,8 +4022,10 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     /* グラフィックスタイルに登録できないときに、個別に入れ替える属性 / Properties swapped one by one when styles are not available */
     var LOOK_PATH_PROPERTIES = ["fillColor", "filled", "strokeColor", "stroked", "strokeWidth"];
     var LOOK_ITEM_PROPERTIES = ["opacity", "blendingMode"];
-    /* 文字の書式はグラフィックスタイルに含まれないので、いつも個別に入れ替える / character formatting is not part of a graphic style */
-    var LOOK_TEXT_PROPERTIES = ["textFont", "size", "horizontalScale", "verticalScale", "tracking", "fillColor", "strokeColor", "strokeWeight", "autoLeading", "leading"];
+    /* 文字の塗りと線はグラフィックスタイルに含まれないので、いつも個別に入れ替える。
+       フォントや文字サイズまで入れ替えると、結果が［文字列のみ］とほぼ同じになるので、含めない
+       Character fill and stroke are not part of a graphic style. Font and size stay: swapping them too would look the same as Swap Text Only */
+    var LOOK_TEXT_PROPERTIES = ["fillColor", "strokeColor", "strokeWeight"];
 
     /**
      * 属性を読み取る（読めないものは除く）
@@ -4042,11 +4048,8 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
      * @returns {void}
      */
     function writeProperties(target, pairs) {
-        var hasAutoLeading = false;
         for (var i = 0; i < pairs.length; i++) {
-            /* 自動行送りのときに行送りを書くと、自動でなくなる / writing leading would turn auto leading off */
-            if (pairs[i][0] === "autoLeading") hasAutoLeading = pairs[i][1] === true;
-            if ((pairs[i][0] === "leading" && hasAutoLeading) || pairs[i][1] === undefined) continue;
+            if (pairs[i][1] === undefined) continue;
             try { target[pairs[i][0]] = pairs[i][1]; } catch (e) { $.writeln("SwapObjectsByDragging " + pairs[i][0] + ": " + e); }
         }
     }
@@ -4069,7 +4072,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
      */
     function exchangeItemLook(doc, itemA, itemB) {
         var isText = getLookKind(itemA) === "text";
-        /* スタイルを適用すると文字の書式も変わることがあるので、先に読む / read first: applying a style may change the characters */
+        /* スタイルを適用すると文字の塗りと線も変わることがあるので、先に読む / read first: applying a style may change the characters */
         var textA = isText ? readTextLook(itemA) : null, textB = isText ? readTextLook(itemB) : null;
         if (!exchangeGraphicStyles(doc, itemA, itemB)) {
             var lookA = readProperties(itemA, LOOK_ITEM_PROPERTIES), lookB = readProperties(itemB, LOOK_ITEM_PROPERTIES);
@@ -4087,7 +4090,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     }
 
     /**
-     * テキストの先頭の文字の書式を読み取る
+     * テキストの先頭の文字の塗りと線を読み取る
      * @param {TextFrame} textFrame - テキスト
      * @returns {Array|null} [属性名, 値] の配列（文字がなければ null）
      */
@@ -5969,22 +5972,27 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     }
 
     /**
-     * 並び順をまとめて変えるボタン（繰り上げ・逆順・転置）を、横に並べて加える
+     * 並び順をまとめて変えるボタン（繰り上げ・逆順・転置）を縦に並べた、［並び順］パネルを足す
      * @param {Group} parent - 追加先
      * @param {Object} arrangement - 並び
      * @param {Function|null} onTranspose - ［転置］で呼ぶ関数。null なら選べなくする
      * @param {Function} onReorder - 新しい並び順を渡して呼ぶ関数
      * @returns {Button} ［転置］のボタン（固定した図形があるときに、呼び出し側が選べなくする）
      */
-    function addOrderButtons(parent, arrangement, onTranspose, onReorder) {
-        var orderRow = parent.add("group");
-        orderRow.orientation = "row";
-        orderRow.alignChildren = ["left", "center"]; /* 幅はそれぞれの文字に合わせる / each button keeps its natural width */
-        orderRow.alignment = ["left", "top"];
-        orderRow.spacing = BUTTON_ROW_SPACING;
+    function addOrderPanel(parent, arrangement, onTranspose, onReorder) {
+        var orderPanel = parent.add("panel", undefined, getLabel("panel.order"));
+        setupPanel(orderPanel);
+        orderPanel.alignment = ["fill", "top"];
+        var orderColumn = orderPanel.add("group");
+        orderColumn.orientation = "column";
+        orderColumn.alignment = ["left", "top"]; /* パネルの幅いっぱいには広げない / do not stretch to the panel width */
+        orderColumn.alignChildren = ["fill", "top"];
+        orderColumn.preferredSize.width = ORDER_BUTTON_WIDTH;
+        orderColumn.spacing = BUTTON_ROW_SPACING;
         /* 格子では、左から右へ、行の終わりまで来たら次の行へ、の順で繰り上げる。固定したものは飛ばす / in a grid, shift along each row, then on to the next row; pinned units are skipped */
-        var shiftButton = orderRow.add("button", undefined, getLabel("button.shift"));
+        var shiftButton = orderColumn.add("button", undefined, getLabel("button.shift"));
         shiftButton.helpTip = getLabel("tooltip.shift");
+        shiftButton.enabled = arrangement.units.length > 2; /* 2つだけなら［逆順］と同じ結果になる / with two objects it would do the same as Reverse */
         shiftButton.onClick = function () {
             var units = getFreeUnits(arrangement.units);
             if (units.length < 2) return;
@@ -5993,12 +6001,12 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
                 [units[units.length - 1]].concat(units.slice(0, -1)) :
                 units.slice(1).concat(units[0])));
         };
-        var reverseButton = orderRow.add("button", undefined, getLabel("button.reverse"));
+        var reverseButton = orderColumn.add("button", undefined, getLabel("button.reverse"));
         reverseButton.helpTip = getLabel("tooltip.reverse");
         reverseButton.onClick = function () {
             onReorder(placeFreeUnits(arrangement.units, getFreeUnits(arrangement.units).reverse()));
         };
-        var transposeButton = orderRow.add("button", undefined, getLabel("button.transpose"));
+        var transposeButton = orderColumn.add("button", undefined, getLabel("button.transpose"));
         transposeButton.helpTip = getLabel("tooltip.transpose");
         transposeButton.enabled = onTranspose !== null;
         transposeButton.onClick = onTranspose;
@@ -6151,10 +6159,12 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     function showPreferencesDialog(dialogSettings, savePreferences) {
         var settingsDialog = new Window("dialog", getLabel("dialog.settings"));
         setupWindow(settingsDialog);
-        var showFrameCheckbox = settingsDialog.add("checkbox", undefined, getLabel("checkbox.showFrame"));
+        var framePanel = settingsDialog.add("panel", undefined, getLabel("panel.redFrame"));
+        setupPanel(framePanel);
+        var showFrameCheckbox = framePanel.add("checkbox", undefined, getLabel("checkbox.showFrame"));
         showFrameCheckbox.helpTip = getLabel("tooltip.showFrame");
         showFrameCheckbox.value = dialogSettings.showsFrame;
-        var holdRow = settingsDialog.add("group");
+        var holdRow = framePanel.add("group");
         setupRow(holdRow);
         holdRow.add("statictext", undefined, labelText("text.frameHold"));
         var secondsInput = holdRow.add("edittext", undefined, String(dialogSettings.frameHoldSeconds));
@@ -6168,10 +6178,12 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         }
         showFrameCheckbox.onClick = updateHoldRow;
         holdRow.enabled = dialogSettings.showsFrame;
-        var hideEdgesCheckbox = settingsDialog.add("checkbox", undefined, getLabel("checkbox.hideEdges"));
+        var selectionPanel = settingsDialog.add("panel", undefined, getLabel("panel.selectionDisplay"));
+        setupPanel(selectionPanel);
+        var hideEdgesCheckbox = selectionPanel.add("checkbox", undefined, getLabel("checkbox.hideEdges"));
         hideEdgesCheckbox.helpTip = getLabel("tooltip.hideEdges");
         hideEdgesCheckbox.value = dialogSettings.hidesEdges;
-        var hideBoundingBoxCheckbox = settingsDialog.add("checkbox", undefined, getLabel("checkbox.hideBoundingBox"));
+        var hideBoundingBoxCheckbox = selectionPanel.add("checkbox", undefined, getLabel("checkbox.hideBoundingBox"));
         hideBoundingBoxCheckbox.helpTip = getLabel("tooltip.hideBoundingBox");
         hideBoundingBoxCheckbox.value = dialogSettings.hidesBoundingBox;
 
@@ -6265,37 +6277,37 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             assignUnitNumbers(arrangement);
             dragState = enableDragReorder(schematicCanvas, arrangement, units, view, dialogSettings.dropMode, dropUnit, togglePin, refreshView);
             schematicCanvas.helpTip = getLabel("tooltip.canvas");
-            /* 左に［行列］［ドロップしたとき］、右に［位置の基準］と［繰り上げ］［逆順］［転置］
-               Rows and Columns and On Drop on the left; Position Reference and the order buttons on the right */
+            /* 左に［自動グループ化］［並び順］［オプション］、右に［ドロップしたとき］［位置の基準］
+               Auto Group, Order and Options on the left; On Drop and Position Reference on the right */
             var optionColumns = schematicDialog.add("group");
             optionColumns.orientation = "row";
             optionColumns.alignChildren = ["fill", "top"];
             optionColumns.spacing = COLUMN_SPACING;
-            var modeColumn = addOptionColumn(optionColumns);
-            var referenceColumn = addOptionColumn(optionColumns);
-            var lineRadios = addLineModePanel(modeColumn, lineGrouping !== null, function (mode) {
+            var orderOptionColumn = addOptionColumn(optionColumns);
+            var dropColumn = addOptionColumn(optionColumns);
+            var lineRadios = addLineModePanel(orderOptionColumn, lineGrouping !== null, function (mode) {
                 lineGrouping.setMode(mode);
                 syncPositionReference();
                 refreshView();
             });
-            var dropModeRadio = addDropModePanel(modeColumn, dragState, dialogSettings, units, function () {
+            var dropModeRadio = addDropModePanel(dropColumn, dragState, dialogSettings, units, function () {
                 if (!isPair) return;
                 /* 2つだけのときは、選んだ動きで最初の状態から入れ替え直す / redo the swap from the original state in the chosen mode */
                 steps = [getPairStep()];
                 replaySteps(1);
                 refreshView();
             });
-            syncPositionReference = addPositionReferencePanel(referenceColumn, arrangement, dialogSettings, refreshView);
-            addOptionsPanel(referenceColumn, dialogSettings, function () {
-                arrangement.fitsFrame = dialogSettings.fitsFrame;
-                replaySteps(doneCount);
-                refreshView();
-            });
-            var transposeButton = addOrderButtons(referenceColumn, arrangement, lineGrouping ? function () {
+            syncPositionReference = addPositionReferencePanel(dropColumn, arrangement, dialogSettings, refreshView);
+            var transposeButton = addOrderPanel(orderOptionColumn, arrangement, lineGrouping ? function () {
                 addStep({ kind: "transpose" });
                 refreshView();
             } : null, function (orderedUnits) {
                 addStep(getOrderStep(orderedUnits));
+                refreshView();
+            });
+            addOptionsPanel(orderOptionColumn, dialogSettings, function () {
+                arrangement.fitsFrame = dialogSettings.fitsFrame;
+                replaySteps(doneCount);
                 refreshView();
             });
             addKeyShortcuts(schematicDialog, {

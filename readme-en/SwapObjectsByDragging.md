@@ -53,15 +53,15 @@ The dialog opens with the two already swapped, so no dragging is needed. If the 
 - If the last setting was Swap Text Only but the text cannot be swapped (for example, one of them has no text), the positions are swapped instead.
 - Reset goes back to the state before the swap. Cancel closes the dialog without swapping.
 
-### Rows and Columns panel
+### Auto Group panel
 
 Choose whether to move whole rows or columns. Available only for a grid.
 
 | Item | Key | Description |
 | --- | --- | --- |
 | None | N | Moves the objects one by one. This is the default. |
-| Rows | R | Treats each row as one group and moves whole rows up and down. |
-| Columns | C | Treats each column as one group and moves whole columns left and right. |
+| Rows (Horizontal) | R | Treats each row as one group and moves whole rows up and down. |
+| Columns (Vertical) | C | Treats each column as one group and moves whole columns left and right. |
 
 - Each row or column is framed in gray (K60), both in the schematic and on the artboard. In the schematic you can also drag it by the empty space inside the frame.
 - Cycle and Reverse also work on whole rows or columns. Transpose always exchanges the rows and columns of the whole grid.
@@ -86,7 +86,7 @@ With Reorder, the insertion point depends on the arrangement.
 Swap Text Only works as follows.
 
 - It works between text objects, or between groups with the same number of text objects. Text inside groups is matched by stacking order.
-- With Rows or Columns selected, the text of whole rows or columns is swapped.
+- With Rows (Horizontal) or Columns (Vertical) selected, the text of whole rows or columns is swapped.
 - Mixed formatting within a text object is unified to that of its first character. Reset and Cancel bring back the original formatting.
 - Threaded text and locked text are not included.
 - Cycle, Reverse and Transpose still move the objects while this item is selected.
@@ -94,7 +94,7 @@ Swap Text Only works as follows.
 Swap Appearance Only works as follows.
 
 - It works between paths (including compound paths), or between text objects. Groups, images, clip groups and threaded text are not included.
-- For text, the font, size, leading, tracking, etc. are swapped too. Mixed formatting is unified to that of the first character.
+- For text, the fill and stroke colors, stroke weight, effects, etc. are swapped. The font, size, leading, etc. stay. Mixed colors are unified to that of the first character.
 - The whole appearance, including effects and multiple fills, is swapped by way of temporary graphic styles. If these cannot be created, only the fill, stroke, opacity and blending mode are swapped.
 
 Swap Clipped Contents Only works as follows.
@@ -115,6 +115,18 @@ Swap Clipped Contents Only works as follows.
 
 - Changing these after moving objects recalculates all the positions and keeps the current order.
 - In a row or a column, Keep Reference Point also exchanges the positions across the direction of the row or column.
+
+### Order panel
+
+| Button | Description |
+| --- | --- |
+| Cycle | Moves the first object to the end and the others one place forward. Clicking as many times as there are objects brings back the original order. Available for three or more objects (with two, it would do the same as Reverse). |
+| Cycle (Option-click) | Cycles the other way: the last object goes first and the others move one place back. |
+| Reverse | Reverses the whole current order. |
+| Transpose | Exchanges rows and columns: the first row becomes the first column, and a 2 × 3 grid becomes 3 × 2. Available only for a grid. |
+
+- A grid is ordered from left to right, then on to the next row, so the first object of the second row moves to the end of the first row.
+- Transpose keeps the top left position and the horizontal and vertical gaps. Row heights and column widths change to fit the new layout.
 
 ### Options panel
 
@@ -137,7 +149,7 @@ Option-click a shape in the schematic to pin it in place. Option-click again to 
 - A pinned shape has a lock mark and a gray outline.
 - It cannot be dragged or swapped with. Reorder, Cycle and Reverse skip it and move only the others.
 - When the order changes with Keep Gaps, the center positions are kept instead of the gaps.
-- With Rows or Columns selected, the whole row or column is pinned.
+- With Rows (Horizontal) or Columns (Vertical) selected, the whole row or column is pinned.
 - Transpose is not available while anything is pinned.
 - Pinned shapes also go back when you undo steps made before pinning, or click Reset.
 
@@ -155,27 +167,20 @@ Option-click a shape in the schematic to pin it in place. Option-click again to 
 
 | Button | Description |
 | --- | --- |
-| Cycle | Moves the first object to the end and the others one place forward. Clicking as many times as there are objects brings back the original order. |
-| Cycle (Option-click) | Cycles the other way: the last object goes first and the others move one place back. |
-| Reverse | Reverses the whole current order. |
-| Transpose | Exchanges rows and columns: the first row becomes the first column, and a 2 × 3 grid becomes 3 × 2. Available only for a grid. |
 | Reset | Puts everything back to its original state. The dialog stays open and the settings do not change. |
 | Gear icon | Opens Settings. |
 | Cancel | Puts everything back and closes the dialog. |
-
-- A grid is ordered from left to right, then on to the next row, so the first object of the second row moves to the end of the first row.
-- Transpose keeps the top left position and the horizontal and vertical gaps. Row heights and column widths change to fit the new layout.
 
 ### Settings
 
 Click the gear icon at the bottom left of the dialog to change what is shown on the artboard.
 
-| Item | Description |
-| --- | --- |
-| Show a Red Frame on the Dragged Object | When off, no frame is shown. On by default. |
-| Remove After Drop | 0 to 10 seconds; the default is 0.6. The frame starts fading at the drop and fades over this whole time. With 0, the frame disappears as soon as you drop the shape. |
-| Hide Selection Edges While Running | When on, the edges of the selected objects (paths and anchor points) are hidden while the script runs. On by default. |
-| Hide Bounding Box While Running | When on, the box and handles around the selection are hidden while the script runs. On by default. |
+| Panel | Item | Description |
+| --- | --- | --- |
+| Red Frame | Show a Red Frame on the Dragged Object | When off, no frame is shown. On by default. |
+| Red Frame | Remove After Drop | 0 to 10 seconds; the default is 0.6. The frame starts fading at the drop and fades over this whole time. With 0, the frame disappears as soon as you drop the shape. |
+| Selection Display | Hide Selection Edges While Running | When on, the edges of the selected objects (paths and anchor points) are hidden while the script runs. On by default. |
+| Selection Display | Hide Bounding Box While Running | When on, the box and handles around the selection are hidden while the script runs. On by default. |
 
 - These are saved when you click OK in Settings, and stay even if you then cancel the schematic dialog.
 
@@ -209,7 +214,7 @@ Change these in the User Settings block at the top of the script (variables star
 - A group moves as one object. In the schematic, you can also drag it by the space inside its frame. A clip group is drawn and measured by its mask.
 - By default only positions change. Sizes and the stacking order change only when you turn them on in Options.
 - The numbers show the original order (left to right, top to bottom). Shapes drawn smaller than the number have none.
-- Rows and Columns is not remembered; it always starts with None.
+- Auto Group is not remembered; it always starts with None.
 - Everything except the items in Settings is saved to `illustrator-scripts/SwapObjectsByDragging.json` in `Folder.userData` when you click OK. For a grid the reference point is not remembered; it starts from the point that matches the existing alignment.
 - The red frame is drawn on a temporary top layer, "SwapObjectsByDragging Preview". The layer is removed 0.6 seconds after the drop (change it in Settings); the dialog does not respond until then. The gray row and column frames are on the same layer and disappear when you go back to None or close the dialog.
 - The selection edges are restored when the script ends. If Hide Edges was already on, they would show only while it runs, so turn off Hide Selection Edges While Running in Settings.
@@ -219,6 +224,7 @@ Change these in the User Settings block at the top of the script (variables star
 
 ### Update History
 
+- v1.13.1 (2026-12-28) Swap Appearance Only no longer swaps the font, size, etc. of text, which made it look as if the text itself had been swapped. Renamed Rows and Columns to Auto Group, with Rows (Horizontal) and Columns (Vertical). Grouped Cycle, Reverse and Transpose in a new Order panel, stacked vertically. Rearranged the panels (Auto Group, Order and Options on the left; On Drop and Position Reference on the right). Split Settings into Red Frame and Selection Display panels. Cycle is now dimmed when only two objects are selected. Shortened some Japanese labels in the On Drop and Options panels
 - v1.13.0 (2026-12-28) Added Swap Clipped Contents Only to the On Drop panel
 - v1.12.1 (2026-12-28) Moved the schematic drawing code into a shared part (behavior unchanged; three settings now start with SCHEMATIC_)
 - v1.12.0 (2026-12-28) Added step-by-step undo and redo (Cmd+Z, Cmd+Shift+Z), Swap Appearance Only, Fit to the Other's Size, Swap Stacking Order Too, and pinning (Option-click)
