@@ -24,7 +24,7 @@
 - Marks groups with an orange dashed frame and a light tint
 - Shows the resulting order in the schematic while you drag, with a green frame where the shape will land and a green outline on the shape it swaps with
 - Marks the actual object with a red frame on the artboard while you drag its shape, then fades the frame out at the new position over 0.6 seconds after the drop
-- Buttons that change the whole order at once (Cycle and Reverse)
+- Buttons that change the whole order at once (Cycle, Reverse and Transpose)
 - Reset puts everything back and keeps the dialog open
 - Remembers the previous settings
 - Japanese / English UI
@@ -48,7 +48,7 @@ Choose whether to move whole rows or columns. Available only for a grid.
 | Columns | C | Treats each column as one group and moves whole columns left and right. |
 
 - Each row or column is framed in gray (K60), both in the schematic and on the artboard. In the schematic you can also drag it by the empty space inside the frame.
-- Cycle and Reverse also work on whole rows or columns.
+- Cycle and Reverse also work on whole rows or columns. Transpose always exchanges the rows and columns of the whole grid.
 - You can switch at any time. The objects stay where you moved them; only the grouping changes.
 - The objects on the artboard are not actually grouped.
 
@@ -82,11 +82,13 @@ With Reorder, the insertion point depends on the arrangement.
 | Cycle | Moves the first object to the end and the others one place forward. Clicking as many times as there are objects brings back the original order. |
 | Cycle (Option-click) | Cycles the other way: the last object goes first and the others move one place back. |
 | Reverse | Reverses the whole current order. |
+| Transpose | Exchanges rows and columns: the first row becomes the first column, and a 2 × 3 grid becomes 3 × 2. Available only for a grid. |
 | Reset | Puts everything back where it was. The dialog stays open and the settings do not change. |
 | Gear icon | Opens Settings. |
 | Cancel | Puts everything back and closes the dialog. |
 
 - A grid is ordered from left to right, then on to the next row, so the first object of the second row moves to the end of the first row.
+- Transpose keeps the top left position and the horizontal and vertical gaps. Row heights and column widths change to fit the new layout.
 
 ### Settings
 
@@ -97,6 +99,7 @@ Click the gear icon at the bottom left of the dialog to change what is shown on 
 | Show a Red Frame on the Dragged Object | When off, no frame is shown. On by default. |
 | Remove After Drop | 0 to 10 seconds; the default is 0.6. The frame starts fading at the drop and fades over this whole time. With 0, the frame disappears as soon as you drop the shape. |
 | Hide Selection Edges While Running | When on, the edges of the selected objects (paths and anchor points) are hidden while the script runs. On by default. |
+| Hide Bounding Box While Running | When on, the box and handles around the selection are hidden while the script runs. On by default. |
 
 - These are saved when you click OK in Settings, and stay even if you then cancel the schematic dialog.
 
@@ -115,9 +118,10 @@ Change these in the User Settings block at the top of the script.
 | `TARGET_FRAME_STROKE_WIDTH` | `10` | Stroke width of the frame (pt) |
 | `TARGET_FRAME_OPACITY` | `50` | Opacity of the frame (%) |
 | `LINE_FRAME_RGB`, `LINE_FRAME_CMYK` | K60 | Color of the row and column frames on the artboard |
-| `LINE_FRAME_STROKE_WIDTH` | `4` | Stroke width of the row and column frames (pt) |
-| `LINE_FRAME_OPACITY` | `100` | Opacity of the row and column frames (%) |
+| `LINE_FRAME_STROKE_WIDTH` | `6` | Stroke width of the row and column frames (pt) |
+| `LINE_FRAME_OPACITY` | `30` | Opacity of the row and column frames (%) |
 | `DEFAULT_HIDES_EDGES` | `true` | Initial state of Hide Selection Edges While Running; later runs start with the previous settings |
+| `DEFAULT_HIDES_BOUNDING_BOX` | `true` | Initial state of Hide Bounding Box While Running; later runs start with the previous settings |
 | `DEFAULT_SHOWS_FRAME` | `true` | Initial state of Show a Red Frame on the Dragged Object; later runs start with the previous settings |
 | `DEFAULT_FRAME_HOLD_SECONDS` | `0.6` | Initial value of Remove After Drop (seconds); later runs start with the previous settings |
 | `FRAME_FADE_INTERVAL` | `40` | Interval between fade steps (milliseconds) |
@@ -131,11 +135,13 @@ Change these in the User Settings block at the top of the script.
 - Everything except the items in Settings is saved to `illustrator-scripts/SwapObjectsByDragging.json` in `Folder.userData` when you click OK. For a grid the reference point is not remembered; it starts from the point that matches the existing alignment.
 - The red frame is drawn on a temporary top layer, "SwapObjectsByDragging Preview". The layer is removed 0.6 seconds after the drop (change it in Settings); the dialog does not respond until then. The gray row and column frames are on the same layer and disappear when you go back to None or close the dialog.
 - The selection edges are restored when the script ends. If Hide Edges was already on, they would show only while it runs, so turn off Hide Selection Edges While Running in Settings.
+- The bounding box is also restored when the script ends. If it was already hidden, it stays hidden.
 - With a single object selected, the script only shows the schematic.
 - Shows an alert and stops when no document is open or nothing is selected.
 
 ### Update History
 
+- v1.9.0 (2026-12-27) Added the Transpose button, which exchanges rows and columns. The row and column frames on the artboard are slightly thicker and semi-transparent. The bounding box is also hidden while the script runs (can be turned off in Settings). Arranged the panels in two columns (Rows and Columns and On Drop on the left; Position Reference, Cycle, Reverse and Transpose on the right), with the radio buttons on the left stacked vertically
 - v1.8.2 (2026-12-27) Fixed the N, R and C keys, which did not work
 - v1.8.1 (2026-12-27) The red frame starts fading as soon as you drop the shape
 - v1.8.0 (2026-12-27) Rows and columns are also framed in gray (K60) on the artboard. Added keyboard shortcuts for None, Rows and Columns (N, R, C). The red frame now fades out. Renamed the Shift button to Cycle

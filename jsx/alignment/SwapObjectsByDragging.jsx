@@ -10,7 +10,7 @@ Name=模式図のドラッグ＆ドロップでオブジェクトを入れ替え
 Name[en]=Swap or reorder objects by dragging shapes in a schematic
 Author=Masahiro Takano (@swwwitch)
 Target-App=Illustrator
-Version=1.8.2
+Version=1.9.0
 Release-Date=2026-12-27
 Tags=alignment,整列
 X-com.swwwitch-Script-Name=SwapObjectsByDragging
@@ -71,7 +71,7 @@ var SCRIPT_META = readScriptMeta();
 /* SCRIPTMETA の写し。helpers/sync-scriptmeta.py が SCRIPTMETA から書く（手で直さない）
    A copy of SCRIPTMETA written by helpers/sync-scriptmeta.py; do not edit by hand */
 var SCRIPT_META_COPY = {
-    "Version": "1.8.2",
+    "Version": "1.9.0",
     "Name": "模式図のドラッグ＆ドロップでオブジェクトを入れ替え",
     "X-com.swwwitch-Script-Name": "SwapObjectsByDragging",
     "X-com.swwwitch-Updated": "2026-12-27",
@@ -118,10 +118,11 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     /* ［行列］でまとめた行・列を囲む、アートボード上の枠（K60） / Frames around the rows or columns on the artboard (K60) */
     var LINE_FRAME_RGB = [102, 102, 102];       /* RGB ドキュメントの線の色 / stroke color in RGB documents */
     var LINE_FRAME_CMYK = [0, 0, 0, 60];        /* CMYK ドキュメントの線の色 / stroke color in CMYK documents */
-    var LINE_FRAME_STROKE_WIDTH = 4;            /* 線幅（pt） / stroke width (pt) */
-    var LINE_FRAME_OPACITY = 100;               /* 不透明度（%） / opacity (%) */
+    var LINE_FRAME_STROKE_WIDTH = 6;            /* 線幅（pt） / stroke width (pt) */
+    var LINE_FRAME_OPACITY = 30;                /* 不透明度（%） / opacity (%) */
 
     var DEFAULT_HIDES_EDGES = true;             /* 実行中に選択の境界線を隠すかの初期値（［設定］で変更。2回目からは前回の設定） / whether selection edges are hidden on the first run; change it in Settings */
+    var DEFAULT_HIDES_BOUNDING_BOX = true;      /* 実行中にバウンディングボックスを隠すかの初期値（［設定］で変更。2回目からは前回の設定） / whether the bounding box is hidden on the first run; change it in Settings */
     var DEFAULT_SHOWS_FRAME = true;             /* 枠を付けるかの初期値（［設定］で変更。2回目からは前回の設定） / whether the frame is shown on the first run; change it in Settings */
     var DEFAULT_FRAME_HOLD_SECONDS = 0.6;       /* ドロップしたあと、枠が消えるまでの時間の初期値（秒。［設定］で変更） / seconds the frame stays after a drop on the first run; change it in Settings */
     var FRAME_FADE_INTERVAL = 40;               /* 薄くする間隔（ミリ秒） / milliseconds between fade steps */
@@ -141,6 +142,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     var LINE_FRAME_OUTSET = 5;     /* 行・列の枠を、中の図形から離す距離（px） / gap between a row or column and its frame */
     var DROP_FRAME_OUTSET = 3;     /* ドロップ先の枠を、図形から離す距離（px） / gap between the drop frame and the shape */
     var TEXT_MAX_SIZE = 24;        /* 模式図の文字サイズの上限（px） / largest text size */
+    var RADIO_COLUMN_SPACING = 8;  /* 縦に並べたラジオボタンの間隔（px） / gap between stacked radio buttons */
     var REFERENCE_PANEL_MIN_WIDTH = 240; /* ［位置の基準］パネルの最小幅（px） / minimum width of the position reference panel */
     var CHECKBOX_NOTE_INDENT = 14; /* チェックボックスの補足の字下げ（px）。文の先頭にそろえる / indent of the note under a checkbox label */
     var TEXT_MIN_SIZE = 7;         /* これより小さくなる文字は描かない（px） / smaller text is not drawn */
@@ -334,18 +336,21 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         checkbox: {
             showFrame: { ja: "動かすオブジェクトに赤い枠を付ける", en: "Show a Red Frame on the Dragged Object" },
             hideEdges: { ja: "実行中は選択の境界線を隠す", en: "Hide Selection Edges While Running" },
+            hideBoundingBox: { ja: "実行中はバウンディングボックスを隠す", en: "Hide Bounding Box While Running" },
             useVisibleBounds: { ja: "見た目のサイズを使う", en: "Use Visible Size" }
         },
         tooltip: {
             shift: { ja: "1番目を末尾に移し、ほかを1つずつ前に繰り上げます。格子状の並びでは、左から右へ、次の行へ、の順です。option＋クリックで逆向き（末尾を1番目に移し、ほかを1つずつ後ろへ）になります。", en: "Moves the first object to the end and the others one place forward. A grid is ordered left to right, then row by row. Option-click to cycle the other way." },
             reverse: { ja: "今の並び順をまとめて逆にします。", en: "Reverses the whole current order." },
+            transpose: { ja: "行と列を入れ替えます（1行目が1列目になります）。左上の位置と、左右・上下それぞれの間隔を保ちます。格子状の並びのときに使えます。", en: "Exchanges rows and columns (the first row becomes the first column). Keeps the top left position and the horizontal and vertical gaps. Available for a grid." },
             lineNone: { ja: "オブジェクトを1つずつ動かします。（N）", en: "Moves the objects one by one. (N)" },
             lineRow: { ja: "行ごとにまとめて、行単位で上下に入れ替えます。格子状の並びのときに選べます。（R）", en: "Treats each row as one group and moves whole rows up and down. Available for a grid. (R)" },
             lineColumn: { ja: "列ごとにまとめて、列単位で左右に入れ替えます。格子状の並びのときに選べます。（C）", en: "Treats each column as one group and moves whole columns left and right. Available for a grid. (C)" },
             reorder: { ja: "図形をドラッグ＆ドロップすると、並び順を入れ替えます。", en: "Drag and drop a shape to reorder the objects." },
             swapTwo: { ja: "別の図形の上にドロップすると、2つだけを入れ替えます。", en: "Drop a shape onto another to swap just the two." },
-            settings: { ja: "設定：赤い枠と、選択の境界線の表示を変えます。", en: "Settings: changes the red frame and the selection edges on the artboard." },
+            settings: { ja: "設定：赤い枠、選択の境界線、バウンディングボックスの表示を変えます。", en: "Settings: changes the red frame, the selection edges and the bounding box on the artboard." },
             hideEdges: { ja: "パスやアンカーポイントの表示を隠し、終了時に元に戻します。実行前から［境界線を隠す］にしている場合は、オフにしてください。", en: "Hides the paths and anchor points, and restores them at the end. Turn this off if Hide Edges is already on." },
+            hideBoundingBox: { ja: "選択範囲を囲む枠とハンドルを隠し、終了時に元に戻します。実行前から隠している場合は、そのままにします。", en: "Hides the box and handles around the selection, and restores them at the end. Nothing changes if they are already hidden." },
             showFrame: { ja: "ドラッグしている間、アートボード上の対応するオブジェクトを赤い枠で囲みます。", en: "Marks the actual object on the artboard while you drag its shape." },
             frameHold: { ja: "0〜{max}秒。0にすると、ドロップしてすぐに消えます。消えるまでの間は、ダイアログボックスを操作できません。", en: "0 to {max} seconds. 0 removes the frame at once. The dialog does not respond until the frame is gone." },
             reset: { ja: "すべて最初の位置に戻します。［ドロップしたとき］と［位置の基準］の設定は変わりません。", en: "Puts everything back where it was. The On Drop and Position Reference settings stay as they are." },
@@ -357,6 +362,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         button: {
             shift: { ja: "繰り上げ", en: "Cycle" },
             reverse: { ja: "逆順", en: "Reverse" },
+            transpose: { ja: "転置", en: "Transpose" },
             reset: { ja: "リセット", en: "Reset" },
             ok: { ja: "OK", en: "OK" },
             cancel: { ja: "キャンセル", en: "Cancel" },
@@ -958,9 +964,10 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     /**
      * 部品の座標を、縦横比を保って描画域の中央に収まる px に書き換える
      * @param {Object[]} shapes - 模式図の部品
-     * @returns {number} 倍率（1pt が何 px か）
+     * @param {boolean} [isOnCanvas] - 座標がすでに描画域の px（下向きが正）なら true
+     * @returns {number} 倍率（元の座標の1が何 px か）
      */
-    function fitShapesToCanvas(shapes) {
+    function fitShapesToCanvas(shapes, isOnCanvas) {
         var minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
         eachOutline(shapes, function (outline) {
             for (var i = 0; i < outline.points.length; i++) {
@@ -973,12 +980,13 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         /* 水平線・垂直線だけの選択で 0 で割らない / avoid dividing by zero for a single straight line */
         var scale = Math.min((CANVAS_SIZE[0] - CANVAS_PADDING * 2) / Math.max(maxX - minX, 0.001),
             (CANVAS_SIZE[1] - CANVAS_PADDING * 2) / Math.max(maxY - minY, 0.001));
+        var directionY = isOnCanvas ? 1 : -1; /* ドキュメントの座標は上向きが正 / document coordinates point up */
         var centerX = (minX + maxX) / 2, centerY = (minY + maxY) / 2;
         eachOutline(shapes, function (outline) {
             for (var i = 0; i < outline.points.length; i++) {
                 outline.points[i] = [
                     CANVAS_SIZE[0] / 2 + (outline.points[i][0] - centerX) * scale,
-                    CANVAS_SIZE[1] / 2 - (outline.points[i][1] - centerY) * scale
+                    CANVAS_SIZE[1] / 2 + (outline.points[i][1] - centerY) * scale * directionY
                 ];
             }
         });
@@ -2324,6 +2332,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         var initialUnits = arrangement.initialUnits;
         var anchorRatio = getAnchorRatio(anchorIndex);
         arrangement.keepsGaps = keepsGaps;
+        arrangement.usesVisibleBounds = usesVisibleBounds;
         arrangement.ratioX = anchorRatio[0];
         arrangement.ratioY = anchorRatio[1];
         arrangement.slots = [];
@@ -2518,13 +2527,14 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
      * 格子の並びを、行ごと・列ごとにまとめる切り替えを作る
      * @param {Object} arrangement - 格子の並び（まとめ方に合わせて書き換える）
      * @param {Object[]} units - 描画とドラッグに使うまとまりの配列（中身を入れ替える）
-     * @param {number} scale - 倍率（px / pt）
-     * @returns {{setMode: Function, restore: Function}} setMode("none" / "row" / "column")＝まとめ方を変える、restore()＝実物を最初の位置に戻す（まとめ方は保つ）。どちらも、あとで setPositionReference() が必要
+     * @param {{scale: number}} view - 模式図の倍率（px / pt）。転置で全体の形が変わったら書き換える
+     * @returns {{setMode: Function, transpose: Function, restore: Function}} setMode("none" / "row" / "column")＝まとめ方を変える、transpose()＝行と列を入れ替える、restore()＝実物を最初の位置に戻す（まとめ方は保つ）。どれも、あとで setPositionReference() が必要
      */
-    function createLineGrouping(arrangement, units, scale) {
+    function createLineGrouping(arrangement, units, view) {
         var baseUnits = units.slice(0);
         var gridUnits = arrangement.initialUnits;
         var currentMode = "none";
+        var knownGaps = { left: [], top: [] }; /* 転置で使わなくなった間隔も覚えておき、もう一度転置したら戻す / gaps kept so that transposing twice brings them back */
         var cells = []; /* 1つずつ動かすときの、置き場所ごとの [行, 列] / the row and column of each slot */
         var k;
         for (k = 0; k < baseUnits.length; k++) {
@@ -2555,9 +2565,9 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
                 var unit = baseUnits[i];
                 if (unit.offsetX === 0 && unit.offsetY === 0) continue;
                 for (var j = 0; j < unit.shapes.length; j++) {
-                    unit.shapes[j] = getOffsetShape(unit.shapes[j], unit.offsetX * scale, unit.offsetY * scale);
+                    unit.shapes[j] = getOffsetShape(unit.shapes[j], unit.offsetX * view.scale, unit.offsetY * view.scale);
                 }
-                unit.canvasBox = getOffsetBox(unit.canvasBox, unit.offsetX * scale, unit.offsetY * scale);
+                unit.canvasBox = getOffsetBox(unit.canvasBox, unit.offsetX * view.scale, unit.offsetY * view.scale);
                 unit.geometricBox = getOffsetBox(unit.geometricBox, unit.offsetX, unit.offsetY);
                 unit.visibleBox = getOffsetBox(unit.visibleBox, unit.offsetX, unit.offsetY);
                 unit.box = unit.geometricBox;
@@ -2566,6 +2576,14 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
                 unit.offsetX = 0;
                 unit.offsetY = 0;
             }
+        }
+
+        /* 模式図の倍率と位置を、今の並びの形に合わせ直す（rebaseUnits のあとに呼ぶ） / Fit the schematic to the current layout; call after rebaseUnits */
+        function refitView() {
+            var allShapes = [];
+            for (var i = 0; i < baseUnits.length; i++) allShapes = allShapes.concat(baseUnits[i].shapes);
+            view.scale *= fitShapesToCanvas(allShapes, true);
+            for (var j = 0; j < baseUnits.length; j++) baseUnits[j].canvasBox = getCanvasBox(baseUnits[j].shapes, baseUnits[j].isGroup);
         }
 
         /* 並びと描画用の配列を、まとめ方に合わせて作り直す / Rebuild the arrangement and the unit list */
@@ -2597,6 +2615,23 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
                 rebaseUnits();
                 rebuild(mode);
             },
+            transpose: function () {
+                readCells();
+                rebaseUnits();
+                /* 行・列にまとめている間は、1つずつの基準点が無いので、元のそろえ方に合う点を使う / while grouped, use the point that matches the original alignment */
+                var ratios = currentMode === "none" ? [arrangement.ratioX, arrangement.ratioY] : getAnchorRatio(arrangement.defaultAnchor);
+                var offsets = getTransposedOffsets(gridUnits, ratios, arrangement.usesVisibleBounds, knownGaps);
+                for (var i = 0; i < gridUnits.length; i++) {
+                    var rowIndex = gridUnits[i].rowIndex;
+                    gridUnits[i].rowIndex = gridUnits[i].columnIndex;
+                    gridUnits[i].columnIndex = rowIndex;
+                    moveUnit(gridUnits[i], offsets[i][0], offsets[i][1]);
+                }
+                rebaseUnits();
+                refitView();
+                rebuild(currentMode);
+                app.redraw();
+            },
             restore: function () {
                 for (var i = 0; i < gridUnits.length; i++) {
                     moveUnit(gridUnits[i], gridUnits[i].homeX, gridUnits[i].homeY);
@@ -2604,10 +2639,88 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
                     gridUnits[i].columnIndex = gridUnits[i].initialCell[1];
                 }
                 rebaseUnits();
+                refitView();
                 rebuild(currentMode);
                 app.redraw();
             }
         };
+    }
+
+    /**
+     * 行と列を入れ替えたときに、それぞれをどれだけ動かすかを返す。
+     * 全体の左上の位置と、左右・上下それぞれの間隔を保ち、行の高さ・列の幅は新しい顔ぶれに合わせる
+     * @param {Object[]} units - 1つずつのまとまり（入れ替える前の rowIndex・columnIndex を持つ）
+     * @param {number[]} ratios - マスの中でそろえる位置 [横, 縦]（0＝左・上、0.5＝中心、1＝右・下）
+     * @param {boolean} usesVisibleBounds - 線幅・効果を含むサイズで計算するなら true
+     * @param {{left: number[], top: number[]}} knownGaps - 左右・上下の、これまでの間隔（書き換える）
+     * @returns {Array} 今の位置からの移動量 [x, y]（units と同じ順、pt）
+     */
+    function getTransposedOffsets(units, ratios, usesVisibleBounds, knownGaps) {
+        /* 同じマスに重なっているものは、まとめて1つとして動かす / objects stacked in one cell move together */
+        var cellBoxes = {};
+        for (var i = 0; i < units.length; i++) {
+            var cellKey = units[i].rowIndex + "," + units[i].columnIndex;
+            cellBoxes[cellKey] = getUnionBox(cellBoxes[cellKey] || null, usesVisibleBounds ? units[i].visibleBox : units[i].geometricBox);
+        }
+        var rowCount = countLines(units, "rowIndex"), columnCount = countLines(units, "columnIndex");
+        /* 新しい列は元の行、新しい行は元の列 / new columns are the old rows, new rows the old columns */
+        var newColumns = getTransposedTracks(cellBoxes, columnCount, rowCount, false, "left", "right", knownGaps);
+        var newRows = getTransposedTracks(cellBoxes, rowCount, columnCount, true, "top", "bottom", knownGaps);
+        var offsets = [];
+        for (var j = 0; j < units.length; j++) {
+            var box = cellBoxes[units[j].rowIndex + "," + units[j].columnIndex];
+            var newColumn = newColumns[units[j].rowIndex], newRow = newRows[units[j].columnIndex];
+            offsets.push([
+                newColumn.start + newColumn.size * ratios[0] - getBoxAnchor(box, "left", "right", ratios[0]),
+                newRow.start + newRow.size * ratios[1] - getBoxAnchor(box, "top", "bottom", ratios[1])
+            ]);
+        }
+        return offsets;
+    }
+
+    /**
+     * 転置したあとの列（行）の、先頭の位置と幅（高さ）を返す。
+     * 間隔は同じ向きの元の間隔を先頭から使う。足りない分は、前に使っていた間隔があればそれ、なければ平均にする
+     * @param {Object} cellBoxes - "行,列" → 今の境界
+     * @param {number} oldCount - 同じ向きの、元の列（行）の数
+     * @param {number} newCount - 新しい列（行）の数
+     * @param {boolean} isRow - 行を求めるなら true、列なら false
+     * @param {string} startKey - "left" / "top"
+     * @param {string} endKey - "right" / "bottom"
+     * @param {{left: number[], top: number[]}} knownGaps - これまでの間隔（書き換える）
+     * @returns {Array} { start, size } の配列（pt）
+     */
+    function getTransposedTracks(cellBoxes, oldCount, newCount, isRow, startKey, endKey, knownGaps) {
+        var oldStarts = [], oldEnds = [], newSizes = [];
+        var i;
+        for (i = 0; i < oldCount; i++) {
+            oldStarts.push(Infinity);
+            oldEnds.push(-Infinity);
+        }
+        for (i = 0; i < newCount; i++) newSizes.push(0);
+        for (var cellKey in cellBoxes) {
+            if (!cellBoxes.hasOwnProperty(cellKey)) continue;
+            var cell = cellKey.split(",");
+            var oldIndex = Number(cell[isRow ? 0 : 1]), newIndex = Number(cell[isRow ? 1 : 0]);
+            var box = cellBoxes[cellKey];
+            oldStarts[oldIndex] = Math.min(oldStarts[oldIndex], box[startKey]);
+            oldEnds[oldIndex] = Math.max(oldEnds[oldIndex], box[endKey]);
+            newSizes[newIndex] = Math.max(newSizes[newIndex], box[endKey] - box[startKey]);
+        }
+        var gaps = [], totalGap = 0;
+        for (i = 1; i < oldCount; i++) {
+            gaps.push(oldStarts[i] - oldEnds[i - 1]);
+            totalGap += gaps[i - 1];
+        }
+        var averageGap = totalGap / gaps.length; /* 格子なので、行も列も2つ以上ある / a grid has at least two of each */
+        gaps = gaps.concat(knownGaps[startKey].slice(gaps.length));
+        knownGaps[startKey] = gaps;
+        var tracks = [], position = oldStarts[0];
+        for (i = 0; i < newCount; i++) {
+            tracks.push({ start: position, size: newSizes[i] });
+            position += newSizes[i] + (i < gaps.length ? gaps[i] : averageGap);
+        }
+        return tracks;
     }
 
     /**
@@ -2836,12 +2949,12 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
      * @param {Group} schematicCanvas - 描画域
      * @param {Object} arrangement - 並び
      * @param {Object[]} units - まとまり（背面→前面の順）
-     * @param {number} scale - 倍率（px / pt）
+     * @param {{scale: number}} view - 模式図の倍率（px / pt）
      * @param {string} dropMode - ドロップしたときの動き（"swap" / "reorder"）
      * @param {Function} onChange - ドラッグを始めたときと、離したあと（実物を動かしたあと）に呼ぶ関数。実物を動かしたときは、動かしたまとまりを渡す
      * @returns {Object} ドラッグの状態 { unit, moveX, moveY, isMoving, mode }（描画が読む。mode は "swap" / "reorder"）
      */
-    function enableDragReorder(schematicCanvas, arrangement, units, scale, dropMode, onChange) {
+    function enableDragReorder(schematicCanvas, arrangement, units, view, dropMode, onChange) {
         var dragState = { unit: null, startX: 0, startY: 0, moveX: 0, moveY: 0, isMoving: false, mode: dropMode };
 
         /* 動かした距離を読み取る / Read how far the pointer has moved */
@@ -2852,7 +2965,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         }
 
         schematicCanvas.addEventListener("mousedown", function (mouseEvent) {
-            dragState.unit = findUnitAt(units, scale, mouseEvent.clientX, mouseEvent.clientY);
+            dragState.unit = findUnitAt(units, view.scale, mouseEvent.clientX, mouseEvent.clientY);
             dragState.startX = mouseEvent.clientX;
             dragState.startY = mouseEvent.clientY;
             dragState.moveX = 0;
@@ -2878,7 +2991,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             updateMovement(mouseEvent);
             var droppedUnit = dragState.unit;
             var wasMoving = dragState.isMoving;
-            var swapTarget = wasMoving && dragState.mode === "swap" ? findSwapTarget(units, dragState, scale) : null;
+            var swapTarget = wasMoving && dragState.mode === "swap" ? findSwapTarget(units, dragState, view.scale) : null;
             dragState.unit = null;
             dragState.isMoving = false;
             if (!wasMoving) return;
@@ -2888,7 +3001,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
                 onChange(swapTarget ? droppedUnit : null);
                 return;
             }
-            applyOrder(arrangement, getDroppedOrder(arrangement, droppedUnit, dragState.moveX / scale, dragState.moveY / scale));
+            applyOrder(arrangement, getDroppedOrder(arrangement, droppedUnit, dragState.moveX / view.scale, dragState.moveY / view.scale));
             onChange(droppedUnit);
         });
         return dragState;
@@ -3111,21 +3224,29 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     }
 
     // =========================================
-    // 選択の境界線 / Selection edges
+    // 選択の表示 / Selection display
     // =========================================
 
     /**
-     * 選択の境界線（パスやアンカーポイントの表示）を隠す・戻す切り替えを作る。
-     * ［境界線を隠す］は今の状態を読めないトグルなので、このスクリプトで切り替えたかを覚えておき、変わるときだけ実行する
-     * @returns {{setHidden: Function}} setHidden(isHidden)＝true で隠す、false で元に戻す
+     * 選択の境界線（パスやアンカーポイントの表示）とバウンディングボックスを、隠す・戻す切り替えを作る。
+     * どちらもトグルのコマンドなので、このスクリプトで切り替えたかを覚えておき、変わるときだけ実行する
+     * @returns {{setHidden: Function}} setHidden(hidesEdges, hidesBoundingBox)＝true で隠す、false で元に戻す
      */
-    function createEdgeSwitch() {
-        var isToggled = false;
+    function createSelectionDisplaySwitch() {
+        var isEdgeToggled = false, isBoxToggled = false;
+        /* バウンディングボックスは今の状態を読める。もともと隠してあれば、何もしない
+           The bounding box state is readable, so leave it alone when it is already hidden */
+        var isBoxShown = app.preferences.getBooleanPreference("showBoundingBox");
         return {
-            setHidden: function (isHidden) {
-                if (isHidden === isToggled) return;
-                app.executeMenuCommand('edge');
-                isToggled = isHidden;
+            setHidden: function (hidesEdges, hidesBoundingBox) {
+                if (hidesEdges !== isEdgeToggled) {
+                    app.executeMenuCommand('edge');
+                    isEdgeToggled = hidesEdges;
+                }
+                if (isBoxShown && hidesBoundingBox !== isBoxToggled) {
+                    app.executeMenuCommand('AI Bounding Box Toggle');
+                    isBoxToggled = hidesBoundingBox;
+                }
             }
         };
     }
@@ -4682,8 +4803,8 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         var anchorIndex = isGrid ? gridAnchorIndex : resolveAnchorWidgetIndex(dialogSettings.anchorIndex);
         var referencePanel = parent.add("panel", undefined, getLabel("panel.positionReference"));
         setupPanel(referencePanel);
-        /* 幅は広げず、残りを右のボタンに渡す。英語など中身が長いときは中身の幅になる / stay narrow and leave the rest to the buttons; longer contents widen it */
-        referencePanel.alignment = ["left", "fill"];
+        /* 英語など中身が長いときは、中身の幅まで広がる / longer contents widen it */
+        referencePanel.alignment = ["fill", "top"];
         referencePanel.minimumSize.width = REFERENCE_PANEL_MIN_WIDTH;
         var referenceRow = referencePanel.add("group");
         setupRow(referenceRow, "left", 24);
@@ -4762,20 +4883,21 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     }
 
     /**
-     * 並び順をまとめて変えるボタン（繰り上げ・逆順）を、縦に並べて加える
+     * 並び順をまとめて変えるボタン（繰り上げ・逆順・転置）を、横に並べて加える
      * @param {Group} parent - 追加先
      * @param {Object} arrangement - 並び
+     * @param {Function|null} onTranspose - ［転置］で呼ぶ関数。null なら選べなくする
      * @param {Function} onChange - 実物を動かしたあとに呼ぶ関数
      * @returns {void}
      */
-    function addOrderButtons(parent, arrangement, onChange) {
-        var buttonColumn = parent.add("group");
-        buttonColumn.orientation = "column";
-        buttonColumn.alignChildren = ["fill", "top"];
-        buttonColumn.alignment = ["fill", "center"];
-        buttonColumn.spacing = BUTTON_ROW_SPACING;
+    function addOrderButtons(parent, arrangement, onTranspose, onChange) {
+        var orderRow = parent.add("group");
+        orderRow.orientation = "row";
+        orderRow.alignChildren = ["left", "center"]; /* 幅はそれぞれの文字に合わせる / each button keeps its natural width */
+        orderRow.alignment = ["left", "top"];
+        orderRow.spacing = BUTTON_ROW_SPACING;
         /* 格子では、左から右へ、行の終わりまで来たら次の行へ、の順で繰り上げる / in a grid, shift along each row, then on to the next row */
-        var shiftButton = buttonColumn.add("button", undefined, getLabel("button.shift"));
+        var shiftButton = orderRow.add("button", undefined, getLabel("button.shift"));
         shiftButton.helpTip = getLabel("tooltip.shift");
         shiftButton.onClick = function () {
             var units = arrangement.units;
@@ -4786,28 +4908,60 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             applyOrder(arrangement, orderedUnits);
             onChange();
         };
-        var reverseButton = buttonColumn.add("button", undefined, getLabel("button.reverse"));
+        var reverseButton = orderRow.add("button", undefined, getLabel("button.reverse"));
         reverseButton.helpTip = getLabel("tooltip.reverse");
         reverseButton.onClick = function () {
             applyOrder(arrangement, arrangement.units.slice(0).reverse());
             onChange();
         };
+        var transposeButton = orderRow.add("button", undefined, getLabel("button.transpose"));
+        transposeButton.helpTip = getLabel("tooltip.transpose");
+        transposeButton.enabled = onTranspose !== null;
+        transposeButton.onClick = function () {
+            onTranspose();
+            onChange();
+        };
+    }
+
+    /**
+     * パネルを縦に積むカラムを足す
+     * @param {Group} parent - 追加先（カラムを横に並べるグループ）
+     * @returns {Group} カラム
+     */
+    function addOptionColumn(parent) {
+        var optionColumn = parent.add("group");
+        optionColumn.orientation = "column";
+        optionColumn.alignChildren = ["fill", "top"];
+        optionColumn.spacing = WINDOW_SPACING;
+        return optionColumn;
+    }
+
+    /**
+     * ラジオボタンを縦に並べるグループを足す
+     * @param {Panel} parentPanel - 追加先のパネル
+     * @returns {Group} グループ
+     */
+    function addRadioColumn(parentPanel) {
+        var radioColumn = parentPanel.add("group");
+        radioColumn.orientation = "column";
+        radioColumn.alignChildren = ["left", "top"];
+        radioColumn.spacing = RADIO_COLUMN_SPACING;
+        return radioColumn;
     }
 
     /**
      * 行ごと・列ごとにまとめるかを選ぶパネルを足す。格子状の並びでなければ選べない。
      * 選択に合うかは並びによるので、設定には保存せず［なし］で始める
-     * @param {Window} schematicDialog - ダイアログ
+     * @param {Group} parent - 追加先
      * @param {boolean} isAvailable - 選べるなら true
      * @param {Function} onSelect - 選んだまとめ方（"none" / "row" / "column"）を渡して呼ぶ関数
      * @returns {Object} まとめ方 → ラジオボタン（none・row・column）
      */
-    function addLineModePanel(schematicDialog, isAvailable, onSelect) {
-        var linePanel = schematicDialog.add("panel", undefined, getLabel("panel.lineMode"));
+    function addLineModePanel(parent, isAvailable, onSelect) {
+        var linePanel = parent.add("panel", undefined, getLabel("panel.lineMode"));
         setupPanel(linePanel);
-        var lineRow = linePanel.add("group");
-        setupRow(lineRow);
-        lineRow.enabled = isAvailable;
+        var lineColumn = addRadioColumn(linePanel);
+        lineColumn.enabled = isAvailable;
         var lineRadios = {
             none: addLineRadio("none", "lineNone"),
             row: addLineRadio("row", "lineRow"),
@@ -4817,7 +4971,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         return lineRadios;
 
         function addLineRadio(mode, labelKey) {
-            var lineRadio = lineRow.add("radiobutton", undefined, getLabel("radio." + labelKey));
+            var lineRadio = lineColumn.add("radiobutton", undefined, getLabel("radio." + labelKey));
             lineRadio.helpTip = getLabel("tooltip." + labelKey);
             lineRadio.onClick = function () { onSelect(mode); };
             return lineRadio;
@@ -4826,19 +4980,18 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
 
     /**
      * ドロップしたときの動き（2つを入れ替え／並び順を変更）のパネルを足す
-     * @param {Window} schematicDialog - ダイアログ
+     * @param {Group} parent - 追加先
      * @param {Object} dragState - ドラッグの状態（mode を書き換える）
      * @param {Object} dialogSettings - 保存する設定（dropMode を書き換える）
      * @returns {void}
      */
-    function addDropModePanel(schematicDialog, dragState, dialogSettings) {
-        var modePanel = schematicDialog.add("panel", undefined, getLabel("panel.dropMode"));
+    function addDropModePanel(parent, dragState, dialogSettings) {
+        var modePanel = parent.add("panel", undefined, getLabel("panel.dropMode"));
         setupPanel(modePanel);
-        var modeRow = modePanel.add("group");
-        setupRow(modeRow);
-        var swapRadio = modeRow.add("radiobutton", undefined, getLabel("radio.swapTwo"));
+        var modeColumn = addRadioColumn(modePanel);
+        var swapRadio = modeColumn.add("radiobutton", undefined, getLabel("radio.swapTwo"));
         swapRadio.helpTip = getLabel("tooltip.swapTwo");
-        var reorderRadio = modeRow.add("radiobutton", undefined, getLabel("radio.reorder"));
+        var reorderRadio = modeColumn.add("radiobutton", undefined, getLabel("radio.reorder"));
         reorderRadio.helpTip = getLabel("tooltip.reorder");
         swapRadio.value = dragState.mode === "swap";
         reorderRadio.value = !swapRadio.value;
@@ -4868,9 +5021,9 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     }
 
     /**
-     * アートボードの表示の設定（赤い枠を付けるか・消えるまでの時間・境界線を隠すか）を変えるダイアログを表示する。
+     * アートボードの表示の設定（赤い枠を付けるか・消えるまでの時間・境界線とバウンディングボックスを隠すか）を変えるダイアログを表示する。
      * ［OK］ですぐに保存する（模式図のダイアログをキャンセルしても残る）
-     * @param {Object} dialogSettings - 今の設定（showsFrame・frameHoldSeconds・hidesEdges を書き換える）
+     * @param {Object} dialogSettings - 今の設定（showsFrame・frameHoldSeconds・hidesEdges・hidesBoundingBox を書き換える）
      * @param {Function} savePreferences - このダイアログの設定だけを保存し、画面に反映する関数
      * @returns {void}
      */
@@ -4897,6 +5050,9 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         var hideEdgesCheckbox = settingsDialog.add("checkbox", undefined, getLabel("checkbox.hideEdges"));
         hideEdgesCheckbox.helpTip = getLabel("tooltip.hideEdges");
         hideEdgesCheckbox.value = dialogSettings.hidesEdges;
+        var hideBoundingBoxCheckbox = settingsDialog.add("checkbox", undefined, getLabel("checkbox.hideBoundingBox"));
+        hideBoundingBoxCheckbox.helpTip = getLabel("tooltip.hideBoundingBox");
+        hideBoundingBoxCheckbox.value = dialogSettings.hidesBoundingBox;
 
         var buttonRow = addButtonRow(settingsDialog);
         buttonRow.rightGroup.add("button", undefined, getLabel("button.cancel"), { name: "cancel" });
@@ -4911,6 +5067,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             }
             dialogSettings.showsFrame = showsFrame;
             dialogSettings.hidesEdges = hideEdgesCheckbox.value === true;
+            dialogSettings.hidesBoundingBox = hideBoundingBoxCheckbox.value === true;
             if (seconds !== null) dialogSettings.frameHoldSeconds = seconds;
             savePreferences();
             settingsDialog.close(1);
@@ -4923,16 +5080,17 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
      * 模式図のダイアログを表示する。2つ以上あれば、ドラッグ＆ドロップで並び順を入れ替えられる
      * @param {Object[]} units - まとまり（部品の座標は px）
      * @param {number} scale - 倍率（px / pt）
-     * @param {{setHidden: Function}} edgeSwitch - 選択の境界線の切り替え
+     * @param {{setHidden: Function}} displaySwitch - 選択の境界線とバウンディングボックスの切り替え
      * @returns {void}
      */
-    function showSchematicDialog(units, scale, edgeSwitch) {
+    function showSchematicDialog(units, scale, displaySwitch) {
         var colors = getSchematicColors();
         for (var i = 0; i < units.length; i++) units[i].canvasBox = getCanvasBox(units[i].shapes, units[i].isGroup);
         var arrangement = createArrangement(units);
         var dragState = null;
         var targetFrame = createTargetFrame(app.activeDocument, units.slice(0)); /* units は行・列のまとまりに入れ替わるので、写しを渡す / units may be swapped for rows or columns */
-        var lineGrouping = arrangement && arrangement.kind === "grid" ? createLineGrouping(arrangement, units, scale) : null;
+        var view = { scale: scale };
+        var lineGrouping = arrangement && arrangement.kind === "grid" ? createLineGrouping(arrangement, units, view) : null;
         var syncPositionReference = null;
         var settingsStore = createSettingsStore(SCRIPT_NAME, "persistent", {
             /* 以前の名前（SelectionSchematic）で保存した設定を引き継ぐ / carry over settings saved under the former name */
@@ -4941,35 +5099,41 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         var defaultSettings = {
             dropMode: DEFAULT_DROP_MODE, keepsGaps: true, anchorIndex: 4, usesVisibleBounds: false,
             showsFrame: DEFAULT_SHOWS_FRAME, frameHoldSeconds: DEFAULT_FRAME_HOLD_SECONDS,
-            hidesEdges: DEFAULT_HIDES_EDGES
+            hidesEdges: DEFAULT_HIDES_EDGES, hidesBoundingBox: DEFAULT_HIDES_BOUNDING_BOX
         };
         var dialogSettings = settingsStore.load(defaultSettings);
         dialogSettings.frameHoldSeconds = Math.max(0, Math.min(FRAME_HOLD_SECONDS_MAX, dialogSettings.frameHoldSeconds));
-        edgeSwitch.setHidden(dialogSettings.hidesEdges);
+        displaySwitch.setHidden(dialogSettings.hidesEdges, dialogSettings.hidesBoundingBox);
         var schematicDialog = new Window("dialog", getLabel("dialog.title"));
         setupWindow(schematicDialog);
         var schematicCanvas = addThumbnailCanvas(schematicDialog, CANVAS_SIZE, function (canvasGraphics, canvasWidth, canvasHeight) {
             fillThumbnailRect(canvasGraphics, 0, 0, canvasWidth, canvasHeight, colors.background);
-            drawUnits(canvasGraphics, units, arrangement, dragState, scale, colors);
+            drawUnits(canvasGraphics, units, arrangement, dragState, view.scale, colors);
             strokeThumbnailRect(canvasGraphics, 0, 0, canvasWidth, canvasHeight, colors.frame);
         });
         schematicCanvas.alignment = ["center", "top"]; /* ほかの欄でダイアログの幅が広がっても、模式図は中央に置く / keep the schematic centered when other rows widen the dialog */
         if (arrangement) {
             assignUnitNumbers(arrangement);
-            dragState = enableDragReorder(schematicCanvas, arrangement, units, scale, dialogSettings.dropMode, refreshView);
-            var lineRadios = addLineModePanel(schematicDialog, lineGrouping !== null, function (mode) {
+            dragState = enableDragReorder(schematicCanvas, arrangement, units, view, dialogSettings.dropMode, refreshView);
+            /* 左に［行列］［ドロップしたとき］、右に［位置の基準］と［繰り上げ］［逆順］［転置］
+               Rows and Columns and On Drop on the left; Position Reference and the order buttons on the right */
+            var optionColumns = schematicDialog.add("group");
+            optionColumns.orientation = "row";
+            optionColumns.alignChildren = ["fill", "top"];
+            optionColumns.spacing = COLUMN_SPACING;
+            var modeColumn = addOptionColumn(optionColumns);
+            var referenceColumn = addOptionColumn(optionColumns);
+            var lineRadios = addLineModePanel(modeColumn, lineGrouping !== null, function (mode) {
                 lineGrouping.setMode(mode);
                 syncPositionReference();
                 refreshView();
             });
-            addDropModePanel(schematicDialog, dragState, dialogSettings);
-            /* 左に［位置の基準］、右に［繰り上げ］［逆順］ / position reference on the left, order buttons on the right */
-            var referenceColumns = schematicDialog.add("group");
-            referenceColumns.orientation = "row";
-            referenceColumns.alignChildren = ["fill", "center"];
-            referenceColumns.spacing = COLUMN_SPACING;
-            syncPositionReference = addPositionReferencePanel(referenceColumns, arrangement, dialogSettings, refreshView);
-            addOrderButtons(referenceColumns, arrangement, refreshView);
+            addDropModePanel(modeColumn, dragState, dialogSettings);
+            syncPositionReference = addPositionReferencePanel(referenceColumn, arrangement, dialogSettings, refreshView);
+            addOrderButtons(referenceColumn, arrangement, lineGrouping ? function () {
+                lineGrouping.transpose();
+                syncPositionReference();
+            } : null, refreshView);
             addKeyShortcuts(schematicDialog, {
                 "N": function () { return getIdleRadio("none"); },
                 "R": function () { return getIdleRadio("row"); },
@@ -5023,8 +5187,9 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             storedSettings.showsFrame = dialogSettings.showsFrame;
             storedSettings.frameHoldSeconds = dialogSettings.frameHoldSeconds;
             storedSettings.hidesEdges = dialogSettings.hidesEdges;
+            storedSettings.hidesBoundingBox = dialogSettings.hidesBoundingBox;
             settingsStore.save(storedSettings);
-            edgeSwitch.setHidden(dialogSettings.hidesEdges);
+            displaySwitch.setHidden(dialogSettings.hidesEdges, dialogSettings.hidesBoundingBox);
         }
 
         /* 行・列にまとめているときは、実物も行・列ごとに K60 の枠で囲む。
@@ -5083,12 +5248,12 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         var allShapes = [];
         for (var i = 0; i < units.length; i++) allShapes = allShapes.concat(units[i].shapes);
         var scale = fitShapesToCanvas(allShapes);
-        var edgeSwitch = createEdgeSwitch();
+        var displaySwitch = createSelectionDisplaySwitch();
         /* キャンセルや例外でも、必ず元に戻す / always restore, including cancel and errors */
         try {
-            showSchematicDialog(units, scale, edgeSwitch);
+            showSchematicDialog(units, scale, displaySwitch);
         } finally {
-            edgeSwitch.setHidden(false);
+            displaySwitch.setHidden(false, false);
         }
     }
 
