@@ -136,6 +136,7 @@ Change these in the User Settings block at the top of the script.
 
 ### Update History
 
+- v1.8.2 (2026-12-27) Fixed the N, R and C keys, which did not work
 - v1.8.1 (2026-12-27) The red frame starts fading as soon as you drop the shape
 - v1.8.0 (2026-12-27) Rows and columns are also framed in gray (K60) on the artboard. Added keyboard shortcuts for None, Rows and Columns (N, R, C). The red frame now fades out. Renamed the Shift button to Cycle
 - v1.7.0 (2026-12-27) Added the Rows and Columns panel to move whole rows or columns

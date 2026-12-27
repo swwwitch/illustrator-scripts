@@ -19,10 +19,10 @@ Nothing happens while a text field is being edited, while modifier keys are held
 // 基本情報 / Basic info
 // =========================================
 var SCRIPT_NAME     = "KeyboardShortcuts";            /* スクリプト名 / script name */
-var SCRIPT_VERSION  = "v1.0.0";                       /* バージョン / version */
+var SCRIPT_VERSION  = "v1.0.1";                       /* バージョン / version */
 var SCRIPT_AUTHOR   = "Masahiro Takano (@swwwitch)";  /* 作者 / author */
 var SCRIPT_RELEASED = "2026-09-28";                   /* 最初のリリース日 / first release date */
-var SCRIPT_UPDATED  = "2026-09-28";                   /* 更新日 / last updated */
+var SCRIPT_UPDATED  = "2026-12-27";                   /* 更新日 / last updated */
 
 // Released under the MIT license
 // http://opensource.org/licenses/mit-license.php
@@ -136,7 +136,11 @@ var SCRIPT_UPDATED  = "2026-09-28";                   /* 更新日 / last update
      */
     function isKeyShortcutControlUsable(control) {
         for (var node = control; node; node = node.parent) {
-            if (node.enabled === false || node.visible === false) return false;
+            if (node.enabled === false) return false;
+            /* モーダルのダイアログは表示中も visible が false なので、ウィンドウ自体の visible は見ない
+               A modal dialog reports visible=false even while shown, so ignore it on the window itself */
+            var isWindow = node.type === "dialog" || node.type === "palette" || node.type === "window";
+            if (!isWindow && node.visible === false) return false;
         }
         return true;
     }
