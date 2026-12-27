@@ -10,7 +10,7 @@ Name=オブジェクトのリサイズ
 Name[en]=Resize objects
 Author=Masahiro Takano (@swwwitch)
 Target-App=Illustrator
-Version=1.6.0
+Version=1.6.1
 Release-Date=2025-04-05
 Tags=alignment,整列
 X-com.swwwitch-Script-Name=SmartObjectResizer
@@ -74,7 +74,7 @@ var SCRIPT_META = readScriptMeta();
 /* SCRIPTMETA の写し。helpers/sync-scriptmeta.py が SCRIPTMETA から書く（手で直さない）
    A copy of SCRIPTMETA written by helpers/sync-scriptmeta.py; do not edit by hand */
 var SCRIPT_META_COPY = {
-    "Version": "1.6.0",
+    "Version": "1.6.1",
     "Name": "オブジェクトのリサイズ",
     "X-com.swwwitch-Script-Name": "SmartObjectResizer",
     "X-com.swwwitch-Updated": "2026-12-28",
@@ -1923,8 +1923,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         },
         button: {
             cancel: { ja: "キャンセル", en: "Cancel" },
-            reset: { ja: "リセット", en: "Reset" },
-            chooseKey: { ja: "選択...", en: "Choose..." }
+            reset: { ja: "リセット", en: "Reset" }
         },
         tooltip: {
             keepAspect: { ja: "縦横比を保ったまま拡大／縮小します。", en: "Scale while keeping the aspect ratio." },
@@ -1945,8 +1944,12 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
                 en: "Available when two or more objects are selected."
             },
             chooseKey: {
-                ja: "基準にするオブジェクトを模式図で選びます（選び直しもできます）。",
-                en: "Choose or change the key object in a schematic of the selection."
+                ja: "基準にするオブジェクトは決まっていません。クリックすると、模式図で選べます。",
+                en: "No key object yet. Click to choose one in a schematic of the selection."
+            },
+            changeKey: {
+                ja: "基準にするオブジェクトは決まっています。クリックすると、模式図で確かめたり、選び直したりできます。",
+                en: "The key object is set. Click to check or change it in a schematic of the selection."
             },
             keyCanvas: {
                 ja: "選択しているオブジェクトの模式図です。クリックした図形が基準になります（太い枠と「基準」の札が付きます）。",
@@ -2062,6 +2065,216 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
      */
     function ptToUnit(ptValue, unit) {
         return ptValue / unit.pointsPerUnit;
+    }
+
+    // アイコンのボタン（再利用パーツ） / Icon buttons (reusable)
+
+    var ICON_BUTTON_SIZE = [24, 22]; /* 既定の大きさ / default size */
+    var ICON_BUTTON_UI_DARK = isDarkUI();
+    var ICON_BUTTON_COLOR     = ICON_BUTTON_UI_DARK ? [1, 1, 1, 1]    : [0, 0, 0, 0.70]; /* 絵の色 / icon color */
+    var ICON_BUTTON_DIM_COLOR = ICON_BUTTON_UI_DARK ? [1, 1, 1, 0.20] : [0, 0, 0, 0.25]; /* 無効時の色 / color when disabled */
+
+    /**
+     * onDraw で絵を描くアイコンのボタンを追加する。押すと onClick を呼ぶ（無効の間は押せず、薄く描く）
+     * @param {Group} parent - 追加先
+     * @param {number[]} iconSize - [幅, 高さ]
+     * @param {Function} drawIcon - 絵を描く関数 (iconGraphics, iconWidth, iconHeight, iconColor)
+     * @returns {Group} アイコン
+     */
+    function addIconButton(parent, iconSize, drawIcon) {
+        var iconButton = parent.add("group");
+        iconButton.preferredSize = iconSize;
+        iconButton.minimumSize = iconSize;
+        iconButton.maximumSize = iconSize;
+        iconButton.onDraw = function () {
+            var iconColor = isIconButtonEnabledInTree(iconButton) ? ICON_BUTTON_COLOR : ICON_BUTTON_DIM_COLOR;
+            drawIcon(iconButton.graphics, iconSize[0], iconSize[1], iconColor);
+        };
+        iconButton.addEventListener("mousedown", function () {
+            if (!isIconButtonEnabledInTree(iconButton)) return;
+            if (typeof iconButton.onClick === "function") iconButton.onClick();
+        });
+        return iconButton;
+    }
+
+    /**
+     * アイコンのボタンの有効／無効を切り替えて描き直す（変わらないときは描き直さない）
+     * @param {Group} iconButton - addIconButton() で作ったアイコン
+     * @param {boolean} isEnabled - 有効にするなら true
+     * @returns {void}
+     */
+    function setIconButtonEnabled(iconButton, isEnabled) {
+        if (iconButton.enabled === isEnabled) return;
+        iconButton.enabled = isEnabled;
+        /* group には notify() が無いため、隠して再表示して描き直させる / groups have no notify(), so hide and show to repaint */
+        iconButton.hide();
+        iconButton.show();
+    }
+
+    /**
+     * コントロールと親がすべて有効かを判定する（親の無効化は子の enabled に出ないため、親もたどる）
+     * @param {Object} control - 判定するコントロール
+     * @returns {boolean} すべて有効なら true
+     */
+    function isIconButtonEnabledInTree(control) {
+        for (var node = control; node; node = node.parent) {
+            if (!node.enabled) return false;
+        }
+        return true;
+    }
+
+    /**
+     * 絵の座標の長方形の並びを、縦横比を保って中央に置いて塗る（ScriptUI は多角形を塗れないため、斜めも長方形の並びで描く）
+     * @param {ScriptUIGraphics} iconGraphics - 描画先
+     * @param {number} iconWidth - アイコンの幅
+     * @param {number} iconHeight - アイコンの高さ
+     * @param {number[]} designSize - 絵の [幅, 高さ]
+     * @param {number[][]} designRects - 長方形 [左, 上, 右, 下] の並び
+     * @param {number[]} iconColor - [r, g, b, a]
+     * @returns {void}
+     */
+    function fillIconButtonRects(iconGraphics, iconWidth, iconHeight, designSize, designRects, iconColor) {
+        var iconScale = Math.min(iconWidth / designSize[0], iconHeight / designSize[1]);
+        var originX = (iconWidth - designSize[0] * iconScale) / 2;
+        var originY = (iconHeight - designSize[1] * iconScale) / 2;
+        iconGraphics.newPath();
+        for (var i = 0; i < designRects.length; i++) {
+            var designRect = designRects[i];
+            if (designRect[2] <= designRect[0] || designRect[3] <= designRect[1]) continue;
+            iconGraphics.rectPath(originX + designRect[0] * iconScale, originY + designRect[1] * iconScale,
+                (designRect[2] - designRect[0]) * iconScale, (designRect[3] - designRect[1]) * iconScale);
+        }
+        iconGraphics.fillPath(iconGraphics.newBrush(iconGraphics.BrushType.SOLID_COLOR, iconColor));
+    }
+
+    /**
+     * 保存アイコン（トレイに下向きの矢印）を描く。1223×993 の絵。
+     * 矢じりとトレイの V 字の切り欠きは細い長方形を並べ、トレイの四角い穴は塗らずに残す
+     * @param {ScriptUIGraphics} iconGraphics - 描画先
+     * @param {number} iconWidth - アイコンの幅
+     * @param {number} iconHeight - アイコンの高さ
+     * @param {number[]} iconColor - [r, g, b, a]
+     * @returns {void}
+     */
+    function drawSaveIcon(iconGraphics, iconWidth, iconHeight, iconColor) {
+        var designWidth = 1223;
+        var trayHole = [78, 688, 230, 840]; /* トレイの四角い穴 [左, 上, 右, 下] / the tray's square hole */
+        var sliceCount = 16;
+        var designRects = [[535, 0, 688, 383]]; /* 矢印の軸 / arrow shaft */
+        var k;
+
+        /** 穴と重なる部分を除いて長方形を足す / add a rectangle minus the tray hole */
+        function addTrayRect(left, top, right, bottom) {
+            if (right <= trayHole[0] || left >= trayHole[2] || bottom <= trayHole[1] || top >= trayHole[3]) {
+                designRects.push([left, top, right, bottom]);
+                return;
+            }
+            designRects.push([left, top, right, trayHole[1]], [left, trayHole[3], right, bottom],
+                [left, Math.max(top, trayHole[1]), trayHole[0], Math.min(bottom, trayHole[3])],
+                [trayHole[2], Math.max(top, trayHole[1]), right, Math.min(bottom, trayHole[3])]);
+        }
+
+        /* 下向きの矢じり（上の付け根から先端へ細っていく）/ the downward head */
+        for (k = 0; k < sliceCount; k++) {
+            var headHalf = 251 * (1 - (k + 0.5) / sliceCount);
+            var headTop = 383 + (703 - 383) * k / sliceCount;
+            designRects.push([612 - headHalf, headTop, 612 + headHalf, headTop + (703 - 383) / sliceCount]);
+        }
+        /* トレイ：上辺に V 字の切り欠き（幅 458 から下へ細り、856 で閉じる）/ tray with a V notch along the top */
+        for (k = 0; k < sliceCount; k++) {
+            var notchTop = 612 + (856 - 612) * k / sliceCount;
+            var notchBottom = notchTop + (856 - 612) / sliceCount;
+            var notchHalf = 229 * (1 - (k + 0.5) / sliceCount);
+            addTrayRect(0, notchTop, 612 - notchHalf, notchBottom);
+            addTrayRect(612 + notchHalf, notchTop, designWidth, notchBottom);
+        }
+        addTrayRect(0, 856, designWidth, 993);
+        fillIconButtonRects(iconGraphics, iconWidth, iconHeight, [designWidth, 993], designRects, iconColor);
+    }
+
+    /**
+     * 削除アイコン（ゴミ箱）を描く。756×825 の絵
+     * @param {ScriptUIGraphics} iconGraphics - 描画先
+     * @param {number} iconWidth - アイコンの幅
+     * @param {number} iconHeight - アイコンの高さ
+     * @param {number[]} iconColor - [r, g, b, a]
+     * @returns {void}
+     */
+    function drawTrashIcon(iconGraphics, iconWidth, iconHeight, iconColor) {
+        fillIconButtonRects(iconGraphics, iconWidth, iconHeight, [756, 825], [
+            [206, 0, 550, 70], [206, 70, 275, 137], [481, 70, 550, 137],     /* 取っ手 / handle */
+            [0, 137, 756, 207],                                               /* ふた / lid */
+            [69, 207, 138, 825], [618, 207, 688, 825], [138, 756, 618, 825], /* 本体 / body */
+            [206, 275, 275, 687], [343, 275, 413, 687], [481, 275, 550, 687] /* 縦の線 / ribs */
+        ], iconColor);
+    }
+
+    /**
+     * 自動計算アイコン（魔法の杖と3つのきらめき）を描く。24×22 の絵を、縦横比を保って中央に置く。
+     * 行数・列数や比率など、値を自動で求める［自動］ボタンの代わりに使う
+     * @param {ScriptUIGraphics} iconGraphics - 描画先
+     * @param {number} iconWidth - アイコンの幅
+     * @param {number} iconHeight - アイコンの高さ
+     * @param {number[]} iconColor - [r, g, b, a]
+     * @returns {void}
+     */
+    function drawAutoIcon(iconGraphics, iconWidth, iconHeight, iconColor) {
+        var iconScale = Math.min(iconWidth / 24, iconHeight / 22);
+        var originX = (iconWidth - 24 * iconScale) / 2;
+        var originY = (iconHeight - 22 * iconScale) / 2;
+
+        /** 絵の座標で線を1本引く / stroke one line in design coordinates */
+        function strokeLine(x1, y1, x2, y2, lineWidth) {
+            iconGraphics.newPath();
+            iconGraphics.moveTo(originX + x1 * iconScale, originY + y1 * iconScale);
+            iconGraphics.lineTo(originX + x2 * iconScale, originY + y2 * iconScale);
+            iconGraphics.strokePath(iconGraphics.newPen(iconGraphics.PenType.SOLID_COLOR, iconColor, lineWidth * iconScale));
+        }
+
+        /** 十字のきらめきを描く / draw a cross-shaped sparkle */
+        function drawSparkle(centerX, centerY, radius) {
+            strokeLine(centerX - radius, centerY, centerX + radius, centerY, 1.2);
+            strokeLine(centerX, centerY - radius, centerX, centerY + radius, 1.2);
+        }
+
+        strokeLine(4, 19, 14, 9, 2.2);     /* 杖 / wand */
+        strokeLine(14, 9, 16.5, 6.5, 3.2); /* 杖の先 / wand tip */
+        drawSparkle(18.5, 12.5, 2.5);
+        drawSparkle(9, 5, 2.5);
+        drawSparkle(20, 3.5, 1.8);
+    }
+
+    // アイコンのボタン（再利用パーツ）ここまで / End of the reusable icon buttons
+
+    var KEY_ICON_SIZE = [22, 18]; /* 鍵のアイコンの大きさ（px） / size of the key icon */
+    /* 基準が決まっていないときの色。クリックはできるので、無効のときよりは濃くする / color while no key object is set: still clickable, so stronger than the disabled color */
+    var KEY_ICON_UNSET_COLOR = ICON_BUTTON_UI_DARK ? [1, 1, 1, 0.42] : [0, 0, 0, 0.38];
+
+    /**
+     * 鍵のアイコン（キーオブジェクトの選択）を描く。22×18 の絵を、縦横比を保って中央に置く
+     * @param {ScriptUIGraphics} iconGraphics - 描画先
+     * @param {number} iconWidth - アイコンの幅
+     * @param {number} iconHeight - アイコンの高さ
+     * @param {number[]} iconColor - [r, g, b, a]
+     * @returns {void}
+     */
+    function drawKeyIcon(iconGraphics, iconWidth, iconHeight, iconColor) {
+        var iconScale = Math.min(iconWidth / 22, iconHeight / 18);
+        var originX = (iconWidth - 22 * iconScale) / 2;
+        var originY = (iconHeight - 18 * iconScale) / 2;
+        var keyPen = iconGraphics.newPen(iconGraphics.PenType.SOLID_COLOR, iconColor, 1.6 * iconScale);
+        /* 持ち手の輪 / the bow */
+        iconGraphics.newPath();
+        iconGraphics.ellipsePath(originX + 2.5 * iconScale, originY + 4.5 * iconScale, 8 * iconScale, 8 * iconScale);
+        iconGraphics.strokePath(keyPen);
+        /* 軸と2つの歯 / the shaft and two teeth */
+        var keyLines = [[10.5, 8.5, 20, 8.5], [19.2, 8.5, 19.2, 12.5], [15.8, 8.5, 15.8, 11.5]];
+        for (var i = 0; i < keyLines.length; i++) {
+            iconGraphics.newPath();
+            iconGraphics.moveTo(originX + keyLines[i][0] * iconScale, originY + keyLines[i][1] * iconScale);
+            iconGraphics.lineTo(originX + keyLines[i][2] * iconScale, originY + keyLines[i][3] * iconScale);
+            iconGraphics.strokePath(keyPen);
+        }
     }
 
     // 選択の収集と境界（再利用パーツ） / Selection items and bounds (reusable)
@@ -3461,7 +3674,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         var keepRatioRadio, oneSideOnlyRadio;
         var allRadioButtons = [];       /* 基準ラジオのみ（縦横比保持／片辺のみは含まない）/ base radios only */
         var resizeBaseRadioGroups = []; /* [最大, 最小, キーオブジェクト, 指定サイズ, 基準辺, 面積, アートボード, 裁ち落とし] */
-        var keyRadios, baseRadios, areaRadios;
+        var keyRadios, chooseKeyIcon, baseRadios, areaRadios;
         var fixedWidthRadio, fixedHeightRadio, fixedSizeInput;
         var textOutlineBoundsCheck, previewBoundsCheck;
         var alignLeftCheck, alignCenterCheck, alignRightCheck, verticalEvenCheck, verticalZeroGapCheck;
@@ -3598,11 +3811,17 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             var artboardRadios = addRadioRow(labelText("fieldLabel.artboard"), widthHeightLabels, resizeBasePanel);
             var bleedRadios = addRadioRow(labelText("fieldLabel.bleed"), widthHeightLabels, resizeBasePanel);
 
-            var chooseKeyButton = keyRadios[0].parent.add("button", undefined, getLabel("button.chooseKey"));
-            setHelpTip(chooseKeyButton, getLabel("tooltip.chooseKey"));
-            chooseKeyButton.onClick = function () {
+            /* 基準が決まっていれば濃く、決まっていなければ薄く描く / solid when a key object is set, lighter when not */
+            chooseKeyIcon = addIconButton(keyRadios[0].parent, KEY_ICON_SIZE, function (iconGraphics, iconWidth, iconHeight, iconColor) {
+                var isUnset = !keyObject && isIconButtonEnabledInTree(chooseKeyIcon);
+                drawKeyIcon(iconGraphics, iconWidth, iconHeight, isUnset ? KEY_ICON_UNSET_COLOR : iconColor);
+            });
+            /* mousedown で開くと、離したときのイベントが閉じたあとの欄に届くので mouseup で開く（onClick は mousedown で呼ばれる）
+               Open on mouseup so the release does not land on another control; the part calls onClick on mousedown */
+            chooseKeyIcon.addEventListener("mouseup", function () {
+                if (!isIconButtonEnabledInTree(chooseKeyIcon)) return;
                 if (chooseKeyObject() && (keyRadios[0].value || keyRadios[1].value)) reapplyCurrentSelection();
-            };
+            });
             /* 1つだけの選択では基準を選べないので、この行だけディムする / Dim the key row when only one object is selected */
             keyRadios[0].parent.enabled = targetItems.length > 1;
 
@@ -3622,12 +3841,13 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         }
 
         /**
-         * 「キーオブジェクト」のラジオのツールチップを、今の状態に合わせる
+         * 「キーオブジェクト」のラジオと鍵のアイコンのツールチップを、今の状態に合わせる
          * @returns {void}
          */
         function updateKeyTooltip() {
             var tooltipKey = keyObject ? "key" : (targetItems.length > 1 ? "keyNone" : "keyUnavailable");
             setHelpTip(keyRadios, getLabel("tooltip." + tooltipKey));
+            setHelpTip(chooseKeyIcon, getLabel(keyObject ? "tooltip.changeKey" : "tooltip.chooseKey"));
         }
 
         /**
@@ -3660,6 +3880,9 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             if (keyDialog.show() !== DIALOG_RESULT_OK || keyPicker.getIndex() < 0) return false;
             keyObject = targetItems[keyPicker.getIndex()];
             updateKeyTooltip();
+            /* 自作描画は隠して再表示しないと描き直されない / a custom-drawn group repaints only after hide and show */
+            chooseKeyIcon.hide();
+            chooseKeyIcon.show();
             return true;
         }
 

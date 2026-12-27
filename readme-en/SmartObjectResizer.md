@@ -61,7 +61,7 @@ When the key object cannot be identified, clicking Width or Height in the "Key o
 - the Align panel is set to "Align to Artboard" (every object moves);
 - several objects share the same bounds (the candidate cannot be narrowed to one).
 
-"Choose..." at the right of the row opens the schematic at any time to change the base, even when a key object is set.
+The key icon at the right of the row opens the schematic at any time to change the base, even when a key object is set. The icon is solid when the key object is set and lighter when it is not.
 
 The row is dimmed when only one object is selected.
 
@@ -176,6 +176,7 @@ The key-object detection is based on the idea published in this article.
 
 ## Update history
 
+- v1.6.1 (2026-12-28) Replaced the "Choose..." button with a key icon, which also shows whether the key object is set by how solid it is
 - v1.6.0 (2026-12-28) The key object can now be chosen by clicking it in a schematic when none is set. Added a "Choose..." button to change it
 - v1.5.11 (2026-12-09) The stepper buttons are no longer redrawn before the dialog appears, which could slow down opening it (shared part updated)
 - v1.5.10 (2026-12-02) The version, the README and other links, and the name used for saved settings now keep working even when the SCRIPTMETA block at the top is removed for redistribution (shared part updated)
