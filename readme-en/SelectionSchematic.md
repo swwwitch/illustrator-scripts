@@ -20,7 +20,7 @@
 - Keeps either the gaps or a reference point (nine points, such as the center or top left)
 - Can use the visible size, including strokes and effects
 - Shows the resulting order in the schematic while you drag
-- Cancel puts everything back
+- Reset puts everything back and keeps the dialog open (Cancel puts everything back and closes it)
 - Japanese / English UI
 
 ### Usage
@@ -75,6 +75,7 @@ Change these in the User Settings block at the top of the script.
 
 ### Update History
 
+- v1.3.1 (2026-12-27) Added the Reset button
 - v1.3.0 (2026-12-27) Added the On Drop panel (Swap Two / Reorder) and the Position Reference panel (Keep Gaps / Keep Reference Point / Use Visible Size)
 - v1.2.0 (2026-12-27) Added support for grids
 - v1.1.0 (2026-12-27) Shapes can be dragged and dropped to reorder the objects

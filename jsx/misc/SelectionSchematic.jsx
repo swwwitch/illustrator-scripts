@@ -10,7 +10,7 @@ Name=模式図のドラッグ＆ドロップでオブジェクトを入れ替え
 Name[en]=Swap or reorder objects by dragging shapes in a schematic
 Author=Masahiro Takano (@swwwitch)
 Target-App=Illustrator
-Version=1.3.0
+Version=1.3.1
 Release-Date=2026-12-27
 Tags=misc,その他
 X-com.swwwitch-Script-Name=SelectionSchematic
@@ -71,7 +71,7 @@ var SCRIPT_META = readScriptMeta();
 /* SCRIPTMETA の写し。helpers/sync-scriptmeta.py が SCRIPTMETA から書く（手で直さない）
    A copy of SCRIPTMETA written by helpers/sync-scriptmeta.py; do not edit by hand */
 var SCRIPT_META_COPY = {
-    "Version": "1.3.0",
+    "Version": "1.3.1",
     "Name": "模式図のドラッグ＆ドロップでオブジェクトを入れ替え",
     "X-com.swwwitch-Script-Name": "SelectionSchematic",
     "X-com.swwwitch-Updated": "2026-12-27",
@@ -303,12 +303,14 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             useVisibleBounds: { ja: "見た目のサイズを使う（線幅・効果を含む）", en: "Use Visible Size (Including Strokes and Effects)" }
         },
         tooltip: {
+            reset: { ja: "すべて最初の位置に戻します。［ドロップしたとき］と［位置の基準］の設定は変わりません。", en: "Puts everything back where it was. The On Drop and Position Reference settings stay as they are." },
             keepGaps: { ja: "全体の両端の位置と、隣どうしの間隔を保って入れ替えます。格子状の並びでは選べません。", en: "Keeps the outer edges and the gaps between neighbors. Not available for a grid." },
             useAnchor: { ja: "それぞれの中心や左上などの位置を保って入れ替えます。大きさが異なると、間隔は変わります。", en: "Keeps each position measured at the center, top left, etc. Gaps change when sizes differ." },
             anchor: { ja: "保つ位置を選びます（中央の□は中心）。", en: "Choose which point to keep (the middle square is the center)." },
             useVisibleBounds: { ja: "オフのときは、線幅・効果を含まないパスのサイズで計算します。", en: "When off, path sizes without strokes and effects are used." }
         },
         button: {
+            reset: { ja: "リセット", en: "Reset" },
             ok: { ja: "OK", en: "OK" },
             cancel: { ja: "キャンセル", en: "Cancel" },
             close: { ja: "閉じる", en: "Close" }
@@ -1881,12 +1883,13 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     }
 
     /**
-     * 実物のオブジェクトを、すべて最初の位置に戻す
+     * 実物のオブジェクトを、すべて最初の位置と並び順に戻す
      * @param {Object} arrangement - 並び
      * @returns {void}
      */
     function restoreUnits(arrangement) {
         for (var i = 0; i < arrangement.units.length; i++) moveUnit(arrangement.units[i], 0, 0);
+        arrangement.units = arrangement.initialUnits;
         app.redraw();
     }
 
@@ -3183,6 +3186,12 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         }
         var buttonRow = addButtonRow(schematicDialog);
         if (arrangement) {
+            var resetButton = buttonRow.leftGroup.add("button", undefined, getLabel("button.reset"));
+            resetButton.helpTip = getLabel("tooltip.reset");
+            resetButton.onClick = function () {
+                restoreUnits(arrangement);
+                redrawThumbnailCanvas(schematicCanvas);
+            };
             buttonRow.rightGroup.add("button", undefined, getLabel("button.cancel"), { name: "cancel" });
             buttonRow.rightGroup.add("button", undefined, getLabel("button.ok"), { name: "ok" });
         } else {
