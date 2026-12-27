@@ -171,17 +171,17 @@ Click the gear icon at the bottom left of the dialog to change what is shown on 
 
 ### Variables
 
-Change these in the User Settings block at the top of the script.
+Change these in the User Settings block at the top of the script (variables starting with `SCHEMATIC_` are at the top of the reusable schematic block).
 
 | Variable | Default | Description |
 | --- | --- | --- |
 | `DEFAULT_DROP_MODE` | `"swap"` | Initial choice in On Drop; later runs start with the previous settings (`"swap"` = Swap Two, `"reorder"` = Reorder, `"text"` = Swap Text Only, `"look"` = Swap Appearance Only) |
 | `DEFAULT_FITS_FRAME` | `false` | Initial state of Fit to the Other's Size; later runs start with the previous settings |
 | `DEFAULT_SWAPS_DEPTH` | `false` | Initial state of Swap Stacking Order Too; later runs start with the previous settings |
-| `CURVE_DIVISIONS` | `12` | Number of straight segments per curve in the schematic |
-| `MAX_DETAILED_ITEMS` | `500` | Maximum number of objects drawn in detail; the rest are drawn as rectangles |
+| `SCHEMATIC_CURVE_DIVISIONS` | `12` | Number of straight segments per curve in the schematic |
+| `SCHEMATIC_MAX_DETAILED_ITEMS` | `500` | Maximum number of objects drawn in detail; the rest are drawn as rectangles |
 | `DRAG_THRESHOLD` | `3` | Movement that counts as a drag (px) |
-| `HIT_TOLERANCE` | `3` | Extra clickable area that makes thin lines easier to grab (px) |
+| `SCHEMATIC_HIT_TOLERANCE` | `3` | Extra clickable area that makes thin lines easier to grab (px) |
 | `TARGET_FRAME_RGB`, `TARGET_FRAME_CMYK` | Red | Color of the frame on the artboard |
 | `TARGET_FRAME_STROKE_WIDTH` | `10` | Stroke width of the frame (pt) |
 | `TARGET_FRAME_OPACITY` | `50` | Opacity of the frame (%) |
@@ -209,6 +209,7 @@ Change these in the User Settings block at the top of the script.
 
 ### Update History
 
+- v1.12.1 (2026-12-28) Moved the schematic drawing code into a shared part (behavior unchanged; three settings now start with SCHEMATIC_)
 - v1.12.0 (2026-12-28) Added step-by-step undo and redo (Cmd+Z, Cmd+Shift+Z), Swap Appearance Only, Fit to the Other's Size, Swap Stacking Order Too, and pinning (Option-click)
 - v1.11.0 (2026-12-28) The dialog now also opens when just two objects are selected. It opens with them already swapped, so you can go straight to the options
 - v1.10.0 (2026-12-28) Added Swap Text Only to the On Drop panel. With just two objects selected, they are swapped right away without the dialog (hold Option while running to open it)

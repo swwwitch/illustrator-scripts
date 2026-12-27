@@ -10,7 +10,7 @@ Name=模式図のドラッグ＆ドロップでオブジェクトを入れ替え
 Name[en]=Swap or reorder objects by dragging shapes in a schematic
 Author=Masahiro Takano (@swwwitch)
 Target-App=Illustrator
-Version=1.12.0
+Version=1.12.1
 Release-Date=2026-12-27
 Tags=alignment,整列
 X-com.swwwitch-Script-Name=SwapObjectsByDragging
@@ -71,7 +71,7 @@ var SCRIPT_META = readScriptMeta();
 /* SCRIPTMETA の写し。helpers/sync-scriptmeta.py が SCRIPTMETA から書く（手で直さない）
    A copy of SCRIPTMETA written by helpers/sync-scriptmeta.py; do not edit by hand */
 var SCRIPT_META_COPY = {
-    "Version": "1.12.0",
+    "Version": "1.12.1",
     "Name": "模式図のドラッグ＆ドロップでオブジェクトを入れ替え",
     "X-com.swwwitch-Script-Name": "SwapObjectsByDragging",
     "X-com.swwwitch-Updated": "2026-12-28",
@@ -103,11 +103,8 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     // ユーザー設定 / User Settings
     // =========================================
 
-    var CURVE_DIVISIONS = 12;      /* 曲線1区間を直線に分ける数 / line segments per curve */
-    var MAX_DETAILED_ITEMS = 500;  /* 形まで読むオブジェクトの上限（超えた分は外接矩形） / items drawn in detail; the rest become boxes */
 
     var DRAG_THRESHOLD = 3;        /* これより動かしたらドラッグとみなす（px） / movement that starts a drag */
-    var HIT_TOLERANCE = 3;         /* 細い線もつかめるよう、当たり判定に足す幅（px） / extra hit area for thin lines */
     var DEFAULT_DROP_MODE = "swap"; /* ドロップしたときの動きの初期値（2回目からは前回の設定）："swap"＝2つだけ入れ替え、"reorder"＝並び順を変える、"text"＝文字列だけ入れ替え、"look"＝見た目だけ入れ替え / drop behavior on the first run: "swap" exchanges just two, "reorder" changes the order, "text" exchanges only the text, "look" only the appearance */
     var DEFAULT_FITS_FRAME = false; /* ［大きさを相手に合わせる］の初期値（2回目からは前回の設定） / initial state of Fit to the Other's Size */
     var DEFAULT_SWAPS_DEPTH = false; /* ［重なり順も入れ替える］の初期値（2回目からは前回の設定） / initial state of Swap Stacking Order Too */
@@ -137,19 +134,12 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     // =========================================
 
     var CANVAS_SIZE = [360, 270];  /* 描画域（px） / canvas size */
-    var CANVAS_PADDING = 20;       /* 描画域の内側の余白（px） / padding inside the canvas */
-    var NUMBER_FONT_SIZE = 10;     /* 図形に付ける番号の文字サイズ（px） / font size of the shape numbers */
-    var NUMBER_PADDING = [4, 1];   /* 番号の札の余白 [左右, 上下]（px） / padding of the number badge */
     var PIN_MARK_SIZE = [16, 15];  /* 固定したものに付ける鍵の札の大きさ [幅, 高さ]（px） / size of the lock badge on pinned shapes */
-    var GROUP_FRAME_OUTSET = 4;    /* グループの枠を、中の図形から離す距離（px） / gap between a group's shapes and its frame */
-    var GROUP_FRAME_DASH = [4, 3]; /* グループの枠の破線 [線分, 間隔]（px） / dash and gap of the group frame */
     var LINE_FRAME_OUTSET = 5;     /* 行・列の枠を、中の図形から離す距離（px） / gap between a row or column and its frame */
     var DROP_FRAME_OUTSET = 3;     /* ドロップ先の枠を、図形から離す距離（px） / gap between the drop frame and the shape */
-    var TEXT_MAX_SIZE = 24;        /* 模式図の文字サイズの上限（px） / largest text size */
     var RADIO_COLUMN_SPACING = 8;  /* 縦に並べたラジオボタンの間隔（px） / gap between stacked radio buttons */
     var REFERENCE_PANEL_MIN_WIDTH = 240; /* ［位置の基準］パネルの最小幅（px） / minimum width of the position reference panel */
     var CHECKBOX_NOTE_INDENT = 14; /* チェックボックスの補足の字下げ（px）。文の先頭にそろえる / indent of the note under a checkbox label */
-    var TEXT_MIN_SIZE = 7;         /* これより小さくなる文字は描かない（px） / smaller text is not drawn */
 
     // UIレイアウト（再利用パーツ） / UI layout (reusable)
 
@@ -795,290 +785,29 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
 
     // 選択の収集と境界（再利用パーツ）ここまで / End of the reusable selection items and bounds
 
-    /* 模式図の部品（shape）は次の形。座標はドキュメントの pt（y は上向き）
-       { kind: "path" / "text" / "image" / "box", outlines: [{ points: [[x, y], …], closed }], filled, text }
-       Shape record; coordinates are document points with y pointing up */
-
     /**
-     * 選択を、背面→前面の順の「まとまり」（選択1つ分）にする。描くものが無いオブジェクトは外す
-     * まとまり（unit）：{ item, shapes, isGroup: クリップグループ以外のグループか, box: 計算に使う境界（測れなければ null。下向きが正）, geometricBox / visibleBox: 線幅・効果を含まない／含む境界, offsetX / offsetY: 実物を動かした量 }
+     * 模式図のまとまりに、入れ替えに使う項目を足す
+     * まとまり（unit）：collectSchematicUnits() の項目に加えて { box: 計算に使う境界（測れなければ null。下向きが正）, geometricBox / visibleBox: 線幅・効果を含まない／含む境界, offsetX / offsetY: 実物を動かした量 }
      * @param {PageItem[]} selectedItems - 選択（前面→背面の順）
-     * @returns {Object[]} まとまりの配列
+     * @returns {Object[]} まとまりの配列（背面→前面の順）
      */
-    function collectSchematicUnits(selectedItems) {
-        var units = [];
-        var progress = { itemCount: 0 };
-        for (var i = selectedItems.length - 1; i >= 0; i--) {
-            var shapes = [];
-            appendItemShapes(selectedItems[i], shapes, progress);
-            if (shapes.length === 0) continue;
-            var geometricBox = getUnitBox(selectedItems[i], false);
-            units.push({
-                item: selectedItems[i], shapes: shapes, isGroup: isPlainGroup(selectedItems[i]), box: geometricBox, geometricBox: geometricBox,
-                visibleBox: getUnitBox(selectedItems[i], true) || geometricBox, offsetX: 0, offsetY: 0,
-                movedX: 0, movedY: 0, /* 実物を動かした量の合計 / total distance the actual object has moved */
-                fitScale: 1, frame: getOffsetBox(geometricBox, 0, 0), /* 元の大きさに対する倍率と、収める枠（offset を足すと今の位置） / scale from the original size, and the area it is fitted into */
-                homeCenter: geometricBox ? getBoxCenter(geometricBox) : null, isPinned: false
-            });
+    function createSwapUnits(selectedItems) {
+        var units = collectSchematicUnits(selectedItems);
+        for (var i = 0; i < units.length; i++) {
+            var unit = units[i];
+            unit.geometricBox = getUnitBox(unit.item, false);
+            unit.visibleBox = getUnitBox(unit.item, true) || unit.geometricBox;
+            unit.box = unit.geometricBox;
+            unit.offsetX = 0;
+            unit.offsetY = 0;
+            unit.movedX = 0; /* 実物を動かした量の合計 / total distance the actual object has moved */
+            unit.movedY = 0;
+            unit.fitScale = 1; /* 元の大きさに対する倍率 / scale from the original size */
+            unit.frame = getOffsetBox(unit.geometricBox, 0, 0); /* 収める枠（offset を足すと今の位置） / the area it is fitted into */
+            unit.homeCenter = unit.geometricBox ? getBoxCenter(unit.geometricBox) : null;
+            unit.isPinned = false;
         }
         return units;
-    }
-
-    /**
-     * クリップグループ以外のグループかを返す（クリップグループはマスクの形1つで描くので、枠を付けない）
-     * @param {PageItem} item - 対象のオブジェクト
-     * @returns {boolean} グループなら true
-     */
-    function isPlainGroup(item) {
-        return item.typename === "GroupItem" && !getClipMaskItem(item);
-    }
-
-    /**
-     * オブジェクト1つを部品にして加える（グループは中をたどり、クリップグループはマスクの形だけにする）
-     * @param {PageItem} item - 対象のオブジェクト
-     * @param {Object[]} shapes - 加える先
-     * @param {{itemCount: number}} progress - 読んだ数
-     * @returns {void}
-     */
-    function appendItemShapes(item, shapes, progress) {
-        if (item.hidden === true || item.guides === true) return;
-        progress.itemCount++;
-        if (progress.itemCount > MAX_DETAILED_ITEMS) {
-            shapes.push(createBoxShape(item, "box"));
-            return;
-        }
-        switch (item.typename) {
-            case "GroupItem":
-                var maskItem = getClipMaskItem(item);
-                if (maskItem) {
-                    appendItemShapes(maskItem, shapes, progress);
-                    return;
-                }
-                for (var i = item.pageItems.length - 1; i >= 0; i--) appendItemShapes(item.pageItems[i], shapes, progress);
-                return;
-            case "PathItem":
-                appendPathShape([item], shapes);
-                return;
-            case "CompoundPathItem":
-                var childPaths = [];
-                for (var j = 0; j < item.pathItems.length; j++) childPaths.push(item.pathItems[j]);
-                appendPathShape(childPaths, shapes);
-                return;
-            case "TextFrame":
-                var textShape = createBoxShape(item, "text");
-                textShape.text = getFirstTextLine(item.contents);
-                shapes.push(textShape);
-                return;
-            case "PlacedItem":
-            case "RasterItem":
-                shapes.push(createBoxShape(item, "image"));
-                return;
-            default:
-                shapes.push(createBoxShape(item, "box"));
-        }
-    }
-
-    /**
-     * パス（複合パスなら中のパスすべて）を1つの部品にして加える
-     * @param {PathItem[]} pathItems - 対象のパス
-     * @param {Object[]} shapes - 加える先
-     * @returns {void}
-     */
-    function appendPathShape(pathItems, shapes) {
-        var outlines = [];
-        for (var i = 0; i < pathItems.length; i++) {
-            var points = flattenPath(pathItems[i]);
-            if (points.length > 1) outlines.push({ points: points, closed: pathItems[i].closed });
-        }
-        if (outlines.length === 0) return;
-        /* マスクは塗りが無くても面として見せる / masks are shown as areas even without a fill */
-        shapes.push({ kind: "path", outlines: outlines, filled: pathItems[0].filled || pathItems[0].clipping, text: "" });
-    }
-
-    /**
-     * 外接矩形の部品を作る
-     * @param {PageItem} item - 対象のオブジェクト
-     * @param {string} kind - "text" / "image" / "box"
-     * @returns {Object} 模式図の部品
-     */
-    function createBoxShape(item, kind) {
-        var bounds = item.geometricBounds; /* [左, 上, 右, 下] / [left, top, right, bottom] */
-        var corners = [[bounds[0], bounds[1]], [bounds[2], bounds[1]], [bounds[2], bounds[3]], [bounds[0], bounds[3]]];
-        return { kind: kind, outlines: [{ points: corners, closed: true }], filled: true, text: "" };
-    }
-
-    /**
-     * 最初の空でない行を返す
-     * @param {string} contents - テキストの内容
-     * @returns {string} 1行分の文字列
-     */
-    function getFirstTextLine(contents) {
-        var lines = String(contents).split(/[\r\n\x03]/);
-        for (var i = 0; i < lines.length; i++) {
-            if (/\S/.test(lines[i])) return lines[i];
-        }
-        return "";
-    }
-
-    /**
-     * パスを折れ線の点にする（ScriptUI には曲線を描く命令が無いため）
-     * @param {PathItem} pathItem - 対象のパス
-     * @returns {Array} [[x, y], …]（クローズパスでも始点は繰り返さない）
-     */
-    function flattenPath(pathItem) {
-        var nodes = [];
-        var pathPoints = pathItem.pathPoints;
-        for (var i = 0; i < pathPoints.length; i++) {
-            nodes.push({ anchor: pathPoints[i].anchor, left: pathPoints[i].leftDirection, right: pathPoints[i].rightDirection });
-        }
-        var points = [];
-        if (nodes.length === 0) return points;
-        points.push(nodes[0].anchor);
-        var segmentCount = pathItem.closed ? nodes.length : nodes.length - 1;
-        for (var j = 0; j < segmentCount; j++) {
-            var startNode = nodes[j];
-            var endNode = nodes[(j + 1) % nodes.length];
-            var isStraight = isSamePoint(startNode.anchor, startNode.right) && isSamePoint(endNode.anchor, endNode.left);
-            var divisions = isStraight ? 1 : CURVE_DIVISIONS;
-            for (var k = 1; k <= divisions; k++) {
-                /* 閉じる区間の終点は始点と同じなので加えない / skip the end that repeats the start */
-                if (pathItem.closed && j === segmentCount - 1 && k === divisions) break;
-                points.push(getBezierPoint(startNode.anchor, startNode.right, endNode.left, endNode.anchor, k / divisions));
-            }
-        }
-        return points;
-    }
-
-    /**
-     * 2点が同じ位置か
-     * @param {number[]} pointA - [x, y]
-     * @param {number[]} pointB - [x, y]
-     * @returns {boolean} 同じなら true
-     */
-    function isSamePoint(pointA, pointB) {
-        return isNearlySameCoordinate(pointA[0], pointB[0]) && isNearlySameCoordinate(pointA[1], pointB[1]);
-    }
-
-    /**
-     * 3次ベジェ曲線の上の点を返す
-     * @param {number[]} p0 - 始点
-     * @param {number[]} p1 - 始点側のハンドル
-     * @param {number[]} p2 - 終点側のハンドル
-     * @param {number[]} p3 - 終点
-     * @param {number} t - 0〜1
-     * @returns {number[]} [x, y]
-     */
-    function getBezierPoint(p0, p1, p2, p3, t) {
-        var u = 1 - t;
-        var w0 = u * u * u, w1 = 3 * u * u * t, w2 = 3 * u * t * t, w3 = t * t * t;
-        return [w0 * p0[0] + w1 * p1[0] + w2 * p2[0] + w3 * p3[0], w0 * p0[1] + w1 * p1[1] + w2 * p2[1] + w3 * p3[1]];
-    }
-
-    // =========================================
-    // 描画域への換算 / Fitting to the canvas
-    // =========================================
-
-    /**
-     * 部品の座標を、縦横比を保って描画域の中央に収まる px に書き換える
-     * @param {Object[]} shapes - 模式図の部品
-     * @param {boolean} [isOnCanvas] - 座標がすでに描画域の px（下向きが正）なら true
-     * @returns {{scale: number, originX: number, originY: number}} 倍率（元の座標の1が何 px か）と、元の座標の 0 が来る位置（px）
-     */
-    function fitShapesToCanvas(shapes, isOnCanvas) {
-        var minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
-        eachOutline(shapes, function (outline) {
-            for (var i = 0; i < outline.points.length; i++) {
-                minX = Math.min(minX, outline.points[i][0]);
-                maxX = Math.max(maxX, outline.points[i][0]);
-                minY = Math.min(minY, outline.points[i][1]);
-                maxY = Math.max(maxY, outline.points[i][1]);
-            }
-        });
-        /* 水平線・垂直線だけの選択で 0 で割らない / avoid dividing by zero for a single straight line */
-        var scale = Math.min((CANVAS_SIZE[0] - CANVAS_PADDING * 2) / Math.max(maxX - minX, 0.001),
-            (CANVAS_SIZE[1] - CANVAS_PADDING * 2) / Math.max(maxY - minY, 0.001));
-        var directionY = isOnCanvas ? 1 : -1; /* ドキュメントの座標は上向きが正 / document coordinates point up */
-        var centerX = (minX + maxX) / 2, centerY = (minY + maxY) / 2;
-        eachOutline(shapes, function (outline) {
-            for (var i = 0; i < outline.points.length; i++) {
-                outline.points[i] = [
-                    CANVAS_SIZE[0] / 2 + (outline.points[i][0] - centerX) * scale,
-                    CANVAS_SIZE[1] / 2 + (outline.points[i][1] - centerY) * scale * directionY
-                ];
-            }
-        });
-        return { scale: scale, originX: CANVAS_SIZE[0] / 2 - centerX * scale, originY: CANVAS_SIZE[1] / 2 - centerY * scale * directionY };
-    }
-
-    /**
-     * すべての部品の輪郭に処理をする
-     * @param {Object[]} shapes - 模式図の部品
-     * @param {function(Object): void} callback - 輪郭を受け取る関数
-     * @returns {void}
-     */
-    function eachOutline(shapes, callback) {
-        for (var i = 0; i < shapes.length; i++) {
-            for (var j = 0; j < shapes[i].outlines.length; j++) callback(shapes[i].outlines[j]);
-        }
-    }
-
-    /**
-     * 複数の輪郭を、穴が抜ける1本の多角形につなぐ。
-     * 穴は向きを逆にし、始点どうしを往復の線（面積 0）で結ぶので、塗りの規則によらず抜ける
-     * @param {Object[]} outlines - 輪郭
-     * @returns {Array} [[x, y], …]
-     */
-    function joinOutlines(outlines) {
-        if (outlines.length === 1) return outlines[0].points;
-        var joined = [];
-        var startPoint = outlines[0].points[0];
-        for (var i = 0; i < outlines.length; i++) {
-            var points = outlines[i].points;
-            var depth = 0;
-            for (var j = 0; j < outlines.length; j++) {
-                if (j !== i && isPointInPolygon(points[0], outlines[j].points)) depth++;
-            }
-            /* 外側と穴を逆回りにそろえる / outer outlines and holes run in opposite directions */
-            var isReversed = (getSignedArea(points) > 0) !== (depth % 2 === 0);
-            for (var k = 0; k <= points.length; k++) {
-                var pointIndex = k % points.length;
-                joined.push(points[isReversed ? (points.length - pointIndex) % points.length : pointIndex]);
-            }
-            joined.push(startPoint);
-        }
-        return joined;
-    }
-
-    /**
-     * 多角形の符号付き面積を返す（符号で回る向きがわかる）
-     * @param {Array} points - [[x, y], …]
-     * @returns {number} 面積
-     */
-    function getSignedArea(points) {
-        var area = 0;
-        for (var i = 0; i < points.length; i++) {
-            var nextPoint = points[(i + 1) % points.length];
-            area += points[i][0] * nextPoint[1] - nextPoint[0] * points[i][1];
-        }
-        return area / 2;
-    }
-
-    /**
-     * 点が多角形の中にあるか
-     * @param {number[]} point - [x, y]
-     * @param {Array} polygon - [[x, y], …]
-     * @returns {boolean} 中なら true
-     */
-    function isPointInPolygon(point, polygon) {
-        var isInside = false;
-        for (var i = 0, j = polygon.length - 1; i < polygon.length; j = i++) {
-            var a = polygon[i], b = polygon[j];
-            if ((a[1] > point[1]) !== (b[1] > point[1])) {
-                var crossX = (b[0] - a[0]) * (point[1] - a[1]) / (b[1] - a[1]) + a[0];
-                if (point[0] < crossX) isInside = !isInside;
-            }
-        }
-        return isInside;
     }
 
     // =========================================
@@ -2050,6 +1779,337 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
 
     // 縮小図（再利用パーツ）ここまで / End of the reusable thumbnail canvas
 
+    // 模式図（再利用パーツ） / Schematic (reusable)
+
+    var SCHEMATIC_CURVE_DIVISIONS = 12;       /* 曲線1区間を直線に分ける数 / line segments per curve */
+    var SCHEMATIC_MAX_DETAILED_ITEMS = 500;   /* 形まで読むオブジェクトの上限（超えた分は外接矩形） / items drawn in detail; the rest become boxes */
+    var SCHEMATIC_HIT_TOLERANCE = 3;          /* 細い線もつかめるよう、当たり判定に足す幅（px） / extra hit area for thin lines */
+    var SCHEMATIC_PADDING = 20;               /* 描画域の内側の余白（px） / padding inside the canvas */
+    var SCHEMATIC_BADGE_FONT_SIZE = 10;       /* 札の文字サイズ（px） / font size of the badges */
+    var SCHEMATIC_BADGE_PADDING = [4, 1];     /* 札の余白 [左右, 上下]（px） / padding of the badges */
+    var SCHEMATIC_GROUP_FRAME_OUTSET = 4;     /* グループの枠を、中の図形から離す距離（px） / gap between a group's shapes and its frame */
+    var SCHEMATIC_GROUP_FRAME_DASH = [4, 3];  /* グループの枠の破線 [線分, 間隔]（px） / dash and gap of the group frame */
+    var SCHEMATIC_TEXT_MAX_SIZE = 24;         /* 文字サイズの上限（px） / largest text size */
+    var SCHEMATIC_TEXT_MIN_SIZE = 7;          /* これより小さくなる文字は描かない（px） / smaller text is not drawn */
+
+    /* 部品（shape）は次の形。座標は、読み取ったときはドキュメントの pt（y は上向き）、fitSchematicToCanvas() のあとは描画域の px（y は下向き）
+       { kind: "path" / "text" / "image" / "box", outlines: [{ points: [[x, y], …], closed }], filled, text }
+       Shape record; document points (y up) when read, canvas pixels (y down) after fitSchematicToCanvas() */
+
+    /**
+     * オブジェクトを、背面→前面の順の「まとまり」（オブジェクト1つ分）にする。描くものが無いオブジェクトは外す
+     * まとまり（unit）：{ item, itemIndex: items の番号, shapes: 部品, isGroup: クリップグループ以外のグループか, canvasBox: 描画域での範囲（最初は null） }
+     * @param {PageItem[]} items - オブジェクト（選択と同じ、前面→背面の順）
+     * @returns {Object[]} まとまりの配列
+     */
+    function collectSchematicUnits(items) {
+        var units = [];
+        var progress = { itemCount: 0 };
+        for (var i = items.length - 1; i >= 0; i--) {
+            var shapes = [];
+            appendSchematicShapes(items[i], shapes, progress);
+            if (shapes.length > 0) units.push({ item: items[i], itemIndex: i, shapes: shapes, isGroup: isPlainSchematicGroup(items[i]), canvasBox: null });
+        }
+        return units;
+    }
+
+    /**
+     * クリップグループ以外のグループかを返す（クリップグループはマスクの形1つで描くので、枠を付けない）
+     * @param {PageItem} item - 対象のオブジェクト
+     * @returns {boolean} グループなら true
+     */
+    function isPlainSchematicGroup(item) {
+        return item.typename === "GroupItem" && !getClipMaskItem(item);
+    }
+
+    /**
+     * オブジェクト1つを部品にして加える（グループは中をたどり、クリップグループはマスクの形だけにする）
+     * @param {PageItem} item - 対象のオブジェクト
+     * @param {Object[]} shapes - 加える先
+     * @param {{itemCount: number}} progress - 読んだ数
+     * @returns {void}
+     */
+    function appendSchematicShapes(item, shapes, progress) {
+        if (item.hidden === true || item.guides === true) return;
+        progress.itemCount++;
+        if (progress.itemCount > SCHEMATIC_MAX_DETAILED_ITEMS) {
+            shapes.push(createSchematicBoxShape(item, "box"));
+            return;
+        }
+        switch (item.typename) {
+            case "GroupItem":
+                var maskItem = getClipMaskItem(item);
+                if (maskItem) {
+                    appendSchematicShapes(maskItem, shapes, progress);
+                    return;
+                }
+                for (var i = item.pageItems.length - 1; i >= 0; i--) appendSchematicShapes(item.pageItems[i], shapes, progress);
+                return;
+            case "PathItem":
+                appendSchematicPath([item], shapes);
+                return;
+            case "CompoundPathItem":
+                var childPaths = [];
+                for (var j = 0; j < item.pathItems.length; j++) childPaths.push(item.pathItems[j]);
+                appendSchematicPath(childPaths, shapes);
+                return;
+            case "TextFrame":
+                var textShape = createSchematicBoxShape(item, "text");
+                textShape.text = getSchematicTextLine(item.contents);
+                shapes.push(textShape);
+                return;
+            case "PlacedItem":
+            case "RasterItem":
+                shapes.push(createSchematicBoxShape(item, "image"));
+                return;
+            default:
+                shapes.push(createSchematicBoxShape(item, "box"));
+        }
+    }
+
+    /**
+     * パス（複合パスなら中のパスすべて）を1つの部品にして加える
+     * @param {PathItem[]} pathItems - 対象のパス
+     * @param {Object[]} shapes - 加える先
+     * @returns {void}
+     */
+    function appendSchematicPath(pathItems, shapes) {
+        var outlines = [];
+        for (var i = 0; i < pathItems.length; i++) {
+            var points = getSchematicPathPoints(pathItems[i]);
+            if (points.length > 1) outlines.push({ points: points, closed: pathItems[i].closed });
+        }
+        if (outlines.length === 0) return;
+        /* マスクは塗りが無くても面として見せる / masks are shown as areas even without a fill */
+        shapes.push({ kind: "path", outlines: outlines, filled: pathItems[0].filled || pathItems[0].clipping, text: "" });
+    }
+
+    /**
+     * 外接矩形の部品を作る
+     * @param {PageItem} item - 対象のオブジェクト
+     * @param {string} kind - "text" / "image" / "box"
+     * @returns {Object} 模式図の部品
+     */
+    function createSchematicBoxShape(item, kind) {
+        var bounds = item.geometricBounds; /* [左, 上, 右, 下] / [left, top, right, bottom] */
+        var corners = [[bounds[0], bounds[1]], [bounds[2], bounds[1]], [bounds[2], bounds[3]], [bounds[0], bounds[3]]];
+        return { kind: kind, outlines: [{ points: corners, closed: true }], filled: true, text: "" };
+    }
+
+    /**
+     * 最初の空でない行を返す
+     * @param {string} contents - テキストの内容
+     * @returns {string} 1行分の文字列
+     */
+    function getSchematicTextLine(contents) {
+        var lines = String(contents).split(/[\r\n\x03]/);
+        for (var i = 0; i < lines.length; i++) {
+            if (/\S/.test(lines[i])) return lines[i];
+        }
+        return "";
+    }
+
+    /**
+     * パスを折れ線の点にする（ScriptUI には曲線を描く命令が無いため）
+     * @param {PathItem} pathItem - 対象のパス
+     * @returns {Array} [[x, y], …]（クローズパスでも始点は繰り返さない）
+     */
+    function getSchematicPathPoints(pathItem) {
+        var nodes = [];
+        var pathPoints = pathItem.pathPoints;
+        for (var i = 0; i < pathPoints.length; i++) {
+            nodes.push({ anchor: pathPoints[i].anchor, left: pathPoints[i].leftDirection, right: pathPoints[i].rightDirection });
+        }
+        var points = [];
+        if (nodes.length === 0) return points;
+        points.push(nodes[0].anchor);
+        var segmentCount = pathItem.closed ? nodes.length : nodes.length - 1;
+        for (var j = 0; j < segmentCount; j++) {
+            var startNode = nodes[j];
+            var endNode = nodes[(j + 1) % nodes.length];
+            var isStraight = isSameSchematicPoint(startNode.anchor, startNode.right) && isSameSchematicPoint(endNode.anchor, endNode.left);
+            var divisions = isStraight ? 1 : SCHEMATIC_CURVE_DIVISIONS;
+            for (var k = 1; k <= divisions; k++) {
+                /* 閉じる区間の終点は始点と同じなので加えない / skip the end that repeats the start */
+                if (pathItem.closed && j === segmentCount - 1 && k === divisions) break;
+                points.push(getSchematicCurvePoint(startNode.anchor, startNode.right, endNode.left, endNode.anchor, k / divisions));
+            }
+        }
+        return points;
+    }
+
+    /**
+     * 2点が同じ位置か
+     * @param {number[]} pointA - [x, y]
+     * @param {number[]} pointB - [x, y]
+     * @returns {boolean} 同じなら true
+     */
+    function isSameSchematicPoint(pointA, pointB) {
+        return isNearlySameCoordinate(pointA[0], pointB[0]) && isNearlySameCoordinate(pointA[1], pointB[1]);
+    }
+
+    /**
+     * 3次ベジェ曲線の上の点を返す
+     * @param {number[]} p0 - 始点
+     * @param {number[]} p1 - 始点側のハンドル
+     * @param {number[]} p2 - 終点側のハンドル
+     * @param {number[]} p3 - 終点
+     * @param {number} t - 0〜1
+     * @returns {number[]} [x, y]
+     */
+    function getSchematicCurvePoint(p0, p1, p2, p3, t) {
+        var u = 1 - t;
+        var w0 = u * u * u, w1 = 3 * u * u * t, w2 = 3 * u * t * t, w3 = t * t * t;
+        return [w0 * p0[0] + w1 * p1[0] + w2 * p2[0] + w3 * p3[0], w0 * p0[1] + w1 * p1[1] + w2 * p2[1] + w3 * p3[1]];
+    }
+
+    /**
+     * 部品の座標を、縦横比を保って描画域の中央に収まる px に書き換える
+     * @param {Object[]} shapes - 模式図の部品
+     * @param {number[]} canvasSize - 描画域の [幅, 高さ]（px）
+     * @param {boolean} [isOnCanvas] - 座標がすでに描画域の px（下向きが正）なら true
+     * @returns {{scale: number, originX: number, originY: number}} 倍率（元の座標の1が何 px か）と、元の座標の 0 が来る位置（px）
+     */
+    function fitSchematicToCanvas(shapes, canvasSize, isOnCanvas) {
+        var minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+        eachSchematicOutline(shapes, function (outline) {
+            for (var i = 0; i < outline.points.length; i++) {
+                minX = Math.min(minX, outline.points[i][0]);
+                maxX = Math.max(maxX, outline.points[i][0]);
+                minY = Math.min(minY, outline.points[i][1]);
+                maxY = Math.max(maxY, outline.points[i][1]);
+            }
+        });
+        /* 水平線・垂直線だけの選択で 0 で割らない / avoid dividing by zero for a single straight line */
+        var scale = Math.min((canvasSize[0] - SCHEMATIC_PADDING * 2) / Math.max(maxX - minX, 0.001),
+            (canvasSize[1] - SCHEMATIC_PADDING * 2) / Math.max(maxY - minY, 0.001));
+        var directionY = isOnCanvas ? 1 : -1; /* ドキュメントの座標は上向きが正 / document coordinates point up */
+        var centerX = (minX + maxX) / 2, centerY = (minY + maxY) / 2;
+        eachSchematicOutline(shapes, function (outline) {
+            for (var i = 0; i < outline.points.length; i++) {
+                outline.points[i] = [
+                    canvasSize[0] / 2 + (outline.points[i][0] - centerX) * scale,
+                    canvasSize[1] / 2 + (outline.points[i][1] - centerY) * scale * directionY
+                ];
+            }
+        });
+        return { scale: scale, originX: canvasSize[0] / 2 - centerX * scale, originY: canvasSize[1] / 2 - centerY * scale * directionY };
+    }
+
+    /**
+     * すべての部品の輪郭に処理をする
+     * @param {Object[]} shapes - 模式図の部品
+     * @param {function(Object): void} callback - 輪郭を受け取る関数
+     * @returns {void}
+     */
+    function eachSchematicOutline(shapes, callback) {
+        for (var i = 0; i < shapes.length; i++) {
+            for (var j = 0; j < shapes[i].outlines.length; j++) callback(shapes[i].outlines[j]);
+        }
+    }
+
+    /**
+     * まとまりをすべて囲む、模式図での範囲を返す（グループは枠の分だけ広い）
+     * @param {Object[]} shapes - 部品の配列（座標は描画域の px）
+     * @param {boolean} isGroup - グループなら true
+     * @returns {{left: number, top: number, right: number, bottom: number}} 範囲
+     */
+    function getSchematicCanvasBox(shapes, isGroup) {
+        var canvasBox = { left: Infinity, top: Infinity, right: -Infinity, bottom: -Infinity };
+        eachSchematicOutline(shapes, function (outline) {
+            for (var i = 0; i < outline.points.length; i++) {
+                canvasBox.left = Math.min(canvasBox.left, outline.points[i][0]);
+                canvasBox.right = Math.max(canvasBox.right, outline.points[i][0]);
+                canvasBox.top = Math.min(canvasBox.top, outline.points[i][1]);
+                canvasBox.bottom = Math.max(canvasBox.bottom, outline.points[i][1]);
+            }
+        });
+        var outset = isGroup ? SCHEMATIC_GROUP_FRAME_OUTSET : 0;
+        return {
+            left: canvasBox.left - outset, top: canvasBox.top - outset,
+            right: canvasBox.right + outset, bottom: canvasBox.bottom + outset
+        };
+    }
+
+    /**
+     * 複数の輪郭を、穴が抜ける1本の多角形につなぐ。
+     * 穴は向きを逆にし、始点どうしを往復の線（面積 0）で結ぶので、塗りの規則によらず抜ける
+     * @param {Object[]} outlines - 輪郭
+     * @returns {Array} [[x, y], …]
+     */
+    function joinSchematicOutlines(outlines) {
+        if (outlines.length === 1) return outlines[0].points;
+        var joined = [];
+        var startPoint = outlines[0].points[0];
+        for (var i = 0; i < outlines.length; i++) {
+            var points = outlines[i].points;
+            var depth = 0;
+            for (var j = 0; j < outlines.length; j++) {
+                if (j !== i && isPointInSchematicPolygon(points[0], outlines[j].points)) depth++;
+            }
+            /* 外側と穴を逆回りにそろえる / outer outlines and holes run in opposite directions */
+            var isReversed = (getSchematicSignedArea(points) > 0) !== (depth % 2 === 0);
+            for (var k = 0; k <= points.length; k++) {
+                var pointIndex = k % points.length;
+                joined.push(points[isReversed ? (points.length - pointIndex) % points.length : pointIndex]);
+            }
+            joined.push(startPoint);
+        }
+        return joined;
+    }
+
+    /**
+     * 多角形の符号付き面積を返す（符号で回る向きがわかる）
+     * @param {Array} points - [[x, y], …]
+     * @returns {number} 面積
+     */
+    function getSchematicSignedArea(points) {
+        var area = 0;
+        for (var i = 0; i < points.length; i++) {
+            var nextPoint = points[(i + 1) % points.length];
+            area += points[i][0] * nextPoint[1] - nextPoint[0] * points[i][1];
+        }
+        return area / 2;
+    }
+
+    /**
+     * 点が多角形の中にあるか
+     * @param {number[]} point - [x, y]
+     * @param {Array} polygon - [[x, y], …]
+     * @returns {boolean} 中なら true
+     */
+    function isPointInSchematicPolygon(point, polygon) {
+        var isInside = false;
+        for (var i = 0, j = polygon.length - 1; i < polygon.length; j = i++) {
+            var a = polygon[i], b = polygon[j];
+            if ((a[1] > point[1]) !== (b[1] > point[1])) {
+                var crossX = (b[0] - a[0]) * (point[1] - a[1]) / (b[1] - a[1]) + a[0];
+                if (point[0] < crossX) isInside = !isInside;
+            }
+        }
+        return isInside;
+    }
+
+    /**
+     * 点が部品の外接矩形の中（SCHEMATIC_HIT_TOLERANCE の余裕つき）にあるか
+     * @param {Object} shape - 模式図の部品（座標は px）
+     * @param {number} x - 横の位置（px）
+     * @param {number} y - 縦の位置（px）
+     * @returns {boolean} 中なら true
+     */
+    function isPointNearSchematicShape(shape, x, y) {
+        var minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+        eachSchematicOutline([shape], function (outline) {
+            for (var i = 0; i < outline.points.length; i++) {
+                minX = Math.min(minX, outline.points[i][0]);
+                maxX = Math.max(maxX, outline.points[i][0]);
+                minY = Math.min(minY, outline.points[i][1]);
+                maxY = Math.max(maxY, outline.points[i][1]);
+            }
+        });
+        return x >= minX - SCHEMATIC_HIT_TOLERANCE && x <= maxX + SCHEMATIC_HIT_TOLERANCE && y >= minY - SCHEMATIC_HIT_TOLERANCE && y <= maxY + SCHEMATIC_HIT_TOLERANCE;
+    }
+
     /**
      * 明暗に合わせた配色を返す
      * @returns {Object} 名前 → RGBA
@@ -2082,7 +2142,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
      * @param {number} offsetY - 下へずらす量（px）
      * @returns {Object} ずらした部品
      */
-    function getOffsetShape(shape, offsetX, offsetY) {
+    function getOffsetSchematicShape(shape, offsetX, offsetY) {
         var outlines = [];
         for (var i = 0; i < shape.outlines.length; i++) {
             var points = [];
@@ -2101,7 +2161,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
      * @param {boolean} isClosed - 始点に戻すか
      * @returns {void}
      */
-    function tracePoints(canvasGraphics, points, isClosed) {
+    function traceSchematicPoints(canvasGraphics, points, isClosed) {
         canvasGraphics.newPath();
         canvasGraphics.moveTo(points[0][0], points[0][1]);
         for (var i = 1; i < points.length; i++) canvasGraphics.lineTo(points[i][0], points[i][1]);
@@ -2117,25 +2177,25 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
      * @param {number[]} outlineColor - 輪郭の色
      * @returns {void}
      */
-    function drawShape(canvasGraphics, shape, colors, outlineWidth, outlineColor) {
+    function drawSchematicShape(canvasGraphics, shape, colors, outlineWidth, outlineColor) {
         if (shape.filled) {
-            tracePoints(canvasGraphics, joinOutlines(shape.outlines), true);
+            traceSchematicPoints(canvasGraphics, joinSchematicOutlines(shape.outlines), true);
             canvasGraphics.fillPath(canvasGraphics.newBrush(canvasGraphics.BrushType.SOLID_COLOR, colors[shape.kind]));
         }
         var outlinePen = canvasGraphics.newPen(canvasGraphics.PenType.SOLID_COLOR, outlineColor, outlineWidth);
         for (var i = 0; i < shape.outlines.length; i++) {
-            tracePoints(canvasGraphics, shape.outlines[i].points, shape.outlines[i].closed);
+            traceSchematicPoints(canvasGraphics, shape.outlines[i].points, shape.outlines[i].closed);
             canvasGraphics.strokePath(outlinePen);
         }
         var corners = shape.outlines[0].points;
         if (shape.kind === "image") {
             /* 画像は対角線で示す / images are marked with diagonals */
-            tracePoints(canvasGraphics, [corners[0], corners[2]], false);
+            traceSchematicPoints(canvasGraphics, [corners[0], corners[2]], false);
             canvasGraphics.strokePath(outlinePen);
-            tracePoints(canvasGraphics, [corners[1], corners[3]], false);
+            traceSchematicPoints(canvasGraphics, [corners[1], corners[3]], false);
             canvasGraphics.strokePath(outlinePen);
         } else if (shape.kind === "text" && shape.text) {
-            drawTextInBox(canvasGraphics, shape.text, corners, outlinePen);
+            drawSchematicText(canvasGraphics, shape.text, corners, outlinePen);
         }
     }
 
@@ -2147,10 +2207,10 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
      * @param {ScriptUIPen} textPen - 文字の色
      * @returns {void}
      */
-    function drawTextInBox(canvasGraphics, text, corners, textPen) {
+    function drawSchematicText(canvasGraphics, text, corners, textPen) {
         var boxWidth = corners[2][0] - corners[0][0], boxHeight = corners[2][1] - corners[0][1];
-        var fontSize = Math.floor(Math.min(TEXT_MAX_SIZE, boxHeight * 0.7));
-        while (fontSize >= TEXT_MIN_SIZE) {
+        var fontSize = Math.floor(Math.min(SCHEMATIC_TEXT_MAX_SIZE, boxHeight * 0.7));
+        while (fontSize >= SCHEMATIC_TEXT_MIN_SIZE) {
             var textFont = getThumbnailFont(canvasGraphics, fontSize);
             var textSize = measureThumbnailText(canvasGraphics, text, textFont);
             if (textSize[0] <= boxWidth - 4 && textSize[1] <= boxHeight) {
@@ -2161,6 +2221,61 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             fontSize--;
         }
     }
+
+    /**
+     * グループの中の図形を、破線の枠で囲む
+     * @param {ScriptUIGraphics} canvasGraphics - 描画先
+     * @param {Object} unit - まとまり
+     * @param {number} shiftX - 右へずらす量（px）
+     * @param {number} shiftY - 下へずらす量（px）
+     * @param {Object} colors - getSchematicColors() の戻り値
+     * @param {number} frameWidth - 枠の太さ（px）
+     * @returns {void}
+     */
+    function drawSchematicGroupFrame(canvasGraphics, unit, shiftX, shiftY, colors, frameWidth) {
+        var left = unit.canvasBox.left + shiftX, top = unit.canvasBox.top + shiftY;
+        var right = unit.canvasBox.right + shiftX, bottom = unit.canvasBox.bottom + shiftY;
+        var framePen = canvasGraphics.newPen(canvasGraphics.PenType.SOLID_COLOR, colors.groupFrame, frameWidth);
+        var dashStep = SCHEMATIC_GROUP_FRAME_DASH[0] + SCHEMATIC_GROUP_FRAME_DASH[1];
+        /* ScriptUI に破線は無いので、短い線を並べる / ScriptUI has no dashed pen, so draw short segments */
+        for (var x = left; x < right; x += dashStep) {
+            var dashRight = Math.min(x + SCHEMATIC_GROUP_FRAME_DASH[0], right);
+            traceSchematicPoints(canvasGraphics, [[x, top], [dashRight, top]], false);
+            canvasGraphics.strokePath(framePen);
+            traceSchematicPoints(canvasGraphics, [[x, bottom], [dashRight, bottom]], false);
+            canvasGraphics.strokePath(framePen);
+        }
+        for (var y = top; y < bottom; y += dashStep) {
+            var dashBottom = Math.min(y + SCHEMATIC_GROUP_FRAME_DASH[0], bottom);
+            traceSchematicPoints(canvasGraphics, [[left, y], [left, dashBottom]], false);
+            canvasGraphics.strokePath(framePen);
+            traceSchematicPoints(canvasGraphics, [[right, y], [right, dashBottom]], false);
+            canvasGraphics.strokePath(framePen);
+        }
+    }
+
+    /**
+     * まとまりの左上に、文字の札（番号など）を描く（札より小さい図形には描かない）
+     * @param {ScriptUIGraphics} canvasGraphics - 描画先
+     * @param {Object} unit - まとまり
+     * @param {string} badgeText - 札の文字
+     * @param {number} shiftX - 右へずらす量（px）
+     * @param {number} shiftY - 下へずらす量（px）
+     * @param {Object} colors - getSchematicColors() の戻り値
+     * @returns {void}
+     */
+    function drawSchematicBadge(canvasGraphics, unit, badgeText, shiftX, shiftY, colors) {
+        var badgeFont = getThumbnailFont(canvasGraphics, SCHEMATIC_BADGE_FONT_SIZE);
+        var badgeTextSize = measureThumbnailText(canvasGraphics, badgeText, badgeFont);
+        var badgeWidth = badgeTextSize[0] + SCHEMATIC_BADGE_PADDING[0] * 2, badgeHeight = badgeTextSize[1] + SCHEMATIC_BADGE_PADDING[1] * 2;
+        if (unit.canvasBox.right - unit.canvasBox.left < badgeWidth && unit.canvasBox.bottom - unit.canvasBox.top < badgeHeight) return;
+        var badgeLeft = unit.canvasBox.left + shiftX, badgeTop = unit.canvasBox.top + shiftY;
+        fillThumbnailRect(canvasGraphics, badgeLeft, badgeTop, badgeWidth, badgeHeight, unit.isGroup ? colors.groupFrame : colors.outline);
+        canvasGraphics.drawString(badgeText, canvasGraphics.newPen(canvasGraphics.PenType.SOLID_COLOR, colors.background, 1),
+            badgeLeft + SCHEMATIC_BADGE_PADDING[0], badgeTop + SCHEMATIC_BADGE_PADDING[1], badgeFont);
+    }
+
+    // 模式図（再利用パーツ）ここまで / End of the reusable schematic
 
     // =========================================
     // 並び順の入れ替え / Reordering
@@ -2812,7 +2927,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
                 var unit = baseUnits[i];
                 if (unit.offsetX === 0 && unit.offsetY === 0) continue;
                 for (var j = 0; j < unit.shapes.length; j++) {
-                    unit.shapes[j] = getOffsetShape(unit.shapes[j], unit.offsetX * view.scale, unit.offsetY * view.scale);
+                    unit.shapes[j] = getOffsetSchematicShape(unit.shapes[j], unit.offsetX * view.scale, unit.offsetY * view.scale);
                 }
                 unit.canvasBox = getOffsetBox(unit.canvasBox, unit.offsetX * view.scale, unit.offsetY * view.scale);
                 unit.geometricBox = getOffsetBox(unit.geometricBox, unit.offsetX, unit.offsetY);
@@ -2830,11 +2945,11 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         function refitView() {
             var allShapes = [];
             for (var i = 0; i < baseUnits.length; i++) allShapes = allShapes.concat(baseUnits[i].shapes);
-            var refit = fitShapesToCanvas(allShapes, true);
+            var refit = fitSchematicToCanvas(allShapes, CANVAS_SIZE, true);
             view.scale *= refit.scale;
             view.originX = view.originX * refit.scale + refit.originX;
             view.originY = view.originY * refit.scale + refit.originY;
-            for (var j = 0; j < baseUnits.length; j++) baseUnits[j].canvasBox = getCanvasBox(baseUnits[j].shapes, baseUnits[j].isGroup);
+            for (var j = 0; j < baseUnits.length; j++) baseUnits[j].canvasBox = getSchematicCanvasBox(baseUnits[j].shapes, baseUnits[j].isGroup);
         }
 
         /* 並びと描画用の配列を、まとめ方に合わせて作り直す / Rebuild the arrangement and the unit list */
@@ -3091,7 +3206,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             var localX = x - units[i].offsetX * scale;
             var localY = y - units[i].offsetY * scale;
             for (var j = 0; j < units[i].shapes.length; j++) {
-                if (isPointNearShape(units[i].shapes[j], localX, localY)) return units[i];
+                if (isPointNearSchematicShape(units[i].shapes[j], localX, localY)) return units[i];
             }
         }
         /* 図形に当たらなければ、グループの枠の中のアキもつかめるようにする / otherwise the space inside a group frame counts too */
@@ -3103,26 +3218,6 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
                 groupY >= unit.canvasBox.top && groupY <= unit.canvasBox.bottom) return unit;
         }
         return null;
-    }
-
-    /**
-     * 点が部品の外接矩形の中（HIT_TOLERANCE の余裕つき）にあるか
-     * @param {Object} shape - 模式図の部品（座標は px）
-     * @param {number} x - 横の位置（px）
-     * @param {number} y - 縦の位置（px）
-     * @returns {boolean} 中なら true
-     */
-    function isPointNearShape(shape, x, y) {
-        var minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
-        eachOutline([shape], function (outline) {
-            for (var i = 0; i < outline.points.length; i++) {
-                minX = Math.min(minX, outline.points[i][0]);
-                maxX = Math.max(maxX, outline.points[i][0]);
-                minY = Math.min(minY, outline.points[i][1]);
-                maxY = Math.max(maxY, outline.points[i][1]);
-            }
-        });
-        return x >= minX - HIT_TOLERANCE && x <= maxX + HIT_TOLERANCE && y >= minY - HIT_TOLERANCE && y <= maxY + HIT_TOLERANCE;
     }
 
     /**
@@ -3291,29 +3386,6 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     }
 
     /**
-     * まとまりをすべて囲む、模式図での範囲を返す（グループは枠の分だけ広い）
-     * @param {Object[]} shapes - 部品の配列（座標は描画域の px）
-     * @param {boolean} isGroup - グループなら true
-     * @returns {{left: number, top: number, right: number, bottom: number}} 範囲
-     */
-    function getCanvasBox(shapes, isGroup) {
-        var canvasBox = { left: Infinity, top: Infinity, right: -Infinity, bottom: -Infinity };
-        eachOutline(shapes, function (outline) {
-            for (var i = 0; i < outline.points.length; i++) {
-                canvasBox.left = Math.min(canvasBox.left, outline.points[i][0]);
-                canvasBox.right = Math.max(canvasBox.right, outline.points[i][0]);
-                canvasBox.top = Math.min(canvasBox.top, outline.points[i][1]);
-                canvasBox.bottom = Math.max(canvasBox.bottom, outline.points[i][1]);
-            }
-        });
-        var outset = isGroup ? GROUP_FRAME_OUTSET : 0;
-        return {
-            left: canvasBox.left - outset, top: canvasBox.top - outset,
-            right: canvasBox.right + outset, bottom: canvasBox.bottom + outset
-        };
-    }
-
-    /**
      * グループの範囲を、薄い地色で塗る
      * @param {ScriptUIGraphics} canvasGraphics - 描画先
      * @param {Object} unit - まとまり
@@ -3343,7 +3415,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     function drawLineFrame(canvasGraphics, unit, shiftX, shiftY, frameColor) {
         var left = unit.canvasBox.left + shiftX, top = unit.canvasBox.top + shiftY;
         var right = unit.canvasBox.right + shiftX, bottom = unit.canvasBox.bottom + shiftY;
-        tracePoints(canvasGraphics, [[left, top], [right, top], [right, bottom], [left, bottom]], true);
+        traceSchematicPoints(canvasGraphics, [[left, top], [right, top], [right, bottom], [left, bottom]], true);
         canvasGraphics.strokePath(canvasGraphics.newPen(canvasGraphics.PenType.SOLID_COLOR, frameColor, 2));
     }
 
@@ -3365,39 +3437,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     }
 
     /**
-     * グループの中の図形を、破線の枠で囲む
-     * @param {ScriptUIGraphics} canvasGraphics - 描画先
-     * @param {Object} unit - まとまり
-     * @param {number} shiftX - 右へずらす量（px）
-     * @param {number} shiftY - 下へずらす量（px）
-     * @param {Object} colors - getSchematicColors() の戻り値
-     * @param {number} frameWidth - 枠の太さ（px）
-     * @returns {void}
-     */
-    function drawGroupFrame(canvasGraphics, unit, shiftX, shiftY, colors, frameWidth) {
-        var left = unit.canvasBox.left + shiftX, top = unit.canvasBox.top + shiftY;
-        var right = unit.canvasBox.right + shiftX, bottom = unit.canvasBox.bottom + shiftY;
-        var framePen = canvasGraphics.newPen(canvasGraphics.PenType.SOLID_COLOR, colors.groupFrame, frameWidth);
-        var dashStep = GROUP_FRAME_DASH[0] + GROUP_FRAME_DASH[1];
-        /* ScriptUI に破線は無いので、短い線を並べる / ScriptUI has no dashed pen, so draw short segments */
-        for (var x = left; x < right; x += dashStep) {
-            var dashRight = Math.min(x + GROUP_FRAME_DASH[0], right);
-            tracePoints(canvasGraphics, [[x, top], [dashRight, top]], false);
-            canvasGraphics.strokePath(framePen);
-            tracePoints(canvasGraphics, [[x, bottom], [dashRight, bottom]], false);
-            canvasGraphics.strokePath(framePen);
-        }
-        for (var y = top; y < bottom; y += dashStep) {
-            var dashBottom = Math.min(y + GROUP_FRAME_DASH[0], bottom);
-            tracePoints(canvasGraphics, [[left, y], [left, dashBottom]], false);
-            canvasGraphics.strokePath(framePen);
-            tracePoints(canvasGraphics, [[right, y], [right, dashBottom]], false);
-            canvasGraphics.strokePath(framePen);
-        }
-    }
-
-    /**
-     * まとまりの左上に、最初の並び順の番号を描く（番号の札より小さい図形には描かない）
+     * まとまりの左上に、最初の並び順の番号を描く
      * @param {ScriptUIGraphics} canvasGraphics - 描画先
      * @param {Object} unit - まとまり
      * @param {number} shiftX - 右へずらす量（px）
@@ -3410,15 +3450,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             for (var i = 0; i < unit.members.length; i++) drawUnitNumber(canvasGraphics, unit.members[i], shiftX, shiftY, colors);
             return;
         }
-        if (!unit.numberText) return;
-        var numberFont = getThumbnailFont(canvasGraphics, NUMBER_FONT_SIZE);
-        var numberSize = measureThumbnailText(canvasGraphics, unit.numberText, numberFont);
-        var badgeWidth = numberSize[0] + NUMBER_PADDING[0] * 2, badgeHeight = numberSize[1] + NUMBER_PADDING[1] * 2;
-        if (unit.canvasBox.right - unit.canvasBox.left < badgeWidth && unit.canvasBox.bottom - unit.canvasBox.top < badgeHeight) return;
-        var badgeLeft = unit.canvasBox.left + shiftX, badgeTop = unit.canvasBox.top + shiftY;
-        fillThumbnailRect(canvasGraphics, badgeLeft, badgeTop, badgeWidth, badgeHeight, unit.isGroup ? colors.groupFrame : colors.outline);
-        canvasGraphics.drawString(unit.numberText, canvasGraphics.newPen(canvasGraphics.PenType.SOLID_COLOR, colors.background, 1),
-            badgeLeft + NUMBER_PADDING[0], badgeTop + NUMBER_PADDING[1], numberFont);
+        if (unit.numberText) drawSchematicBadge(canvasGraphics, unit, unit.numberText, shiftX, shiftY, colors);
     }
 
     /**
@@ -3439,7 +3471,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         var left = unit.canvasBox.right + shiftX - PIN_MARK_SIZE[0], top = unit.canvasBox.top + shiftY;
         fillThumbnailRect(canvasGraphics, left, top, PIN_MARK_SIZE[0], PIN_MARK_SIZE[1], colors.lineFrame);
         fillThumbnailRect(canvasGraphics, left + 4, top + 7, 8, 6, colors.background);
-        tracePoints(canvasGraphics, [[left + 5.5, top + 7], [left + 5.5, top + 3.5], [left + 10.5, top + 3.5], [left + 10.5, top + 7]], false);
+        traceSchematicPoints(canvasGraphics, [[left + 5.5, top + 7], [left + 5.5, top + 3.5], [left + 10.5, top + 3.5], [left + 10.5, top + 7]], false);
         canvasGraphics.strokePath(canvasGraphics.newPen(canvasGraphics.PenType.SOLID_COLOR, colors.background, 1.5));
     }
 
@@ -3457,13 +3489,13 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         }
         var center = getBoxCenter(unit.canvasBox);
         resizedUnit.shapes = [];
-        for (var i = 0; i < unit.shapes.length; i++) resizedUnit.shapes.push(getOffsetShape(unit.shapes[i], 0, 0));
-        eachOutline(resizedUnit.shapes, function (outline) {
+        for (var i = 0; i < unit.shapes.length; i++) resizedUnit.shapes.push(getOffsetSchematicShape(unit.shapes[i], 0, 0));
+        eachSchematicOutline(resizedUnit.shapes, function (outline) {
             for (var j = 0; j < outline.points.length; j++) {
                 outline.points[j] = [center[0] + (outline.points[j][0] - center[0]) * ratio, center[1] + (outline.points[j][1] - center[1]) * ratio];
             }
         });
-        resizedUnit.canvasBox = getCanvasBox(resizedUnit.shapes, unit.isGroup);
+        resizedUnit.canvasBox = getSchematicCanvasBox(resizedUnit.shapes, unit.isGroup);
         return resizedUnit;
     }
 
@@ -3540,11 +3572,11 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
                 for (var m = 0; m < unit.members.length; m++) drawUnit(unit.members[m], shiftX, shiftY, outlineWidth, outlineColor);
                 return;
             }
-            if (unit.isGroup) drawGroupFrame(canvasGraphics, unit, shiftX, shiftY, colors, outlineWidth);
+            if (unit.isGroup) drawSchematicGroupFrame(canvasGraphics, unit, shiftX, shiftY, colors, outlineWidth);
             /* 固定したものは、輪郭をグレーにする / pinned units get a gray outline */
             var shapeColor = unit.isPinned ? colors.lineFrame : outlineColor;
             for (var k = 0; k < unit.shapes.length; k++) {
-                drawShape(canvasGraphics, getOffsetShape(unit.shapes[k], shiftX, shiftY), colors, outlineWidth, shapeColor);
+                drawSchematicShape(canvasGraphics, getOffsetSchematicShape(unit.shapes[k], shiftX, shiftY), colors, outlineWidth, shapeColor);
             }
         }
     }
@@ -4075,8 +4107,8 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         unit.visibleBox = getOffsetBox(getUnitBox(unit.item, true) || geometricBox, -unit.offsetX, -unit.offsetY);
         unit.box = isVisibleBoxUsed ? unit.visibleBox : unit.geometricBox;
         var shapes = [];
-        appendItemShapes(unit.item, shapes, { itemCount: 0 });
-        eachOutline(shapes, function (outline) {
+        appendSchematicShapes(unit.item, shapes, { itemCount: 0 });
+        eachSchematicOutline(shapes, function (outline) {
             for (var i = 0; i < outline.points.length; i++) {
                 outline.points[i] = [
                     view.originX + (outline.points[i][0] - unit.offsetX) * view.scale,
@@ -4085,7 +4117,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             }
         });
         unit.shapes = shapes;
-        unit.canvasBox = getCanvasBox(shapes, unit.isGroup);
+        unit.canvasBox = getSchematicCanvasBox(shapes, unit.isGroup);
     }
 
     // =========================================
@@ -6029,7 +6061,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
      */
     function showSchematicDialog(units, view, displaySwitch) {
         var colors = getSchematicColors();
-        for (var i = 0; i < units.length; i++) units[i].canvasBox = getCanvasBox(units[i].shapes, units[i].isGroup);
+        for (var i = 0; i < units.length; i++) units[i].canvasBox = getSchematicCanvasBox(units[i].shapes, units[i].isGroup);
         var arrangement = createArrangement(units);
         var isPair = arrangement !== null && units.length === 2; /* 2つだけなら入れ替える相手は決まっている / with just two, the partner is obvious */
         var dragState = null;
@@ -6377,14 +6409,14 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             alert(getLabel("alert.noSelection"));
             return;
         }
-        var units = collectSchematicUnits(selectedItems);
+        var units = createSwapUnits(selectedItems);
         if (units.length === 0) {
             alert(getLabel("alert.nothingToDraw"));
             return;
         }
         var allShapes = [];
         for (var i = 0; i < units.length; i++) allShapes = allShapes.concat(units[i].shapes);
-        var view = fitShapesToCanvas(allShapes);
+        var view = fitSchematicToCanvas(allShapes, CANVAS_SIZE);
         var displaySwitch = createSelectionDisplaySwitch();
         /* キャンセルや例外でも、必ず元に戻す / always restore, including cancel and errors */
         try {

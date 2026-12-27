@@ -24,7 +24,7 @@ Draws a connector from the key object to each of the other selected objects. You
 - Stroke width, corner style, dashes (dashed / dotted) and caps (butt / round / projecting)
 - Stroke-panel arrowheads (Arrow 8, Arrow 11, dot, circle) picked as icons, with scale, ends and tip placement
 - A gap between the end of the connector and the object
-- When no key object is set, a dialog picks the start object by its position in a 3x3 grid
+- When no key object is set, a dialog lets you click the start object in a schematic of the selection
 - Save and delete the current settings as presets
 - Live preview; cancelling discards the connectors it drew
 - Remembers the last settings for the session
@@ -36,9 +36,7 @@ Draws a connector from the key object to each of the other selected objects. You
 2. Run the script.
 3. Choose the shape, stroke and arrowheads, check the preview, and click OK.
 
-If no key object is set, the "Choose the Start Object" dialog opens first. Click any cell of the 3x3 grid and the object nearest that position in the selection becomes the start. "Set Manually" closes the dialog so you can set a key object and run the script again. With exactly two objects selected, the left one is used as the start even without a key object.
-
-<img alt="The Choose the Start Object dialog (Japanese UI)" src="../png/ss-656-468-144-20260926-151930.png" width="40%" />
+If no key object is set, the "Choose the Start Object" dialog opens first. It shows a schematic of the selected objects; click the shape you want to start from. The chosen shape is marked with a thick outline and a "Start" badge. The object nearest the center of the selection is chosen at first. "Set Manually" closes the dialog so you can set a key object and run the script again. With exactly two objects selected, the left one is used as the start even without a key object.
 
 ### Options
 
@@ -122,6 +120,7 @@ Egor Chistyakov https://x.com/tchegr
 
 ### Update History
 
+- v1.2.0 (2026-12-28) When no key object is set, you can now click the start object in a schematic (previously chosen by position in a 3x3 grid)
 - v1.1.14 (2026-12-09) The stepper buttons are no longer redrawn before the dialog appears, which could slow down opening it (shared part updated)
 - v1.1.13 (2026-12-02) The version, the README and other links, and the name used for saved settings now keep working even when the SCRIPTMETA block at the top is removed for redistribution (shared part updated)
 - v1.1.12 (2026-11-20) Clicking the script name and version at the bottom left opens About This Script (copy the script name, open the README and other links, show in Finder; shared part updated)
