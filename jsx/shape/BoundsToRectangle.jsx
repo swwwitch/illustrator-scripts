@@ -10,7 +10,7 @@ Name=選択全体の外接矩形をひとつの長方形に
 Name[en]=Merge the selection's bounds into one rectangle
 Author=Masahiro Takano (@swwwitch)
 Target-App=Illustrator
-Version=1.4.13
+Version=1.4.14
 Release-Date=2026-03-08
 Tags=shape,シェイプ
 X-com.swwwitch-Script-Name=BoundsToRectangle
@@ -76,7 +76,7 @@ var SCRIPT_META = readScriptMeta();
 /* SCRIPTMETA の写し。helpers/sync-scriptmeta.py が SCRIPTMETA から書く（手で直さない）
    A copy of SCRIPTMETA written by helpers/sync-scriptmeta.py; do not edit by hand */
 var SCRIPT_META_COPY = {
-    "Version": "1.4.13",
+    "Version": "1.4.14",
     "Name": "選択全体の外接矩形をひとつの長方形に",
     "X-com.swwwitch-Script-Name": "BoundsToRectangle",
     "X-com.swwwitch-Updated": "2026-12-27",
@@ -2259,6 +2259,9 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             sourceShortcutMap[SOURCE_SHORTCUT_KEYS[keyIndex]] = sourceRadios[keyIndex];
         }
         addKeyShortcuts(dialog, sourceShortcutMap);
+
+        /* キーが最初から効くよう、選んであるラジオボタンにフォーカスを置く / Focus the checked radio so the keys work without clicking first */
+        dialog.onShow = function () { sourceRadios[getCheckedIndex(sourceRadios)].active = true; };
 
         /* フッターは layout の前に足す（後だと場所が無く表示されない） / Add the footer before layout, or it has no room and does not show */
         addVersionFooter(dialog);
