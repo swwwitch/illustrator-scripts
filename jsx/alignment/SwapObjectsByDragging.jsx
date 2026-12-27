@@ -10,7 +10,7 @@ Name=模式図のドラッグ＆ドロップでオブジェクトを入れ替え
 Name[en]=Swap or reorder objects by dragging shapes in a schematic
 Author=Masahiro Takano (@swwwitch)
 Target-App=Illustrator
-Version=1.11.0
+Version=1.12.0
 Release-Date=2026-12-27
 Tags=alignment,整列
 X-com.swwwitch-Script-Name=SwapObjectsByDragging
@@ -20,9 +20,9 @@ X-com.swwwitch-README-EN=https://github.com/swwwitch/illustrator-scripts/blob/ma
 X-com.swwwitch-Source-URL=https://github.com/swwwitch/illustrator-scripts/blob/master/jsx/alignment/SwapObjectsByDragging.jsx
 Description-BEGIN
 [ja]
-選択しているオブジェクトの形・位置関係・重なり順を、ダイアログボックスの中に模式図として描画します。図形を別の図形の上にドラッグ＆ドロップすると、実物のその2つだけを入れ替えます（並び順を変える動き、文字列だけを入れ替える動きにも切り替えられます）。間隔か基準点（中心・左上など）を保って動かします（横・縦・格子状の並びに対応）。選択が2つだけのときは、ドラッグ＆ドロップしなくても、入れ替えた状態でダイアログボックスが開きます。
+選択しているオブジェクトの形・位置関係・重なり順を、ダイアログボックスの中に模式図として描画します。図形を別の図形の上にドラッグ＆ドロップすると、実物のその2つだけを入れ替えます（並び順を変える動き、文字列だけ・見た目だけを入れ替える動きにも切り替えられます）。間隔か基準点（中心・左上など）を保って動かします（横・縦・格子状の並びに対応）。選択が2つだけのときは、ドラッグ＆ドロップしなくても、入れ替えた状態でダイアログボックスが開きます。
 [en]
-Draws the shapes, relative positions and stacking order of the selected objects as a schematic in a dialog. Drop a shape onto another to swap just those two actual objects, or switch to reordering the whole row, column or grid, or to swapping only the text. Objects move keeping either the gaps or a reference point (center, top left, etc.). With just two objects selected, the dialog opens with them already swapped, so no dragging is needed.
+Draws the shapes, relative positions and stacking order of the selected objects as a schematic in a dialog. Drop a shape onto another to swap just those two actual objects, or switch to reordering the whole row, column or grid, or to swapping only the text or the appearance. Objects move keeping either the gaps or a reference point (center, top left, etc.). With just two objects selected, the dialog opens with them already swapped, so no dragging is needed.
 Description-END
 SCRIPTMETA-END
 */
@@ -71,7 +71,7 @@ var SCRIPT_META = readScriptMeta();
 /* SCRIPTMETA の写し。helpers/sync-scriptmeta.py が SCRIPTMETA から書く（手で直さない）
    A copy of SCRIPTMETA written by helpers/sync-scriptmeta.py; do not edit by hand */
 var SCRIPT_META_COPY = {
-    "Version": "1.11.0",
+    "Version": "1.12.0",
     "Name": "模式図のドラッグ＆ドロップでオブジェクトを入れ替え",
     "X-com.swwwitch-Script-Name": "SwapObjectsByDragging",
     "X-com.swwwitch-Updated": "2026-12-28",
@@ -108,7 +108,9 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
 
     var DRAG_THRESHOLD = 3;        /* これより動かしたらドラッグとみなす（px） / movement that starts a drag */
     var HIT_TOLERANCE = 3;         /* 細い線もつかめるよう、当たり判定に足す幅（px） / extra hit area for thin lines */
-    var DEFAULT_DROP_MODE = "swap"; /* ドロップしたときの動きの初期値（2回目からは前回の設定）："swap"＝2つだけ入れ替え、"reorder"＝並び順を変える、"text"＝文字列だけ入れ替え / drop behavior on the first run: "swap" exchanges just two, "reorder" changes the order, "text" exchanges only the text */
+    var DEFAULT_DROP_MODE = "swap"; /* ドロップしたときの動きの初期値（2回目からは前回の設定）："swap"＝2つだけ入れ替え、"reorder"＝並び順を変える、"text"＝文字列だけ入れ替え、"look"＝見た目だけ入れ替え / drop behavior on the first run: "swap" exchanges just two, "reorder" changes the order, "text" exchanges only the text, "look" only the appearance */
+    var DEFAULT_FITS_FRAME = false; /* ［大きさを相手に合わせる］の初期値（2回目からは前回の設定） / initial state of Fit to the Other's Size */
+    var DEFAULT_SWAPS_DEPTH = false; /* ［重なり順も入れ替える］の初期値（2回目からは前回の設定） / initial state of Swap Stacking Order Too */
 
     /* ドラッグしているオブジェクトを囲む、アートボード上の枠 / Frame drawn around the object being dragged */
     var TARGET_FRAME_RGB = [255, 0, 0];         /* RGB ドキュメントの線の色 / stroke color in RGB documents */
@@ -138,6 +140,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     var CANVAS_PADDING = 20;       /* 描画域の内側の余白（px） / padding inside the canvas */
     var NUMBER_FONT_SIZE = 10;     /* 図形に付ける番号の文字サイズ（px） / font size of the shape numbers */
     var NUMBER_PADDING = [4, 1];   /* 番号の札の余白 [左右, 上下]（px） / padding of the number badge */
+    var PIN_MARK_SIZE = [16, 15];  /* 固定したものに付ける鍵の札の大きさ [幅, 高さ]（px） / size of the lock badge on pinned shapes */
     var GROUP_FRAME_OUTSET = 4;    /* グループの枠を、中の図形から離す距離（px） / gap between a group's shapes and its frame */
     var GROUP_FRAME_DASH = [4, 3]; /* グループの枠の破線 [線分, 間隔]（px） / dash and gap of the group frame */
     var LINE_FRAME_OUTSET = 5;     /* 行・列の枠を、中の図形から離す距離（px） / gap between a row or column and its frame */
@@ -323,7 +326,8 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         panel: {
             lineMode: { ja: "行列", en: "Rows and Columns" },
             dropMode: { ja: "ドロップしたとき", en: "On Drop" },
-            positionReference: { ja: "位置の基準", en: "Position Reference" }
+            positionReference: { ja: "位置の基準", en: "Position Reference" },
+            options: { ja: "オプション", en: "Options" }
         },
         radio: {
             lineNone: { ja: "なし", en: "None" },
@@ -332,6 +336,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             swapTwo: { ja: "2つを入れ替え", en: "Swap Two" },
             reorder: { ja: "並び順を変更", en: "Reorder" },
             swapText: { ja: "文字列のみ入れ替え", en: "Swap Text Only" },
+            swapLook: { ja: "見た目のみ入れ替え", en: "Swap Appearance Only" },
             keepGaps: { ja: "間隔を保つ", en: "Keep Gaps" },
             useAnchor: { ja: "基準点を保つ", en: "Keep Reference Point" }
         },
@@ -339,24 +344,30 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             showFrame: { ja: "動かすオブジェクトに赤い枠を付ける", en: "Show a Red Frame on the Dragged Object" },
             hideEdges: { ja: "実行中は選択の境界線を隠す", en: "Hide Selection Edges While Running" },
             hideBoundingBox: { ja: "実行中はバウンディングボックスを隠す", en: "Hide Bounding Box While Running" },
-            useVisibleBounds: { ja: "見た目のサイズを使う", en: "Use Visible Size" }
+            useVisibleBounds: { ja: "見た目のサイズを使う", en: "Use Visible Size" },
+            fitFrame: { ja: "大きさを相手に合わせる", en: "Fit to the Other's Size" },
+            swapDepth: { ja: "重なり順も入れ替える", en: "Swap Stacking Order Too" }
         },
         tooltip: {
             shift: { ja: "1番目を末尾に移し、ほかを1つずつ前に繰り上げます。格子状の並びでは、左から右へ、次の行へ、の順です。option＋クリックで逆向き（末尾を1番目に移し、ほかを1つずつ後ろへ）になります。", en: "Moves the first object to the end and the others one place forward. A grid is ordered left to right, then row by row. Option-click to cycle the other way." },
             reverse: { ja: "今の並び順をまとめて逆にします。", en: "Reverses the whole current order." },
-            transpose: { ja: "行と列を入れ替えます（1行目が1列目になります）。左上の位置と、左右・上下それぞれの間隔を保ちます。格子状の並びのときに使えます。", en: "Exchanges rows and columns (the first row becomes the first column). Keeps the top left position and the horizontal and vertical gaps. Available for a grid." },
+            transpose: { ja: "行と列を入れ替えます（1行目が1列目になります）。左上の位置と、左右・上下それぞれの間隔を保ちます。格子状の並びで、固定した図形がないときに使えます。", en: "Exchanges rows and columns (the first row becomes the first column). Keeps the top left position and the horizontal and vertical gaps. Available for a grid with no pinned shapes." },
             lineNone: { ja: "オブジェクトを1つずつ動かします。（N）", en: "Moves the objects one by one. (N)" },
             lineRow: { ja: "行ごとにまとめて、行単位で上下に入れ替えます。格子状の並びのときに選べます。（R）", en: "Treats each row as one group and moves whole rows up and down. Available for a grid. (R)" },
             lineColumn: { ja: "列ごとにまとめて、列単位で左右に入れ替えます。格子状の並びのときに選べます。（C）", en: "Treats each column as one group and moves whole columns left and right. Available for a grid. (C)" },
             reorder: { ja: "図形をドラッグ＆ドロップすると、並び順を入れ替えます。", en: "Drag and drop a shape to reorder the objects." },
             swapTwo: { ja: "別の図形の上にドロップすると、2つだけを入れ替えます。", en: "Drop a shape onto another to swap just the two." },
             swapText: { ja: "別の図形の上にドロップすると、位置と書式はそのままで、文字列だけを入れ替えます。テキスト（またはテキストの数が同じグループ）どうしで使えます。一部の文字だけ書式が異なるテキストは、先頭の文字の書式にそろいます。", en: "Drop a shape onto another to swap only their text; positions and formatting stay. Works between text objects, or groups with the same number of text objects. Mixed formatting is unified to that of the first character." },
+            swapLook: { ja: "別の図形の上にドロップすると、位置と文字列はそのままで、見た目（塗り・線・効果・不透明度など）だけを入れ替えます。パスどうし、テキストどうしで使えます。テキストでは、フォントと文字サイズも入れ替えます。", en: "Drop a shape onto another to swap only their appearance (fill, stroke, effects, opacity, etc.). Works between paths, or between text objects; for text, the font and size are swapped too." },
+            fitFrame: { ja: "縦横比を保ったまま、入れ替える相手の大きさに収まるように拡大・縮小します。行・列の単位で動かすときと［転置］では、大きさは変わりません。線幅は、環境設定の［線幅と効果も拡大・縮小］に従います。", en: "Scales each object proportionally to fit within the size of the one it replaces. Sizes do not change when moving whole rows or columns, or with Transpose. Strokes follow the Scale Strokes & Effects preference." },
+            swapDepth: { ja: "位置と一緒に、前面・背面の順番も入れ替えます。異なるレイヤーやグループにあるものどうしと、行・列の単位で動かすとき、［転置］では変わりません。", en: "Swaps the front-to-back order along with the positions. Nothing changes between different layers or groups, when moving whole rows or columns, or with Transpose." },
+            canvas: { ja: "図形をドラッグ＆ドロップして入れ替えます。option＋クリックで、動かさないように固定（もう一度で解除）します。", en: "Drag and drop the shapes to swap them. Option-click a shape to pin it in place (again to release it)." },
             settings: { ja: "設定：赤い枠、選択の境界線、バウンディングボックスの表示を変えます。", en: "Settings: changes the red frame, the selection edges and the bounding box on the artboard." },
             hideEdges: { ja: "パスやアンカーポイントの表示を隠し、終了時に元に戻します。実行前から［境界線を隠す］にしている場合は、オフにしてください。", en: "Hides the paths and anchor points, and restores them at the end. Turn this off if Hide Edges is already on." },
             hideBoundingBox: { ja: "選択範囲を囲む枠とハンドルを隠し、終了時に元に戻します。実行前から隠している場合は、そのままにします。", en: "Hides the box and handles around the selection, and restores them at the end. Nothing changes if they are already hidden." },
             showFrame: { ja: "ドラッグしている間、アートボード上の対応するオブジェクトを赤い枠で囲みます。", en: "Marks the actual object on the artboard while you drag its shape." },
             frameHold: { ja: "0〜{max}秒。0にすると、ドロップしてすぐに消えます。消えるまでの間は、ダイアログボックスを操作できません。", en: "0 to {max} seconds. 0 removes the frame at once. The dialog does not respond until the frame is gone." },
-            reset: { ja: "すべて最初の位置に戻します。［ドロップしたとき］と［位置の基準］の設定は変わりません。", en: "Puts everything back where it was. The On Drop and Position Reference settings stay as they are." },
+            reset: { ja: "すべて最初の状態に戻します。設定は変わりません。1つだけ取り消すには ⌘Z、やり直すには ⇧⌘Z を押します（Z、shift＋Z でも同じ）。", en: "Puts everything back where it was. The settings stay as they are. To undo just the last step press Cmd+Z, or Cmd+Shift+Z to redo (Z and Shift+Z also work)." },
             keepGaps: { ja: "全体の両端の位置と、隣どうしの間隔を保って入れ替えます。格子状の並びでは選べません。", en: "Keeps the outer edges and the gaps between neighbors. Not available for a grid." },
             useAnchor: { ja: "それぞれの中心や左上などの位置を保って入れ替えます。大きさが異なると、間隔は変わります。", en: "Keeps each position measured at the center, top left, etc. Gaps change when sizes differ." },
             anchor: { ja: "保つ位置を選びます（中央の□は中心）。", en: "Choose which point to keep (the middle square is the center)." },
@@ -805,7 +816,9 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             units.push({
                 item: selectedItems[i], shapes: shapes, isGroup: isPlainGroup(selectedItems[i]), box: geometricBox, geometricBox: geometricBox,
                 visibleBox: getUnitBox(selectedItems[i], true) || geometricBox, offsetX: 0, offsetY: 0,
-                movedX: 0, movedY: 0 /* 実物を動かした量の合計 / total distance the actual object has moved */
+                movedX: 0, movedY: 0, /* 実物を動かした量の合計 / total distance the actual object has moved */
+                fitScale: 1, frame: getOffsetBox(geometricBox, 0, 0), /* 元の大きさに対する倍率と、収める枠（offset を足すと今の位置） / scale from the original size, and the area it is fitted into */
+                homeCenter: geometricBox ? getBoxCenter(geometricBox) : null, isPinned: false
             });
         }
         return units;
@@ -2157,7 +2170,65 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
        位置の基準は setPositionReference() が入れる：keepsGaps（間隔を保つか）、firstStart・gaps（先頭の位置と隣との間隔）、
        slots・ratioX・ratioY（並び順の置き場所と、その基準点）。1列だけが startKey・endKey を持つ。
        位置は pt で、横は右向き、縦は下向きを正とする
+       fitsFrame（大きさを相手に合わせるか）と view（模式図の倍率と原点）は、ダイアログが入れる
        Positions are in points; right and down are positive */
+
+    var isRedrawPaused = false; /* まとめてやり直している間は描き直さない / no repaint while replaying several steps */
+
+    /**
+     * アートボードを描き直す（まとめてやり直している間は何もしない）
+     * @returns {void}
+     */
+    function redrawArtwork() {
+        if (!isRedrawPaused) app.redraw();
+    }
+
+    /**
+     * 境界の中心を返す
+     * @param {Object} box - 境界
+     * @returns {number[]} [x, y]
+     */
+    function getBoxCenter(box) {
+        return [(box.left + box.right) / 2, (box.top + box.bottom) / 2];
+    }
+
+    /**
+     * 固定したまとまりか（行・列は、中に1つでも固定したものがあれば固定）
+     * @param {Object} unit - まとまり
+     * @returns {boolean} 固定しているなら true
+     */
+    function isUnitPinned(unit) {
+        if (!unit.members) return unit.isPinned;
+        for (var i = 0; i < unit.members.length; i++) {
+            if (unit.members[i].isPinned) return true;
+        }
+        return false;
+    }
+
+    /**
+     * 固定していないまとまりだけを、並び順に返す
+     * @param {Object[]} units - まとまりの配列
+     * @returns {Object[]} 固定していないもの
+     */
+    function getFreeUnits(units) {
+        var freeUnits = [];
+        for (var i = 0; i < units.length; i++) {
+            if (!isUnitPinned(units[i])) freeUnits.push(units[i]);
+        }
+        return freeUnits;
+    }
+
+    /**
+     * 固定したものはその場に残し、残りの場所に新しい順番で入れる
+     * @param {Object[]} units - 今の並び順
+     * @param {Object[]} freeUnits - 固定していないまとまりの、新しい並び順
+     * @returns {Object[]} 新しい並び順
+     */
+    function placeFreeUnits(units, freeUnits) {
+        var orderedUnits = [], nextIndex = 0;
+        for (var i = 0; i < units.length; i++) orderedUnits.push(isUnitPinned(units[i]) ? units[i] : freeUnits[nextIndex++]);
+        return orderedUnits;
+    }
 
     /**
      * オブジェクトの境界を、下向きが正の座標で返す
@@ -2393,8 +2464,19 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     function getArrangedOffsets(arrangement, orderedUnits) {
         var offsets = [];
         var position = arrangement.firstStart;
+        var hasPinned = getFreeUnits(orderedUnits).length < orderedUnits.length;
         for (var i = 0; i < orderedUnits.length; i++) {
             var box = orderedUnits[i].box;
+            if (isUnitPinned(orderedUnits[i])) {
+                offsets.push([orderedUnits[i].offsetX, orderedUnits[i].offsetY]);
+                continue;
+            }
+            if (hasPinned && arrangement.keepsGaps) {
+                /* 固定したものがあると順に詰められないので、今そこにあるものの中心に置く / pinned objects rule out packing, so use the center of the unit now in that place */
+                var centerShift = getLineCenter(arrangement, arrangement.units[i]) - getBoxAnchor(box, arrangement.startKey, arrangement.endKey, 0.5);
+                offsets.push(arrangement.kind === "row" ? [centerShift, orderedUnits[i].offsetY] : [orderedUnits[i].offsetX, centerShift]);
+                continue;
+            }
             if (!arrangement.keepsGaps) {
                 offsets.push(limitToLineAxis(arrangement,
                     arrangement.slots[i][0] - getBoxAnchor(box, "left", "right", arrangement.ratioX),
@@ -2419,14 +2501,15 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
      */
     function getDroppedOrder(arrangement, draggedUnit, distanceX, distanceY) {
         var otherUnits = [];
-        for (var i = 0; i < arrangement.units.length; i++) {
-            if (arrangement.units[i] !== draggedUnit) otherUnits.push(arrangement.units[i]);
+        var freeUnits = getFreeUnits(arrangement.units);
+        for (var i = 0; i < freeUnits.length; i++) {
+            if (freeUnits[i] !== draggedUnit) otherUnits.push(freeUnits[i]);
         }
         var insertIndex = arrangement.kind === "grid" ?
             findNearestSlotIndex(arrangement, draggedUnit, distanceX, distanceY) :
             findLineIndex(arrangement, otherUnits, draggedUnit, arrangement.kind === "row" ? distanceX : distanceY);
         otherUnits.splice(insertIndex, 0, draggedUnit);
-        return otherUnits;
+        return placeFreeUnits(arrangement.units, otherUnits);
     }
 
     /**
@@ -2461,34 +2544,192 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
      * @param {Object} draggedUnit - ドラッグしているまとまり
      * @param {number} distanceX - 右へ動かした距離（pt）
      * @param {number} distanceY - 下へ動かした距離（pt）
-     * @returns {number} 置き場所の番号
+     * @returns {number} 置き場所の番号（固定したものを除いて数える）
      */
     function findNearestSlotIndex(arrangement, draggedUnit, distanceX, distanceY) {
         var anchorX = getBoxAnchor(draggedUnit.box, "left", "right", arrangement.ratioX) + draggedUnit.offsetX + distanceX;
         var anchorY = getBoxAnchor(draggedUnit.box, "top", "bottom", arrangement.ratioY) + draggedUnit.offsetY + distanceY;
-        var nearestIndex = 0, nearestDistance = Infinity;
+        var nearestIndex = 0, nearestDistance = Infinity, freeCount = 0;
         for (var i = 0; i < arrangement.slots.length; i++) {
-            var gapX = arrangement.slots[i][0] - anchorX, gapY = arrangement.slots[i][1] - anchorY;
+            if (isUnitPinned(arrangement.units[i])) continue;
+            /* 大きさを合わせるときは、枠の位置で比べる / when fitting sizes, compare with the frames */
+            var frame = usesFrames(arrangement) ? getCurrentFrame(arrangement.units[i]) : null;
+            var slotX = frame ? getBoxAnchor(frame, "left", "right", arrangement.ratioX) : arrangement.slots[i][0];
+            var slotY = frame ? getBoxAnchor(frame, "top", "bottom", arrangement.ratioY) : arrangement.slots[i][1];
+            var gapX = slotX - anchorX, gapY = slotY - anchorY;
             var squaredDistance = gapX * gapX + gapY * gapY;
             if (squaredDistance < nearestDistance) {
                 nearestDistance = squaredDistance;
-                nearestIndex = i;
+                nearestIndex = freeCount;
             }
+            freeCount++;
         }
         return nearestIndex;
     }
 
     /**
-     * 実物のオブジェクトを、新しい並び順の位置へ動かす
+     * 実物のオブジェクトを、新しい並び順の位置へ動かす（大きさを合わせるときは、拡大・縮小もする）
      * @param {Object} arrangement - 並び（units を書き換える）
      * @param {Object[]} orderedUnits - 新しい並び順
      * @returns {void}
      */
     function applyOrder(arrangement, orderedUnits) {
-        var offsets = getArrangedOffsets(arrangement, orderedUnits);
-        for (var i = 0; i < orderedUnits.length; i++) moveUnit(orderedUnits[i], offsets[i][0], offsets[i][1]);
+        var placements = getOrderPlacements(arrangement, orderedUnits);
+        for (var i = 0; i < orderedUnits.length; i++) {
+            var unit = orderedUnits[i], placement = placements[i];
+            if (placement.frame) {
+                if (!isNearlySameCoordinate(placement.ratio, 1, 0.000001)) {
+                    resizeUnit(unit, unit.fitScale * placement.ratio);
+                    remeasureUnit(unit, arrangement.view);
+                }
+                /* 線幅などの影響を受けないよう、測り直した大きさで置く / place it by the measured size */
+                placement.offset = getOffsetInFrame(arrangement, unit, placement.frame, 1);
+            }
+            moveUnit(unit, placement.offset[0], placement.offset[1]);
+            if (placement.frame) unit.frame = getOffsetBox(placement.frame, -unit.offsetX, -unit.offsetY);
+        }
         arrangement.units = orderedUnits;
-        app.redraw();
+        redrawArtwork();
+    }
+
+    /* 大きさを相手に合わせるときは、置き場所ごとに枠（最初にそこにあったものの大きさ）があり、まとまりは枠に収まる大きさで置く。
+       まとまりは今の枠を frame に持ち、入れ替えると枠を交換する。倍率は元の大きさから決めるので、何度入れ替えても小さくならない
+       When fitting sizes, every place has a frame (the size of what was there first) and units are scaled to fit it.
+       A unit keeps its current frame; swapping exchanges frames. The scale is taken from the original size, so it never drifts */
+
+    /**
+     * 枠に合わせて大きさを変える並びか（行・列の単位では変えない）
+     * @param {Object} arrangement - 並び
+     * @returns {boolean} 変えるなら true
+     */
+    function usesFrames(arrangement) {
+        return arrangement.fitsFrame === true && !arrangement.movesLines;
+    }
+
+    /**
+     * まとまりの枠の、今の位置を返す
+     * @param {Object} unit - まとまり
+     * @returns {Object} 枠（pt）
+     */
+    function getCurrentFrame(unit) {
+        return getOffsetBox(unit.frame, unit.offsetX, unit.offsetY);
+    }
+
+    /**
+     * 新しい並び順にしたときの、それぞれの移動量と大きさの変化を返す
+     * @param {Object} arrangement - 並び
+     * @param {Object[]} orderedUnits - 新しい並び順
+     * @returns {Array} { offset: 最初の位置からの移動量 [x, y], ratio: 今の大きさに対する倍率, frame: 収める枠（無ければ null） } の配列
+     */
+    function getOrderPlacements(arrangement, orderedUnits) {
+        var placements = [], i;
+        if (!usesFrames(arrangement)) {
+            var offsets = getArrangedOffsets(arrangement, orderedUnits);
+            for (i = 0; i < offsets.length; i++) placements.push({ offset: offsets[i], ratio: 1, frame: null });
+            return placements;
+        }
+        for (i = 0; i < orderedUnits.length; i++) {
+            var unit = orderedUnits[i];
+            if (isUnitPinned(unit)) {
+                placements.push({ offset: [unit.offsetX, unit.offsetY], ratio: 1, frame: null });
+                continue;
+            }
+            var frame = getCurrentFrame(arrangement.units[i]);
+            var ratio = getFitRatio(unit.geometricBox, frame);
+            placements.push({ offset: getOffsetInFrame(arrangement, unit, frame, ratio), ratio: ratio, frame: frame });
+        }
+        return placements;
+    }
+
+    /**
+     * 2つだけを入れ替えたときの、移動量と大きさの変化を返す
+     * @param {Object} arrangement - 並び
+     * @param {Object} unitA - まとまり
+     * @param {Object} unitB - まとまり
+     * @returns {Array} [unitA の結果, unitB の結果]（getOrderPlacements() と同じ形）
+     */
+    function getSwapPlacements(arrangement, unitA, unitB) {
+        if (!usesFrames(arrangement)) {
+            var offsets = getSwapOffsets(arrangement, unitA, unitB);
+            return [{ offset: offsets[0], ratio: 1, frame: null }, { offset: offsets[1], ratio: 1, frame: null }];
+        }
+        var orderedUnits = getSwappedOrder(arrangement.units, unitA, unitB);
+        var placements = getOrderPlacements(arrangement, orderedUnits);
+        var swapPlacements = [];
+        for (var i = 0; i < orderedUnits.length; i++) {
+            if (orderedUnits[i] === unitA) swapPlacements[0] = placements[i];
+            else if (orderedUnits[i] === unitB) swapPlacements[1] = placements[i];
+        }
+        return swapPlacements;
+    }
+
+    /**
+     * 縦横比を保って枠に収めるための、今の大きさに対する倍率を返す
+     * @param {Object} box - 今の境界
+     * @param {Object} frame - 枠
+     * @returns {number} 倍率（幅も高さも無くて決められなければ 1）
+     */
+    function getFitRatio(box, frame) {
+        var ratio = Infinity;
+        var sizes = [[box.right - box.left, frame.right - frame.left], [box.bottom - box.top, frame.bottom - frame.top]];
+        for (var i = 0; i < sizes.length; i++) {
+            /* 水平・垂直の線は、長さのある向きだけで決める / for straight lines, use only the direction that has length */
+            if (sizes[i][0] > SELECTION_ITEMS_TOLERANCE && sizes[i][1] > SELECTION_ITEMS_TOLERANCE) ratio = Math.min(ratio, sizes[i][1] / sizes[i][0]);
+        }
+        return ratio === Infinity ? 1 : ratio;
+    }
+
+    /**
+     * 枠の中に置くための移動量を返す。間隔を保つときは枠の中央、基準点を保つときはその点にそろえる
+     * @param {Object} arrangement - 並び
+     * @param {Object} unit - まとまり
+     * @param {Object} frame - 枠
+     * @param {number} ratio - 今の大きさに対する倍率
+     * @returns {number[]} 最初の位置からの移動量 [x, y]（pt）
+     */
+    function getOffsetInFrame(arrangement, unit, frame, ratio) {
+        var center = getBoxCenter(unit.geometricBox);
+        var halfWidth = (unit.geometricBox.right - unit.geometricBox.left) * ratio / 2, halfHeight = (unit.geometricBox.bottom - unit.geometricBox.top) * ratio / 2;
+        var resizedBox = { left: center[0] - halfWidth, top: center[1] - halfHeight, right: center[0] + halfWidth, bottom: center[1] + halfHeight };
+        var ratioX = arrangement.keepsGaps ? 0.5 : arrangement.ratioX, ratioY = arrangement.keepsGaps ? 0.5 : arrangement.ratioY;
+        return [
+            getBoxAnchor(frame, "left", "right", ratioX) - getBoxAnchor(resizedBox, "left", "right", ratioX),
+            getBoxAnchor(frame, "top", "bottom", ratioY) - getBoxAnchor(resizedBox, "top", "bottom", ratioY)
+        ];
+    }
+
+    /**
+     * 実物の大きさを変える。最初の中心（動かした分を足した位置）を固定点にするので、間に文字列が変わっても、倍率を戻せば元の位置に戻る
+     * @param {Object} unit - まとまり
+     * @param {number} scale - 元の大きさに対する倍率
+     * @returns {void}
+     */
+    function resizeUnit(unit, scale) {
+        var ratio = scale / unit.fitScale;
+        if (isNearlySameCoordinate(ratio, 1, 0.000001)) return;
+        var fixedX = unit.homeCenter[0] + unit.movedX, fixedY = unit.homeCenter[1] + unit.movedY;
+        var oldCenter = getBoxCenter(getUnitBox(unit.item, false));
+        var linePercent = app.preferences.getBooleanPreference("scaleLineWeight") ? ratio * 100 : 100;
+        unit.item.resize(ratio * 100, ratio * 100, true, true, true, true, linePercent, Transformation.CENTER);
+        var newCenter = getBoxCenter(getUnitBox(unit.item, false));
+        unit.item.translate(fixedX + (oldCenter[0] - fixedX) * ratio - newCenter[0], newCenter[1] - (fixedY + (oldCenter[1] - fixedY) * ratio));
+        unit.fitScale = scale;
+    }
+
+    /**
+     * 2つの場所を入れ替えた並び順を返す
+     * @param {Object[]} units - 今の並び順
+     * @param {Object} unitA - まとまり
+     * @param {Object} unitB - まとまり
+     * @returns {Object[]} 新しい並び順（写し）
+     */
+    function getSwappedOrder(units, unitA, unitB) {
+        var orderedUnits = units.slice(0);
+        for (var i = 0; i < units.length; i++) {
+            if (units[i] === unitA) orderedUnits[i] = unitB;
+            else if (units[i] === unitB) orderedUnits[i] = unitA;
+        }
+        return orderedUnits;
     }
 
     /**
@@ -2499,7 +2740,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     function restoreUnits(arrangement) {
         for (var i = 0; i < arrangement.units.length; i++) moveUnit(arrangement.units[i], 0, 0);
         arrangement.units = arrangement.initialUnits;
-        app.redraw();
+        redrawArtwork();
     }
 
     /**
@@ -2533,11 +2774,11 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
      * 格子の並びを、行ごと・列ごとにまとめる切り替えを作る
      * @param {Object} arrangement - 格子の並び（まとめ方に合わせて書き換える）
      * @param {Object[]} units - 描画とドラッグに使うまとまりの配列（中身を入れ替える）
+     * @param {Object[]} baseUnits - 1つずつのまとまり（背面→前面の順。重なり順が変わると、呼び出し側が並べ替える）
      * @param {{scale: number, originX: number, originY: number}} view - 模式図の倍率（px / pt）と原点（px）。転置で全体の形が変わったら書き換える
-     * @returns {{setMode: Function, transpose: Function, refresh: Function, restore: Function}} setMode("none" / "row" / "column")＝まとめ方を変える、transpose()＝行と列を入れ替える、refresh()＝中のものの大きさが変わったときに作り直す、restore()＝実物を最初の位置に戻す（まとめ方は保つ）。どれも、あとで setPositionReference() が必要
+     * @returns {{getMode: Function, setMode: Function, transpose: Function, refresh: Function, restore: Function}} setMode("none" / "row" / "column")＝まとめ方を変える、transpose()＝行と列を入れ替える、refresh()＝中のものの大きさが変わったときに作り直す、restore()＝実物を最初の位置に戻す（まとめ方は保つ）。どれも、あとで setPositionReference() が必要
      */
-    function createLineGrouping(arrangement, units, view) {
-        var baseUnits = units.slice(0);
+    function createLineGrouping(arrangement, units, baseUnits, view) {
         var gridUnits = arrangement.initialUnits;
         var currentMode = "none";
         var knownGaps = { left: [], top: [] }; /* 転置で使わなくなった間隔も覚えておき、もう一度転置したら戻す / gaps kept so that transposing twice brings them back */
@@ -2576,6 +2817,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
                 unit.canvasBox = getOffsetBox(unit.canvasBox, unit.offsetX * view.scale, unit.offsetY * view.scale);
                 unit.geometricBox = getOffsetBox(unit.geometricBox, unit.offsetX, unit.offsetY);
                 unit.visibleBox = getOffsetBox(unit.visibleBox, unit.offsetX, unit.offsetY);
+                unit.frame = getOffsetBox(unit.frame, unit.offsetX, unit.offsetY);
                 unit.box = unit.geometricBox;
                 unit.homeX -= unit.offsetX;
                 unit.homeY -= unit.offsetY;
@@ -2597,7 +2839,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
 
         /* 並びと描画用の配列を、まとめ方に合わせて作り直す / Rebuild the arrangement and the unit list */
         function rebuild(mode) {
-            var orderedUnits = mode === "none" ? sortByCell(gridUnits) : createLineUnits(gridUnits, mode);
+            var orderedUnits = mode === "none" ? sortByCell(gridUnits) : createLineUnits(gridUnits, mode, arrangement.fitsFrame === true);
             currentMode = mode;
             arrangement.movesLines = mode !== "none";
             arrangement.kind = mode === "none" ? "grid" : (mode === "row" ? "column" : "row"); /* 行は縦に、列は横に並ぶ / rows stack vertically, columns side by side */
@@ -2618,6 +2860,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         }
 
         return {
+            getMode: function () { return currentMode; },
             setMode: function (mode) {
                 if (mode === currentMode) return;
                 readCells();
@@ -2629,7 +2872,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
                 rebaseUnits();
                 /* 行・列にまとめている間は、1つずつの基準点が無いので、元のそろえ方に合う点を使う / while grouped, use the point that matches the original alignment */
                 var ratios = currentMode === "none" ? [arrangement.ratioX, arrangement.ratioY] : getAnchorRatio(arrangement.defaultAnchor);
-                var offsets = getTransposedOffsets(gridUnits, ratios, arrangement.usesVisibleBounds, knownGaps);
+                var offsets = getTransposedOffsets(gridUnits, ratios, arrangement.fitsFrame ? "frame" : (arrangement.usesVisibleBounds ? "visibleBox" : "geometricBox"), knownGaps);
                 for (var i = 0; i < gridUnits.length; i++) {
                     var rowIndex = gridUnits[i].rowIndex;
                     gridUnits[i].rowIndex = gridUnits[i].columnIndex;
@@ -2639,7 +2882,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
                 rebaseUnits();
                 refitView();
                 rebuild(currentMode);
-                app.redraw();
+                redrawArtwork();
             },
             refresh: function () {
                 readCells();
@@ -2653,9 +2896,12 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
                     gridUnits[i].columnIndex = gridUnits[i].initialCell[1];
                 }
                 rebaseUnits();
+                for (var j = 0; j < gridUnits.length; j++) gridUnits[j].frame = getOffsetBox(gridUnits[j].geometricBox, 0, 0);
+                knownGaps.left = [];
+                knownGaps.top = [];
                 refitView();
                 rebuild(currentMode);
-                app.redraw();
+                redrawArtwork();
             }
         };
     }
@@ -2665,16 +2911,16 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
      * 全体の左上の位置と、左右・上下それぞれの間隔を保ち、行の高さ・列の幅は新しい顔ぶれに合わせる
      * @param {Object[]} units - 1つずつのまとまり（入れ替える前の rowIndex・columnIndex を持つ）
      * @param {number[]} ratios - マスの中でそろえる位置 [横, 縦]（0＝左・上、0.5＝中心、1＝右・下）
-     * @param {boolean} usesVisibleBounds - 線幅・効果を含むサイズで計算するなら true
+     * @param {string} boxKey - 計算に使う境界（"geometricBox" / "visibleBox"＝線幅・効果を含む / "frame"＝大きさを合わせる枠）
      * @param {{left: number[], top: number[]}} knownGaps - 左右・上下の、これまでの間隔（書き換える）
      * @returns {Array} 今の位置からの移動量 [x, y]（units と同じ順、pt）
      */
-    function getTransposedOffsets(units, ratios, usesVisibleBounds, knownGaps) {
+    function getTransposedOffsets(units, ratios, boxKey, knownGaps) {
         /* 同じマスに重なっているものは、まとめて1つとして動かす / objects stacked in one cell move together */
         var cellBoxes = {};
         for (var i = 0; i < units.length; i++) {
             var cellKey = units[i].rowIndex + "," + units[i].columnIndex;
-            cellBoxes[cellKey] = getUnionBox(cellBoxes[cellKey] || null, usesVisibleBounds ? units[i].visibleBox : units[i].geometricBox);
+            cellBoxes[cellKey] = getUnionBox(cellBoxes[cellKey] || null, units[i][boxKey]);
         }
         var rowCount = countLines(units, "rowIndex"), columnCount = countLines(units, "columnIndex");
         /* 新しい列は元の行、新しい行は元の列 / new columns are the old rows, new rows the old columns */
@@ -2773,9 +3019,10 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
      * 行ごと（列ごと）のまとまりを作る
      * @param {Object[]} units - 1つずつのまとまり（背面→前面の順でなくてよい）
      * @param {string} mode - "row" / "column"
+     * @param {boolean} fitsFrame - 大きさを枠に合わせているなら true（間隔が変わらないよう、枠の大きさで計算する）
      * @returns {Object[]} 行（列）のまとまり。上（左）から順
      */
-    function createLineUnits(units, mode) {
+    function createLineUnits(units, mode, fitsFrame) {
         var indexKey = mode + "Index";
         var sortedUnits = sortByCell(units);
         var lineUnits = [];
@@ -2790,8 +3037,8 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
                 if (member[indexKey] !== i) continue;
                 lineUnit.members.push(member);
                 lineUnit.shapes = lineUnit.shapes.concat(member.shapes);
-                lineUnit.geometricBox = getUnionBox(lineUnit.geometricBox, member.geometricBox);
-                lineUnit.visibleBox = getUnionBox(lineUnit.visibleBox, member.visibleBox);
+                lineUnit.geometricBox = getUnionBox(lineUnit.geometricBox, fitsFrame ? member.frame : member.geometricBox);
+                lineUnit.visibleBox = getUnionBox(lineUnit.visibleBox, fitsFrame ? member.frame : member.visibleBox);
                 lineUnit.canvasBox = getUnionBox(lineUnit.canvasBox, member.canvasBox);
             }
             lineUnit.box = lineUnit.geometricBox;
@@ -2883,11 +3130,13 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
      * @param {Object[]} units - まとまり（背面→前面の順）
      * @param {Object} dragState - ドラッグの状態
      * @param {number} scale - 倍率（px / pt）
-     * @returns {Object|null} 相手のまとまり（無ければ null。文字列だけを入れ替えるときは、文字列を入れ替えられない相手も null）
+     * @returns {Object|null} 相手のまとまり（無ければ null。固定したものと、文字列・見た目だけを入れ替えるときに入れ替えられない相手も null）
      */
     function findSwapTarget(units, dragState, scale) {
         var targetUnit = findUnitAt(units, scale, dragState.startX + dragState.moveX, dragState.startY + dragState.moveY, dragState.unit);
-        if (targetUnit && dragState.mode === "text" && !canSwapText(dragState.unit, targetUnit)) return null;
+        if (!targetUnit || isUnitPinned(targetUnit)) return null;
+        if (dragState.mode === "text" && !canSwapText(dragState.unit, targetUnit)) return null;
+        if (dragState.mode === "look" && !canSwapLook(dragState.unit, targetUnit)) return null;
         return targetUnit;
     }
 
@@ -2946,17 +3195,17 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
      * @returns {void}
      */
     function applySwap(arrangement, unitA, unitB) {
+        /* 最初の並び順（initialUnits）と同じ配列のことがあるので、写しを入れ替える / copy first: units may be the same array as initialUnits */
+        var orderedUnits = getSwappedOrder(arrangement.units, unitA, unitB);
+        if (usesFrames(arrangement)) {
+            applyOrder(arrangement, orderedUnits);
+            return;
+        }
         var offsets = getSwapOffsets(arrangement, unitA, unitB);
         moveUnit(unitA, offsets[0][0], offsets[0][1]);
         moveUnit(unitB, offsets[1][0], offsets[1][1]);
-        /* 最初の並び順（initialUnits）と同じ配列のことがあるので、写しを入れ替える / copy first: units may be the same array as initialUnits */
-        var orderedUnits = arrangement.units.slice(0);
-        for (var i = 0; i < orderedUnits.length; i++) {
-            if (arrangement.units[i] === unitA) orderedUnits[i] = unitB;
-            else if (arrangement.units[i] === unitB) orderedUnits[i] = unitA;
-        }
         arrangement.units = orderedUnits;
-        app.redraw();
+        redrawArtwork();
     }
 
     /**
@@ -2966,12 +3215,13 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
      * @param {Object} arrangement - 並び
      * @param {Object[]} units - まとまり（背面→前面の順）
      * @param {{scale: number}} view - 模式図の倍率（px / pt）
-     * @param {string} dropMode - ドロップしたときの動き（"swap" / "reorder" / "text"）
-     * @param {Function} onTextDrop - 文字列だけを入れ替えるときに、2つのまとまり（動かしていたもの、相手）を渡して呼ぶ関数
+     * @param {string} dropMode - ドロップしたときの動き（"swap" / "reorder" / "text" / "look"）
+     * @param {Function} onDrop - 入れ替えるときに呼ぶ関数。動き、動かしていたもの、相手（"reorder" では新しい並び順）を渡す。赤い枠を残すまとまりを返す
+     * @param {Function} onPin - option＋クリックしたまとまりを渡して呼ぶ関数
      * @param {Function} onChange - ドラッグを始めたときと、離したあと（実物を動かしたあと）に呼ぶ関数。実物を動かしたときは、動かしたまとまりを渡す
-     * @returns {Object} ドラッグの状態 { unit, moveX, moveY, isMoving, mode }（描画が読む。mode は "swap" / "reorder" / "text"）
+     * @returns {Object} ドラッグの状態 { unit, moveX, moveY, isMoving, mode }（描画が読む。mode は "swap" / "reorder" / "text" / "look"）
      */
-    function enableDragReorder(schematicCanvas, arrangement, units, view, dropMode, onTextDrop, onChange) {
+    function enableDragReorder(schematicCanvas, arrangement, units, view, dropMode, onDrop, onPin, onChange) {
         var dragState = { unit: null, startX: 0, startY: 0, moveX: 0, moveY: 0, isMoving: false, mode: dropMode };
 
         /* 動かした距離を読み取る / Read how far the pointer has moved */
@@ -2982,7 +3232,14 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         }
 
         schematicCanvas.addEventListener("mousedown", function (mouseEvent) {
-            dragState.unit = findUnitAt(units, view.scale, mouseEvent.clientX, mouseEvent.clientY);
+            var clickedUnit = findUnitAt(units, view.scale, mouseEvent.clientX, mouseEvent.clientY);
+            if (clickedUnit && (mouseEvent.altKey || ScriptUI.environment.keyboardState.altKey)) {
+                dragState.unit = null;
+                onPin(clickedUnit);
+                return;
+            }
+            /* 固定したものはつかめない / pinned units cannot be dragged */
+            dragState.unit = clickedUnit && !isUnitPinned(clickedUnit) ? clickedUnit : null;
             dragState.startX = mouseEvent.clientX;
             dragState.startY = mouseEvent.clientY;
             dragState.moveX = 0;
@@ -3012,19 +3269,12 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             dragState.unit = null;
             dragState.isMoving = false;
             if (!wasMoving) return;
-            if (dragState.mode === "text") {
-                if (swapTarget) onTextDrop(droppedUnit, swapTarget);
-                else onChange(null);
+            if (dragState.mode === "reorder") {
+                onChange(onDrop("reorder", droppedUnit, getDroppedOrder(arrangement, droppedUnit, dragState.moveX / view.scale, dragState.moveY / view.scale)));
                 return;
             }
-            if (dragState.mode === "swap") {
-                /* ほかの図形の上で離したときだけ、その2つを入れ替える / swap only when dropped onto another shape */
-                if (swapTarget) applySwap(arrangement, droppedUnit, swapTarget);
-                onChange(swapTarget ? droppedUnit : null);
-                return;
-            }
-            applyOrder(arrangement, getDroppedOrder(arrangement, droppedUnit, dragState.moveX / view.scale, dragState.moveY / view.scale));
-            onChange(droppedUnit);
+            /* ほかの図形の上で離したときだけ、その2つを入れ替える / swap only when dropped onto another shape */
+            onChange(swapTarget ? onDrop(dragState.mode, droppedUnit, swapTarget) : null);
         });
         return dragState;
     }
@@ -3172,6 +3422,52 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     }
 
     /**
+     * 固定したまとまりの右上に、鍵のマークを描く
+     * @param {ScriptUIGraphics} canvasGraphics - 描画先
+     * @param {Object} unit - まとまり
+     * @param {number} shiftX - 右へずらす量（px）
+     * @param {number} shiftY - 下へずらす量（px）
+     * @param {Object} colors - getSchematicColors() の戻り値
+     * @returns {void}
+     */
+    function drawPinMark(canvasGraphics, unit, shiftX, shiftY, colors) {
+        if (unit.members) {
+            for (var i = 0; i < unit.members.length; i++) drawPinMark(canvasGraphics, unit.members[i], shiftX, shiftY, colors);
+            return;
+        }
+        if (!unit.isPinned) return;
+        var left = unit.canvasBox.right + shiftX - PIN_MARK_SIZE[0], top = unit.canvasBox.top + shiftY;
+        fillThumbnailRect(canvasGraphics, left, top, PIN_MARK_SIZE[0], PIN_MARK_SIZE[1], colors.lineFrame);
+        fillThumbnailRect(canvasGraphics, left + 4, top + 7, 8, 6, colors.background);
+        tracePoints(canvasGraphics, [[left + 5.5, top + 7], [left + 5.5, top + 3.5], [left + 10.5, top + 3.5], [left + 10.5, top + 7]], false);
+        canvasGraphics.strokePath(canvasGraphics.newPen(canvasGraphics.PenType.SOLID_COLOR, colors.background, 1.5));
+    }
+
+    /**
+     * 模式図での大きさだけを変えた写しを返す（ドラッグ中に、入れ替えたあとの大きさを見せる）
+     * @param {Object} unit - まとまり
+     * @param {number} ratio - 今の大きさに対する倍率
+     * @returns {Object} 写し（倍率が1なら、そのまま返す）
+     */
+    function getResizedUnit(unit, ratio) {
+        if (ratio === 1) return unit;
+        var resizedUnit = {};
+        for (var key in unit) {
+            if (unit.hasOwnProperty(key)) resizedUnit[key] = unit[key];
+        }
+        var center = getBoxCenter(unit.canvasBox);
+        resizedUnit.shapes = [];
+        for (var i = 0; i < unit.shapes.length; i++) resizedUnit.shapes.push(getOffsetShape(unit.shapes[i], 0, 0));
+        eachOutline(resizedUnit.shapes, function (outline) {
+            for (var j = 0; j < outline.points.length; j++) {
+                outline.points[j] = [center[0] + (outline.points[j][0] - center[0]) * ratio, center[1] + (outline.points[j][1] - center[1]) * ratio];
+            }
+        });
+        resizedUnit.canvasBox = getCanvasBox(resizedUnit.shapes, unit.isGroup);
+        return resizedUnit;
+    }
+
+    /**
      * まとまりをすべて描く（ドラッグ中のものは、いちばん前面に太い輪郭で）
      * @param {ScriptUIGraphics} canvasGraphics - 描画先
      * @param {Object[]} units - まとまり（背面→前面の順）
@@ -3183,49 +3479,52 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
      */
     function drawUnits(canvasGraphics, units, arrangement, dragState, scale, colors) {
         var draggedUnit = dragState && dragState.isMoving ? dragState.unit : null;
-        var previewUnits = [], previewOffsets = [], placements = [];
-        var swapPartner = null, landingOffset = null; /* 入れ替える相手と、ドラッグ中のものが収まる位置 / the partner and where the dragged unit will land */
+        var previewUnits = [], previewPlacements = [], placements = [];
+        var swapPartner = null, landing = null; /* 入れ替える相手と、ドラッグ中のものが収まる位置 / the partner and where the dragged unit will land */
         if (draggedUnit && dragState.mode === "swap") {
             /* 相手だけを、入れ替えたあとの位置に描く / draw only the partner at its swapped position */
             var swapTarget = findSwapTarget(units, dragState, scale);
             if (swapTarget) {
-                var swapOffsets = getSwapOffsets(arrangement, draggedUnit, swapTarget);
+                var swapPlacements = getSwapPlacements(arrangement, draggedUnit, swapTarget);
                 previewUnits = [swapTarget];
-                previewOffsets = [swapOffsets[1]];
+                previewPlacements = [swapPlacements[1]];
                 swapPartner = swapTarget;
-                landingOffset = swapOffsets[0];
+                landing = swapPlacements[0];
             }
-        } else if (draggedUnit && dragState.mode === "text") {
+        } else if (draggedUnit && dragState.mode !== "reorder") {
             /* 位置は変わらないので、相手を強調するだけ / positions stay, so only highlight the partner */
             swapPartner = findSwapTarget(units, dragState, scale);
         } else if (draggedUnit) {
             previewUnits = getDroppedOrder(arrangement, draggedUnit, dragState.moveX / scale, dragState.moveY / scale);
-            previewOffsets = getArrangedOffsets(arrangement, previewUnits);
+            previewPlacements = getOrderPlacements(arrangement, previewUnits);
             for (var d = 0; d < previewUnits.length; d++) {
-                if (previewUnits[d] === draggedUnit) landingOffset = previewOffsets[d];
+                if (previewUnits[d] === draggedUnit) landing = previewPlacements[d];
             }
         }
         /* 描く位置を先に決める / settle every position first */
         for (var i = 0; i < units.length; i++) {
             if (units[i] === draggedUnit) continue;
-            var offset = [units[i].offsetX, units[i].offsetY];
+            var offset = [units[i].offsetX, units[i].offsetY], shownUnit = units[i];
             for (var j = 0; j < previewUnits.length; j++) {
-                if (previewUnits[j] === units[i]) offset = previewOffsets[j];
+                if (previewUnits[j] !== units[i]) continue;
+                offset = previewPlacements[j].offset;
+                shownUnit = getResizedUnit(units[i], previewPlacements[j].ratio);
             }
-            placements.push({ unit: units[i], shiftX: offset[0] * scale, shiftY: offset[1] * scale });
+            placements.push({ unit: shownUnit, isPartner: units[i] === swapPartner, shiftX: offset[0] * scale, shiftY: offset[1] * scale });
         }
         /* グループの地色は、ほかの図形を隠さないようにいちばん背面に描く / group fills go at the back so they hide nothing */
         for (var g = 0; g < placements.length; g++) {
             if (placements[g].unit.isGroup) fillGroupArea(canvasGraphics, placements[g].unit, placements[g].shiftX, placements[g].shiftY, colors);
         }
-        if (landingOffset) drawDropFrame(canvasGraphics, draggedUnit, landingOffset[0] * scale, landingOffset[1] * scale, colors);
+        if (landing) drawDropFrame(canvasGraphics, getResizedUnit(draggedUnit, landing.ratio), landing.offset[0] * scale, landing.offset[1] * scale, colors);
         for (var p = 0; p < placements.length; p++) {
-            var isPartner = placements[p].unit === swapPartner;
+            var isPartner = placements[p].isPartner;
             drawUnit(placements[p].unit, placements[p].shiftX, placements[p].shiftY, isPartner ? 2 : 1, isPartner ? colors.dropFrame : colors.outline);
         }
         /* 番号は、前面の図形に隠れないよう図形のあとに描く / numbers come after the shapes so front shapes do not hide them */
         for (var n = 0; n < placements.length; n++) {
             drawUnitNumber(canvasGraphics, placements[n].unit, placements[n].shiftX, placements[n].shiftY, colors);
+            drawPinMark(canvasGraphics, placements[n].unit, placements[n].shiftX, placements[n].shiftY, colors);
         }
         if (draggedUnit) {
             var draggedX = draggedUnit.offsetX * scale + dragState.moveX, draggedY = draggedUnit.offsetY * scale + dragState.moveY;
@@ -3242,14 +3541,16 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
                 return;
             }
             if (unit.isGroup) drawGroupFrame(canvasGraphics, unit, shiftX, shiftY, colors, outlineWidth);
+            /* 固定したものは、輪郭をグレーにする / pinned units get a gray outline */
+            var shapeColor = unit.isPinned ? colors.lineFrame : outlineColor;
             for (var k = 0; k < unit.shapes.length; k++) {
-                drawShape(canvasGraphics, getOffsetShape(unit.shapes[k], shiftX, shiftY), colors, outlineWidth, outlineColor);
+                drawShape(canvasGraphics, getOffsetShape(unit.shapes[k], shiftX, shiftY), colors, outlineWidth, shapeColor);
             }
         }
     }
 
     // =========================================
-    // 文字列の入れ替え / Text swap
+    // 文字列・見た目の入れ替え / Text and appearance swap
     // =========================================
 
     /**
@@ -3298,14 +3599,15 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     }
 
     /**
-     * 文字列を入れ替えられる組み合わせが1つでもあるか
+     * 文字列（見た目）を入れ替えられる組み合わせが1つでもあるか
      * @param {Object[]} units - まとまりの配列
+     * @param {Function} canSwap - canSwapText または canSwapLook
      * @returns {boolean} あれば true
      */
-    function hasSwappableText(units) {
+    function hasSwappablePair(units, canSwap) {
         for (var i = 0; i < units.length; i++) {
             for (var j = i + 1; j < units.length; j++) {
-                if (units[i].box && units[j].box && canSwapText(units[i], units[j])) return true;
+                if (units[i].box && units[j].box && canSwap(units[i], units[j])) return true;
             }
         }
         return false;
@@ -3327,29 +3629,320 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     }
 
     /**
-     * 文字列の入れ替えと、元に戻す処理を作る。
-     * 文字列を書き換えると一部の文字だけの書式が失われるので、書き換える前に複製を非表示の一時レイヤーに控え、戻すときは複製と差し替える
-     * Rewriting the text loses mixed formatting, so keep a duplicate on a hidden layer and put it back on restore
-     * @param {Document} doc - 対象のドキュメント
-     * @returns {{swap: Function, restore: Function, finish: Function}} swap(unitA, unitB)＝入れ替える、restore()＝元のテキストに戻し、戻したまとまりの配列を返す、finish()＝控えを消す（控えたことがあれば true）
+     * まとまりの中の、見た目を入れ替えられるオブジェクトを返す（行・列は並び順）。グループと画像は対象外
+     * @param {Object} unit - まとまり
+     * @returns {PageItem[]} パス・複合パス・テキストの配列
      */
-    function createTextSwapper(doc) {
-        var backups = []; /* { unit, frame, copy, movedX, movedY } */
-        var backupLayer = null, wasUsed = false;
+    function getUnitLookItems(unit) {
+        if (!unit.members) return getLookKind(unit.item) ? [unit.item] : [];
+        var memberItems = [];
+        for (var i = 0; i < unit.members.length; i++) memberItems = memberItems.concat(getUnitLookItems(unit.members[i]));
+        return memberItems.length === unit.members.length ? memberItems : [];
+    }
 
-        /* まだ控えていないテキストを控える / Back up frames that have no backup yet */
-        function backUpFrames(unit) {
+    /**
+     * 見た目を入れ替えるときの種類を返す
+     * @param {PageItem} item - 対象のオブジェクト
+     * @returns {string} "path" / "text"。対象外なら空文字
+     */
+    function getLookKind(item) {
+        if (item.typename === "PathItem" || item.typename === "CompoundPathItem") return "path";
+        return item.typename === "TextFrame" && item.story.textFrames.length === 1 ? "text" : "";
+    }
+
+    /**
+     * 2つのまとまりの見た目を入れ替えられるか（パスどうし、テキストどうしか）
+     * @param {Object} unitA - まとまり
+     * @param {Object} unitB - まとまり
+     * @returns {boolean} 入れ替えられるなら true
+     */
+    function canSwapLook(unitA, unitB) {
+        var itemsA = getUnitLookItems(unitA), itemsB = getUnitLookItems(unitB);
+        if (itemsA.length === 0 || itemsA.length !== itemsB.length) return false;
+        for (var i = 0; i < itemsA.length; i++) {
+            if (getLookKind(itemsA[i]) !== getLookKind(itemsB[i])) return false;
+        }
+        return true;
+    }
+
+    // 一時アクション（再利用パーツ） / Temporary action (reusable)
+
+    /**
+     * 文字列を UTF-8 のバイト列の16進にする（アクション定義の /name・/localizedName 用）
+     * @param {string} sourceText - 変換する文字列
+     * @returns {string} 16進の文字列（2文字で1バイト）
+     */
+    function toActionHex(sourceText) {
+        var utf8Text = unescape(encodeURIComponent(String(sourceText)));
+        var hexText = "";
+        for (var i = 0; i < utf8Text.length; i++) {
+            var hexByte = utf8Text.charCodeAt(i).toString(16);
+            hexText += (hexByte.length < 2 ? "0" : "") + hexByte;
+        }
+        return hexText;
+    }
+
+    /**
+     * アクション定義の「/name [ バイト数 16進 ]」の3行を返す
+     * @param {string} indent - 行頭の字下げ（"\t" など）
+     * @param {string} nameText - 名前
+     * @param {string} [fieldName] - 項目名（既定は "name"。"localizedName" など）
+     * @returns {string[]} 3行ぶんの配列
+     */
+    function buildActionNameLines(indent, nameText, fieldName) {
+        var nameHex = toActionHex(nameText);
+        return [
+            indent + "/" + (fieldName || "name") + " [ " + (nameHex.length / 2),
+            indent + "\t" + nameHex,
+            indent + "]"
+        ];
+    }
+
+    /**
+     * アクション定義を一時ファイルに書き出してセットを読み込む。読み込んだら一時ファイルは消す
+     * （読み込んだ時点で解釈済みなので、以降の失敗でファイルが残らない）
+     * @param {string} actionSource - アクション定義のテキスト
+     * @param {string} setName - アクションセット名
+     * @returns {boolean} 読み込めたら true
+     */
+    function loadTemporaryActionSet(actionSource, setName) {
+        var actionFile = new File(Folder.temp + "/" + setName + "_" + new Date().getTime() + ".aia");
+        try {
+            actionFile.encoding = "UTF-8";
+            if (!actionFile.open("w")) throw new Error("cannot open " + actionFile.fsName);
+            actionFile.write(actionSource);
+            actionFile.close();
+            /* 前回の失敗で同じ名前のセットが残っていれば外す / Remove a same-name set left by an earlier failure */
+            unloadTemporaryActionSet(setName);
+            app.loadAction(actionFile);
+            return true;
+        } catch (e) {
+            $.writeln("loadTemporaryActionSet: " + e);
+            return false;
+        } finally {
+            try { actionFile.close(); } catch (closeError) { /* 閉じ済み / already closed */ }
+            try { actionFile.remove(); } catch (removeError) { /* 消せなくても続ける / keep going */ }
+        }
+    }
+
+    /**
+     * 一時アクションのセットを解除する（読み込まれていなくてもエラーにしない）
+     * @param {string} setName - アクションセット名
+     * @returns {void}
+     */
+    function unloadTemporaryActionSet(setName) {
+        try {
+            app.unloadAction(setName, "");
+        } catch (e) {
+            /* 読み込まれていない / not loaded */
+        }
+    }
+
+    /**
+     * アクション定義を読み込んで1回実行し、解除する。途中で失敗しても解除は必ず試みる
+     * @param {string} actionSource - アクション定義のテキスト
+     * @param {string} setName - アクションセット名
+     * @param {string} actionName - 実行するアクション名
+     * @returns {boolean} 実行できたら true
+     */
+    function runTemporaryAction(actionSource, setName, actionName) {
+        if (!loadTemporaryActionSet(actionSource, setName)) return false;
+        try {
+            app.doScript(actionName, setName);
+            return true;
+        } catch (e) {
+            $.writeln("runTemporaryAction: " + e);
+            return false;
+        } finally {
+            unloadTemporaryActionSet(setName);
+        }
+    }
+
+    // 一時アクション（再利用パーツ）ここまで / End of the reusable temporary action
+
+    var LOOK_ACTION_SET_NAME = "__SwapByDraggingGS"; /* 既存のアクションセットと重ならない名前 / must not match a user's action set */
+    var LOOK_ACTION_NAME = "AddStyleForSwap";
+    var LOOK_STYLE_NAMES = ["__SwapByDragging A", "__SwapByDragging B"]; /* 一時的に登録するグラフィックスタイルの名前 / temporary graphic styles */
+
+    /**
+     * 選択しているオブジェクトの見た目を、グラフィックスタイルに新規登録するアクションの定義を返す
+     * @returns {string} アクション定義
+     */
+    function buildAddStyleAction() {
+        return buildActionNameLines("", LOOK_ACTION_SET_NAME).concat(["/isOpen 1", "/actionCount 1", "/action-1 {"], buildActionNameLines("\t", LOOK_ACTION_NAME), [
+            "\t/keyIndex 0", "\t/colorIndex 0", "\t/isOpen 1", "\t/eventCount 1", "\t/event-1 {",
+            "\t\t/useRulersIn1stQuadrant 0", "\t\t/internalName (ai_plugin_styles)"
+        ], buildActionNameLines("\t\t", "グラフィックスタイル", "localizedName"), [
+            "\t\t/isOpen 1", "\t\t/isOn 1", "\t\t/hasDialog 1", "\t\t/showDialog 0", "\t\t/parameterCount 1", "\t\t/parameter-1 {",
+            "\t\t\t/key 1835363957", "\t\t\t/showInPalette 4294967295", "\t\t\t/type (enumerated)"
+        ], buildActionNameLines("\t\t\t", "新規グラフィックスタイル"), ["\t\t\t/value 1", "\t\t}", "\t}", "}"]).join("\n");
+    }
+
+    /**
+     * 一時的に登録したグラフィックスタイルを消す（見た目はオブジェクトに残る）
+     * @param {Document} doc - 対象のドキュメント
+     * @returns {void}
+     */
+    function removeLookStyles(doc) {
+        for (var i = 0; i < LOOK_STYLE_NAMES.length; i++) {
+            try { doc.graphicStyles.getByName(LOOK_STYLE_NAMES[i]).remove(); } catch (e) { /* 無ければそのまま / not there */ }
+        }
+    }
+
+    /**
+     * 2つのオブジェクトの見た目を、グラフィックスタイルに登録して交換する
+     * @param {Document} doc - 対象のドキュメント
+     * @param {PageItem} itemA - オブジェクト
+     * @param {PageItem} itemB - オブジェクト
+     * @returns {boolean} 交換できたら true（登録できなければ、何も変えずに false）
+     */
+    function exchangeGraphicStyles(doc, itemA, itemB) {
+        var items = [itemA, itemB];
+        removeLookStyles(doc);
+        if (!loadTemporaryActionSet("/version 3\n" + buildAddStyleAction(), LOOK_ACTION_SET_NAME)) return false;
+        try {
+            for (var i = 0; i < items.length; i++) {
+                doc.selection = null;
+                items[i].selected = true;
+                var styleCount = doc.graphicStyles.length;
+                app.doScript(LOOK_ACTION_NAME, LOOK_ACTION_SET_NAME, false);
+                /* 登録できていないのに最後のスタイルを使うと、既存のスタイルの名前を変えてしまう / otherwise an existing style would be renamed */
+                if (doc.graphicStyles.length <= styleCount) return false;
+                doc.graphicStyles[doc.graphicStyles.length - 1].name = LOOK_STYLE_NAMES[i];
+            }
+            doc.graphicStyles.getByName(LOOK_STYLE_NAMES[1]).applyTo(itemA);
+            doc.graphicStyles.getByName(LOOK_STYLE_NAMES[0]).applyTo(itemB);
+            return true;
+        } catch (e) {
+            $.writeln("SwapObjectsByDragging style: " + e);
+            return false;
+        } finally {
+            unloadTemporaryActionSet(LOOK_ACTION_SET_NAME);
+            removeLookStyles(doc);
+        }
+    }
+
+    /* グラフィックスタイルに登録できないときに、個別に入れ替える属性 / Properties swapped one by one when styles are not available */
+    var LOOK_PATH_PROPERTIES = ["fillColor", "filled", "strokeColor", "stroked", "strokeWidth"];
+    var LOOK_ITEM_PROPERTIES = ["opacity", "blendingMode"];
+    /* 文字の書式はグラフィックスタイルに含まれないので、いつも個別に入れ替える / character formatting is not part of a graphic style */
+    var LOOK_TEXT_PROPERTIES = ["textFont", "size", "horizontalScale", "verticalScale", "tracking", "fillColor", "strokeColor", "strokeWeight", "autoLeading", "leading"];
+
+    /**
+     * 属性を読み取る（読めないものは除く）
+     * @param {Object} source - 読み取る対象
+     * @param {string[]} propertyNames - 属性名
+     * @returns {Array} [属性名, 値] の配列
+     */
+    function readProperties(source, propertyNames) {
+        var pairs = [];
+        for (var i = 0; i < propertyNames.length; i++) {
+            try { pairs.push([propertyNames[i], source[propertyNames[i]]]); } catch (e) { /* その種類には無い属性 / not available here */ }
+        }
+        return pairs;
+    }
+
+    /**
+     * 読み取った属性を書き込む（書けないものは飛ばす）
+     * @param {Object} target - 書き込む対象
+     * @param {Array} pairs - readProperties() の戻り値
+     * @returns {void}
+     */
+    function writeProperties(target, pairs) {
+        var hasAutoLeading = false;
+        for (var i = 0; i < pairs.length; i++) {
+            /* 自動行送りのときに行送りを書くと、自動でなくなる / writing leading would turn auto leading off */
+            if (pairs[i][0] === "autoLeading") hasAutoLeading = pairs[i][1] === true;
+            if ((pairs[i][0] === "leading" && hasAutoLeading) || pairs[i][1] === undefined) continue;
+            try { target[pairs[i][0]] = pairs[i][1]; } catch (e) { $.writeln("SwapObjectsByDragging " + pairs[i][0] + ": " + e); }
+        }
+    }
+
+    /**
+     * 複合パスは、塗りと線を持つ中のパスを返す（ほかはそのまま）
+     * @param {PageItem} item - パスまたは複合パス
+     * @returns {PathItem} 塗りと線を読み書きするパス
+     */
+    function getPaintedPath(item) {
+        return item.typename === "CompoundPathItem" ? item.pathItems[0] : item;
+    }
+
+    /**
+     * 2つのオブジェクトの見た目を交換する。位置と文字列は変えない
+     * @param {Document} doc - 対象のドキュメント
+     * @param {PageItem} itemA - オブジェクト
+     * @param {PageItem} itemB - 同じ種類のオブジェクト
+     * @returns {void}
+     */
+    function exchangeItemLook(doc, itemA, itemB) {
+        var isText = getLookKind(itemA) === "text";
+        /* スタイルを適用すると文字の書式も変わることがあるので、先に読む / read first: applying a style may change the characters */
+        var textA = isText ? readTextLook(itemA) : null, textB = isText ? readTextLook(itemB) : null;
+        if (!exchangeGraphicStyles(doc, itemA, itemB)) {
+            var lookA = readProperties(itemA, LOOK_ITEM_PROPERTIES), lookB = readProperties(itemB, LOOK_ITEM_PROPERTIES);
+            writeProperties(itemA, lookB);
+            writeProperties(itemB, lookA);
+            if (!isText) {
+                var pathA = getPaintedPath(itemA), pathB = getPaintedPath(itemB);
+                var paintA = readProperties(pathA, LOOK_PATH_PROPERTIES), paintB = readProperties(pathB, LOOK_PATH_PROPERTIES);
+                writeProperties(pathA, paintB);
+                writeProperties(pathB, paintA);
+            }
+        }
+        if (textB) writeProperties(itemA.textRange.characterAttributes, textB);
+        if (textA) writeProperties(itemB.textRange.characterAttributes, textA);
+    }
+
+    /**
+     * テキストの先頭の文字の書式を読み取る
+     * @param {TextFrame} textFrame - テキスト
+     * @returns {Array|null} [属性名, 値] の配列（文字がなければ null）
+     */
+    function readTextLook(textFrame) {
+        if (textFrame.characters.length === 0) return null;
+        return readProperties(textFrame.characters[0].characterAttributes, LOOK_TEXT_PROPERTIES);
+    }
+
+    /**
+     * 文字列・見た目の入れ替えと、元に戻す処理を作る。
+     * 文字列を書き換えると一部の文字だけの書式が失われ、見た目も個別には戻せないので、書き換える前に複製を非表示の一時レイヤーに控え、戻すときは複製と差し替える
+     * Rewriting loses mixed formatting and appearance, so keep a duplicate on a hidden layer and put it back on restore
+     * @param {Document} doc - 対象のドキュメント
+     * @returns {{swapText: Function, swapLook: Function, restore: Function, finish: Function}} swapText(unitA, unitB)・swapLook(unitA, unitB)＝入れ替える、restore()＝元のオブジェクトに戻し、戻したまとまりの配列を返す、finish()＝控えを消す
+     */
+    function createContentSwapper(doc) {
+        var backups = []; /* { unit, frame, copy, movedX, movedY } */
+        var backupLayer = null;
+
+        /* 書き換える前のものを控える。大きさを変えているときは、元の大きさに戻してから複製する / Back up what is about to change, at its original size */
+        function backUpUnit(unit, getItems) {
             if (unit.members) {
-                for (var m = 0; m < unit.members.length; m++) backUpFrames(unit.members[m]);
+                for (var m = 0; m < unit.members.length; m++) backUpUnit(unit.members[m], getItems);
                 return;
             }
-            var textFrames = getUnitTextFrames(unit);
-            for (var i = 0; i < textFrames.length; i++) {
-                if (hasBackup(textFrames[i])) continue;
+            var items = getItems(unit), newItems = [], i;
+            for (i = 0; i < items.length; i++) {
+                if (!hasBackup(items[i])) newItems.push(items[i]);
+            }
+            if (newItems.length === 0) return;
+            var fitScale = unit.fitScale;
+            resizeUnit(unit, 1);
+            for (i = 0; i < newItems.length; i++) {
                 backups.push({
-                    unit: unit, frame: textFrames[i], copy: textFrames[i].duplicate(backupLayer, ElementPlacement.PLACEATEND),
+                    unit: unit, frame: newItems[i], copy: newItems[i].duplicate(backupLayer, ElementPlacement.PLACEATEND),
                     movedX: unit.movedX, movedY: unit.movedY
                 });
+            }
+            resizeUnit(unit, fitScale);
+        }
+
+        function backUpPair(unitA, unitB, getItems) {
+            openBackupLayer();
+            try {
+                backUpUnit(unitA, getItems);
+                backUpUnit(unitB, getItems);
+            } finally {
+                backupLayer.visible = false;
             }
         }
 
@@ -3369,7 +3962,6 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             backupLayer = doc.layers.add();
             backupLayer.name = TEXT_BACKUP_LAYER_NAME;
             doc.activeLayer = activeLayer;
-            wasUsed = true;
         }
 
         function removeBackupLayer() {
@@ -3379,22 +3971,21 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         }
 
         return {
-            swap: function (unitA, unitB) {
-                openBackupLayer();
-                try {
-                    backUpFrames(unitA);
-                    backUpFrames(unitB);
-                } finally {
-                    backupLayer.visible = false;
-                }
+            swapText: function (unitA, unitB) {
+                backUpPair(unitA, unitB, getUnitTextFrames);
                 exchangeText(unitA, unitB);
+            },
+            swapLook: function (unitA, unitB) {
+                backUpPair(unitA, unitB, getUnitLookItems);
+                var itemsA = getUnitLookItems(unitA), itemsB = getUnitLookItems(unitB);
+                for (var i = 0; i < itemsA.length; i++) exchangeItemLook(doc, itemsA[i], itemsB[i]);
             },
             restore: function () {
                 var restoredUnits = [];
                 if (backupLayer) backupLayer.visible = true;
                 for (var i = 0; i < backups.length; i++) {
                     var backup = backups[i];
-                    /* 控えたあとに動かした分だけ、複製もずらす / shift the copy by what the object has moved since the backup */
+                    /* 控えたあとに動かした分だけ、複製もずらす（大きさは先に戻しておく） / shift the copy by what the object has moved since the backup */
                     backup.copy.translate(backup.unit.movedX - backup.movedX, -(backup.unit.movedY - backup.movedY));
                     backup.copy.move(backup.frame, ElementPlacement.PLACEBEFORE);
                     if (backup.unit.item === backup.frame) backup.unit.item = backup.copy;
@@ -3407,9 +3998,62 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             },
             finish: function () {
                 removeBackupLayer();
-                return wasUsed;
             }
         };
+    }
+
+    /**
+     * 文字列・見た目が変わったまとまりを測り直す。大きさを合わせるための枠も、変わった分だけ広げる（縮める）ので、倍率は変わらない
+     * @param {Object} unit - まとまり
+     * @param {Object} view - 模式図の倍率と原点
+     * @returns {void}
+     */
+    function remeasureChangedUnit(unit, view) {
+        if (unit.members) {
+            for (var m = 0; m < unit.members.length; m++) remeasureChangedUnit(unit.members[m], view);
+            return;
+        }
+        var oldBox = unit.geometricBox;
+        remeasureUnit(unit, view);
+        var newBox = unit.geometricBox;
+        unit.frame = {
+            left: unit.frame.left + newBox.left - oldBox.left, top: unit.frame.top + newBox.top - oldBox.top,
+            right: unit.frame.right + newBox.right - oldBox.right, bottom: unit.frame.bottom + newBox.bottom - oldBox.bottom
+        };
+    }
+
+    // =========================================
+    // 重なり順の入れ替え / Stacking order
+    // =========================================
+
+    /**
+     * 重なり順の場所ごとに、中身を入れ替える
+     * @param {Object[]} currentUnits - 今その場所にあるまとまり
+     * @param {Object[]} newUnits - 新しく入れるまとまり（currentUnits と同じ顔ぶれ）
+     * @returns {boolean} 入れ替えたら true。異なるレイヤーやグループへ移ることになるものがあれば、何もせずに false
+     */
+    function exchangeDepth(currentUnits, newUnits) {
+        var places = [], i;
+        for (i = 0; i < currentUnits.length; i++) {
+            if (currentUnits[i] !== newUnits[i]) places.push(i);
+        }
+        if (places.length === 0) return false;
+        for (i = 0; i < places.length; i++) {
+            if (currentUnits[places[i]].item.parent !== newUnits[places[i]].item.parent) return false;
+        }
+        /* 今の場所に目印を置いてから、それぞれを目印の位置へ移す / mark every place first, then move the objects to the marks */
+        var marks = [];
+        try {
+            for (i = 0; i < places.length; i++) {
+                var placedItem = currentUnits[places[i]].item;
+                marks.push(placedItem.parent.pathItems.add());
+                marks[i].move(placedItem, ElementPlacement.PLACEBEFORE);
+            }
+            for (i = 0; i < places.length; i++) newUnits[places[i]].item.move(marks[i], ElementPlacement.PLACEBEFORE);
+        } finally {
+            for (i = 0; i < marks.length; i++) marks[i].remove();
+        }
+        return true;
     }
 
     /**
@@ -5128,40 +5772,61 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
      * @param {Group} parent - 追加先
      * @param {Object} arrangement - 並び
      * @param {Function|null} onTranspose - ［転置］で呼ぶ関数。null なら選べなくする
-     * @param {Function} onChange - 実物を動かしたあとに呼ぶ関数
-     * @returns {void}
+     * @param {Function} onReorder - 新しい並び順を渡して呼ぶ関数
+     * @returns {Button} ［転置］のボタン（固定した図形があるときに、呼び出し側が選べなくする）
      */
-    function addOrderButtons(parent, arrangement, onTranspose, onChange) {
+    function addOrderButtons(parent, arrangement, onTranspose, onReorder) {
         var orderRow = parent.add("group");
         orderRow.orientation = "row";
         orderRow.alignChildren = ["left", "center"]; /* 幅はそれぞれの文字に合わせる / each button keeps its natural width */
         orderRow.alignment = ["left", "top"];
         orderRow.spacing = BUTTON_ROW_SPACING;
-        /* 格子では、左から右へ、行の終わりまで来たら次の行へ、の順で繰り上げる / in a grid, shift along each row, then on to the next row */
+        /* 格子では、左から右へ、行の終わりまで来たら次の行へ、の順で繰り上げる。固定したものは飛ばす / in a grid, shift along each row, then on to the next row; pinned units are skipped */
         var shiftButton = orderRow.add("button", undefined, getLabel("button.shift"));
         shiftButton.helpTip = getLabel("tooltip.shift");
         shiftButton.onClick = function () {
-            var units = arrangement.units;
+            var units = getFreeUnits(arrangement.units);
+            if (units.length < 2) return;
             /* option＋クリックは逆向き（末尾を1番目へ） / Option-click shifts the other way: the last object goes first */
-            var orderedUnits = ScriptUI.environment.keyboardState.altKey ?
+            onReorder(placeFreeUnits(arrangement.units, ScriptUI.environment.keyboardState.altKey ?
                 [units[units.length - 1]].concat(units.slice(0, -1)) :
-                units.slice(1).concat(units[0]);
-            applyOrder(arrangement, orderedUnits);
-            onChange();
+                units.slice(1).concat(units[0])));
         };
         var reverseButton = orderRow.add("button", undefined, getLabel("button.reverse"));
         reverseButton.helpTip = getLabel("tooltip.reverse");
         reverseButton.onClick = function () {
-            applyOrder(arrangement, arrangement.units.slice(0).reverse());
-            onChange();
+            onReorder(placeFreeUnits(arrangement.units, getFreeUnits(arrangement.units).reverse()));
         };
         var transposeButton = orderRow.add("button", undefined, getLabel("button.transpose"));
         transposeButton.helpTip = getLabel("tooltip.transpose");
         transposeButton.enabled = onTranspose !== null;
-        transposeButton.onClick = function () {
-            onTranspose();
-            onChange();
-        };
+        transposeButton.onClick = onTranspose;
+        return transposeButton;
+    }
+
+    /**
+     * 位置と一緒に変えるもの（大きさ・重なり順）を選ぶパネルを足す
+     * @param {Group} parent - 追加先
+     * @param {Object} dialogSettings - 保存する設定（fitsFrame・swapsDepth を書き換える）
+     * @param {Function} onChange - 切り替えたあとに呼ぶ関数
+     * @returns {void}
+     */
+    function addOptionsPanel(parent, dialogSettings, onChange) {
+        var optionsPanel = parent.add("panel", undefined, getLabel("panel.options"));
+        setupPanel(optionsPanel, RADIO_COLUMN_SPACING);
+        optionsPanel.alignment = ["fill", "top"];
+        addOptionCheckbox("fitFrame", "fitsFrame");
+        addOptionCheckbox("swapDepth", "swapsDepth");
+
+        function addOptionCheckbox(labelKey, settingKey) {
+            var optionCheckbox = optionsPanel.add("checkbox", undefined, getLabel("checkbox." + labelKey));
+            optionCheckbox.helpTip = getLabel("tooltip." + labelKey);
+            optionCheckbox.value = dialogSettings[settingKey] === true;
+            optionCheckbox.onClick = function () {
+                dialogSettings[settingKey] = optionCheckbox.value === true;
+                onChange();
+            };
+        }
     }
 
     /**
@@ -5220,28 +5885,32 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     }
 
     /**
-     * ドロップしたときの動き（2つを入れ替え／並び順を変更／文字列のみ入れ替え）のパネルを足す
+     * ドロップしたときの動き（2つを入れ替え／並び順を変更／文字列のみ・見た目のみ入れ替え）のパネルを足す
      * @param {Group} parent - 追加先
      * @param {Object} dragState - ドラッグの状態（mode を書き換える）
      * @param {Object} dialogSettings - 保存する設定（選び直したら dropMode を書き換える）
      * @param {boolean} hasText - 文字列を入れ替えられるものがあるなら true
+     * @param {boolean} hasLook - 見た目を入れ替えられるものがあるなら true
      * @param {Function} onSelect - 選び直したあとに呼ぶ関数
-     * @returns {void}
+     * @returns {RadioButton} 選んだラジオボタン
      */
-    function addDropModePanel(parent, dragState, dialogSettings, hasText, onSelect) {
+    function addDropModePanel(parent, dragState, dialogSettings, hasText, hasLook, onSelect) {
         var modePanel = parent.add("panel", undefined, getLabel("panel.dropMode"));
         setupPanel(modePanel);
         var modeColumn = addRadioColumn(modePanel);
         var modeRadios = {
             swap: addModeRadio("swap", "swapTwo"),
             reorder: addModeRadio("reorder", "reorder"),
-            text: addModeRadio("text", "swapText")
+            text: addModeRadio("text", "swapText"),
+            look: addModeRadio("look", "swapLook")
         };
         modeRadios.text.enabled = hasText;
+        modeRadios.look.enabled = hasLook;
         if (!modeRadios.hasOwnProperty(dialogSettings.dropMode)) dialogSettings.dropMode = "swap"; /* 壊れた設定 / broken settings */
-        /* 前回が［文字列のみ入れ替え］でも、テキストが無ければ今回だけ［2つを入れ替え］にする / without text, fall back for this run only */
-        dragState.mode = dialogSettings.dropMode === "text" && !hasText ? "swap" : dialogSettings.dropMode;
+        /* 前回の動きが今の選択で使えなければ、今回だけ［2つを入れ替え］にする / if the previous choice does not suit this selection, fall back for this run only */
+        dragState.mode = modeRadios[dialogSettings.dropMode].enabled ? dialogSettings.dropMode : "swap";
         modeRadios[dragState.mode].value = true;
+        return modeRadios[dragState.mode];
 
         /* 選んだ動きを、ドラッグの状態と保存する設定に入れる / store the chosen mode in the drag state and the settings */
         function addModeRadio(mode, labelKey) {
@@ -5344,6 +6013,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     function getDefaultSettings() {
         return {
             dropMode: DEFAULT_DROP_MODE, keepsGaps: true, anchorIndex: 4, usesVisibleBounds: false,
+            fitsFrame: DEFAULT_FITS_FRAME, swapsDepth: DEFAULT_SWAPS_DEPTH,
             showsFrame: DEFAULT_SHOWS_FRAME, frameHoldSeconds: DEFAULT_FRAME_HOLD_SECONDS,
             hidesEdges: DEFAULT_HIDES_EDGES, hidesBoundingBox: DEFAULT_HIDES_BOUNDING_BOX
         };
@@ -5364,14 +6034,22 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         var isPair = arrangement !== null && units.length === 2; /* 2つだけなら入れ替える相手は決まっている / with just two, the partner is obvious */
         var dragState = null;
         var targetFrame = createTargetFrame(app.activeDocument, units.slice(0));
-        var allUnits = units.slice(0); /* units は行・列のまとまりに入れ替わるので、写しを使う / units may be swapped for rows or columns */
-        var textSwapper = createTextSwapper(app.activeDocument);
-        var lineGrouping = arrangement && arrangement.kind === "grid" ? createLineGrouping(arrangement, units, view) : null;
+        /* 1つずつのまとまりを、今の重なり順（背面→前面）で持つ。units は行・列のまとまりに入れ替わる / single units in the current stacking order; units may hold rows or columns instead */
+        var allUnits = units.slice(0), originalUnits = units.slice(0);
+        var contentSwapper = createContentSwapper(app.activeDocument);
+        /* 操作の記録。取り消し・やり直しは、最初の状態から doneCount 個目までをやり直して作る
+           Steps so far. Undo and redo rebuild the state by replaying the first doneCount steps from the start */
+        var steps = [], doneCount = 0;
+        var lineGrouping = arrangement && arrangement.kind === "grid" ? createLineGrouping(arrangement, units, allUnits, view) : null;
         var syncPositionReference = null;
         var settingsStore = openSettingsStore();
         var defaultSettings = getDefaultSettings();
         var dialogSettings = settingsStore.load(defaultSettings);
         dialogSettings.frameHoldSeconds = Math.max(0, Math.min(FRAME_HOLD_SECONDS_MAX, dialogSettings.frameHoldSeconds));
+        if (arrangement) {
+            arrangement.view = view;
+            arrangement.fitsFrame = dialogSettings.fitsFrame === true;
+        }
         displaySwitch.setHidden(dialogSettings.hidesEdges, dialogSettings.hidesBoundingBox);
         var schematicDialog = new Window("dialog", getLabel("dialog.title"));
         setupWindow(schematicDialog);
@@ -5383,7 +6061,8 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         schematicCanvas.alignment = ["center", "top"]; /* ほかの欄でダイアログの幅が広がっても、模式図は中央に置く / keep the schematic centered when other rows widen the dialog */
         if (arrangement) {
             assignUnitNumbers(arrangement);
-            dragState = enableDragReorder(schematicCanvas, arrangement, units, view, dialogSettings.dropMode, swapText, refreshView);
+            dragState = enableDragReorder(schematicCanvas, arrangement, units, view, dialogSettings.dropMode, dropUnit, togglePin, refreshView);
+            schematicCanvas.helpTip = getLabel("tooltip.canvas");
             /* 左に［行列］［ドロップしたとき］、右に［位置の基準］と［繰り上げ］［逆順］［転置］
                Rows and Columns and On Drop on the left; Position Reference and the order buttons on the right */
             var optionColumns = schematicDialog.add("group");
@@ -5397,32 +6076,42 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
                 syncPositionReference();
                 refreshView();
             });
-            addDropModePanel(modeColumn, dragState, dialogSettings, hasSwappableText(units), function () {
+            var dropModeRadio = addDropModePanel(modeColumn, dragState, dialogSettings, hasSwappablePair(units, canSwapText), hasSwappablePair(units, canSwapLook), function () {
                 if (!isPair) return;
                 /* 2つだけのときは、選んだ動きで最初の状態から入れ替え直す / redo the swap from the original state in the chosen mode */
-                putBack();
-                swapPair();
+                steps = [getPairStep()];
+                replaySteps(1);
                 refreshView();
             });
             syncPositionReference = addPositionReferencePanel(referenceColumn, arrangement, dialogSettings, refreshView);
-            addOrderButtons(referenceColumn, arrangement, lineGrouping ? function () {
-                lineGrouping.transpose();
-                syncPositionReference();
-            } : null, refreshView);
+            addOptionsPanel(referenceColumn, dialogSettings, function () {
+                arrangement.fitsFrame = dialogSettings.fitsFrame;
+                replaySteps(doneCount);
+                refreshView();
+            });
+            var transposeButton = addOrderButtons(referenceColumn, arrangement, lineGrouping ? function () {
+                addStep({ kind: "transpose" });
+                refreshView();
+            } : null, function (orderedUnits) {
+                addStep(getOrderStep(orderedUnits));
+                refreshView();
+            });
             addKeyShortcuts(schematicDialog, {
                 "N": function () { return getIdleRadio("none"); },
                 "R": function () { return getIdleRadio("row"); },
-                "C": function () { return getIdleRadio("column"); }
+                "C": function () { return getIdleRadio("column"); },
+                "Cmd+Z": undoStep, "Cmd+Shift+Z": redoStep, "Z": undoStep, "Shift+Z": redoStep
             });
             /* キーが最初から効くよう、フォーカスをラジオボタンに置く / focus a radio so the keys work without clicking first */
-            if (lineGrouping) schematicDialog.onShow = function () { lineRadios.none.active = true; };
+            schematicDialog.onShow = function () { (lineGrouping ? lineRadios.none : dropModeRadio).active = true; };
         }
         var buttonRow = addButtonRow(schematicDialog);
         if (arrangement) {
             var resetButton = buttonRow.leftGroup.add("button", undefined, getLabel("button.reset"));
             resetButton.helpTip = getLabel("tooltip.reset");
             resetButton.onClick = function () {
-                putBack();
+                /* 記録は残すので、やり直しで1つずつ進められる / the steps are kept, so redo can bring them back */
+                replaySteps(0);
                 refreshView();
             };
             var settingsIcon = addIconButton(buttonRow.leftGroup, ICON_BUTTON_SIZE, drawGearIcon);
@@ -5440,7 +6129,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         alignRightOnlyButtonRow(buttonRow);
         addVersionFooter(schematicDialog);
         prepareDialogWindow(schematicDialog, SCRIPT_NAME);
-        if (isPair) swapPair();
+        if (isPair) addStep(getPairStep());
 
         /* キーで選ぶラジオを返す。ドラッグの途中でまとめ方が変わらないよう、つかんでいる間は使わない / No switching while a shape is held */
         function getIdleRadio(mode) {
@@ -5448,40 +6137,177 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         }
 
         /* 2つだけのときの入れ替え。［ドロップしたとき］の設定に従う / Swap the only two units, following the On Drop setting */
-        function swapPair() {
-            if (dragState.mode === "text") exchangeUnitText(units[0], units[1]);
-            else applySwap(arrangement, units[0], units[1]);
+        function getPairStep() {
+            return { kind: dragState.mode === "reorder" ? "swap" : dragState.mode, first: 0, second: 1, lineMode: "none", pinnedUnits: [] };
         }
 
-        /* 文字列だけをドロップで入れ替える / Swap only the text on a drop */
-        function swapText(draggedUnit, targetUnit) {
-            var targetIndex = 0;
+        /* 新しい並び順を、今の並びでの番号で記録する（行・列のまとまりは作り直されるため） / Record an order by index, since rows and columns are rebuilt */
+        function getOrderStep(orderedUnits) {
+            var order = [];
+            for (var i = 0; i < orderedUnits.length; i++) order.push(getUnitIndex(orderedUnits[i]));
+            return { kind: "reorder", order: order };
+        }
+
+        function getUnitIndex(unit) {
             for (var i = 0; i < arrangement.units.length; i++) {
-                if (arrangement.units[i] === targetUnit) targetIndex = i;
+                if (arrangement.units[i] === unit) return i;
             }
-            exchangeUnitText(draggedUnit, targetUnit);
-            /* 行・列は作り直されるので、同じ場所のものを囲む / rows and columns are rebuilt, so frame the one in the same place */
-            refreshView(targetUnit.members ? arrangement.units[targetIndex] : targetUnit);
+            return -1;
         }
 
-        /* 2つの文字列だけを入れ替え、文字数で変わった大きさを測り直す / Swap only the text of two units, then measure their new sizes */
-        function exchangeUnitText(unitA, unitB) {
-            textSwapper.swap(unitA, unitB);
-            remeasureUnit(unitA, view);
-            remeasureUnit(unitB, view);
-            if (lineGrouping) {
-                lineGrouping.refresh();
+        /* ドロップを記録して実行し、赤い枠を残すまとまりを返す / Record and run a drop; returns the unit to keep framed */
+        function dropUnit(mode, droppedUnit, target) {
+            if (mode === "reorder") {
+                addStep(getOrderStep(target));
+                return droppedUnit;
+            }
+            var targetIndex = getUnitIndex(target);
+            addStep({ kind: mode, first: getUnitIndex(droppedUnit), second: targetIndex });
+            if (mode === "swap") return droppedUnit;
+            /* 行・列は作り直されるので、同じ場所のものを囲む / rows and columns are rebuilt, so frame the one in the same place */
+            return target.members ? arrangement.units[targetIndex] : target;
+        }
+
+        /* 1つ実行して記録する。取り消した先の記録は捨てる / Run a step and record it, dropping undone steps */
+        function addStep(step) {
+            if (step.kind === "reorder") {
+                var isChanged = false;
+                for (var i = 0; i < step.order.length; i++) isChanged = isChanged || step.order[i] !== i;
+                if (!isChanged) return;
+            }
+            step.lineMode = lineGrouping ? lineGrouping.getMode() : "none";
+            step.pinnedUnits = getPinnedUnits();
+            steps.length = doneCount;
+            steps.push(step);
+            doneCount++;
+            runStep(step);
+        }
+
+        function runStep(step) {
+            var oldOrder = arrangement.units;
+            if (step.kind === "text" || step.kind === "look") {
+                exchangeContent(step.kind, oldOrder[step.first], oldOrder[step.second]);
+                return;
+            }
+            if (step.kind === "transpose") {
+                lineGrouping.transpose();
                 syncPositionReference();
+                return;
+            }
+            if (step.kind === "swap") {
+                applySwap(arrangement, oldOrder[step.first], oldOrder[step.second]);
+            } else {
+                var orderedUnits = [];
+                for (var i = 0; i < step.order.length; i++) orderedUnits.push(oldOrder[step.order[i]]);
+                applyOrder(arrangement, orderedUnits);
+            }
+            if (dialogSettings.swapsDepth && !arrangement.movesLines) moveDepth(oldOrder, arrangement.units);
+        }
+
+        /* 重なり順の場所を交換し、模式図の描く順番も合わせる / Exchange places in the stacking order, in the schematic too */
+        function moveDepth(currentUnits, newUnits) {
+            if (!exchangeDepth(currentUnits, newUnits)) return;
+            var oldUnits = allUnits.slice(0);
+            for (var i = 0; i < oldUnits.length; i++) {
+                for (var j = 0; j < currentUnits.length; j++) {
+                    if (currentUnits[j] === oldUnits[i]) allUnits[i] = newUnits[j];
+                }
+            }
+            if (arrangement.movesLines) return;
+            for (var k = 0; k < allUnits.length; k++) units[k] = allUnits[k];
+            redrawArtwork();
+        }
+
+        /* 最初の状態から、stepCount 個目までをやり直す / Replay the first steps from the original state */
+        function replaySteps(stepCount) {
+            var pinnedUnits = getPinnedUnits();
+            var lineMode = lineGrouping ? lineGrouping.getMode() : "none";
+            isRedrawPaused = true;
+            try {
+                putBack();
+                for (var i = 0; i < stepCount; i++) {
+                    setPinnedUnits(steps[i].pinnedUnits);
+                    setLineMode(steps[i].lineMode);
+                    runStep(steps[i]);
+                }
+                doneCount = stepCount;
+            } finally {
+                setPinnedUnits(pinnedUnits);
+                setLineMode(lineMode);
+                isRedrawPaused = false;
             }
             app.redraw();
         }
 
-        /* 実物を最初の位置と文字列に戻す（行・列のまとめ方は保つ） / Put the actual objects back, keeping the grouping */
+        function undoStep() {
+            if (dragState.unit || doneCount === 0) return;
+            replaySteps(doneCount - 1);
+            refreshView();
+        }
+
+        function redoStep() {
+            if (dragState.unit || doneCount === steps.length) return;
+            replaySteps(doneCount + 1);
+            refreshView();
+        }
+
+        function setLineMode(mode) {
+            if (!lineGrouping || lineGrouping.getMode() === mode) return;
+            lineGrouping.setMode(mode);
+            syncPositionReference();
+        }
+
+        function getPinnedUnits() {
+            var pinnedUnits = [];
+            for (var i = 0; i < allUnits.length; i++) {
+                if (allUnits[i].isPinned) pinnedUnits.push(allUnits[i]);
+            }
+            return pinnedUnits;
+        }
+
+        function setPinnedUnits(pinnedUnits) {
+            var i;
+            for (i = 0; i < allUnits.length; i++) allUnits[i].isPinned = false;
+            for (i = 0; i < pinnedUnits.length; i++) pinnedUnits[i].isPinned = true;
+        }
+
+        /* 固定を切り替える（行・列は中のものすべて）。固定したものがあると転置はできない / Toggle the pin; Transpose needs every unit free */
+        function togglePin(unit) {
+            var isPinned = !isUnitPinned(unit);
+            var pinTargets = unit.members || [unit];
+            for (var i = 0; i < pinTargets.length; i++) pinTargets[i].isPinned = isPinned;
+            transposeButton.enabled = lineGrouping !== null && getPinnedUnits().length === 0;
+            redrawThumbnailCanvas(schematicCanvas);
+        }
+
+        /* 2つの文字列だけを入れ替え、文字数で        /* 2つの文字列・見た目だけを入れ替え、変わった大きさを測り直す / Swap only the text or appearance of two units, then measure their new sizes */
+        function exchangeContent(kind, unitA, unitB) {
+            if (kind === "text") contentSwapper.swapText(unitA, unitB);
+            else contentSwapper.swapLook(unitA, unitB);
+            remeasureChangedUnit(unitA, view);
+            remeasureChangedUnit(unitB, view);
+            if (lineGrouping) {
+                lineGrouping.refresh();
+                syncPositionReference();
+            }
+            redrawArtwork();
+        }
+
+        /* 実物を最初の状態に戻す（行・列のまとめ方と記録は保つ） / Put the actual objects back, keeping the grouping and the steps */
         function putBack() {
-            var restoredUnits = textSwapper.restore();
-            for (var i = 0; i < restoredUnits.length; i++) remeasureUnit(restoredUnits[i], view);
+            var i;
+            var changedUnits = [];
+            for (i = 0; i < allUnits.length; i++) {
+                if (allUnits[i].fitScale === 1) continue;
+                resizeUnit(allUnits[i], 1);
+                changedUnits.push(allUnits[i]);
+            }
+            changedUnits = changedUnits.concat(contentSwapper.restore());
+            for (i = 0; i < changedUnits.length; i++) remeasureUnit(changedUnits[i], view);
+            moveDepth(allUnits.slice(0), originalUnits);
             if (!lineGrouping) {
                 restoreUnits(arrangement);
+                for (i = 0; i < arrangement.units.length; i++) arrangement.units[i].frame = getOffsetBox(arrangement.units[i].geometricBox, 0, 0);
                 syncPositionReference();
                 return;
             }
@@ -5523,7 +6349,9 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         /* OK 以外（キャンセル・Esc・閉じるボタン）は、最初の位置に戻す / anything but OK puts the objects back */
         if (isAccepted) settingsStore.save(dialogSettings);
         else putBack();
-        if (textSwapper.finish()) selectUnits(app.activeDocument, allUnits);
+        contentSwapper.finish();
+        /* 見た目や重なり順の入れ替えで選択が外れることがあるので戻す / swapping appearance or order may drop the selection */
+        if (steps.length > 0) selectUnits(app.activeDocument, allUnits);
     }
 
     // =========================================

@@ -20,6 +20,11 @@
 - Detects whether the objects form a row, a column or a grid
 - Swaps whole rows or columns of a grid
 - Swaps only the text, keeping positions and formatting
+- Swaps only the appearance (fill, stroke, effects, etc.), keeping positions and text
+- Scales objects proportionally to fit the size of the one they replace
+- Swaps the stacking order along with the positions
+- Pins objects that should not move (Option-click)
+- Undoes and redoes one step at a time (Cmd+Z, Cmd+Shift+Z)
 - Keeps either the gaps or a reference point (nine points, such as the center or top left)
 - Can use the visible size, including strokes and effects
 - Numbers the shapes in their original order
@@ -69,6 +74,7 @@ Choose whether to move whole rows or columns. Available only for a grid.
 | Swap Two | Drop a shape onto another to swap just those two. The other objects stay where they are. This is the default. |
 | Reorder | Inserts the shape where you drop it, and the shapes in between shift along. |
 | Swap Text Only | Drop a shape onto another to swap only their text; positions and formatting stay. Not available when there is no text to swap. |
+| Swap Appearance Only | Drop a shape onto another to swap fill, stroke, effects, opacity, etc.; positions and text stay. Not available when no two objects can be swapped this way. |
 
 With Reorder, the insertion point depends on the arrangement.
 
@@ -83,6 +89,12 @@ Swap Text Only works as follows.
 - Threaded text and locked text are not included.
 - Cycle, Reverse and Transpose still move the objects while this item is selected.
 
+Swap Appearance Only works as follows.
+
+- It works between paths (including compound paths), or between text objects. Groups, images, clip groups and threaded text are not included.
+- For text, the font, size, leading, tracking, etc. are swapped too. Mixed formatting is unified to that of the first character.
+- The whole appearance, including effects and multiple fills, is swapped by way of temporary graphic styles. If these cannot be created, only the fill, stroke, opacity and blending mode are swapped.
+
 ### Position Reference panel
 
 | Item | Description |
@@ -94,6 +106,41 @@ Swap Text Only works as follows.
 - Changing these after moving objects recalculates all the positions and keeps the current order.
 - In a row or a column, Keep Reference Point also exchanges the positions across the direction of the row or column.
 
+### Options panel
+
+| Item | Description |
+| --- | --- |
+| Fit to the Other's Size | Scales each object proportionally to fit within the size of the one it replaces. Off by default. |
+| Swap Stacking Order Too | Swaps the front-to-back order along with the positions. Off by default. |
+
+- Switching either one redoes all your steps from the start with the new setting.
+- Both work with Swap Two, Reorder, Cycle and Reverse, but not when moving whole rows or columns, or with Transpose.
+- Sizes are compared without strokes and effects. The object is centered where the other one was with Keep Gaps, or aligned to the chosen point with Keep Reference Point.
+- The scale is always worked out from the original object, so repeated swaps never shrink it.
+- Whether strokes scale follows the Scale Strokes & Effects preference in Illustrator.
+- The stacking order is swapped only within the same layer or group. Between different layers, only the positions are swapped.
+
+### Pinning
+
+Option-click a shape in the schematic to pin it in place. Option-click again to release it.
+
+- A pinned shape has a lock mark and a gray outline.
+- It cannot be dragged or swapped with. Reorder, Cycle and Reverse skip it and move only the others.
+- When the order changes with Keep Gaps, the center positions are kept instead of the gaps.
+- With Rows or Columns selected, the whole row or column is pinned.
+- Transpose is not available while anything is pinned.
+- Pinned shapes also go back when you undo steps made before pinning, or click Reset.
+
+### Undo and redo
+
+| Key | Description |
+| --- | --- |
+| Cmd+Z (or Z) | Undoes the last step. Press again to go further back. |
+| Cmd+Shift+Z (or Shift+Z) | Redoes one undone step. |
+
+- This covers drops, Cycle, Reverse and Transpose. Changes to the settings and pins are not undone.
+- After Reset, you can still redo the steps one by one.
+
 ### Buttons
 
 | Button | Description |
@@ -102,7 +149,7 @@ Swap Text Only works as follows.
 | Cycle (Option-click) | Cycles the other way: the last object goes first and the others move one place back. |
 | Reverse | Reverses the whole current order. |
 | Transpose | Exchanges rows and columns: the first row becomes the first column, and a 2 × 3 grid becomes 3 × 2. Available only for a grid. |
-| Reset | Puts everything back where it was, including the text. The dialog stays open and the settings do not change. |
+| Reset | Puts everything back to its original state. The dialog stays open and the settings do not change. |
 | Gear icon | Opens Settings. |
 | Cancel | Puts everything back and closes the dialog. |
 
@@ -128,7 +175,9 @@ Change these in the User Settings block at the top of the script.
 
 | Variable | Default | Description |
 | --- | --- | --- |
-| `DEFAULT_DROP_MODE` | `"swap"` | Initial choice in On Drop; later runs start with the previous settings (`"swap"` = Swap Two, `"reorder"` = Reorder) |
+| `DEFAULT_DROP_MODE` | `"swap"` | Initial choice in On Drop; later runs start with the previous settings (`"swap"` = Swap Two, `"reorder"` = Reorder, `"text"` = Swap Text Only, `"look"` = Swap Appearance Only) |
+| `DEFAULT_FITS_FRAME` | `false` | Initial state of Fit to the Other's Size; later runs start with the previous settings |
+| `DEFAULT_SWAPS_DEPTH` | `false` | Initial state of Swap Stacking Order Too; later runs start with the previous settings |
 | `CURVE_DIVISIONS` | `12` | Number of straight segments per curve in the schematic |
 | `MAX_DETAILED_ITEMS` | `500` | Maximum number of objects drawn in detail; the rest are drawn as rectangles |
 | `DRAG_THRESHOLD` | `3` | Movement that counts as a drag (px) |
@@ -148,7 +197,7 @@ Change these in the User Settings block at the top of the script.
 ### Notes
 
 - A group moves as one object. In the schematic, you can also drag it by the space inside its frame. A clip group is drawn and measured by its mask.
-- Only positions change (or only the text, with Swap Text Only); the stacking order stays the same.
+- By default only positions change. Sizes and the stacking order change only when you turn them on in Options.
 - The numbers show the original order (left to right, top to bottom). Shapes drawn smaller than the number have none.
 - Rows and Columns is not remembered; it always starts with None.
 - Everything except the items in Settings is saved to `illustrator-scripts/SwapObjectsByDragging.json` in `Folder.userData` when you click OK. For a grid the reference point is not remembered; it starts from the point that matches the existing alignment.
@@ -160,6 +209,7 @@ Change these in the User Settings block at the top of the script.
 
 ### Update History
 
+- v1.12.0 (2026-12-28) Added step-by-step undo and redo (Cmd+Z, Cmd+Shift+Z), Swap Appearance Only, Fit to the Other's Size, Swap Stacking Order Too, and pinning (Option-click)
 - v1.11.0 (2026-12-28) The dialog now also opens when just two objects are selected. It opens with them already swapped, so you can go straight to the options
 - v1.10.0 (2026-12-28) Added Swap Text Only to the On Drop panel. With just two objects selected, they are swapped right away without the dialog (hold Option while running to open it)
 - v1.9.0 (2026-12-27) Added the Transpose button, which exchanges rows and columns. The row and column frames on the artboard are slightly thicker and semi-transparent. The bounding box is also hidden while the script runs (can be turned off in Settings). Arranged the panels in two columns (Rows and Columns and On Drop on the left; Position Reference, Cycle, Reverse and Transpose on the right), with the radio buttons on the left stacked vertically
