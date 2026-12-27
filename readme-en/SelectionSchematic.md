@@ -22,7 +22,7 @@
 - Numbers the shapes in their original order
 - Marks groups with an orange dashed frame and a light tint
 - Reverse flips the whole order at once
-- Shows the resulting order in the schematic while you drag
+- Shows the resulting order in the schematic while you drag, with a green frame where the shape will land and a green outline on the shape it swaps with
 - Reset puts everything back and keeps the dialog open (Cancel puts everything back and closes it)
 - Remembers the previous settings
 - Japanese / English UI
@@ -81,6 +81,7 @@ Change these in the User Settings block at the top of the script.
 
 ### Update History
 
+- v1.4.1 (2026-12-27) The drop position is highlighted in green while you drag
 - v1.4.0 (2026-12-27) Added shape numbers, group frames and the Reverse button; the dialog now opens with the previous settings
 - v1.3.1 (2026-12-27) Added the Reset button
 - v1.3.0 (2026-12-27) Added the On Drop panel (Swap Two / Reorder) and the Position Reference panel (Keep Gaps / Keep Reference Point / Use Visible Size)

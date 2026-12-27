@@ -10,7 +10,7 @@ Name=模式図のドラッグ＆ドロップでオブジェクトを入れ替え
 Name[en]=Swap or reorder objects by dragging shapes in a schematic
 Author=Masahiro Takano (@swwwitch)
 Target-App=Illustrator
-Version=1.4.0
+Version=1.4.1
 Release-Date=2026-12-27
 Tags=misc,その他
 X-com.swwwitch-Script-Name=SelectionSchematic
@@ -71,7 +71,7 @@ var SCRIPT_META = readScriptMeta();
 /* SCRIPTMETA の写し。helpers/sync-scriptmeta.py が SCRIPTMETA から書く（手で直さない）
    A copy of SCRIPTMETA written by helpers/sync-scriptmeta.py; do not edit by hand */
 var SCRIPT_META_COPY = {
-    "Version": "1.4.0",
+    "Version": "1.4.1",
     "Name": "模式図のドラッグ＆ドロップでオブジェクトを入れ替え",
     "X-com.swwwitch-Script-Name": "SelectionSchematic",
     "X-com.swwwitch-Updated": "2026-12-27",
@@ -120,6 +120,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     var NUMBER_PADDING = [4, 1];   /* 番号の札の余白 [左右, 上下]（px） / padding of the number badge */
     var GROUP_FRAME_OUTSET = 4;    /* グループの枠を、中の図形から離す距離（px） / gap between a group's shapes and its frame */
     var GROUP_FRAME_DASH = [4, 3]; /* グループの枠の破線 [線分, 間隔]（px） / dash and gap of the group frame */
+    var DROP_FRAME_OUTSET = 3;     /* ドロップ先の枠を、図形から離す距離（px） / gap between the drop frame and the shape */
     var TEXT_MAX_SIZE = 24;        /* 模式図の文字サイズの上限（px） / largest text size */
     var TEXT_MIN_SIZE = 7;         /* これより小さくなる文字は描かない（px） / smaller text is not drawn */
 
@@ -1992,12 +1993,14 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             return {
                 background: [0.16, 0.16, 0.16, 1], frame: [0.4, 0.4, 0.4, 1], outline: [0.55, 0.75, 0.95, 1],
                 groupFrame: [0.95, 0.65, 0.35, 1], groupFill: [0.27, 0.22, 0.17, 1],
+                dropFrame: [0.4, 0.85, 0.5, 1], dropFill: [0.17, 0.29, 0.2, 1],
                 path: [0.22, 0.36, 0.5, 1], text: [0.28, 0.28, 0.28, 1], image: [0.33, 0.33, 0.33, 1], box: [0.33, 0.33, 0.33, 1]
             };
         }
         return {
             background: [1, 1, 1, 1], frame: [0.7, 0.7, 0.7, 1], outline: [0.15, 0.4, 0.65, 1],
             groupFrame: [0.85, 0.45, 0.1, 1], groupFill: [1, 0.95, 0.88, 1],
+            dropFrame: [0.1, 0.6, 0.3, 1], dropFill: [0.87, 0.97, 0.89, 1],
             path: [0.78, 0.88, 0.97, 1], text: [0.95, 0.95, 0.95, 1], image: [0.88, 0.88, 0.88, 1], box: [0.88, 0.88, 0.88, 1]
         };
     }
@@ -2041,14 +2044,15 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
      * @param {Object} shape - 模式図の部品（座標は px）
      * @param {Object} colors - getSchematicColors() の戻り値
      * @param {number} outlineWidth - 輪郭の太さ（px）
+     * @param {number[]} outlineColor - 輪郭の色
      * @returns {void}
      */
-    function drawShape(canvasGraphics, shape, colors, outlineWidth) {
+    function drawShape(canvasGraphics, shape, colors, outlineWidth, outlineColor) {
         if (shape.filled) {
             tracePoints(canvasGraphics, joinOutlines(shape.outlines), true);
             canvasGraphics.fillPath(canvasGraphics.newBrush(canvasGraphics.BrushType.SOLID_COLOR, colors[shape.kind]));
         }
-        var outlinePen = canvasGraphics.newPen(canvasGraphics.PenType.SOLID_COLOR, colors.outline, outlineWidth);
+        var outlinePen = canvasGraphics.newPen(canvasGraphics.PenType.SOLID_COLOR, outlineColor, outlineWidth);
         for (var i = 0; i < shape.outlines.length; i++) {
             tracePoints(canvasGraphics, shape.outlines[i].points, shape.outlines[i].closed);
             canvasGraphics.strokePath(outlinePen);
@@ -2663,6 +2667,23 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     }
 
     /**
+     * ドラッグしている図形が収まる位置（ドロップ先）を、枠と地色で示す
+     * @param {ScriptUIGraphics} canvasGraphics - 描画先
+     * @param {Object} unit - ドラッグしているまとまり
+     * @param {number} shiftX - 右へずらす量（px）
+     * @param {number} shiftY - 下へずらす量（px）
+     * @param {Object} colors - getSchematicColors() の戻り値
+     * @returns {void}
+     */
+    function drawDropFrame(canvasGraphics, unit, shiftX, shiftY, colors) {
+        var left = unit.canvasBox.left + shiftX - DROP_FRAME_OUTSET, top = unit.canvasBox.top + shiftY - DROP_FRAME_OUTSET;
+        var width = unit.canvasBox.right - unit.canvasBox.left + DROP_FRAME_OUTSET * 2;
+        var height = unit.canvasBox.bottom - unit.canvasBox.top + DROP_FRAME_OUTSET * 2;
+        fillThumbnailRect(canvasGraphics, left, top, width, height, colors.dropFill);
+        strokeThumbnailRect(canvasGraphics, left, top, width, height, colors.dropFrame);
+    }
+
+    /**
      * グループの中の図形を、破線の枠で囲む
      * @param {ScriptUIGraphics} canvasGraphics - 描画先
      * @param {Object} unit - まとまり
@@ -2728,16 +2749,23 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     function drawUnits(canvasGraphics, units, arrangement, dragState, scale, colors) {
         var draggedUnit = dragState && dragState.isMoving ? dragState.unit : null;
         var previewUnits = [], previewOffsets = [], placements = [];
+        var swapPartner = null, landingOffset = null; /* 入れ替える相手と、ドラッグ中のものが収まる位置 / the partner and where the dragged unit will land */
         if (draggedUnit && dragState.mode === "swap") {
             /* 相手だけを、入れ替えたあとの位置に描く / draw only the partner at its swapped position */
             var swapTarget = findSwapTarget(units, dragState, scale);
             if (swapTarget) {
+                var swapOffsets = getSwapOffsets(arrangement, draggedUnit, swapTarget);
                 previewUnits = [swapTarget];
-                previewOffsets = [getSwapOffsets(arrangement, draggedUnit, swapTarget)[1]];
+                previewOffsets = [swapOffsets[1]];
+                swapPartner = swapTarget;
+                landingOffset = swapOffsets[0];
             }
         } else if (draggedUnit) {
             previewUnits = getDroppedOrder(arrangement, draggedUnit, dragState.moveX / scale, dragState.moveY / scale);
             previewOffsets = getArrangedOffsets(arrangement, previewUnits);
+            for (var d = 0; d < previewUnits.length; d++) {
+                if (previewUnits[d] === draggedUnit) landingOffset = previewOffsets[d];
+            }
         }
         /* 描く位置を先に決める / settle every position first */
         for (var i = 0; i < units.length; i++) {
@@ -2752,22 +2780,26 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         for (var g = 0; g < placements.length; g++) {
             if (placements[g].unit.isGroup) fillGroupArea(canvasGraphics, placements[g].unit, placements[g].shiftX, placements[g].shiftY, colors);
         }
-        for (var p = 0; p < placements.length; p++) drawUnit(placements[p].unit, placements[p].shiftX, placements[p].shiftY, 1);
+        if (landingOffset) drawDropFrame(canvasGraphics, draggedUnit, landingOffset[0] * scale, landingOffset[1] * scale, colors);
+        for (var p = 0; p < placements.length; p++) {
+            var isPartner = placements[p].unit === swapPartner;
+            drawUnit(placements[p].unit, placements[p].shiftX, placements[p].shiftY, isPartner ? 2 : 1, isPartner ? colors.dropFrame : colors.outline);
+        }
         /* 番号は、前面の図形に隠れないよう図形のあとに描く / numbers come after the shapes so front shapes do not hide them */
         for (var n = 0; n < placements.length; n++) {
             drawUnitNumber(canvasGraphics, placements[n].unit, placements[n].shiftX, placements[n].shiftY, colors);
         }
         if (draggedUnit) {
             var draggedX = draggedUnit.offsetX * scale + dragState.moveX, draggedY = draggedUnit.offsetY * scale + dragState.moveY;
-            drawUnit(draggedUnit, draggedX, draggedY, 2);
+            drawUnit(draggedUnit, draggedX, draggedY, 2, colors.outline);
             drawUnitNumber(canvasGraphics, draggedUnit, draggedX, draggedY, colors);
         }
 
         /* まとまり1つを、ずらして描く（px） / Draw one unit shifted by pixels */
-        function drawUnit(unit, shiftX, shiftY, outlineWidth) {
+        function drawUnit(unit, shiftX, shiftY, outlineWidth, outlineColor) {
             if (unit.isGroup) drawGroupFrame(canvasGraphics, unit, shiftX, shiftY, colors, outlineWidth);
             for (var k = 0; k < unit.shapes.length; k++) {
-                drawShape(canvasGraphics, getOffsetShape(unit.shapes[k], shiftX, shiftY), colors, outlineWidth);
+                drawShape(canvasGraphics, getOffsetShape(unit.shapes[k], shiftX, shiftY), colors, outlineWidth, outlineColor);
             }
         }
     }
