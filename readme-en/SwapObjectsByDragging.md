@@ -1,8 +1,8 @@
 # Swap or reorder objects by dragging shapes in a schematic
 
-[![Direct](https://img.shields.io/badge/Direct%20Link-SelectionSchematic.jsx-ffcc00.svg)](https://github.com/swwwitch/illustrator-scripts/blob/master/jsx/misc/SelectionSchematic.jsx)
+[![Direct](https://img.shields.io/badge/Direct%20Link-SwapObjectsByDragging.jsx-ffcc00.svg)](https://github.com/swwwitch/illustrator-scripts/blob/master/jsx/alignment/SwapObjectsByDragging.jsx)
 
-[![Japanese](https://img.shields.io/badge/README-Japanese-4b8bbe.svg)](https://github.com/swwwitch/illustrator-scripts/blob/master/readme-ja/SelectionSchematic.md)
+[![Japanese](https://img.shields.io/badge/README-Japanese-4b8bbe.svg)](https://github.com/swwwitch/illustrator-scripts/blob/master/readme-ja/SwapObjectsByDragging.md)
 
 [![Direct](https://img.shields.io/badge/Back%20to%20home-All%20scripts-cccccc.svg)](https://github.com/swwwitch/illustrator-scripts/blob/master/README.md)
 
@@ -23,7 +23,10 @@
 - Marks groups with an orange dashed frame and a light tint
 - Reverse flips the whole order at once
 - Shows the resulting order in the schematic while you drag, with a green frame where the shape will land and a green outline on the shape it swaps with
-- Reset puts everything back and keeps the dialog open (Cancel puts everything back and closes it)
+- Shift moves the first object to the end and the others one place forward (a grid is ordered left to right, then row by row). Option-click shifts the other way, moving the last object to the front
+- Reset puts everything back and keeps the dialog open
+- Cancel puts everything back and closes the dialog
+- Marks the actual object with a red frame on the artboard while you drag its shape, and for 0.6 seconds at its new position after the drop. Settings lets you turn the frame off or change the time
 - Remembers the previous settings
 - Japanese / English UI
 
@@ -58,6 +61,17 @@ With Reorder, the insertion point depends on the arrangement.
 - Changing these after moving objects recalculates all the positions and keeps the current order.
 - In a row or a column, Keep Reference Point also exchanges the positions across the direction of the row or column.
 
+### Settings
+
+Click the gear icon at the bottom left of the dialog to change how the red frame on the artboard works.
+
+| Item | Description |
+| --- | --- |
+| Show a Red Frame on the Dragged Object | When off, no frame is shown. On by default. |
+| Remove After Drop | 0 to 10 seconds; the default is 0.6. With 0, the frame disappears as soon as you drop the shape. |
+
+- These are saved when you click OK in Settings, and stay even if you then cancel the schematic dialog.
+
 ### Variables
 
 Change these in the User Settings block at the top of the script.
@@ -69,18 +83,26 @@ Change these in the User Settings block at the top of the script.
 | `MAX_DETAILED_ITEMS` | `500` | Maximum number of objects drawn in detail; the rest are drawn as rectangles |
 | `DRAG_THRESHOLD` | `3` | Movement that counts as a drag (px) |
 | `HIT_TOLERANCE` | `3` | Extra clickable area that makes thin lines easier to grab (px) |
+| `TARGET_FRAME_RGB`, `TARGET_FRAME_CMYK` | Red | Color of the frame on the artboard |
+| `TARGET_FRAME_STROKE_WIDTH` | `10` | Stroke width of the frame (pt) |
+| `TARGET_FRAME_OPACITY` | `50` | Opacity of the frame (%) |
+| `DEFAULT_SHOWS_FRAME` | `true` | Initial state of Show a Red Frame on the Dragged Object; later runs start with the previous settings |
+| `DEFAULT_FRAME_HOLD_SECONDS` | `0.6` | Initial value of Remove After Drop (seconds); later runs start with the previous settings |
 
 ### Notes
 
 - A group moves as one object. In the schematic, you can also drag it by the space inside its frame. A clip group is drawn and measured by its mask.
 - Only positions change; the stacking order stays the same.
 - The numbers show the original order (left to right, top to bottom). Shapes drawn smaller than the number have none.
-- Settings are saved to `illustrator-scripts/SelectionSchematic.json` in `Folder.userData` when you click OK. For a grid the reference point is not remembered; it starts from the point that matches the existing alignment.
+- Settings are saved to `illustrator-scripts/SwapObjectsByDragging.json` in `Folder.userData` when you click OK. For a grid the reference point is not remembered; it starts from the point that matches the existing alignment.
+- The red frame is drawn on a temporary top layer, "SwapObjectsByDragging Preview". The layer is removed 0.6 seconds after the drop (change it in Settings); the dialog does not respond until then.
+- The selection edges (paths and anchor points) are hidden while the script runs and restored when it ends. If Hide Edges was already on, they are shown only while it runs.
 - With a single object selected, the script only shows the schematic.
 - Shows an alert and stops when no document is open or nothing is selected.
 
 ### Update History
 
+- v1.5.0 (2026-12-27) Added the Shift button. While you drag a shape, its object is marked with a red frame on the artboard, which stays for 0.6 seconds after the drop (adjustable in Settings). Selection edges are hidden while the script runs. Renamed from SelectionSchematic to SwapObjectsByDragging
 - v1.4.1 (2026-12-27) The drop position is highlighted in green while you drag
 - v1.4.0 (2026-12-27) Added shape numbers, group frames and the Reverse button; the dialog now opens with the previous settings
 - v1.3.1 (2026-12-27) Added the Reset button

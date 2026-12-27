@@ -1,8 +1,8 @@
 # 模式図のドラッグ＆ドロップでオブジェクトを入れ替え
 
-[![Direct](https://img.shields.io/badge/Direct%20Link-SelectionSchematic.jsx-ffcc00.svg)](https://github.com/swwwitch/illustrator-scripts/blob/master/jsx/misc/SelectionSchematic.jsx)
+[![Direct](https://img.shields.io/badge/Direct%20Link-SwapObjectsByDragging.jsx-ffcc00.svg)](https://github.com/swwwitch/illustrator-scripts/blob/master/jsx/alignment/SwapObjectsByDragging.jsx)
 
-[![English](https://img.shields.io/badge/README-English-4b8bbe.svg)](https://github.com/swwwitch/illustrator-scripts/blob/master/readme-en/SelectionSchematic.md)
+[![English](https://img.shields.io/badge/README-English-4b8bbe.svg)](https://github.com/swwwitch/illustrator-scripts/blob/master/readme-en/SwapObjectsByDragging.md)
 
 [![Direct](https://img.shields.io/badge/Back%20to%20home-All%20scripts-cccccc.svg)](https://github.com/swwwitch/illustrator-scripts/blob/master/README.md)
 
@@ -23,7 +23,10 @@
 - グループを、オレンジの破線の枠と薄い地色で表示
 - ［逆順］で、並び順をまとめて逆にする
 - ドラッグ中に、入れ替えたあとの並びを模式図に表示。収まる位置は緑の枠、入れ替える相手は緑の輪郭で強調
-- ［リセット］で、ダイアログボックスを開いたまま最初の位置に戻す（［キャンセル］は、最初の位置に戻して閉じる）
+- ［繰り上げ］で、1番目を末尾に移し、ほかを1つずつ前に詰める（格子状の並びでは、左から右へ、次の行へ、の順）。option＋クリックで逆向き（末尾を1番目へ）
+- ［リセット］で、ダイアログボックスを開いたまま最初の位置に戻す
+- ［キャンセル］で、最初の位置に戻して閉じる
+- ドラッグしている間、対応するオブジェクトをアートボード上で赤い枠で表示（ドロップしたあとも、移動先に0.6秒間表示）。［設定］で、枠を付けるかと、消えるまでの時間を変更できる
 - 前回の設定を記憶
 - 日本語／英語UI
 
@@ -58,6 +61,17 @@
 - 入れ替えたあとに変えると、今の並び順のまま全体の位置を計算し直します。
 - 1列の並びで［基準点を保つ］を選ぶと、並びと直交する向きの位置も入れ替わります。
 
+### ［設定］
+
+ダイアログボックスの左下の歯車のアイコンをクリックすると、アートボード上の赤い枠の設定を変えられます。
+
+| 項目 | 内容 |
+| --- | --- |
+| 動かすオブジェクトに赤い枠を付ける | オフにすると、枠を表示しません。初期値はオンです。 |
+| ドロップしてから消えるまで | 0〜10秒。初期値は0.6秒です。0にすると、ドロップしてすぐに消えます。 |
+
+- ［設定］の［OK］をクリックしたときに保存します。そのあとで模式図のダイアログボックスをキャンセルしても、変更は残ります。
+
 ### 設定変数
 
 スクリプト冒頭の「ユーザー設定」で変更できます。
@@ -69,18 +83,26 @@
 | `MAX_DETAILED_ITEMS` | `500` | 形まで描くオブジェクトの上限。超えた分は長方形で描きます |
 | `DRAG_THRESHOLD` | `3` | ドラッグとみなす移動量（px） |
 | `HIT_TOLERANCE` | `3` | 細い線もつかめるように、クリックできる範囲に足す幅（px） |
+| `TARGET_FRAME_RGB`・`TARGET_FRAME_CMYK` | 赤 | アートボード上の枠の色 |
+| `TARGET_FRAME_STROKE_WIDTH` | `10` | 枠の線幅（pt） |
+| `TARGET_FRAME_OPACITY` | `50` | 枠の不透明度（%） |
+| `DEFAULT_SHOWS_FRAME` | `true` | ［動かすオブジェクトに赤い枠を付ける］の初期値。2回目からは前回の設定 |
+| `DEFAULT_FRAME_HOLD_SECONDS` | `0.6` | ［ドロップしてから消えるまで］の初期値（秒）。2回目からは前回の設定 |
 
 ### 注意点
 
 - グループは、まとめて1つとして動かします。模式図では、枠の中のアキもドラッグできます。クリップグループはマスクの形で描き、マスクのサイズで計算します。
 - 変わるのは位置だけです。重なり順（前面・背面）は変わりません。
 - 模式図の番号は、最初の並び順（左から右、上から下）です。番号より小さく描かれる図形には表示しません。
-- 設定は［OK］をクリックしたときに、`Folder.userData` の `illustrator-scripts/SelectionSchematic.json` に保存します。格子状の並びでは、基準点は記憶せず、元のそろえ方に合う点から始まります。
+- 赤い枠以外の設定は、［OK］をクリックしたときに、`Folder.userData` の `illustrator-scripts/SwapObjectsByDragging.json` に保存します。格子状の並びでは、基準点は記憶せず、元のそろえ方に合う点から始まります。
+- 赤い枠は、最上位の一時レイヤー「SwapObjectsByDragging Preview」に描きます。ドロップの0.6秒後（［設定］で変更可）に、レイヤーごと消えます。枠が消えるまでの間は、ダイアログボックスを操作できません。
+- 実行中は、選択しているオブジェクトの境界線（パスやアンカーポイントの表示）を隠し、終了時に元に戻します。実行前から［境界線を隠す］にしていた場合は、実行中だけ表示されます。
 - 選択が1つのときは、模式図の表示だけになります。
 - ドキュメントが開かれていない場合、選択がない場合は、アラートを表示して終了します。
 
 ### 更新履歴
 
+- v1.5.0（2026-12-27）［繰り上げ］ボタンを追加。ドラッグしている間、対応するオブジェクトをアートボード上で赤い枠で囲むようにした（ドロップしたあとも0.6秒間残る。［設定］で変更できる）。実行中は選択の境界線を隠すようにした。ファイル名を SelectionSchematic から SwapObjectsByDragging に変更
 - v1.4.1（2026-12-27）ドラッグ中に、ドロップ先を緑で強調するようにした
 - v1.4.0（2026-12-27）図形の番号、グループの枠、［逆順］ボタンを追加。前回の設定で開くようにした
 - v1.3.1（2026-12-27）［リセット］ボタンを追加

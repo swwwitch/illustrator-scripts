@@ -124,7 +124,7 @@ Adobe Illustratorでのデザイン制作に役立つスクリプト集です。
 - [オブジェクトを入れ替え](readme-ja/SwapNearestItemWithDialogbox.md)
 - [オブジェクトを入れ替え（常駐パレット版）](readme-ja/SwapNearestItemPalette.md)
 - [2つのオブジェクトの位置を入れ替え](readme-ja/SwapObjects.md)
-- [模式図のドラッグ＆ドロップでオブジェクトを入れ替え](readme-ja/SelectionSchematic.md)
+- [模式図のドラッグ＆ドロップでオブジェクトを入れ替え](readme-ja/SwapObjectsByDragging.md)
 - [オブジェクトのリサイズ](readme-ja/SmartObjectResizer.md)
 - [隣り合うオブジェクトのアキの中央に記号を配置](readme-ja/RightMarkPlacer.md)
 - [選択した2つのオブジェクトの上下の間隔を、指定した値にそろえる常駐パレットです](readme-ja/AiAdjustVerticalGapPalette.md)
