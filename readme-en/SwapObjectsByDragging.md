@@ -21,12 +21,10 @@
 - Can use the visible size, including strokes and effects
 - Numbers the shapes in their original order
 - Marks groups with an orange dashed frame and a light tint
-- Reverse flips the whole order at once
 - Shows the resulting order in the schematic while you drag, with a green frame where the shape will land and a green outline on the shape it swaps with
-- Shift moves the first object to the end and the others one place forward (a grid is ordered left to right, then row by row). Option-click shifts the other way, moving the last object to the front
+- Marks the actual object with a red frame on the artboard while you drag its shape, and for 0.6 seconds at its new position after the drop
+- Buttons that change the whole order at once (Shift and Reverse)
 - Reset puts everything back and keeps the dialog open
-- Cancel puts everything back and closes the dialog
-- Marks the actual object with a red frame on the artboard while you drag its shape, and for 0.6 seconds at its new position after the drop. Settings lets you turn the frame off or change the time
 - Remembers the previous settings
 - Japanese / English UI
 
@@ -35,7 +33,7 @@
 1. Select two or more objects
 2. Run the script
 3. Drag a shape in the schematic onto the one to swap it with (repeat as often as you like)
-4. Change On Drop and Position Reference if needed
+4. Change On Drop and Position Reference if needed, or use Shift and Reverse to change the whole order
 5. Click OK
 
 ### On Drop panel
@@ -60,6 +58,19 @@ With Reorder, the insertion point depends on the arrangement.
 
 - Changing these after moving objects recalculates all the positions and keeps the current order.
 - In a row or a column, Keep Reference Point also exchanges the positions across the direction of the row or column.
+
+### Buttons
+
+| Button | Description |
+| --- | --- |
+| Shift | Moves the first object to the end and the others one place forward. Clicking as many times as there are objects brings back the original order. |
+| Shift (Option-click) | Shifts the other way: the last object goes first and the others move one place back. |
+| Reverse | Reverses the whole current order. |
+| Reset | Puts everything back where it was. The dialog stays open and the settings do not change. |
+| Gear icon | Opens Settings. |
+| Cancel | Puts everything back and closes the dialog. |
+
+- A grid is ordered from left to right, then on to the next row, so the first object of the second row moves to the end of the first row.
 
 ### Settings
 
@@ -102,7 +113,7 @@ Change these in the User Settings block at the top of the script.
 
 ### Update History
 
-- v1.5.0 (2026-12-27) Added the Shift button. While you drag a shape, its object is marked with a red frame on the artboard, which stays for 0.6 seconds after the drop (adjustable in Settings). Selection edges are hidden while the script runs. Renamed from SelectionSchematic to SwapObjectsByDragging
+- v1.5.0 (2026-12-27) Added the Shift button. While you drag a shape, its object is marked with a red frame on the artboard, which stays for 0.6 seconds after the drop (adjustable in Settings). Selection edges are hidden while the script runs. Changed the dialog title and the button layout. Renamed from SelectionSchematic to SwapObjectsByDragging
 - v1.4.1 (2026-12-27) The drop position is highlighted in green while you drag
 - v1.4.0 (2026-12-27) Added shape numbers, group frames and the Reverse button; the dialog now opens with the previous settings
 - v1.3.1 (2026-12-27) Added the Reset button
