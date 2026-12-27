@@ -124,6 +124,7 @@ After release, we continue to fix bugs and make adjustments through daily use.
 - [Swap objects](readme-en/SwapNearestItemWithDialogbox.md)
 - [Swap objects (floating palette)](readme-en/SwapNearestItemPalette.md)
 - [Swap the positions of two selected objects](readme-en/SwapObjects.md)
+- [Swap or reorder objects by dragging shapes in a schematic](readme-en/SelectionSchematic.md)
 - [Ungroup subgroups inside the selected group to simplify the group structure](readme-en/SimplifyGroups.md)
 - [Resize objects](readme-en/SmartObjectResizer.md)
 - [Place a mark at the center of the gap between adjacent objects](readme-en/RightMarkPlacer.md)

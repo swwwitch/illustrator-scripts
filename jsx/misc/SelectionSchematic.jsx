@@ -6,8 +6,8 @@ app.preferences.setBooleanPreference('ShowExternalJSXWarning', false);
 SCRIPTMETA-BEGIN
 Script-ID=com.swwwitch.illustrator.SelectionSchematic
 Meta-Default-language=ja
-Name=選択オブジェクトの模式図をダイアログボックスに描画
-Name[en]=Draw a schematic of the selected objects in a dialog
+Name=模式図のドラッグ＆ドロップでオブジェクトを入れ替え
+Name[en]=Swap or reorder objects by dragging shapes in a schematic
 Author=Masahiro Takano (@swwwitch)
 Target-App=Illustrator
 Version=1.3.0
@@ -15,6 +15,8 @@ Release-Date=2026-12-27
 Tags=misc,その他
 X-com.swwwitch-Script-Name=SelectionSchematic
 X-com.swwwitch-Updated=2026-12-27
+X-com.swwwitch-README-JA=https://github.com/swwwitch/illustrator-scripts/blob/master/readme-ja/SelectionSchematic.md
+X-com.swwwitch-README-EN=https://github.com/swwwitch/illustrator-scripts/blob/master/readme-en/SelectionSchematic.md
 X-com.swwwitch-Source-URL=https://github.com/swwwitch/illustrator-scripts/blob/master/jsx/misc/SelectionSchematic.jsx
 Description-BEGIN
 [ja]
@@ -70,9 +72,11 @@ var SCRIPT_META = readScriptMeta();
    A copy of SCRIPTMETA written by helpers/sync-scriptmeta.py; do not edit by hand */
 var SCRIPT_META_COPY = {
     "Version": "1.3.0",
-    "Name": "選択オブジェクトの模式図をダイアログボックスに描画",
+    "Name": "模式図のドラッグ＆ドロップでオブジェクトを入れ替え",
     "X-com.swwwitch-Script-Name": "SelectionSchematic",
     "X-com.swwwitch-Updated": "2026-12-27",
+    "X-com.swwwitch-README-JA": "https://github.com/swwwitch/illustrator-scripts/blob/master/readme-ja/SelectionSchematic.md",
+    "X-com.swwwitch-README-EN": "https://github.com/swwwitch/illustrator-scripts/blob/master/readme-en/SelectionSchematic.md",
     "X-com.swwwitch-Source-URL": "https://github.com/swwwitch/illustrator-scripts/blob/master/jsx/misc/SelectionSchematic.jsx"
 };
 
