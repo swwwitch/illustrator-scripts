@@ -184,6 +184,7 @@ After release, we continue to fix bugs and make adjustments through daily use.
 - [Pathfinder operations from a palette](readme-en/AiSmartPathfinderPalette.md)
 - [Create and adjust a blend](readme-en/BlendSp.md)
 - [Merge the selection's bounds into one rectangle](readme-en/BoundsToRectangle.md)
+- [Make a bento grid by splitting into cells and merging them](readme-en/BentoGridMaker.md)
 - [Clear appearance, keep fill and stroke](readme-en/ClearAppearance.md)
 - [Ticket and Coupon Shapes](readme-en/CouponTicketMaker.md)
 - [Split a dashed line into separate segments](readme-en/DashNipper.md)

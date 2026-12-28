@@ -186,6 +186,7 @@ Adobe Illustratorでのデザイン制作に役立つスクリプト集です。
 - [波括弧（カーリーブラケット）をプレビューしながら作成](readme-ja/AiCurlyBracketMaker.md)
 - [ブレンドの作成と調整](readme-ja/BlendSp.md)
 - [選択全体の外接矩形をひとつの長方形に](readme-ja/BoundsToRectangle.md)
+- [行×列に分割し、セルを結合してBento Gridを作成](readme-ja/BentoGridMaker.md)
 - [アピアランスを消去して塗り・線だけ残す](readme-ja/ClearAppearance.md)
 - [破線を1本ずつの線分に分割](readme-ja/DashNipper.md)
 - [グラデーションを単色オブジェクトに分割](readme-ja/ExpandGradient.md)

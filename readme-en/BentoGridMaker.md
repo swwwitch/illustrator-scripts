@@ -1,0 +1,57 @@
+# Make a bento grid by splitting into cells and merging them
+
+[![Direct](https://img.shields.io/badge/Direct%20Link-BentoGridMaker.jsx-ffcc00.svg)](https://github.com/swwwitch/illustrator-scripts/blob/master/jsx/shape/BentoGridMaker.jsx)
+
+[![Japanese](https://img.shields.io/badge/README-Japanese-4b8bbe.svg)](https://github.com/swwwitch/illustrator-scripts/blob/master/readme-ja/BentoGridMaker.md)
+
+[![Direct](https://img.shields.io/badge/Back%20to%20home-All%20scripts-cccccc.svg)](https://github.com/swwwitch/illustrator-scripts/blob/master/README.md)
+
+---
+
+### Overview
+
+- Splits the area of the selected objects into rows and columns of cells.
+- Drag across cells in the dialog's schematic to merge them into a bento grid of large and small cells.
+
+### Features
+
+- Sets the rows and columns (1 to 12), the row and column gaps, and the corner radius
+- Drag in the schematic to merge cells; click a merged cell to split it
+- Previews the result on the artboard
+- Carries the original path's fill, stroke and opacity over to the cells
+- Creates live shapes, so the corners stay editable
+- Remembers the last settings and merges until Illustrator quits
+- Japanese / English UI
+
+### How to Use
+
+1. Select the object to split, such as a rectangle
+2. Run the script
+3. Set the rows, columns, gaps and corner radius
+4. Drag across the cells to merge in the schematic
+5. Click OK
+
+### Merging and splitting cells
+
+- The range to be merged is shown in blue while you drag. Release the mouse button to merge it.
+- If the range covers only part of a merged cell, it grows to include the whole cell.
+- Click a merged cell to split it again. Split All undoes every merge.
+- Merges cut off by reducing the rows or columns come back when you restore the count.
+
+### Options
+
+| Item | Description |
+| --- | --- |
+| Corners | Corner radius of the cells. 0 gives square corners. |
+| Keep Original Objects | When off, the original objects are deleted and replaced with the cells. Off by default when only paths are selected; on when the selection includes images, text or groups. |
+
+### Notes
+
+- Circles and other shapes are split by their bounding rectangle. The cells are not clipped to the original shape.
+- When several objects are selected, the area around all of them becomes one grid.
+- The contents of images and text are not split. The cells are created in front of the originals.
+- The fill and stroke come from the frontmost selected path. Without a path, the cells are filled with 20% gray. Effects and additional fills or strokes are not carried over.
+
+### Update History
+
+- v1.0.0 (2026-12-28) Initial version
