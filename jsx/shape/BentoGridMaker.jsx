@@ -10,7 +10,7 @@ Name=行×列に分割し、セルを結合してBento Gridを作成
 Name[en]=Make a bento grid by splitting into cells and merging them
 Author=Masahiro Takano (@swwwitch)
 Target-App=Illustrator
-Version=1.2.0
+Version=1.3.0
 Release-Date=2026-12-28
 Tags=shape,シェイプ
 X-com.swwwitch-Script-Name=BentoGridMaker
@@ -71,7 +71,7 @@ var SCRIPT_META = readScriptMeta();
 /* SCRIPTMETA の写し。helpers/sync-scriptmeta.py が SCRIPTMETA から書く（手で直さない）
    A copy of SCRIPTMETA written by helpers/sync-scriptmeta.py; do not edit by hand */
 var SCRIPT_META_COPY = {
-    "Version": "1.2.0",
+    "Version": "1.3.0",
     "Name": "行×列に分割し、セルを結合してBento Gridを作成",
     "X-com.swwwitch-Script-Name": "BentoGridMaker",
     "X-com.swwwitch-Updated": "2026-12-28",
@@ -1483,6 +1483,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         },
         checkbox: {
             roundCorners: { ja: "角丸", en: "Round Corners" },
+            roundLockedCorners: { ja: "ロックしたセルの角丸", en: "Round Locked Cells" },
             keepOriginal: { ja: "元のオブジェクトを残す", en: "Keep Original Objects" },
             preview: { ja: "プレビュー", en: "Preview" }
         },
@@ -1502,7 +1503,8 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
                 en: "Keep the locked cells and split the rest, as one shape, by the current rows and columns (merges are discarded)"
             },
             linkGutters: { ja: "行間と列間を同じ値にそろえる（クリックで切り替え）", en: "Keep the row and column gaps equal (click to toggle)" },
-            roundCorners: { ja: "セルの角を丸くする（OFFのときは直角）", en: "Round the corners of the cells (square when off)" },
+            roundCorners: { ja: "［角を丸くする］効果で、セルの角を丸くする（OFFのときは直角）", en: "Round the corners of the cells with the Round Corners effect (square when off)" },
+            roundLockedCorners: { ja: "ロックしたセルだけ、角丸のON/OFFを別に決める（半径は共通）", en: "Turn round corners on or off separately for the locked cells (same radius)" },
             cornerRadius: { ja: "セルの角丸の半径", en: "Corner radius of the cells" },
             keepOriginal: { ja: "OFFのときは、元のオブジェクトを削除してセルに置き換える", en: "When off, the original objects are deleted and replaced with the cells" },
             preview: { ja: "アートボード上に結果を表示する", en: "Show the result on the artboard" },
@@ -3380,7 +3382,6 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
      * @property {number} columns - 列数
      * @property {number} rowGutter - 行間（pt）
      * @property {number} columnGutter - 列間（pt）
-     * @property {number} cornerRadius - 角丸の半径（pt）。0なら直角
      * @property {boolean} keepOriginal - 元のオブジェクトを残すか
      * @property {CellRange[]} merges - 結合した範囲（行数・列数からはみ出したものも残っている）
      * @property {FixedBox[]} fixedBoxes - 分割の対象から外して固定したセル
@@ -4232,8 +4233,15 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             merges = newMerges;
             refreshResult();
         }, function (newFixedBoxes) {
-            /* アートボード上の結果は変わらないので、模式図とボタンだけ直す / the artwork is unchanged, so only the schematic and buttons are updated */
+            /* ロックがないときは角丸の設定を写し、ロックしただけでは見た目が変わらないようにする
+               Without locks, mirror the corner setting so that locking alone never changes the look */
+            if (getLockedBoxes(fixedBoxes).length === 0) cbRoundLocked.value = cbRoundCorners.value;
             fixedBoxes = newFixedBoxes;
+            /* 角丸の扱いが違えば、アートボード上の見た目も変わる / the artwork changes too when the corner settings differ */
+            if (cbRoundLocked.value !== cbRoundCorners.value) {
+                refreshResult();
+                return;
+            }
             updateLayout();
             refreshSchematic();
         });
@@ -4278,6 +4286,10 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         var cornerRadiusInput = addGridField(cornerRowGroup, lengthFieldOptions, null, dialogState.cornerRadius, refreshResult);
         cornerRadiusInput.helpTip = getLabel(LABELS.tooltip.cornerRadius);
         setSteppedFieldEnabled(cornerRadiusInput, cbRoundCorners.value);
+        var cbRoundLocked = optionsPanel.add("checkbox", undefined, getLabel(LABELS.checkbox.roundLockedCorners));
+        cbRoundLocked.value = cbRoundCorners.value;
+        cbRoundLocked.enabled = false; /* ロックしたセルができるまでは使わない / unused until a cell is locked */
+        cbRoundLocked.helpTip = getLabel(LABELS.tooltip.roundLockedCorners);
         var cbKeepOriginal = optionsPanel.add("checkbox", undefined, getLabel(LABELS.checkbox.keepOriginal));
         /* 画像・テキスト・グループは、うっかり消さないよう残すのを初期値にする / keep images, text and groups by default so they are not lost */
         cbKeepOriginal.value = !isAllPaths(targets);
@@ -4297,7 +4309,6 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
                 columns: parseInt(columnsInput.text, 10),
                 rowGutter: unitToPt(parseFloat(rowGutterInput.text), rulerUnit),
                 columnGutter: unitToPt(parseFloat(columnGutterInput.text), rulerUnit),
-                cornerRadius: cbRoundCorners.value ? unitToPt(parseFloat(cornerRadiusInput.text), rulerUnit) : 0,
                 keepOriginal: cbKeepOriginal.value,
                 merges: merges,
                 fixedBoxes: fixedBoxes,
@@ -4335,6 +4346,11 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         function refreshSchematic() {
             hintText.text = getLabel(gridLayout.canSplit ? LABELS.message.howToMerge : LABELS.message.tooNarrow);
             btnOK.enabled = gridLayout.canSplit;
+            /* 半径は、どちらかの角丸がオンのときだけ使う / the radius is used while either corner option is on */
+            var hasLockedBox = getLockedBoxes(fixedBoxes).length > 0;
+            var usesRadius = cbRoundCorners.value || (hasLockedBox && cbRoundLocked.value);
+            cbRoundLocked.enabled = hasLockedBox;
+            if (cornerRadiusInput.enabled !== usesRadius) setSteppedFieldEnabled(cornerRadiusInput, usesRadius);
             /* 分割し直すと変わるものがあるときだけ押せる / enabled only when re-splitting would change something */
             btnResplit.enabled = merges.length > 0 || (fixedBoxes.length > 0 && !isRemainderOnly)
                 || getLockedBoxes(fixedBoxes).length < fixedBoxes.length;
@@ -4364,11 +4380,12 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
 
         /* アートボードに描くための情報をまとめる / Collect what is needed to draw on the artboard */
         function collectDrawSettings() {
-            var gridSettings = readGridSettings();
+            var cornerRadius = unitToPt(parseFloat(cornerRadiusInput.text), rulerUnit);
             return {
                 boxes: collectBoxes(gridLayout, fixedBoxes),
-                cornerRadius: gridSettings.cornerRadius,
-                keepOriginal: gridSettings.keepOriginal
+                cornerRadius: cbRoundCorners.value ? cornerRadius : 0,
+                lockedCornerRadius: cbRoundLocked.value ? cornerRadius : 0,
+                keepOriginal: cbKeepOriginal.value
             };
         }
 
@@ -4377,9 +4394,10 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             refreshResult();
         };
         cbRoundCorners.onClick = function () {
-            setSteppedFieldEnabled(cornerRadiusInput, cbRoundCorners.value);
+            if (getLockedBoxes(fixedBoxes).length === 0) cbRoundLocked.value = cbRoundCorners.value;
             refreshResult();
         };
+        cbRoundLocked.onClick = refreshResult;
         cbKeepOriginal.onClick = refreshResult;
         cbPreview.onClick = refreshResult;
         gridDialog.onShow = refreshResult;
@@ -4533,9 +4551,20 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     }
 
     /**
+     * ［角を丸くする］効果を付ける。パスは直角のままなので、半径はアピアランスパネルで変えられる
+     * @param {PathItem} cellPath - セルのパス
+     * @param {number} radius - 半径（pt）
+     * @returns {void}
+     */
+    function applyRoundCorners(cellPath, radius) {
+        cellPath.applyEffect('<LiveEffect name="Adobe Round Corners"><Dict data="R radius ' + radius + ' "/></LiveEffect>');
+    }
+
+    /**
      * @typedef {Object} DrawSettings
      * @property {Object[]} boxes - セルの矩形（pt、全体の左上が原点で下向きが正）
      * @property {number} cornerRadius - 角丸の半径（pt）。0なら直角
+     * @property {number} lockedCornerRadius - ロックしたセルの角丸の半径（pt）。0なら直角
      * @property {boolean} keepOriginal - 元のオブジェクトを残すか
      */
 
@@ -4553,12 +4582,12 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             var cellBox = drawSettings.boxes[i];
             var left = areaBounds[0] + cellBox.left;
             var top = areaBounds[1] - cellBox.top;
-            var radius = Math.min(drawSettings.cornerRadius, cellBox.width / 2, cellBox.height / 2);
+            var requestedRadius = cellBox.isLocked ? drawSettings.lockedCornerRadius : drawSettings.cornerRadius;
+            var radius = Math.min(requestedRadius, cellBox.width / 2, cellBox.height / 2);
             var layerPaths = targets[0].layer.pathItems;
-            var cellPath = (radius > 0)
-                ? layerPaths.roundedRectangle(top, left, cellBox.width, cellBox.height, radius, radius)
-                : layerPaths.rectangle(top, left, cellBox.width, cellBox.height);
+            var cellPath = layerPaths.rectangle(top, left, cellBox.width, cellBox.height);
             applyPaint(cellPath, paintSource);
+            if (radius > 0) applyRoundCorners(cellPath, radius);
             cellPath.move(targets[0], ElementPlacement.PLACEBEFORE);
             cellPaths.push(cellPath);
         }
@@ -4669,8 +4698,6 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         }
         doc.selection = null;
         for (var j = 0; j < cellPaths.length; j++) cellPaths[j].selected = true;
-        /* あとから角丸を変えられるよう、ライブシェイプにする / turn the cells into live shapes so the corners stay editable */
-        app.executeMenuCommand("Convert to Shape");
     }
 
     /**

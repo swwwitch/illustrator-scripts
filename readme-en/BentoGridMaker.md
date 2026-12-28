@@ -20,7 +20,7 @@
 - Option-click to lock cells, then Re-split to divide the remaining area as one shape
 - Previews the result on the artboard
 - Carries the original path's fill, stroke and opacity over to the cells
-- Creates live shapes, so the corners stay editable
+- Applies round corners as the Round Corners effect, editable later in the Appearance panel
 - Remembers the last settings and merges until Illustrator quits
 - Japanese / English UI
 
@@ -53,7 +53,8 @@
 
 | Item | Description |
 | --- | --- |
-| Round Corners | When on, rounds the corners of the cells by the given radius. When off, the corners are square (the radius value is kept). |
+| Round Corners | When on, rounds the corners of the cells by the given radius with the Round Corners effect. The paths themselves stay square. When off, the corners are square (the radius value is kept). |
+| Round Locked Cells | Turns round corners on or off separately for the locked cells. The radius is shared with Round Corners. Available only while cells are locked; it starts with the same setting as Round Corners when you lock the first cell. |
 | Keep Original Objects | When off, the original objects are deleted and replaced with the cells. Off by default when only paths are selected; on when the selection includes images, text or groups. |
 
 ### Notes
@@ -65,6 +66,7 @@
 
 ### Update History
 
+- v1.3.0 (2026-12-28) Added Round Locked Cells to turn round corners on or off separately for the locked cells. Round corners are now applied as the Round Corners effect
 - v1.2.0 (2026-12-28) Added cell locking (Option-click) and Re-split, which divides the remaining area as one shape and replaces Split All
 - v1.1.0 (2026-12-28) Added a checkbox to turn round corners on and off
 - v1.0.0 (2026-12-28) Initial version
