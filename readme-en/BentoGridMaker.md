@@ -42,7 +42,7 @@
 
 | Item | Description |
 | --- | --- |
-| Corners | Corner radius of the cells. 0 gives square corners. |
+| Round Corners | When on, rounds the corners of the cells by the given radius. When off, the corners are square (the radius value is kept). |
 | Keep Original Objects | When off, the original objects are deleted and replaced with the cells. Off by default when only paths are selected; on when the selection includes images, text or groups. |
 
 ### Notes
@@ -54,4 +54,5 @@
 
 ### Update History
 
+- v1.1.0 (2026-12-28) Added a checkbox to turn round corners on and off
 - v1.0.0 (2026-12-28) Initial version
