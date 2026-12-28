@@ -64,6 +64,10 @@
 - The contents of images and text are not split. The cells are created in front of the originals.
 - The fill and stroke come from the frontmost selected path. Without a path, the cells are filled with 20% gray. Effects and additional fills or strokes are not carried over.
 
+### Article
+
+[Split into rows and columns and merge cells by dragging to make a bento grid with an Illustrator script (Japanese)](https://note.com/dtp_tranist/n/n9508b2d67748)
+
 ### Update History
 
 - v1.3.0 (2026-12-28) Added Round Locked Cells to turn round corners on or off separately for the locked cells. Round corners are now applied as the Round Corners effect
