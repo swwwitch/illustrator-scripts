@@ -10,7 +10,7 @@ Name=行×列に分割し、セルを結合してBento Gridを作成
 Name[en]=Make a bento grid by splitting into cells and merging them
 Author=Masahiro Takano (@swwwitch)
 Target-App=Illustrator
-Version=1.1.0
+Version=1.2.0
 Release-Date=2026-12-28
 Tags=shape,シェイプ
 X-com.swwwitch-Script-Name=BentoGridMaker
@@ -71,7 +71,7 @@ var SCRIPT_META = readScriptMeta();
 /* SCRIPTMETA の写し。helpers/sync-scriptmeta.py が SCRIPTMETA から書く（手で直さない）
    A copy of SCRIPTMETA written by helpers/sync-scriptmeta.py; do not edit by hand */
 var SCRIPT_META_COPY = {
-    "Version": "1.1.0",
+    "Version": "1.2.0",
     "Name": "行×列に分割し、セルを結合してBento Gridを作成",
     "X-com.swwwitch-Script-Name": "BentoGridMaker",
     "X-com.swwwitch-Updated": "2026-12-28",
@@ -1488,15 +1488,19 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         },
         message: {
             howToMerge: { ja: "ドラッグで結合、結合したセルをクリックで解除", en: "Drag to merge; click a merged cell to split it" },
+            howToLock: { ja: "option＋クリックでロック／ロック解除", en: "Option-click a cell to lock or unlock it" },
             tooNarrow: { ja: "間隔が広すぎて分割できません", en: "The gaps are too wide to split" }
         },
         button: {
-            clearMerges: { ja: "すべて解除", en: "Split All" },
+            resplit: { ja: "再構成", en: "Re-split" },
             cancel: { ja: "キャンセル", en: "Cancel" },
             ok: { ja: "OK", en: "OK" }
         },
         tooltip: {
-            clearMerges: { ja: "結合をすべて解除して、均等なセルに戻す", en: "Undo every merge and return to equal cells" },
+            resplit: {
+                ja: "ロックしたセルを固定し、残りの範囲を1つの図形として、いまの行数・列数で分割し直す（結合は消える）",
+                en: "Keep the locked cells and split the rest, as one shape, by the current rows and columns (merges are discarded)"
+            },
             linkGutters: { ja: "行間と列間を同じ値にそろえる（クリックで切り替え）", en: "Keep the row and column gaps equal (click to toggle)" },
             roundCorners: { ja: "セルの角を丸くする（OFFのときは直角）", en: "Round the corners of the cells (square when off)" },
             cornerRadius: { ja: "セルの角丸の半径", en: "Corner radius of the cells" },
@@ -3379,6 +3383,28 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
      * @property {number} cornerRadius - 角丸の半径（pt）。0なら直角
      * @property {boolean} keepOriginal - 元のオブジェクトを残すか
      * @property {CellRange[]} merges - 結合した範囲（行数・列数からはみ出したものも残っている）
+     * @property {FixedBox[]} fixedBoxes - 分割の対象から外して固定したセル
+     * @property {boolean} isRemainderOnly - 固定したセルを除いた残りの範囲だけを分割するか（false なら全体）
+     */
+
+    /**
+     * @typedef {Object} FixedBox
+     * @property {number} left - 左（pt、全体の左上が原点）
+     * @property {number} top - 上（pt、下向きが正）
+     * @property {number} width - 幅（pt）
+     * @property {number} height - 高さ（pt）
+     * @property {number} rowGutter - 固定したときの行間（pt）
+     * @property {number} columnGutter - 固定したときの列間（pt）
+     * @property {boolean} isLocked - ロック中か。false は解除済みで、次に分割し直すまでそのまま残るもの
+     */
+
+    /**
+     * @typedef {Object} GridLayout
+     * @property {boolean} canSplit - 間隔が収まり、分割できるか
+     * @property {Object|null} region - 分割する範囲 { left, top, width, height }。残りがなければ null
+     * @property {{width: number, height: number}|null} cellSize - 1セル分の大きさ
+     * @property {Object} obstacles - getObstacles() の戻り値
+     * @property {Object[]} cells - { range: CellRange, pieces: 矩形[] }。固定したセルに隠れるものは pieces が空
      */
 
     /**
@@ -3489,6 +3515,336 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             if (!isRangeOverlapping(merges[i], range)) remaining.push(merges[i]);
         }
         return remaining;
+    }
+
+    var BOX_TOLERANCE = 0.01; /* 位置を同じとみなす差（pt） / difference treated as the same position (pt) */
+
+    /**
+     * 2つの矩形が重なっているかを判定する（接しているだけなら重なりとみなさない）
+     * @param {Object} boxA - { left, top, width, height }
+     * @param {Object} boxB - { left, top, width, height }
+     * @returns {boolean} 重なっていれば true
+     */
+    function isBoxOverlapping(boxA, boxB) {
+        return boxA.left < boxB.left + boxB.width - BOX_TOLERANCE && boxB.left < boxA.left + boxA.width - BOX_TOLERANCE
+            && boxA.top < boxB.top + boxB.height - BOX_TOLERANCE && boxB.top < boxA.top + boxA.height - BOX_TOLERANCE;
+    }
+
+    /**
+     * 2つの矩形が同じ位置・大きさかを判定する
+     * @param {Object} boxA - { left, top, width, height }
+     * @param {Object} boxB - { left, top, width, height }
+     * @returns {boolean} 同じなら true
+     */
+    function isSameBox(boxA, boxB) {
+        return Math.abs(boxA.left - boxB.left) < BOX_TOLERANCE && Math.abs(boxA.top - boxB.top) < BOX_TOLERANCE
+            && Math.abs(boxA.width - boxB.width) < BOX_TOLERANCE && Math.abs(boxA.height - boxB.height) < BOX_TOLERANCE;
+    }
+
+    /**
+     * 矩形が、一覧のどれかに重なっているかを判定する
+     * @param {Object} box - { left, top, width, height }
+     * @param {Object[]} otherBoxes - 矩形の一覧
+     * @returns {boolean} 重なっていれば true
+     */
+    function isBoxOverlappingAny(box, otherBoxes) {
+        for (var i = 0; i < otherBoxes.length; i++) {
+            if (isBoxOverlapping(box, otherBoxes[i])) return true;
+        }
+        return false;
+    }
+
+    /**
+     * 矩形の四辺を、間隔の分だけ外へ広げる
+     * @param {Object} box - { left, top, width, height }
+     * @param {GridSettings} gridSettings - 分割の指定
+     * @returns {{left: number, top: number, width: number, height: number}} 広げた矩形
+     */
+    function expandBoxByGutters(box, gridSettings) {
+        return {
+            left: box.left - gridSettings.columnGutter,
+            top: box.top - gridSettings.rowGutter,
+            width: box.width + gridSettings.columnGutter * 2,
+            height: box.height + gridSettings.rowGutter * 2
+        };
+    }
+
+    /**
+     * 固定したセルを避けるための情報を返す。
+     * 固定したセルどうしの間隔を余りの範囲と取り違えないよう、間隔より細いものは使わない
+     * @param {GridSettings} gridSettings - 分割の指定
+     * @returns {{boxes: Object[], minWidth: number, minHeight: number}} 避ける矩形と、使う範囲の最小の幅・高さ
+     */
+    function getObstacles(gridSettings) {
+        var obstacles = { boxes: [], minWidth: gridSettings.columnGutter, minHeight: gridSettings.rowGutter };
+        for (var i = 0; i < gridSettings.fixedBoxes.length; i++) {
+            var fixedBox = gridSettings.fixedBoxes[i];
+            obstacles.boxes.push(expandBoxByGutters(fixedBox, gridSettings));
+            obstacles.minWidth = Math.max(obstacles.minWidth, fixedBox.columnGutter);
+            obstacles.minHeight = Math.max(obstacles.minHeight, fixedBox.rowGutter);
+        }
+        obstacles.minWidth += BOX_TOLERANCE;
+        obstacles.minHeight += BOX_TOLERANCE;
+        return obstacles;
+    }
+
+    /**
+     * 範囲の両端と、その中にある矩形の辺の位置を、小さい順に返す
+     * @param {number} start - 範囲の先頭
+     * @param {number} length - 範囲の長さ
+     * @param {Object[]} boxes - 矩形の一覧
+     * @param {string} startKey - "left" または "top"
+     * @param {string} lengthKey - "width" または "height"
+     * @returns {number[]} 位置（重複なし）
+     */
+    function collectEdges(start, length, boxes, startKey, lengthKey) {
+        var edges = [start, start + length];
+        function insertEdge(position) {
+            for (var i = 0; i < edges.length; i++) {
+                if (Math.abs(edges[i] - position) < BOX_TOLERANCE) return;
+                if (position < edges[i]) {
+                    /* 範囲より手前なら使わない / positions before the range are not used */
+                    if (i > 0) edges.splice(i, 0, position);
+                    return;
+                }
+            }
+        }
+        for (var j = 0; j < boxes.length; j++) {
+            insertEdge(boxes[j][startKey]);
+            insertEdge(boxes[j][startKey] + boxes[j][lengthKey]);
+        }
+        return edges;
+    }
+
+    /**
+     * 辺の位置で区切ったマスごとに、避ける矩形にかからないかを調べる
+     * @param {number[]} xEdges - 横の区切り
+     * @param {number[]} yEdges - 縦の区切り
+     * @param {Object[]} obstacleBoxes - 避ける矩形
+     * @returns {boolean[][]} 行ごとの配列。かからないマスは true
+     */
+    function createFreeMap(xEdges, yEdges, obstacleBoxes) {
+        var isFree = [];
+        for (var r = 0; r < yEdges.length - 1; r++) {
+            isFree.push([]);
+            for (var c = 0; c < xEdges.length - 1; c++) {
+                isFree[r].push(!isBoxOverlappingAny({
+                    left: xEdges[c], top: yEdges[r], width: xEdges[c + 1] - xEdges[c], height: yEdges[r + 1] - yEdges[r]
+                }, obstacleBoxes));
+            }
+        }
+        return isFree;
+    }
+
+    /**
+     * 固定したセルを除いた残りを囲む範囲を返す
+     * @param {number} areaWidth - 全体の幅（pt）
+     * @param {number} areaHeight - 全体の高さ（pt）
+     * @param {Object} obstacles - getObstacles() の戻り値
+     * @returns {Object|null} { left, top, width, height }。残りがなければ null
+     */
+    function getRemainingRegion(areaWidth, areaHeight, obstacles) {
+        var xEdges = collectEdges(0, areaWidth, obstacles.boxes, "left", "width");
+        var yEdges = collectEdges(0, areaHeight, obstacles.boxes, "top", "height");
+        var columnCount = xEdges.length - 1, rowCount = yEdges.length - 1;
+        var isFree = createFreeMap(xEdges, yEdges, obstacles.boxes);
+        var r, c;
+        var left = areaWidth, top = areaHeight, right = 0, bottom = 0;
+        for (r = 0; r < rowCount; r++) {
+            for (c = 0; c < columnCount; c++) {
+                if (!isFree[r][c]) continue;
+                /* 続いている空きの幅と高さ。間隔より細ければ残りとみなさない / the free run through this spot; ignore it when it is no wider than a gap */
+                var firstColumn = c, lastColumn = c, firstRow = r, lastRow = r;
+                while (firstColumn > 0 && isFree[r][firstColumn - 1]) firstColumn--;
+                while (lastColumn < columnCount - 1 && isFree[r][lastColumn + 1]) lastColumn++;
+                while (firstRow > 0 && isFree[firstRow - 1][c]) firstRow--;
+                while (lastRow < rowCount - 1 && isFree[lastRow + 1][c]) lastRow++;
+                if (xEdges[lastColumn + 1] - xEdges[firstColumn] <= obstacles.minWidth) continue;
+                if (yEdges[lastRow + 1] - yEdges[firstRow] <= obstacles.minHeight) continue;
+                left = Math.min(left, xEdges[c]);
+                top = Math.min(top, yEdges[r]);
+                right = Math.max(right, xEdges[c + 1]);
+                bottom = Math.max(bottom, yEdges[r + 1]);
+            }
+        }
+        if (right <= left || bottom <= top) return null;
+        return { left: left, top: top, width: right - left, height: bottom - top };
+    }
+
+    /**
+     * 矩形の中で、避ける矩形にかからない最大の矩形を探す
+     * @param {Object} box - { left, top, width, height }
+     * @param {Object[]} obstacleBoxes - 避ける矩形
+     * @param {number} minWidth - 最小の幅（pt）
+     * @param {number} minHeight - 最小の高さ（pt）
+     * @returns {Object|null} { left, top, width, height }。なければ null
+     */
+    function findLargestFreeBox(box, obstacleBoxes, minWidth, minHeight) {
+        var xEdges = collectEdges(box.left, box.width, obstacleBoxes, "left", "width");
+        var yEdges = collectEdges(box.top, box.height, obstacleBoxes, "top", "height");
+        var columnCount = xEdges.length - 1, rowCount = yEdges.length - 1;
+        var isFree = createFreeMap(xEdges, yEdges, obstacleBoxes);
+        var largestBox = null, largestArea = 0;
+        for (var r = 0; r < rowCount; r++) {
+            for (var c = 0; c < columnCount; c++) {
+                /* 左上を決めて右へ広げ、下へ伸ばせる段数を減らしていく / fix the top left, grow rightward and shrink the usable depth */
+                var bottomLimit = rowCount;
+                for (var c2 = c; c2 < columnCount; c2++) {
+                    var bottomRow = r;
+                    while (bottomRow < bottomLimit && isFree[bottomRow][c2]) bottomRow++;
+                    if (bottomRow === r) break;
+                    bottomLimit = bottomRow;
+                    var width = xEdges[c2 + 1] - xEdges[c];
+                    var height = yEdges[bottomLimit] - yEdges[r];
+                    if (width <= minWidth || height <= minHeight || width * height <= largestArea + BOX_TOLERANCE) continue;
+                    largestBox = { left: xEdges[c], top: yEdges[r], width: width, height: height };
+                    largestArea = width * height;
+                }
+            }
+        }
+        return largestBox;
+    }
+
+    /**
+     * セルから、固定したセルにかかる部分を切り落とす。L字などになるときは、間隔を空けて複数の矩形に分ける
+     * @param {Object} box - セルの矩形
+     * @param {Object} obstacles - getObstacles() の戻り値
+     * @param {GridSettings} gridSettings - 分割の指定
+     * @returns {Object[]} 残った矩形。すべて隠れるときは空
+     */
+    function trimBox(box, obstacles, gridSettings) {
+        var nearbyBoxes = [];
+        for (var i = 0; i < obstacles.boxes.length; i++) {
+            if (isBoxOverlapping(box, obstacles.boxes[i])) nearbyBoxes.push(obstacles.boxes[i]);
+        }
+        if (nearbyBoxes.length === 0) return [box];
+        var pieces = [];
+        var piece = findLargestFreeBox(box, nearbyBoxes, obstacles.minWidth, obstacles.minHeight);
+        while (piece) {
+            pieces.push(piece);
+            nearbyBoxes.push(expandBoxByGutters(piece, gridSettings));
+            piece = findLargestFreeBox(box, nearbyBoxes, obstacles.minWidth, obstacles.minHeight);
+        }
+        return pieces;
+    }
+
+    /**
+     * 範囲にあたる矩形を、固定したセルを避けて返す
+     * @param {CellRange} range - 範囲
+     * @param {GridLayout} gridLayout - computeLayout() の戻り値（region・cellSize・obstacles を読む）
+     * @param {GridSettings} gridSettings - 分割の指定
+     * @returns {Object[]} 矩形
+     */
+    function getRangePieces(range, gridLayout, gridSettings) {
+        var rangeBox = getCellBox(range, gridLayout.cellSize, gridSettings);
+        rangeBox.left += gridLayout.region.left;
+        rangeBox.top += gridLayout.region.top;
+        return trimBox(rangeBox, gridLayout.obstacles, gridSettings);
+    }
+
+    /**
+     * 分割の指定から、すべてのセルの割り付けを作る
+     * @param {number} areaWidth - 全体の幅（pt）
+     * @param {number} areaHeight - 全体の高さ（pt）
+     * @param {GridSettings} gridSettings - 分割の指定
+     * @returns {GridLayout} 割り付け
+     */
+    function computeLayout(areaWidth, areaHeight, gridSettings) {
+        var gridLayout = { canSplit: true, region: { left: 0, top: 0, width: areaWidth, height: areaHeight }, cellSize: null, cells: [], obstacles: getObstacles(gridSettings) };
+        if (gridSettings.isRemainderOnly) gridLayout.region = getRemainingRegion(areaWidth, areaHeight, gridLayout.obstacles);
+        if (!gridLayout.region) return gridLayout;
+        gridLayout.cellSize = computeCellSize(gridLayout.region.width, gridLayout.region.height, gridSettings);
+        if (!gridLayout.cellSize) {
+            gridLayout.canSplit = false;
+            return gridLayout;
+        }
+        var cells = buildCells(gridSettings.merges, gridSettings.rows, gridSettings.columns);
+        for (var i = 0; i < cells.length; i++) {
+            gridLayout.cells.push({ range: cells[i], pieces: getRangePieces(cells[i], gridLayout, gridSettings) });
+        }
+        return gridLayout;
+    }
+
+    /**
+     * 固定したセルと分割したセルの矩形を、まとめて返す
+     * @param {GridLayout} gridLayout - 割り付け
+     * @param {FixedBox[]} fixedBoxes - 固定したセル
+     * @returns {Object[]} 矩形
+     */
+    function collectBoxes(gridLayout, fixedBoxes) {
+        var boxes = fixedBoxes.slice(0);
+        for (var i = 0; i < gridLayout.cells.length; i++) boxes = boxes.concat(gridLayout.cells[i].pieces);
+        return boxes;
+    }
+
+    /**
+     * 位置を含む矩形を探す
+     * @param {Object[]} boxes - 矩形の一覧
+     * @param {number} x - 位置（pt）
+     * @param {number} y - 位置（pt）
+     * @returns {Object|null} 見つからなければ null
+     */
+    function findBoxAt(boxes, x, y) {
+        for (var i = 0; i < boxes.length; i++) {
+            if (x >= boxes[i].left && x <= boxes[i].left + boxes[i].width && y >= boxes[i].top && y <= boxes[i].top + boxes[i].height) return boxes[i];
+        }
+        return null;
+    }
+
+    /**
+     * 固定したセルのうち、ロック中のものだけを返す
+     * @param {FixedBox[]} fixedBoxes - 固定したセル
+     * @returns {FixedBox[]} ロック中のもの
+     */
+    function getLockedBoxes(fixedBoxes) {
+        var lockedBoxes = [];
+        for (var i = 0; i < fixedBoxes.length; i++) {
+            if (fixedBoxes[i].isLocked) lockedBoxes.push(fixedBoxes[i]);
+        }
+        return lockedBoxes;
+    }
+
+    /**
+     * セルのロックを切り替えた、新しい一覧を返す。ロックすると、いまの位置と大きさで固定する。
+     * 解除したセルは、いまの分割にそのまま戻せるなら戻し、戻せないときは次に分割し直すまで固定したまま残す
+     * @param {number} areaWidth - 全体の幅（pt）
+     * @param {number} areaHeight - 全体の高さ（pt）
+     * @param {GridSettings} gridSettings - 分割の指定
+     * @param {Object} targetBox - 切り替えるセルの矩形
+     * @returns {FixedBox[]} 切り替えたあとの一覧
+     */
+    function toggleLock(areaWidth, areaHeight, gridSettings, targetBox) {
+        var toggledBox = {
+            left: targetBox.left, top: targetBox.top, width: targetBox.width, height: targetBox.height,
+            rowGutter: gridSettings.rowGutter, columnGutter: gridSettings.columnGutter, isLocked: true
+        };
+        var otherBoxes = [];
+        for (var i = 0; i < gridSettings.fixedBoxes.length; i++) {
+            var fixedBox = gridSettings.fixedBoxes[i];
+            if (!isSameBox(fixedBox, targetBox)) {
+                otherBoxes.push(fixedBox);
+                continue;
+            }
+            toggledBox.rowGutter = fixedBox.rowGutter;
+            toggledBox.columnGutter = fixedBox.columnGutter;
+            toggledBox.isLocked = !fixedBox.isLocked;
+        }
+        if (toggledBox.isLocked) return otherBoxes.concat([toggledBox]);
+
+        var settingsWithout = {};
+        for (var settingKey in gridSettings) settingsWithout[settingKey] = gridSettings[settingKey];
+        settingsWithout.fixedBoxes = otherBoxes;
+        var boxesBefore = collectBoxes(computeLayout(areaWidth, areaHeight, gridSettings), gridSettings.fixedBoxes);
+        var boxesAfter = collectBoxes(computeLayout(areaWidth, areaHeight, settingsWithout), otherBoxes);
+        var isUnchanged = boxesBefore.length === boxesAfter.length;
+        for (var j = 0; j < boxesBefore.length && isUnchanged; j++) {
+            var hasSameBox = false;
+            for (var k = 0; k < boxesAfter.length; k++) {
+                if (isSameBox(boxesBefore[j], boxesAfter[k])) hasSameBox = true;
+            }
+            isUnchanged = hasSameBox;
+        }
+        return isUnchanged ? otherBoxes : otherBoxes.concat([toggledBox]);
     }
 
     /**
@@ -3612,7 +3968,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
 
     /**
      * 模式図の配色を返す
-     * @returns {{background: number[], cell: number[], merged: number[], frame: number[], selected: number[]}} RGBA の色
+     * @returns {{background: number[], cell: number[], merged: number[], locked: number[], lockIcon: number[], frame: number[], selected: number[]}} RGBA の色
      */
     function getSchematicColors() {
         if (isDarkUI()) {
@@ -3620,6 +3976,8 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
                 background: [0, 0, 0, 0.18],
                 cell: [1, 1, 1, 0.16],
                 merged: [1, 1, 1, 0.34],
+                locked: [0.95, 0.62, 0.15, 0.45],
+                lockIcon: [1, 1, 1, 0.9],
                 frame: [1, 1, 1, 0.35],
                 selected: [0.25, 0.56, 0.96, 1]
             };
@@ -3628,6 +3986,8 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             background: [1, 1, 1, 0.6],
             cell: [0, 0, 0, 0.10],
             merged: [0, 0, 0, 0.26],
+            locked: [0.95, 0.62, 0.15, 0.55],
+            lockIcon: [0, 0, 0, 0.7],
             frame: [0, 0, 0, 0.30],
             selected: [0.16, 0.47, 0.90, 1]
         };
@@ -3649,23 +4009,41 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     }
 
     /**
-     * セルの模式図を追加する。ドラッグした範囲を結合し、結合したセルのクリックで解除する
+     * 錠前のアイコンを、矩形の中央に描く（ScriptUI は多角形を塗れないので、矩形だけで組み立てる）
+     * @param {ScriptUIGraphics} canvasGraphics - 描画先
+     * @param {number} centerX - 中央の位置（px）
+     * @param {number} centerY - 中央の位置（px）
+     * @param {number[]} color - RGBA
+     * @returns {void}
+     */
+    function drawLockIcon(canvasGraphics, centerX, centerY, color) {
+        var left = Math.round(centerX) - 5;
+        var top = Math.round(centerY) - 6;
+        fillThumbnailRect(canvasGraphics, left + 3, top, 4, 1, color);      /* つるの上 / top of the shackle */
+        fillThumbnailRect(canvasGraphics, left + 2, top + 1, 1, 4, color);  /* つるの左 / left of the shackle */
+        fillThumbnailRect(canvasGraphics, left + 7, top + 1, 1, 4, color);  /* つるの右 / right of the shackle */
+        fillThumbnailRect(canvasGraphics, left, top + 5, 10, 7, color);     /* 本体 / body */
+    }
+
+    /**
+     * セルの模式図を追加する。ドラッグした範囲を結合し、結合したセルのクリックで解除、option＋クリックでロックする
      * @param {Group} parent - 追加先
      * @param {number[]} areaBounds - 全体の範囲 [左, 上, 右, 下]（pt）
      * @param {Function} readGridSettings - いまの GridSettings を返す関数
+     * @param {Function} readGridLayout - いまの GridLayout を返す関数
      * @param {Function} onMergesChange - 結合が変わったときに、新しい結合の一覧を渡して呼ぶ関数
+     * @param {Function} onLocksChange - ロックが変わったときに、新しい固定したセルの一覧を渡して呼ぶ関数
      * @returns {Group} 描画域
      */
-    function addCellCanvas(parent, areaBounds, readGridSettings, onMergesChange) {
+    function addCellCanvas(parent, areaBounds, readGridSettings, readGridLayout, onMergesChange, onLocksChange) {
         var areaWidth = areaBounds[2] - areaBounds[0];
         var areaHeight = areaBounds[1] - areaBounds[3];
         var view = fitAreaToCanvas(areaWidth, areaHeight);
         var colors = getSchematicColors();
         var dragState = { startCell: null, range: null, startX: 0, startY: 0, hasMoved: false };
 
-        /* セルを1つ描く / Draw one cell */
-        function drawCell(canvasGraphics, cell, cellSize, gridSettings, fillColor) {
-            var cellBox = getCellBox(cell, cellSize, gridSettings);
+        /* 矩形を1つ描く / Draw one box */
+        function drawBox(canvasGraphics, cellBox, fillColor, isLocked) {
             var left = Math.round(view.left + cellBox.left * view.scale);
             var top = Math.round(view.top + cellBox.top * view.scale);
             /* 右端・下端も丸めて、隣のセルとそろえる / round the far edges too, so neighbors line up */
@@ -3673,31 +4051,44 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             var height = Math.max(1, Math.round(view.top + (cellBox.top + cellBox.height) * view.scale) - top);
             fillThumbnailRect(canvasGraphics, left, top, width, height, fillColor);
             strokeThumbnailRect(canvasGraphics, left, top, width, height, colors.frame);
+            if (isLocked) drawLockIcon(canvasGraphics, left + width / 2, top + height / 2, colors.lockIcon);
         }
 
         var cellCanvas = addThumbnailCanvas(parent, CANVAS_SIZE, function (canvasGraphics, canvasWidth, canvasHeight) {
             fillThumbnailRect(canvasGraphics, 0, 0, canvasWidth, canvasHeight, colors.background);
             var gridSettings = readGridSettings();
-            var cellSize = computeCellSize(areaWidth, areaHeight, gridSettings);
-            if (!cellSize) return;
-            var cells = buildCells(gridSettings.merges, gridSettings.rows, gridSettings.columns);
-            for (var i = 0; i < cells.length; i++) {
-                if (dragState.range && isRangeOverlapping(cells[i], dragState.range)) continue;
-                var isMerged = cells[i].rowSpan * cells[i].columnSpan > 1;
-                drawCell(canvasGraphics, cells[i], cellSize, gridSettings, isMerged ? colors.merged : colors.cell);
+            var gridLayout = readGridLayout();
+            var i, j;
+            for (i = 0; i < gridLayout.cells.length; i++) {
+                var cell = gridLayout.cells[i];
+                if (dragState.range && isRangeOverlapping(cell.range, dragState.range)) continue;
+                var fillColor = (cell.range.rowSpan * cell.range.columnSpan > 1) ? colors.merged : colors.cell;
+                for (j = 0; j < cell.pieces.length; j++) drawBox(canvasGraphics, cell.pieces[j], fillColor, false);
+            }
+            for (i = 0; i < gridSettings.fixedBoxes.length; i++) {
+                var fixedBox = gridSettings.fixedBoxes[i];
+                drawBox(canvasGraphics, fixedBox, fixedBox.isLocked ? colors.locked : colors.cell, fixedBox.isLocked);
             }
             /* ドラッグ中は、結合したあとの形で見せる / while dragging, show the range as it will be merged */
-            if (dragState.range) drawCell(canvasGraphics, dragState.range, cellSize, gridSettings, colors.selected);
+            if (!dragState.range) return;
+            var draggedPieces = getRangePieces(dragState.range, gridLayout, gridSettings);
+            for (i = 0; i < draggedPieces.length; i++) drawBox(canvasGraphics, draggedPieces[i], colors.selected, false);
         });
+
+        /* マウスの位置を pt に換算する / The pointer position in points */
+        function getPointerPosition(mouseEvent) {
+            return { x: (mouseEvent.clientX - view.left) / view.scale, y: (mouseEvent.clientY - view.top) / view.scale };
+        }
 
         /* マウスの位置にある1セルを返す / The single cell under the pointer */
         function findCellAt(mouseEvent) {
             var gridSettings = readGridSettings();
-            var cellSize = computeCellSize(areaWidth, areaHeight, gridSettings);
-            if (!cellSize) return null;
+            var gridLayout = readGridLayout();
+            if (!gridLayout.cellSize) return null;
+            var pointer = getPointerPosition(mouseEvent);
             return {
-                row: getDivisionIndexAt((mouseEvent.clientY - view.top) / view.scale, cellSize.height, gridSettings.rowGutter, gridSettings.rows),
-                column: getDivisionIndexAt((mouseEvent.clientX - view.left) / view.scale, cellSize.width, gridSettings.columnGutter, gridSettings.columns),
+                row: getDivisionIndexAt(pointer.y - gridLayout.region.top, gridLayout.cellSize.height, gridSettings.rowGutter, gridSettings.rows),
+                column: getDivisionIndexAt(pointer.x - gridLayout.region.left, gridLayout.cellSize.width, gridSettings.columnGutter, gridSettings.columns),
                 rowSpan: 1,
                 columnSpan: 1
             };
@@ -3712,15 +4103,27 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             var gridSettings = readGridSettings();
             var newRange = expandRangeToMerges(uniteRanges(dragState.startCell, currentCell),
                 getVisibleMerges(gridSettings.merges, gridSettings.rows, gridSettings.columns));
+            /* 固定したセルにかかって1つの四角にならないときは、範囲を広げない / do not grow into a range that fixed cells would break up */
+            if (newRange.rowSpan * newRange.columnSpan > 1 && getRangePieces(newRange, readGridLayout(), gridSettings).length !== 1) return false;
             var hasChanged = !dragState.range || serializeMerges([newRange]) !== serializeMerges([dragState.range]);
             dragState.range = newRange;
             return hasChanged;
         }
 
         cellCanvas.addEventListener("mousedown", function (mouseEvent) {
-            dragState.startCell = findCellAt(mouseEvent);
+            dragState.startCell = null;
             dragState.range = null;
-            if (!dragState.startCell) return;
+            var gridSettings = readGridSettings();
+            var pointer = getPointerPosition(mouseEvent);
+            var pressedBox = findBoxAt(collectBoxes(readGridLayout(), gridSettings.fixedBoxes), pointer.x, pointer.y);
+            if (!pressedBox) return;
+            if (mouseEvent.altKey || ScriptUI.environment.keyboardState.altKey) {
+                onLocksChange(toggleLock(areaWidth, areaHeight, gridSettings, pressedBox));
+                return;
+            }
+            /* 固定したセルは結合も解除もしない / fixed cells can be neither merged nor split */
+            if (findBoxAt(gridSettings.fixedBoxes, pointer.x, pointer.y)) return;
+            dragState.startCell = findCellAt(mouseEvent);
             dragState.startX = mouseEvent.clientX;
             dragState.startY = mouseEvent.clientY;
             dragState.hasMoved = false;
@@ -3736,7 +4139,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             if (!dragState.startCell) return;
             updateDraggedRange(mouseEvent);
             var gridSettings = readGridSettings();
-            var droppedRange = dragState.range;
+            var droppedRange = dragState.range || dragState.startCell;
             var isClick = !dragState.hasMoved;
             dragState.startCell = null;
             dragState.range = null;
@@ -3797,12 +4200,17 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
      * @param {Document} doc - 対象ドキュメント
      * @param {PageItem[]} targets - 選択しているオブジェクト
      * @param {number[]} areaBounds - 全体の範囲 [左, 上, 右, 下]（pt）
-     * @returns {GridSettings|null} 指定内容。キャンセル時は null
+     * @returns {DrawSettings|null} 描く内容。キャンセル時は null
      */
     function showGridDialog(doc, targets, areaBounds) {
         var rulerUnit = getUnitInfo();
         var dialogState = getInitialDialogState(areaBounds, rulerUnit);
         var merges = parseMerges(dialogState.merges);
+        var fixedBoxes = [];          /* ロックは記憶せず、開くたびに空から始める / locks are not remembered between runs */
+        var isRemainderOnly = false;  /* 固定したセル以外だけを分割しているか / whether only the area outside the fixed cells is split */
+        var gridLayout = null;
+        var appliedCounts = dialogState.rows + "|" + dialogState.columns;
+        var appliedGutters = dialogState.rowGutter + "|" + dialogState.columnGutter;
         var gridPreview = createGridPreview(targets, areaBounds);
 
         var gridDialog = new Window("dialog", getLabel(LABELS.dialog.title));
@@ -3820,14 +4228,20 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         settingsColumnGroup.orientation = "column";
         settingsColumnGroup.alignChildren = ["fill", "top"];
 
-        var cellCanvas = addCellCanvas(schematicColumnGroup, areaBounds, readGridSettings, function (newMerges) {
+        var cellCanvas = addCellCanvas(schematicColumnGroup, areaBounds, readGridSettings, function () { return gridLayout; }, function (newMerges) {
             merges = newMerges;
             refreshResult();
+        }, function (newFixedBoxes) {
+            /* アートボード上の結果は変わらないので、模式図とボタンだけ直す / the artwork is unchanged, so only the schematic and buttons are updated */
+            fixedBoxes = newFixedBoxes;
+            updateLayout();
+            refreshSchematic();
         });
         var hintText = schematicColumnGroup.add("statictext", undefined, getLabel(LABELS.message.howToMerge));
         hintText.preferredSize.width = CANVAS_SIZE[0];
-        var btnClearMerges = schematicColumnGroup.add("button", undefined, getLabel(LABELS.button.clearMerges));
-        btnClearMerges.helpTip = getLabel(LABELS.tooltip.clearMerges);
+        schematicColumnGroup.add("statictext", undefined, getLabel(LABELS.message.howToLock));
+        var btnResplit = schematicColumnGroup.add("button", undefined, getLabel(LABELS.button.resplit));
+        btnResplit.helpTip = getLabel(LABELS.tooltip.resplit);
 
         /* 行と列 / Rows and columns */
         var gridSizePanel = settingsColumnGroup.add("panel", undefined, getLabel(LABELS.panel.gridSize));
@@ -3885,21 +4299,55 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
                 columnGutter: unitToPt(parseFloat(columnGutterInput.text), rulerUnit),
                 cornerRadius: cbRoundCorners.value ? unitToPt(parseFloat(cornerRadiusInput.text), rulerUnit) : 0,
                 keepOriginal: cbKeepOriginal.value,
-                merges: merges
+                merges: merges,
+                fixedBoxes: fixedBoxes,
+                isRemainderOnly: isRemainderOnly
             };
         }
 
-        /* 模式図・案内・ボタン・アートボード上のプレビューを、いまの指定に合わせる
-           Bring the schematic, hint, buttons and artboard preview in line with the current settings */
-        function refreshResult() {
-            var gridSettings = readGridSettings();
-            var canSplit = !!computeCellSize(areaBounds[2] - areaBounds[0], areaBounds[1] - areaBounds[3], gridSettings);
-            hintText.text = getLabel(canSplit ? LABELS.message.howToMerge : LABELS.message.tooNarrow);
-            btnOK.enabled = canSplit;
-            btnClearMerges.enabled = getVisibleMerges(merges, gridSettings.rows, gridSettings.columns).length > 0;
+        /* 割り付けを計算し直す / Recompute the layout */
+        function updateLayout() {
+            gridLayout = computeLayout(areaBounds[2] - areaBounds[0], areaBounds[1] - areaBounds[3], readGridSettings());
+        }
+
+        /* ロックしたセルを残し、それ以外の範囲を1つの図形として分割する状態にする
+           Keep the locked cells and treat everything else as one shape to split */
+        function splitRemainder() {
+            fixedBoxes = getLockedBoxes(fixedBoxes);
+            isRemainderOnly = fixedBoxes.length > 0;
+            merges = [];
+        }
+
+        /* 固定したセルがあるときに行・列・間隔を変えたら、残りの範囲だけを分割し直す
+           When rows, columns or gaps change while cells are fixed, re-split only the rest */
+        function applyFieldChanges() {
+            var counts = rowsInput.text + "|" + columnsInput.text;
+            var gutters = rowGutterInput.text + "|" + columnGutterInput.text;
+            var hasUnlockedBox = getLockedBoxes(fixedBoxes).length < fixedBoxes.length;
+            var needsSplit = counts !== appliedCounts
+                || (gutters !== appliedGutters && (!isRemainderOnly || hasUnlockedBox));
+            if (needsSplit && (fixedBoxes.length > 0 || isRemainderOnly)) splitRemainder();
+            appliedCounts = counts;
+            appliedGutters = gutters;
+        }
+
+        /* 模式図・案内・ボタンを、いまの割り付けに合わせる / Bring the schematic, hint and buttons in line with the current layout */
+        function refreshSchematic() {
+            hintText.text = getLabel(gridLayout.canSplit ? LABELS.message.howToMerge : LABELS.message.tooNarrow);
+            btnOK.enabled = gridLayout.canSplit;
+            /* 分割し直すと変わるものがあるときだけ押せる / enabled only when re-splitting would change something */
+            btnResplit.enabled = merges.length > 0 || (fixedBoxes.length > 0 && !isRemainderOnly)
+                || getLockedBoxes(fixedBoxes).length < fixedBoxes.length;
             redrawThumbnailCanvas(cellCanvas);
-            if (cbPreview.value && canSplit) {
-                gridPreview.show(gridSettings);
+        }
+
+        /* 模式図に加えて、アートボード上のプレビューも合わせる / Update the artboard preview as well as the schematic */
+        function refreshResult() {
+            applyFieldChanges();
+            updateLayout();
+            refreshSchematic();
+            if (cbPreview.value && gridLayout.canSplit) {
+                gridPreview.show(collectDrawSettings());
             } else {
                 gridPreview.clear();
             }
@@ -3914,8 +4362,18 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             refreshResult();
         }
 
-        btnClearMerges.onClick = function () {
-            merges = [];
+        /* アートボードに描くための情報をまとめる / Collect what is needed to draw on the artboard */
+        function collectDrawSettings() {
+            var gridSettings = readGridSettings();
+            return {
+                boxes: collectBoxes(gridLayout, fixedBoxes),
+                cornerRadius: gridSettings.cornerRadius,
+                keepOriginal: gridSettings.keepOriginal
+            };
+        }
+
+        btnResplit.onClick = function () {
+            splitRemainder();
             refreshResult();
         };
         cbRoundCorners.onClick = function () {
@@ -3925,6 +4383,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         cbKeepOriginal.onClick = refreshResult;
         cbPreview.onClick = refreshResult;
         gridDialog.onShow = refreshResult;
+        updateLayout();
 
         alignRightOnlyButtonRow(buttonRow);
         addVersionFooter(gridDialog);
@@ -3933,8 +4392,9 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         gridPreview.clear();
         if (dialogResult !== 1) return null;
 
-        var acceptedSettings = readGridSettings();
-        if (!computeCellSize(areaBounds[2] - areaBounds[0], areaBounds[1] - areaBounds[3], acceptedSettings)) return null;
+        applyFieldChanges();
+        updateLayout();
+        if (!gridLayout.canSplit) return null;
         settingsStore.save({
             rows: rowsInput.text,
             columns: columnsInput.text,
@@ -3944,10 +4404,11 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             roundCorners: cbRoundCorners.value,
             cornerRadius: cornerRadiusInput.text,
             preview: cbPreview.value,
-            merges: serializeMerges(merges),
+            /* 残りの範囲だけの結合は、次の図形には当てはまらない / merges within the remainder do not fit the next object */
+            merges: fixedBoxes.length > 0 ? "" : serializeMerges(merges),
             unitLabel: rulerUnit.label
         });
-        return acceptedSettings;
+        return collectDrawSettings();
     }
 
     // =========================================
@@ -3958,7 +4419,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
      * アートボード上に結果を見せ、元のオブジェクトを一時的に隠すプレビューを作る
      * @param {PageItem[]} targets - 選択しているオブジェクト
      * @param {number[]} areaBounds - 全体の範囲 [左, 上, 右, 下]（pt）
-     * @returns {{show: Function, clear: Function}} show(gridSettings) で作り直し、clear() で消す
+     * @returns {{show: Function, clear: Function}} show(drawSettings) で作り直し、clear() で消す
      */
     function createGridPreview(targets, areaBounds) {
         var previewCells = [];
@@ -3973,10 +4434,10 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         }
 
         return {
-            show: function (gridSettings) {
+            show: function (drawSettings) {
                 removePreview();
-                previewCells = drawCells(targets, areaBounds, gridSettings);
-                if (!gridSettings.keepOriginal) {
+                previewCells = drawCells(targets, areaBounds, drawSettings);
+                if (!drawSettings.keepOriginal) {
                     for (var i = 0; i < targets.length; i++) {
                         targets[i].hidden = true;
                         hiddenItems.push(targets[i]);
@@ -4072,23 +4533,27 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     }
 
     /**
-     * 結合を反映したセルを、いちばん前面の対象のすぐ前面に描く
+     * @typedef {Object} DrawSettings
+     * @property {Object[]} boxes - セルの矩形（pt、全体の左上が原点で下向きが正）
+     * @property {number} cornerRadius - 角丸の半径（pt）。0なら直角
+     * @property {boolean} keepOriginal - 元のオブジェクトを残すか
+     */
+
+    /**
+     * セルを、いちばん前面の対象のすぐ前面に描く
      * @param {PageItem[]} targets - 選択しているオブジェクト（前面から）
      * @param {number[]} areaBounds - 全体の範囲 [左, 上, 右, 下]（pt）
-     * @param {GridSettings} gridSettings - 分割と結合の指定
-     * @returns {PathItem[]} 作ったセル（左上から行ごと）。割り付けられなければ空
+     * @param {DrawSettings} drawSettings - 描く内容
+     * @returns {PathItem[]} 作ったセル
      */
-    function drawCells(targets, areaBounds, gridSettings) {
+    function drawCells(targets, areaBounds, drawSettings) {
         var cellPaths = [];
-        var cellSize = computeCellSize(areaBounds[2] - areaBounds[0], areaBounds[1] - areaBounds[3], gridSettings);
-        if (!cellSize) return cellPaths;
         var paintSource = findPaintSource(targets);
-        var cells = buildCells(gridSettings.merges, gridSettings.rows, gridSettings.columns);
-        for (var i = 0; i < cells.length; i++) {
-            var cellBox = getCellBox(cells[i], cellSize, gridSettings);
+        for (var i = 0; i < drawSettings.boxes.length; i++) {
+            var cellBox = drawSettings.boxes[i];
             var left = areaBounds[0] + cellBox.left;
             var top = areaBounds[1] - cellBox.top;
-            var radius = Math.min(gridSettings.cornerRadius, cellBox.width / 2, cellBox.height / 2);
+            var radius = Math.min(drawSettings.cornerRadius, cellBox.width / 2, cellBox.height / 2);
             var layerPaths = targets[0].layer.pathItems;
             var cellPath = (radius > 0)
                 ? layerPaths.roundedRectangle(top, left, cellBox.width, cellBox.height, radius, radius)
@@ -4185,21 +4650,21 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
      */
     function makeBentoGrid(doc, targets, areaBounds) {
         placeHistoryMarker(targets[0].layer);
-        var gridSettings = null;
+        var drawSettings = null;
         try {
-            gridSettings = showGridDialog(doc, targets, areaBounds);
+            drawSettings = showGridDialog(doc, targets, areaBounds);
         } finally {
             rollbackToHistoryMarker(doc);
         }
-        if (!gridSettings) return;
+        if (!drawSettings) return;
 
         /* 取り消しで古い参照が使えなくなることがあるので、戻った選択から取り直す
            Undo can invalidate old references, so re-collect the targets from the restored selection */
         var currentTargets = collectTargets(doc);
         if (currentTargets.length > 0) targets = currentTargets;
 
-        var cellPaths = drawCells(targets, areaBounds, gridSettings);
-        if (!gridSettings.keepOriginal) {
+        var cellPaths = drawCells(targets, areaBounds, drawSettings);
+        if (!drawSettings.keepOriginal) {
             for (var i = 0; i < targets.length; i++) targets[i].remove();
         }
         doc.selection = null;

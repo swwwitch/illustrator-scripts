@@ -17,6 +17,7 @@
 
 - Sets the rows and columns (1 to 12), the row and column gaps, and the corner radius
 - Drag in the schematic to merge cells; click a merged cell to split it
+- Option-click to lock cells, then Re-split to divide the remaining area as one shape
 - Previews the result on the artboard
 - Carries the original path's fill, stroke and opacity over to the cells
 - Creates live shapes, so the corners stay editable
@@ -35,8 +36,18 @@
 
 - The range to be merged is shown in blue while you drag. Release the mouse button to merge it.
 - If the range covers only part of a merged cell, it grows to include the whole cell.
-- Click a merged cell to split it again. Split All undoes every merge.
-- Merges cut off by reducing the rows or columns come back when you restore the count.
+- Click a merged cell to split it again. Re-split undoes every merge except the locked ones.
+- Merges cut off by reducing the rows or columns come back when you restore the count, unless you click Re-split.
+
+### Locking and re-splitting
+
+- Option-click a cell in the schematic to lock it; Option-click again to unlock it. Locked cells are shown in orange with a padlock.
+- Locked cells keep their position, size and number of divisions. They cannot be merged or split by dragging or clicking.
+- Re-split treats everything outside the locked cells as one shape and splits it by the Rows and Columns values. Merges in that area are discarded.
+- While cells are locked, changing Rows or Columns re-splits only the remaining area, even without clicking Re-split.
+- If the remaining area is not a rectangle (an L shape, for example), its bounding rectangle is split and the parts that run into locked cells are trimmed off.
+- An unlocked cell becomes part of the remaining area the next time it is split.
+- Locks are not remembered. The dialog always opens with nothing locked.
 
 ### Options
 
@@ -54,5 +65,6 @@
 
 ### Update History
 
+- v1.2.0 (2026-12-28) Added cell locking (Option-click) and Re-split, which divides the remaining area as one shape and replaces Split All
 - v1.1.0 (2026-12-28) Added a checkbox to turn round corners on and off
 - v1.0.0 (2026-12-28) Initial version
