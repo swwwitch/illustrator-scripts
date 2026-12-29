@@ -10,11 +10,11 @@ Name=PDF/AIをページ範囲で読み込んで配置
 Name[en]=Import a page range from a PDF/AI file
 Author=Masahiro Takano (@swwwitch)
 Target-App=Illustrator
-Version=1.4.5
+Version=1.4.6
 Release-Date=2026-04-13
 Tags=file,ファイル
 X-com.swwwitch-Script-Name=PDFAIImporter
-X-com.swwwitch-Updated=2026-12-09
+X-com.swwwitch-Updated=2026-12-30
 X-com.swwwitch-README-JA=https://github.com/swwwitch/illustrator-scripts/blob/master/readme-ja/PDFAIImporter.md
 X-com.swwwitch-README-EN=https://github.com/swwwitch/illustrator-scripts/blob/master/readme-en/PDFAIImporter.md
 X-com.swwwitch-Article-URL=https://note.com/dtp_tranist/n/n42595650216f
@@ -74,10 +74,10 @@ var SCRIPT_META = readScriptMeta();
 /* SCRIPTMETA の写し。helpers/sync-scriptmeta.py が SCRIPTMETA から書く（手で直さない）
    A copy of SCRIPTMETA written by helpers/sync-scriptmeta.py; do not edit by hand */
 var SCRIPT_META_COPY = {
-    "Version": "1.4.5",
+    "Version": "1.4.6",
     "Name": "PDF/AIをページ範囲で読み込んで配置",
     "X-com.swwwitch-Script-Name": "PDFAIImporter",
-    "X-com.swwwitch-Updated": "2026-12-09",
+    "X-com.swwwitch-Updated": "2026-12-30",
     "X-com.swwwitch-README-JA": "https://github.com/swwwitch/illustrator-scripts/blob/master/readme-ja/PDFAIImporter.md",
     "X-com.swwwitch-README-EN": "https://github.com/swwwitch/illustrator-scripts/blob/master/readme-en/PDFAIImporter.md",
     "X-com.swwwitch-Article-URL": "https://note.com/dtp_tranist/n/n42595650216f",
@@ -2597,6 +2597,8 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     // 縮小図（再利用パーツ） / Thumbnail canvas (reusable)
 
     var thumbnailFontCache = {}; /* 文字サイズごとの書体 / fonts per size */
+    var THUMBNAIL_MEASURED_FONT_SIZE = 13; /* measureString が文字サイズの指定を無視するときに、実際に測っている文字サイズ（px） / size measureString really uses when it ignores the font size */
+    var thumbnailIgnoresFontSize = null;   /* measureString だけが文字サイズの指定を無視するか（最初に測るときに調べる） / whether only measureString ignores the font size; checked on first use */
 
     /**
      * 縮小図を自作描画する描画域（group）を追加する
@@ -2678,13 +2680,33 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     }
 
     /**
-     * 文字列の幅と高さを測る（measureString は配列か {width, height} で返る）
+     * 文字列の幅と高さを、指定した書体の文字サイズで測る。
+     * Illustrator の measureString は文字サイズの指定を無視して 13px 相当で測るので、比率で直す
      * @param {ScriptUIGraphics} canvasGraphics - 描画先
      * @param {string} text - 文字列
      * @param {ScriptUIFont} font - 書体
      * @returns {number[]} [幅, 高さ]（px）
      */
     function measureThumbnailText(canvasGraphics, text, font) {
+        if (thumbnailIgnoresFontSize === null) {
+            /* InDesign は描くときの文字サイズも無視するので、直さない / InDesign ignores the size when drawing too, so nothing to correct */
+            thumbnailIgnoresFontSize = BridgeTalk.appName === "illustrator" &&
+                readThumbnailTextSize(canvasGraphics, "MMMM", getThumbnailFont(canvasGraphics, 10))[0] ===
+                readThumbnailTextSize(canvasGraphics, "MMMM", getThumbnailFont(canvasGraphics, 20))[0];
+        }
+        var measuredSize = readThumbnailTextSize(canvasGraphics, text, font);
+        var sizeRatio = thumbnailIgnoresFontSize ? font.size / THUMBNAIL_MEASURED_FONT_SIZE : 1;
+        return [measuredSize[0] * sizeRatio, measuredSize[1] * sizeRatio];
+    }
+
+    /**
+     * measureString の戻り値を配列にそろえる（配列か {width, height} で返る）
+     * @param {ScriptUIGraphics} canvasGraphics - 描画先
+     * @param {string} text - 文字列
+     * @param {ScriptUIFont} font - 書体
+     * @returns {number[]} [幅, 高さ]（px）
+     */
+    function readThumbnailTextSize(canvasGraphics, text, font) {
         var measured = canvasGraphics.measureString(text, font);
         if (measured.width !== undefined) return [measured.width, measured.height];
         return [measured[0], measured[1]];

@@ -19,6 +19,7 @@
 - Click to lock or unlock
 - Handles objects locked individually inside groups
 - Handles locked layers
+- Excludes objects that cover most of the artboard, such as backgrounds
 - Japanese / English UI
 
 ### How to Use
@@ -28,7 +29,16 @@
 3. In the schematic, click the objects (or their padlocks) you want to lock or unlock
 4. Click OK
 
+### Options
+
+| Item | Description |
+| --- | --- |
+| Exclude objects covering [90%] or more | When on, objects covering at least this share of the artboard are not shown and cannot be clicked, so you do not lock or unlock a background by mistake. On at 90% by default. Remembered until Illustrator quits. |
+
 ### Notes
+
+- Coverage is the area of the object's bounding box that overlaps the artboard. A group is measured as a whole, and excluding it hides the objects inside as well.
+- The Locked objects count leaves out excluded objects. To unlock a background, turn the exclusion off.
 
 - Changes are applied when you click OK. Cancel changes nothing.
 - Clicking an object on a locked layer unlocks the layer as well, so other objects on that layer become editable unless they are locked individually. Clicking it again locks only that object, not the layer.
@@ -39,5 +49,6 @@
 
 ### Update History
 
+- v1.2.0 (2026-12-30) Objects covering most of the artboard can be excluded (90% or more by default)
 - v1.1.0 (2026-12-30) Click an unlocked object to lock it. Fixed text and badges in the schematic being measured at the wrong size, which pushed text off center or out of its frame (shared part updated)
 - v1.0.0 (2026-12-30) Initial release

@@ -19,10 +19,10 @@ It covers adding the canvas, redrawing it, filling and framing rectangles, and m
 // 基本情報 / Basic info
 // =========================================
 var SCRIPT_NAME     = "ThumbnailCanvas";              /* スクリプト名 / script name */
-var SCRIPT_VERSION  = "v1.0.0";                       /* バージョン / version */
+var SCRIPT_VERSION  = "v1.1.0";                       /* バージョン / version */
 var SCRIPT_AUTHOR   = "Masahiro Takano (@swwwitch)";  /* 作者 / author */
 var SCRIPT_RELEASED = "2026-11-15";                   /* 最初のリリース日 / first release date */
-var SCRIPT_UPDATED  = "2026-11-15";                   /* 更新日 / last updated */
+var SCRIPT_UPDATED  = "2026-12-30";                   /* 更新日 / last updated */
 
 // Released under the MIT license
 // http://opensource.org/licenses/mit-license.php
@@ -40,6 +40,8 @@ var SCRIPT_UPDATED  = "2026-11-15";                   /* 更新日 / last update
     // 縮小図（再利用パーツ） / Thumbnail canvas (reusable)
 
     var thumbnailFontCache = {}; /* 文字サイズごとの書体 / fonts per size */
+    var THUMBNAIL_MEASURED_FONT_SIZE = 13; /* measureString が文字サイズの指定を無視するときに、実際に測っている文字サイズ（px） / size measureString really uses when it ignores the font size */
+    var thumbnailIgnoresFontSize = null;   /* measureString だけが文字サイズの指定を無視するか（最初に測るときに調べる） / whether only measureString ignores the font size; checked on first use */
 
     /**
      * 縮小図を自作描画する描画域（group）を追加する
@@ -121,13 +123,33 @@ var SCRIPT_UPDATED  = "2026-11-15";                   /* 更新日 / last update
     }
 
     /**
-     * 文字列の幅と高さを測る（measureString は配列か {width, height} で返る）
+     * 文字列の幅と高さを、指定した書体の文字サイズで測る。
+     * Illustrator の measureString は文字サイズの指定を無視して 13px 相当で測るので、比率で直す
      * @param {ScriptUIGraphics} canvasGraphics - 描画先
      * @param {string} text - 文字列
      * @param {ScriptUIFont} font - 書体
      * @returns {number[]} [幅, 高さ]（px）
      */
     function measureThumbnailText(canvasGraphics, text, font) {
+        if (thumbnailIgnoresFontSize === null) {
+            /* InDesign は描くときの文字サイズも無視するので、直さない / InDesign ignores the size when drawing too, so nothing to correct */
+            thumbnailIgnoresFontSize = BridgeTalk.appName === "illustrator" &&
+                readThumbnailTextSize(canvasGraphics, "MMMM", getThumbnailFont(canvasGraphics, 10))[0] ===
+                readThumbnailTextSize(canvasGraphics, "MMMM", getThumbnailFont(canvasGraphics, 20))[0];
+        }
+        var measuredSize = readThumbnailTextSize(canvasGraphics, text, font);
+        var sizeRatio = thumbnailIgnoresFontSize ? font.size / THUMBNAIL_MEASURED_FONT_SIZE : 1;
+        return [measuredSize[0] * sizeRatio, measuredSize[1] * sizeRatio];
+    }
+
+    /**
+     * measureString の戻り値を配列にそろえる（配列か {width, height} で返る）
+     * @param {ScriptUIGraphics} canvasGraphics - 描画先
+     * @param {string} text - 文字列
+     * @param {ScriptUIFont} font - 書体
+     * @returns {number[]} [幅, 高さ]（px）
+     */
+    function readThumbnailTextSize(canvasGraphics, text, font) {
         var measured = canvasGraphics.measureString(text, font);
         if (measured.width !== undefined) return [measured.width, measured.height];
         return [measured[0], measured[1]];

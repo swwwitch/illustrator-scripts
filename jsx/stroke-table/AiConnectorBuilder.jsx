@@ -2591,6 +2591,8 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     // 縮小図（再利用パーツ） / Thumbnail canvas (reusable)
 
     var thumbnailFontCache = {}; /* 文字サイズごとの書体 / fonts per size */
+    var THUMBNAIL_MEASURED_FONT_SIZE = 13; /* measureString が文字サイズの指定を無視するときに、実際に測っている文字サイズ（px） / size measureString really uses when it ignores the font size */
+    var thumbnailIgnoresFontSize = null;   /* measureString だけが文字サイズの指定を無視するか（最初に測るときに調べる） / whether only measureString ignores the font size; checked on first use */
 
     /**
      * 縮小図を自作描画する描画域（group）を追加する
@@ -2672,13 +2674,33 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     }
 
     /**
-     * 文字列の幅と高さを測る（measureString は配列か {width, height} で返る）
+     * 文字列の幅と高さを、指定した書体の文字サイズで測る。
+     * Illustrator の measureString は文字サイズの指定を無視して 13px 相当で測るので、比率で直す
      * @param {ScriptUIGraphics} canvasGraphics - 描画先
      * @param {string} text - 文字列
      * @param {ScriptUIFont} font - 書体
      * @returns {number[]} [幅, 高さ]（px）
      */
     function measureThumbnailText(canvasGraphics, text, font) {
+        if (thumbnailIgnoresFontSize === null) {
+            /* InDesign は描くときの文字サイズも無視するので、直さない / InDesign ignores the size when drawing too, so nothing to correct */
+            thumbnailIgnoresFontSize = BridgeTalk.appName === "illustrator" &&
+                readThumbnailTextSize(canvasGraphics, "MMMM", getThumbnailFont(canvasGraphics, 10))[0] ===
+                readThumbnailTextSize(canvasGraphics, "MMMM", getThumbnailFont(canvasGraphics, 20))[0];
+        }
+        var measuredSize = readThumbnailTextSize(canvasGraphics, text, font);
+        var sizeRatio = thumbnailIgnoresFontSize ? font.size / THUMBNAIL_MEASURED_FONT_SIZE : 1;
+        return [measuredSize[0] * sizeRatio, measuredSize[1] * sizeRatio];
+    }
+
+    /**
+     * measureString の戻り値を配列にそろえる（配列か {width, height} で返る）
+     * @param {ScriptUIGraphics} canvasGraphics - 描画先
+     * @param {string} text - 文字列
+     * @param {ScriptUIFont} font - 書体
+     * @returns {number[]} [幅, 高さ]（px）
+     */
+    function readThumbnailTextSize(canvasGraphics, text, font) {
         var measured = canvasGraphics.measureString(text, font);
         if (measured.width !== undefined) return [measured.width, measured.height];
         return [measured[0], measured[1]];
@@ -2698,9 +2720,6 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     var SCHEMATIC_GROUP_FRAME_DASH = [4, 3];  /* グループの枠の破線 [線分, 間隔]（px） / dash and gap of the group frame */
     var SCHEMATIC_TEXT_MAX_SIZE = 24;         /* 文字サイズの上限（px） / largest text size */
     var SCHEMATIC_TEXT_MIN_SIZE = 7;          /* これより小さくなる文字は描かない（px） / smaller text is not drawn */
-
-    var SCHEMATIC_MEASURED_FONT_SIZE = 13;    /* measureString が文字サイズの指定を無視するときに、実際に測っている文字サイズ（px） / size measureString really uses when it ignores the font size */
-    var schematicIgnoresFontSize = null;      /* measureString が文字サイズの指定を無視するか（最初に測るときに調べる） / whether measureString ignores the font size; checked on first use */
 
     /* 部品（shape）は次の形。座標は、読み取ったときはドキュメントの pt（y は上向き）、fitSchematicToCanvas() のあとは描画域の px（y は下向き）
        { kind: "path" / "text" / "image" / "box", outlines: [{ points: [[x, y], …], closed }], filled, text }
@@ -3110,24 +3129,6 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     }
 
     /**
-     * 指定した文字サイズでの、文字列の幅と高さを返す。
-     * Illustrator の measureString は文字サイズの指定を無視して 13px 相当で測るので、比率で直す
-     * @param {ScriptUIGraphics} canvasGraphics - 描画先
-     * @param {string} text - 文字列
-     * @param {number} fontSize - 文字サイズ（px）
-     * @returns {number[]} [幅, 高さ]（px）
-     */
-    function measureSchematicText(canvasGraphics, text, fontSize) {
-        if (schematicIgnoresFontSize === null) {
-            schematicIgnoresFontSize = measureThumbnailText(canvasGraphics, "MMMM", getThumbnailFont(canvasGraphics, 10))[0] ===
-                measureThumbnailText(canvasGraphics, "MMMM", getThumbnailFont(canvasGraphics, 20))[0];
-        }
-        var measuredSize = measureThumbnailText(canvasGraphics, text, getThumbnailFont(canvasGraphics, fontSize));
-        var sizeRatio = schematicIgnoresFontSize ? fontSize / SCHEMATIC_MEASURED_FONT_SIZE : 1;
-        return [measuredSize[0] * sizeRatio, measuredSize[1] * sizeRatio];
-    }
-
-    /**
      * 枠に収まる大きさで文字を描く（小さくなりすぎるときは描かない）
      * @param {ScriptUIGraphics} canvasGraphics - 描画先
      * @param {string} text - 文字列
@@ -3140,7 +3141,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         var fontSize = Math.floor(Math.min(SCHEMATIC_TEXT_MAX_SIZE, boxHeight * 0.7));
         while (fontSize >= SCHEMATIC_TEXT_MIN_SIZE) {
             var textFont = getThumbnailFont(canvasGraphics, fontSize);
-            var textSize = measureSchematicText(canvasGraphics, text, fontSize);
+            var textSize = measureThumbnailText(canvasGraphics, text, textFont);
             if (textSize[0] <= boxWidth - 4 && textSize[1] <= boxHeight) {
                 canvasGraphics.drawString(text, textPen, corners[0][0] + (boxWidth - textSize[0]) / 2,
                     corners[0][1] + (boxHeight - textSize[1]) / 2, textFont);
@@ -3194,7 +3195,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
      */
     function drawSchematicBadge(canvasGraphics, unit, badgeText, shiftX, shiftY, colors) {
         var badgeFont = getThumbnailFont(canvasGraphics, SCHEMATIC_BADGE_FONT_SIZE);
-        var badgeTextSize = measureSchematicText(canvasGraphics, badgeText, SCHEMATIC_BADGE_FONT_SIZE);
+        var badgeTextSize = measureThumbnailText(canvasGraphics, badgeText, badgeFont);
         var badgeWidth = badgeTextSize[0] + SCHEMATIC_BADGE_PADDING[0] * 2, badgeHeight = badgeTextSize[1] + SCHEMATIC_BADGE_PADDING[1] * 2;
         if (unit.canvasBox.right - unit.canvasBox.left < badgeWidth && unit.canvasBox.bottom - unit.canvasBox.top < badgeHeight) return;
         var badgeLeft = unit.canvasBox.left + shiftX, badgeTop = unit.canvasBox.top + shiftY;
