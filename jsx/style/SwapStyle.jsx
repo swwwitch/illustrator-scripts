@@ -10,11 +10,11 @@ Name=2つのオブジェクトの見た目または文字列を交換
 Name[en]=Swap the appearance or the text between two objects
 Author=Masahiro Takano (@swwwitch)
 Target-App=Illustrator
-Version=1.1.10
+Version=1.1.11
 Release-Date=2026-05-21
 Tags=style,スタイル
 X-com.swwwitch-Script-Name=SwapStyle
-X-com.swwwitch-Updated=2026-12-02
+X-com.swwwitch-Updated=2026-12-28
 X-com.swwwitch-README-JA=https://github.com/swwwitch/illustrator-scripts/blob/master/readme-ja/SwapStyle.md
 X-com.swwwitch-README-EN=https://github.com/swwwitch/illustrator-scripts/blob/master/readme-en/SwapStyle.md
 X-com.swwwitch-Source-URL=https://github.com/swwwitch/illustrator-scripts/blob/master/jsx/style/SwapStyle.jsx
@@ -73,10 +73,10 @@ var SCRIPT_META = readScriptMeta();
 /* SCRIPTMETA の写し。helpers/sync-scriptmeta.py が SCRIPTMETA から書く（手で直さない）
    A copy of SCRIPTMETA written by helpers/sync-scriptmeta.py; do not edit by hand */
 var SCRIPT_META_COPY = {
-    "Version": "1.1.10",
+    "Version": "1.1.11",
     "Name": "2つのオブジェクトの見た目または文字列を交換",
     "X-com.swwwitch-Script-Name": "SwapStyle",
-    "X-com.swwwitch-Updated": "2026-12-02",
+    "X-com.swwwitch-Updated": "2026-12-28",
     "X-com.swwwitch-README-JA": "https://github.com/swwwitch/illustrator-scripts/blob/master/readme-ja/SwapStyle.md",
     "X-com.swwwitch-README-EN": "https://github.com/swwwitch/illustrator-scripts/blob/master/readme-en/SwapStyle.md",
     "X-com.swwwitch-Source-URL": "https://github.com/swwwitch/illustrator-scripts/blob/master/jsx/style/SwapStyle.jsx"
@@ -1867,8 +1867,13 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             try {
                 var strokeWidthA = itemA.strokeWidth;
                 var strokeWidthB = itemB.strokeWidth;
+                /* 線幅を書くと線が付くことがあるので、線の有無は書いたあとに戻す / setting a width may turn the stroke on, so restore it afterwards */
+                var hasStrokeA = itemA.stroked;
+                var hasStrokeB = itemB.stroked;
                 itemA.strokeWidth = strokeWidthB;
                 itemB.strokeWidth = strokeWidthA;
+                itemA.stroked = hasStrokeA;
+                itemB.stroked = hasStrokeB;
             } catch (e) { }
         }
     }
@@ -1885,23 +1890,86 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
                 charAttrsB.fillColor = fillColorA;
             } catch (e) { }
         }
+        if (options.includeStrokeColor || options.includeStrokeWidth) {
+            swapTextCharacterStroke(textFrameA, textFrameB, options);
+        }
+    }
+
+    /**
+     * テキストの線をクロス入れ替えする。
+     * 線のないテキストに線の色（なし）や線幅を書くと、黒い線が付いてしまう（strokeColor は NoColor のまま）ので、線のあるものにだけ書く
+     * Writing a NoColor stroke or a weight to unstroked text makes a black stroke appear, so only touch text that has a stroke
+     * @param {TextFrame} textFrameA - テキスト
+     * @param {TextFrame} textFrameB - テキスト
+     * @param {Object} options - includeStrokeColor・includeStrokeWidth
+     * @returns {void}
+     */
+    function swapTextCharacterStroke(textFrameA, textFrameB, options) {
+        var strokeA = readTextStroke(textFrameA);
+        var strokeB = readTextStroke(textFrameB);
         if (options.includeStrokeColor) {
-            try {
-                var strokeColorA = charAttrsA.strokeColor;
-                var strokeColorB = charAttrsB.strokeColor;
-                charAttrsA.strokeColor = strokeColorB;
-                charAttrsB.strokeColor = strokeColorA;
-            } catch (e) { }
+            writeTextStrokeColor(textFrameA, strokeB.color);
+            writeTextStrokeColor(textFrameB, strokeA.color);
         }
         if (options.includeStrokeWidth) {
-            try {
-                // CharacterAttributes は strokeWidth ではなく strokeWeight
-                var strokeWeightA = charAttrsA.strokeWeight;
-                var strokeWeightB = charAttrsB.strokeWeight;
-                charAttrsA.strokeWeight = strokeWeightB;
-                charAttrsB.strokeWeight = strokeWeightA;
-            } catch (e) { }
+            writeTextStrokeWeight(textFrameA, strokeB.weight);
+            writeTextStrokeWeight(textFrameB, strokeA.weight);
         }
+    }
+
+    /**
+     * 文字に線が付いているか
+     * @param {CharacterAttributes} charAttrs - 文字の属性
+     * @returns {boolean} 線があれば true
+     */
+    function hasCharacterStroke(charAttrs) {
+        try {
+            var strokeColor = charAttrs.strokeColor;
+            return !!strokeColor && strokeColor.typename !== 'NoColor';
+        } catch (e) {
+            return false;
+        }
+    }
+
+    /**
+     * テキストの線の色と線幅を読み取る
+     * @param {TextFrame} textFrame - テキスト
+     * @returns {{color: Color|null, weight: number|null}} 線がなければ color は null
+     */
+    function readTextStroke(textFrame) {
+        var charAttrs = textFrame.textRange.characterAttributes;
+        var textStroke = { color: hasCharacterStroke(charAttrs) ? charAttrs.strokeColor : null, weight: null };
+        try { textStroke.weight = charAttrs.strokeWeight; } catch (e) { /* CharacterAttributes は strokeWidth ではなく strokeWeight */ }
+        return textStroke;
+    }
+
+    /**
+     * テキストに線の色を書き込む。相手に線がなければ、線のある文字だけをなしにする
+     * @param {TextFrame} textFrame - テキスト
+     * @param {Color|null} strokeColor - 線の色（null なら線なし）
+     * @returns {void}
+     */
+    function writeTextStrokeColor(textFrame, strokeColor) {
+        if (strokeColor) {
+            try { textFrame.textRange.characterAttributes.strokeColor = strokeColor; } catch (e) { }
+            return;
+        }
+        for (var i = 0; i < textFrame.characters.length; i++) {
+            var charAttrs = textFrame.characters[i].characterAttributes;
+            if (hasCharacterStroke(charAttrs)) charAttrs.strokeColor = new NoColor();
+        }
+    }
+
+    /**
+     * 線のあるテキストにだけ、線幅を書き込む
+     * @param {TextFrame} textFrame - テキスト
+     * @param {number|null} strokeWeight - 線幅（null なら書かない）
+     * @returns {void}
+     */
+    function writeTextStrokeWeight(textFrame, strokeWeight) {
+        var charAttrs = textFrame.textRange.characterAttributes;
+        if (strokeWeight === null || !hasCharacterStroke(charAttrs)) return;
+        try { charAttrs.strokeWeight = strokeWeight; } catch (e) { }
     }
 
     // =========================================
