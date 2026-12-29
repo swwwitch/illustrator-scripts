@@ -123,6 +123,7 @@ Arrow buttons:
 
 ### Changelog
 
+- v1.6.8 (2026-12-30) Fixed line-start adjustment possibly not working when the first character has no manual kerning
 - v1.6.7 (2026-12-30) Shows an alert and quits when opened in an app other than Illustrator (shared part added)
 - v1.6.6 (2026-12-15) Fixed aligning and guides sometimes running on the old version's code after AiAlignToArtboardOld was used in the same session. The unit for margins and the other fields is now read reliably from Illustrator's ruler unit
 - v1.6.5 (2026-12-15) When aligning per artboard fails partway, the original selection is now restored. Creating the guide layer now keeps the layer you were working on active

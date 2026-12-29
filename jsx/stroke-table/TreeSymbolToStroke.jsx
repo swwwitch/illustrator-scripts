@@ -16,7 +16,7 @@ Name=テキストのツリー記号をパスの罫線に変換
 Name[en]=Convert tree symbols in text into stroked paths
 Author=Masahiro Takano (@swwwitch)
 Target-App=Illustrator
-Version=1.2.6
+Version=1.2.7
 Release-Date=2026-10-01
 Tags=stroke,線,table,表
 X-com.swwwitch-Script-Name=TreeSymbolToStroke
@@ -81,7 +81,7 @@ var SCRIPT_META = readScriptMeta();
 /* SCRIPTMETA の写し。helpers/sync-scriptmeta.py が SCRIPTMETA から書く（手で直さない）
    A copy of SCRIPTMETA written by helpers/sync-scriptmeta.py; do not edit by hand */
 var SCRIPT_META_COPY = {
-    "Version": "1.2.6",
+    "Version": "1.2.7",
     "Name": "テキストのツリー記号をパスの罫線に変換",
     "X-com.swwwitch-Script-Name": "TreeSymbolToStroke",
     "X-com.swwwitch-Updated": "2026-12-30",
@@ -3735,7 +3735,9 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
      */
     function readManualKerning(oneChar) {
         try {
-            return oneChar.kerning;
+            /* return に直接書くと例外が catch に届かないことがある / a direct return can let the exception escape the catch */
+            var manualKerning = oneChar.kerning;
+            return manualKerning;
         } catch (e) {
             return 0;
         }

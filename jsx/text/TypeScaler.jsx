@@ -16,7 +16,7 @@ Name=基準サイズと倍率からタイプスケールを生成
 Name[en]=Generate a type scale from a base size and a ratio
 Author=Masahiro Takano (@swwwitch)
 Target-App=Illustrator
-Version=1.3.12
+Version=1.3.13
 Tags=text,テキスト
 X-com.swwwitch-Script-Name=TypeScaler
 X-com.swwwitch-Updated=2026-12-30
@@ -76,7 +76,7 @@ var SCRIPT_META = readScriptMeta();
 /* SCRIPTMETA の写し。helpers/sync-scriptmeta.py が SCRIPTMETA から書く（手で直さない）
    A copy of SCRIPTMETA written by helpers/sync-scriptmeta.py; do not edit by hand */
 var SCRIPT_META_COPY = {
-    "Version": "1.3.12",
+    "Version": "1.3.13",
     "Name": "基準サイズと倍率からタイプスケールを生成",
     "X-com.swwwitch-Script-Name": "TypeScaler",
     "X-com.swwwitch-Updated": "2026-12-30",
@@ -1064,7 +1064,9 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             if (docSelection[i].typename === "TextFrame") {
                 /* 読めないものは飛ばして次を見る / skip frames whose font cannot be read */
                 try {
-                    return docSelection[i].textRange.characterAttributes.textFont;
+                    /* return に直接書くと例外が catch に届かないことがある / a direct return can let the exception escape the catch */
+                    var selectedFont = docSelection[i].textRange.characterAttributes.textFont;
+                    return selectedFont;
                 } catch (e) {}
             }
         }

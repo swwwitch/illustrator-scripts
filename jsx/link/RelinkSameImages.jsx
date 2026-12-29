@@ -15,7 +15,7 @@ Name=同じリンクを参照する配置画像をドキュメント全体で差
 Name[en]=Relink every placed image sharing the same link
 Author=Masahiro Takano (@swwwitch)
 Target-App=Illustrator
-Version=1.2.5
+Version=1.2.6
 Release-Date=2024-06-15
 Tags=link,リンク
 X-com.swwwitch-Script-Name=RelinkSameImages
@@ -79,7 +79,7 @@ var SCRIPT_META = readScriptMeta();
 /* SCRIPTMETA の写し。helpers/sync-scriptmeta.py が SCRIPTMETA から書く（手で直さない）
    A copy of SCRIPTMETA written by helpers/sync-scriptmeta.py; do not edit by hand */
 var SCRIPT_META_COPY = {
-    "Version": "1.2.5",
+    "Version": "1.2.6",
     "Name": "同じリンクを参照する配置画像をドキュメント全体で差し替え",
     "X-com.swwwitch-Script-Name": "RelinkSameImages",
     "X-com.swwwitch-Updated": "2026-12-30",
@@ -225,7 +225,9 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     function getLinkedFile(placedItem) {
         try {
             /* 埋め込み画像やリンク切れでは file の参照で例外になる / Throws for embedded images and missing links */
-            return placedItem.file;
+            /* return に直接書くと例外が catch に届かないことがある / a direct return can let the exception escape the catch */
+            var linkedFile = placedItem.file;
+            return linkedFile;
         } catch (e) {
             return null;
         }

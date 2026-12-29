@@ -16,7 +16,7 @@ Name=選択した文字の字形と異体字を切り換える
 Name[en]=Switch glyph forms and variants of the selected characters
 Author=Masahiro Takano (@swwwitch)
 Target-App=Illustrator
-Version=1.2.4
+Version=1.2.5
 Release-Date=2026-10-17
 Tags=text,テキスト
 X-com.swwwitch-Script-Name=ReplaceAlternateGlyphs
@@ -77,7 +77,7 @@ var SCRIPT_META = readScriptMeta();
 /* SCRIPTMETA の写し。helpers/sync-scriptmeta.py が SCRIPTMETA から書く（手で直さない）
    A copy of SCRIPTMETA written by helpers/sync-scriptmeta.py; do not edit by hand */
 var SCRIPT_META_COPY = {
-    "Version": "1.2.4",
+    "Version": "1.2.5",
     "Name": "選択した文字の字形と異体字を切り換える",
     "X-com.swwwitch-Script-Name": "ReplaceAlternateGlyphs",
     "X-com.swwwitch-Updated": "2026-12-30",
@@ -1104,7 +1104,9 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
      */
     function readPlaceGlyphForm(characterPlace) {
         try {
-            return characterPlace.owner.characters[characterPlace.start].characterAttributes.alternateGlyphs;
+            /* return に直接書くと例外が catch に届かないことがある / a direct return can let the exception escape the catch */
+            var glyphForm = characterPlace.owner.characters[characterPlace.start].characterAttributes.alternateGlyphs;
+            return glyphForm;
         } catch (e) {
             return null;
         }

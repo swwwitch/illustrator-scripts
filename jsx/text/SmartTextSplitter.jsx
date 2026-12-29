@@ -16,7 +16,7 @@ Name=書式を保ったまま1文字ずつのテキストフレームに分割
 Name[en]=Split a text frame into one frame per character
 Author=Masahiro Takano (@swwwitch)
 Target-App=Illustrator
-Version=2.0.16
+Version=2.0.17
 Release-Date=2026-02-16
 Tags=text,テキスト
 X-com.swwwitch-Script-Name=SmartTextSplitter
@@ -77,7 +77,7 @@ var SCRIPT_META = readScriptMeta();
 /* SCRIPTMETA の写し。helpers/sync-scriptmeta.py が SCRIPTMETA から書く（手で直さない）
    A copy of SCRIPTMETA written by helpers/sync-scriptmeta.py; do not edit by hand */
 var SCRIPT_META_COPY = {
-    "Version": "2.0.16",
+    "Version": "2.0.17",
     "Name": "書式を保ったまま1文字ずつのテキストフレームに分割",
     "X-com.swwwitch-Script-Name": "SmartTextSplitter",
     "X-com.swwwitch-Updated": "2026-12-30",
@@ -1485,7 +1485,9 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
      * @returns {*} 属性の値（読めなければ null）
      */
     function readAttributeSafely(sourceAttributes, propertyName) {
-        try { return sourceAttributes[propertyName]; } catch (e) { return null; }
+        var attributeValue = null;
+        try { attributeValue = sourceAttributes[propertyName]; } catch (e) { attributeValue = null; }
+        return attributeValue;
     }
 
     /**

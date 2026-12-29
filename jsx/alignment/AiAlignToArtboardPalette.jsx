@@ -16,7 +16,7 @@ Name=ガイドやアートボードのエッジに整列
 Name[en]=Align to guides or artboard edges
 Author=Masahiro Takano (@swwwitch)
 Target-App=Illustrator
-Version=1.6.7
+Version=1.6.8
 Release-Date=2026-08-23
 Tags=alignment,整列
 X-com.swwwitch-Script-Name=AiAlignToArtboardPalette
@@ -82,7 +82,7 @@ var SCRIPT_META = readScriptMeta();
 /* SCRIPTMETA の写し。helpers/sync-scriptmeta.py が SCRIPTMETA から書く（手で直さない）
    A copy of SCRIPTMETA written by helpers/sync-scriptmeta.py; do not edit by hand */
 var SCRIPT_META_COPY = {
-    "Version": "1.6.7",
+    "Version": "1.6.8",
     "Name": "ガイドやアートボードのエッジに整列",
     "X-com.swwwitch-Script-Name": "AiAlignToArtboardPalette",
     "X-com.swwwitch-Updated": "2026-12-30",
@@ -6064,7 +6064,9 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
 
         /* 手動の値が無い位置（自動・オプティカル）で読むと例外になる。そのときは null / null where no manual kerning is set */
         function btReadKerning(character) {
-            try { return character.kerning; } catch (readError) { return null; }
+            var manualKerning = null;
+            try { manualKerning = character.kerning; } catch (readError) { manualKerning = null; }
+            return manualKerning;
         }
 
         function btSameKerning(currentKerning, targetKerning) {
