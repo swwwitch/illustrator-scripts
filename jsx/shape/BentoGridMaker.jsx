@@ -10,20 +10,20 @@ Name=行×列に分割し、セルを結合してBento Gridを作成
 Name[en]=Make a bento grid by splitting into cells and merging them
 Author=Masahiro Takano (@swwwitch)
 Target-App=Illustrator
-Version=1.3.0
+Version=1.4.0
 Release-Date=2026-12-28
 Tags=shape,シェイプ
 X-com.swwwitch-Script-Name=BentoGridMaker
-X-com.swwwitch-Updated=2026-12-28
+X-com.swwwitch-Updated=2026-12-29
 X-com.swwwitch-README-JA=https://github.com/swwwitch/illustrator-scripts/blob/master/readme-ja/BentoGridMaker.md
 X-com.swwwitch-README-EN=https://github.com/swwwitch/illustrator-scripts/blob/master/readme-en/BentoGridMaker.md
 X-com.swwwitch-Article-URL=https://note.com/dtp_tranist/n/n9508b2d67748
 X-com.swwwitch-Source-URL=https://github.com/swwwitch/illustrator-scripts/blob/master/jsx/shape/BentoGridMaker.jsx
 Description-BEGIN
 [ja]
-選択しているオブジェクトの範囲を行×列のセルに分割し、ダイアログボックスの模式図でセルをドラッグして結合します。アートボード上のプレビューを見ながら、大小のセルを組み合わせたBento Gridを作れます。
+選択しているオブジェクト（選択していないときは現在のアートボード）の範囲を行×列のセルに分割し、ダイアログボックスの模式図でセルをドラッグして結合します。アートボード上のプレビューを見ながら、大小のセルを組み合わせたBento Gridを作れます。
 [en]
-Splits the area of the selected objects into rows and columns of cells, then merges cells as you drag across them in a schematic. Build a bento grid of large and small cells while watching the preview on the artboard.
+Splits the area of the selected objects (or the active artboard when nothing is selected) into rows and columns of cells, then merges cells as you drag across them in a schematic. Build a bento grid of large and small cells while watching the preview on the artboard.
 Description-END
 SCRIPTMETA-END
 */
@@ -72,10 +72,10 @@ var SCRIPT_META = readScriptMeta();
 /* SCRIPTMETA の写し。helpers/sync-scriptmeta.py が SCRIPTMETA から書く（手で直さない）
    A copy of SCRIPTMETA written by helpers/sync-scriptmeta.py; do not edit by hand */
 var SCRIPT_META_COPY = {
-    "Version": "1.3.0",
+    "Version": "1.4.0",
     "Name": "行×列に分割し、セルを結合してBento Gridを作成",
     "X-com.swwwitch-Script-Name": "BentoGridMaker",
-    "X-com.swwwitch-Updated": "2026-12-28",
+    "X-com.swwwitch-Updated": "2026-12-29",
     "X-com.swwwitch-README-JA": "https://github.com/swwwitch/illustrator-scripts/blob/master/readme-ja/BentoGridMaker.md",
     "X-com.swwwitch-README-EN": "https://github.com/swwwitch/illustrator-scripts/blob/master/readme-en/BentoGridMaker.md",
     "X-com.swwwitch-Article-URL": "https://note.com/dtp_tranist/n/n9508b2d67748",
@@ -108,8 +108,12 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     var DEFAULT_COLUMNS = 4;           /* 列数の初期値 / initial number of columns */
     var MAX_DIVISIONS = 12;            /* 行数・列数の上限 / upper limit for rows and columns */
     var DEFAULT_GAP_RATIO = 0.03;      /* 間隔・角丸の初期値（短辺に対する比率） / initial gap and corner radius, relative to the shorter side */
+    var DEFAULT_LINK_COUNTS = false;   /* 行数・列数の連動の初期値 / initial state of the row and column count link */
     var DEFAULT_LINK_GUTTERS = true;   /* 行間・列間の連動の初期値 / initial state of the gap link */
+    var DEFAULT_LINK_MARGINS = true;   /* 上下左右のマージンの連動の初期値 / initial state of the margin link */
     var DEFAULT_ROUND_CORNERS = true;  /* ［角丸］の初期値 / initial state of Corners */
+    var DEFAULT_ADD_GUIDES = false;    /* ［ガイドを追加］の初期値 / initial state of Add Guides */
+    var DEFAULT_GUIDE_EXTENSION = 0;   /* ガイドの伸張の初期値（定規の単位） / initial guide extension (ruler units) */
     var DEFAULT_PREVIEW = true;        /* ［プレビュー］の初期値 / initial state of Preview */
     var FALLBACK_FILL_GRAY = 20;       /* 塗りも線も引き継げないときの塗り（K%） / fill (K%) when there is no paint to inherit */
 
@@ -201,7 +205,14 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     var CLICK_TOLERANCE = 3;                     /* クリックとみなす移動量（px） / movement still treated as a click */
     var GRID_INPUT_CHARS = 4;                    /* 行・列の入力欄の文字数 / characters for the row and column fields */
     var LENGTH_INPUT_CHARS = 7;                  /* 長さの入力欄の文字数 / characters for the length fields */
+    var GUIDE_LABEL_WIDTH = { ja: 90, en: 72 };  /* ［ガイドの伸張］の項目名の幅（言語別） / label width for the guide extension */
+    var SIZE_LABEL_WIDTH = { ja: 124, en: 92 };  /* サイズの項目名の幅（言語別） / label width for the sizes */
+    var SIZE_VALUE_WIDTH = 130;                  /* サイズの値の幅 / width of the size values */
+    var SIZE_ROW_SPACING = 4;                    /* サイズの2行の間隔 / gap between the two size rows */
+    var MARGIN_INPUT_CHARS = 5;                  /* マージンの入力欄の文字数 / characters for the margin fields */
     var FIELD_LABEL_WIDTH = { ja: 40, en: 80 };  /* 項目名の幅（言語別） / field label width per language */
+    var MARGIN_LABEL_WIDTH = { ja: 22, en: 52 }; /* ［マージン］の項目名の幅（言語別） / label width in the Margins tab */
+    var MARGIN_COLUMN_SPACING = 4;               /* ［マージン］の左右の欄と連動アイコンの間隔 / gap around the link icon in the Margins tab */
 
     // =========================================
     // 単位 / Units
@@ -1472,27 +1483,41 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         dialog: {
             title: { ja: "Bento Gridを作成", en: "Make Bento Grid" }
         },
+        tab: {
+            grid: { ja: "グリッド", en: "Grid" },
+            margin: { ja: "マージン", en: "Margins" }
+        },
         panel: {
             gridSize: { ja: "行と列", en: "Rows and Columns" },
             gutter: { ja: "間隔", en: "Gutter" },
-            options: { ja: "オプション", en: "Options" }
+            options: { ja: "オプション", en: "Options" },
+            guides: { ja: "ガイド", en: "Guides" }
         },
         fieldLabel: {
             rows: { ja: "行", en: "Rows" },
             columns: { ja: "列", en: "Columns" },
             rowGutter: { ja: "行間", en: "Row Gap" },
-            columnGutter: { ja: "列間", en: "Column Gap" }
+            columnGutter: { ja: "列間", en: "Column Gap" },
+            guideExtension: { ja: "ガイドの伸張", en: "Extension" },
+            artboardSize: { ja: "アートボードサイズ", en: "Artboard Size" },
+            objectSize: { ja: "対象オブジェクト", en: "Object Size" },
+            effectiveSize: { ja: "有効サイズ", en: "Effective Size" },
+            marginTop: { ja: "上", en: "Top" },
+            marginBottom: { ja: "下", en: "Bottom" },
+            marginLeft: { ja: "左", en: "Left" },
+            marginRight: { ja: "右", en: "Right" }
         },
         checkbox: {
             roundCorners: { ja: "角丸", en: "Round Corners" },
             roundLockedCorners: { ja: "ロックしたセルの角丸", en: "Round Locked Cells" },
             keepOriginal: { ja: "元のオブジェクトを残す", en: "Keep Original Objects" },
+            addGuides: { ja: "ガイドを追加", en: "Add Guides" },
             preview: { ja: "プレビュー", en: "Preview" }
         },
         message: {
             howToMerge: { ja: "ドラッグで結合、結合したセルをクリックで解除", en: "Drag to merge; click a merged cell to split it" },
             howToLock: { ja: "option＋クリックでロック／ロック解除", en: "Option-click a cell to lock or unlock it" },
-            tooNarrow: { ja: "間隔が広すぎて分割できません", en: "The gaps are too wide to split" }
+            tooNarrow: { ja: "間隔かマージンが広すぎて分割できません", en: "The gaps or margins are too wide to split" }
         },
         button: {
             resplit: { ja: "再構成", en: "Re-split" },
@@ -1504,7 +1529,13 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
                 ja: "ロックしたセルを固定し、残りの範囲を1つの図形として、いまの行数・列数で分割し直す（結合は消える）",
                 en: "Keep the locked cells and split the rest, as one shape, by the current rows and columns (merges are discarded)"
             },
+            linkCounts: { ja: "行数と列数を同じ値にそろえる（クリックで切り替え）", en: "Keep the numbers of rows and columns equal (click to toggle)" },
             linkGutters: { ja: "行間と列間を同じ値にそろえる（クリックで切り替え）", en: "Keep the row and column gaps equal (click to toggle)" },
+            linkMargins: { ja: "上下左右のマージンを同じ値にそろえる（クリックで切り替え）", en: "Keep all four margins equal (click to toggle)" },
+            addGuides: { ja: "行と列の境目（間隔の両側）と、ロックしたセルの四辺にガイドを引く", en: "Draw guides along the edges of the rows and columns, and around the locked cells" },
+            guideExtension: { ja: "アートボード（または対象オブジェクト）の外側へガイドを伸ばす距離", en: "Distance to extend the guides beyond the artboard or the selected objects" },
+            areaSize: { ja: "分割する範囲の幅×高さ", en: "Width x height of the area to split" },
+            effectiveSize: { ja: "マージンを除いたグリッドの幅×高さ", en: "Width x height of the grid inside the margins" },
             roundCorners: { ja: "［角を丸くする］効果で、セルの角を丸くする（OFFのときは直角）", en: "Round the corners of the cells with the Round Corners effect (square when off)" },
             roundLockedCorners: { ja: "ロックしたセルだけ、角丸のON/OFFを別に決める（半径は共通）", en: "Turn round corners on or off separately for the locked cells (same radius)" },
             cornerRadius: { ja: "セルの角丸の半径", en: "Corner radius of the cells" },
@@ -1524,7 +1555,8 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         },
         alert: {
             noDocument: { ja: "ドキュメントを開いてください。", en: "Please open a document." },
-            noSelection: { ja: "幅と高さのあるオブジェクトを選択してから実行してください。", en: "Please select objects that have a width and height before running this script." },
+            noSelection: { ja: "幅と高さのあるオブジェクトを選択するか、選択を解除してアートボードを対象にしてください。", en: "Please select objects that have a width and height, or deselect everything to use the artboard." },
+            lockedLayer: { ja: "選択中のレイヤーがロックされているか、非表示になっています。解除してから実行してください。", en: "The active layer is locked or hidden. Please unlock and show it before running this script." },
             failed: { ja: "セルを作成できませんでした。\n", en: "Could not create the cells.\n" }
         }
     };
@@ -3384,6 +3416,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
      * @property {number} columns - 列数
      * @property {number} rowGutter - 行間（pt）
      * @property {number} columnGutter - 列間（pt）
+     * @property {{top: number, bottom: number, left: number, right: number}} margins - 全体の範囲の内側に空けるマージン（pt）
      * @property {boolean} keepOriginal - 元のオブジェクトを残すか
      * @property {CellRange[]} merges - 結合した範囲（行数・列数からはみ出したものも残っている）
      * @property {FixedBox[]} fixedBoxes - 分割の対象から外して固定したセル
@@ -3641,18 +3674,17 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
 
     /**
      * 固定したセルを除いた残りを囲む範囲を返す
-     * @param {number} areaWidth - 全体の幅（pt）
-     * @param {number} areaHeight - 全体の高さ（pt）
+     * @param {Object} gridRegion - マージンを除いた範囲 { left, top, width, height }
      * @param {Object} obstacles - getObstacles() の戻り値
      * @returns {Object|null} { left, top, width, height }。残りがなければ null
      */
-    function getRemainingRegion(areaWidth, areaHeight, obstacles) {
-        var xEdges = collectEdges(0, areaWidth, obstacles.boxes, "left", "width");
-        var yEdges = collectEdges(0, areaHeight, obstacles.boxes, "top", "height");
+    function getRemainingRegion(gridRegion, obstacles) {
+        var xEdges = collectEdges(gridRegion.left, gridRegion.width, obstacles.boxes, "left", "width");
+        var yEdges = collectEdges(gridRegion.top, gridRegion.height, obstacles.boxes, "top", "height");
         var columnCount = xEdges.length - 1, rowCount = yEdges.length - 1;
         var isFree = createFreeMap(xEdges, yEdges, obstacles.boxes);
         var r, c;
-        var left = areaWidth, top = areaHeight, right = 0, bottom = 0;
+        var left = gridRegion.left + gridRegion.width, top = gridRegion.top + gridRegion.height, right = gridRegion.left, bottom = gridRegion.top;
         for (r = 0; r < rowCount; r++) {
             for (c = 0; c < columnCount; c++) {
                 if (!isFree[r][c]) continue;
@@ -3753,8 +3785,20 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
      * @returns {GridLayout} 割り付け
      */
     function computeLayout(areaWidth, areaHeight, gridSettings) {
-        var gridLayout = { canSplit: true, region: { left: 0, top: 0, width: areaWidth, height: areaHeight }, cellSize: null, cells: [], obstacles: getObstacles(gridSettings) };
-        if (gridSettings.isRemainderOnly) gridLayout.region = getRemainingRegion(areaWidth, areaHeight, gridLayout.obstacles);
+        var margins = gridSettings.margins;
+        var gridRegion = {
+            left: margins.left,
+            top: margins.top,
+            width: areaWidth - margins.left - margins.right,
+            height: areaHeight - margins.top - margins.bottom
+        };
+        var gridLayout = { canSplit: true, region: gridRegion, cellSize: null, cells: [], obstacles: getObstacles(gridSettings) };
+        /* マージンだけで埋まるときは分割できない / nothing is left to split when the margins fill the area */
+        if (gridRegion.width <= 0 || gridRegion.height <= 0) {
+            gridLayout.canSplit = false;
+            return gridLayout;
+        }
+        if (gridSettings.isRemainderOnly) gridLayout.region = getRemainingRegion(gridRegion, gridLayout.obstacles);
         if (!gridLayout.region) return gridLayout;
         gridLayout.cellSize = computeCellSize(gridLayout.region.width, gridLayout.region.height, gridSettings);
         if (!gridLayout.cellSize) {
@@ -3778,6 +3822,47 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         var boxes = fixedBoxes.slice(0);
         for (var i = 0; i < gridLayout.cells.length; i++) boxes = boxes.concat(gridLayout.cells[i].pieces);
         return boxes;
+    }
+
+    /**
+     * 位置を一覧に足す。ほぼ同じ位置がすでにあれば足さない
+     * @param {number[]} positions - 位置の一覧
+     * @param {number} position - 足す位置
+     * @returns {void}
+     */
+    function addUniquePosition(positions, position) {
+        for (var i = 0; i < positions.length; i++) {
+            if (Math.abs(positions[i] - position) < BOX_TOLERANCE) return;
+        }
+        positions.push(position);
+    }
+
+    /**
+     * ガイドを引く位置を返す。行と列の境目（結合しても残す）と、固定したセルの四辺
+     * @param {GridLayout} gridLayout - 割り付け
+     * @param {GridSettings} gridSettings - 分割の指定
+     * @returns {{xs: number[], ys: number[]}} 垂直ガイドと水平ガイドの位置（pt、全体の左上が原点で下向きが正）
+     */
+    function computeGuidePositions(gridLayout, gridSettings) {
+        var guidePositions = { xs: [], ys: [] };
+        function addBoxEdges(box) {
+            addUniquePosition(guidePositions.xs, box.left);
+            addUniquePosition(guidePositions.xs, box.left + box.width);
+            addUniquePosition(guidePositions.ys, box.top);
+            addUniquePosition(guidePositions.ys, box.top + box.height);
+        }
+        for (var i = 0; i < gridSettings.fixedBoxes.length; i++) addBoxEdges(gridSettings.fixedBoxes[i]);
+        /* 残りの範囲がなければ、固定したセルだけ / only the fixed cells when nothing else remains */
+        if (!gridLayout.cellSize) return guidePositions;
+        for (var r = 0; r < gridSettings.rows; r++) {
+            for (var c = 0; c < gridSettings.columns; c++) {
+                var cellBox = getCellBox({ row: r, column: c, rowSpan: 1, columnSpan: 1 }, gridLayout.cellSize, gridSettings);
+                cellBox.left += gridLayout.region.left;
+                cellBox.top += gridLayout.region.top;
+                addBoxEdges(cellBox);
+            }
+        }
+        return guidePositions;
     }
 
     /**
@@ -3944,12 +4029,21 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         var gapValue = ptToUnit(shorterSide * DEFAULT_GAP_RATIO, rulerUnit);
         gapValue = (gapValue >= 1) ? Math.round(gapValue) : Math.round(gapValue * 100) / 100;
         var gapText = gapValue + " " + rulerUnit.label;
+        var zeroText = "0 " + rulerUnit.label;
         var defaults = {
             rows: String(DEFAULT_ROWS),
             columns: String(DEFAULT_COLUMNS),
             rowGutter: gapText,
             columnGutter: gapText,
+            linkCounts: DEFAULT_LINK_COUNTS,
             linkGutters: DEFAULT_LINK_GUTTERS,
+            addGuides: DEFAULT_ADD_GUIDES,
+            guideExtension: DEFAULT_GUIDE_EXTENSION + " " + rulerUnit.label,
+            marginTop: zeroText,
+            marginBottom: zeroText,
+            marginLeft: zeroText,
+            marginRight: zeroText,
+            linkMargins: DEFAULT_LINK_MARGINS,
             roundCorners: DEFAULT_ROUND_CORNERS,
             cornerRadius: gapText,
             preview: DEFAULT_PREVIEW,
@@ -3961,6 +4055,11 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             dialogState.rowGutter = gapText;
             dialogState.columnGutter = gapText;
             dialogState.cornerRadius = gapText;
+            dialogState.guideExtension = defaults.guideExtension;
+            dialogState.marginTop = zeroText;
+            dialogState.marginBottom = zeroText;
+            dialogState.marginLeft = zeroText;
+            dialogState.marginRight = zeroText;
         }
         return dialogState;
     }
@@ -4061,7 +4160,13 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             fillThumbnailRect(canvasGraphics, 0, 0, canvasWidth, canvasHeight, colors.background);
             var gridSettings = readGridSettings();
             var gridLayout = readGridLayout();
+            var margins = gridSettings.margins;
             var i, j;
+            /* マージンがあるときは、全体の範囲を枠で示す / outline the whole area when there are margins */
+            if (margins.top + margins.bottom + margins.left + margins.right > 0) {
+                strokeThumbnailRect(canvasGraphics, Math.round(view.left), Math.round(view.top),
+                    Math.round(areaWidth * view.scale), Math.round(areaHeight * view.scale), colors.frame);
+            }
             for (i = 0; i < gridLayout.cells.length; i++) {
                 var cell = gridLayout.cells[i];
                 if (dragState.range && isRangeOverlapping(cell.range, dragState.range)) continue;
@@ -4185,7 +4290,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         for (var optionKey in baseOptions) fieldOptions[optionKey] = baseOptions[optionKey];
         if (fieldLabelEntry) {
             fieldOptions.label = labelText(fieldLabelEntry);
-            fieldOptions.labelWidth = FIELD_LABEL_WIDTH[uiLang];
+            fieldOptions.labelWidth = baseOptions.labelWidth || FIELD_LABEL_WIDTH[uiLang];
         }
         fieldOptions.text = text;
         fieldOptions.onStep = function () { onValueChange(numberInput); };
@@ -4201,7 +4306,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     /**
      * ダイアログを表示して、分割と結合の指定を受け取る
      * @param {Document} doc - 対象ドキュメント
-     * @param {PageItem[]} targets - 選択しているオブジェクト
+     * @param {PageItem[]} targets - 選択しているオブジェクト（アートボードが対象なら空）
      * @param {number[]} areaBounds - 全体の範囲 [左, 上, 右, 下]（pt）
      * @returns {DrawSettings|null} 描く内容。キャンセル時は null
      */
@@ -4213,7 +4318,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         var isRemainderOnly = false;  /* 固定したセル以外だけを分割しているか / whether only the area outside the fixed cells is split */
         var gridLayout = null;
         var appliedCounts = dialogState.rows + "|" + dialogState.columns;
-        var appliedGutters = dialogState.rowGutter + "|" + dialogState.columnGutter;
+        var appliedSpacings = null;   /* 間隔とマージン。欄を作ったあとに入れる / gaps and margins, set once the fields exist */
         var gridPreview = createGridPreview(targets, areaBounds);
 
         var gridDialog = new Window("dialog", getLabel(LABELS.dialog.title));
@@ -4230,6 +4335,13 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         var settingsColumnGroup = columnsRowGroup.add("group");
         settingsColumnGroup.orientation = "column";
         settingsColumnGroup.alignChildren = ["fill", "top"];
+        var settingsTabs = settingsColumnGroup.add("tabbedpanel");
+        settingsTabs.alignChildren = ["fill", "top"];
+        var gridTab = settingsTabs.add("tab", undefined, getLabel(LABELS.tab.grid));
+        setupTab(gridTab, WINDOW_SPACING);
+        var marginTab = settingsTabs.add("tab", undefined, getLabel(LABELS.tab.margin));
+        setupTab(marginTab, WINDOW_SPACING);
+        settingsTabs.selection = gridTab;
 
         var cellCanvas = addCellCanvas(schematicColumnGroup, areaBounds, readGridSettings, function () { return gridLayout; }, function (newMerges) {
             merges = newMerges;
@@ -4253,16 +4365,23 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         var btnResplit = schematicColumnGroup.add("button", undefined, getLabel(LABELS.button.resplit));
         btnResplit.helpTip = getLabel(LABELS.tooltip.resplit);
 
-        /* 行と列 / Rows and columns */
-        var gridSizePanel = settingsColumnGroup.add("panel", undefined, getLabel(LABELS.panel.gridSize));
+        /* 行と列。2行の右に連動アイコン / Rows and columns, with the link icon to the right of the two rows */
+        var gridSizePanel = gridTab.add("panel", undefined, getLabel(LABELS.panel.gridSize));
         setupPanel(gridSizePanel);
         gridSizePanel.alignChildren = ["left", "top"];
         var countFieldOptions = { characters: GRID_INPUT_CHARS, step: 1, min: 1, max: MAX_DIVISIONS, integer: true };
-        var rowsInput = addGridField(gridSizePanel, countFieldOptions, LABELS.fieldLabel.rows, dialogState.rows, refreshResult);
-        var columnsInput = addGridField(gridSizePanel, countFieldOptions, LABELS.fieldLabel.columns, dialogState.columns, refreshResult);
+        var countRowGroup = gridSizePanel.add("group");
+        setupRow(countRowGroup);
+        var countFieldsGroup = countRowGroup.add("group");
+        countFieldsGroup.orientation = "column";
+        countFieldsGroup.alignChildren = ["left", "top"];
+        var rowsInput = addGridField(countFieldsGroup, countFieldOptions, LABELS.fieldLabel.rows, dialogState.rows, applyCountChange);
+        var columnsInput = addGridField(countFieldsGroup, countFieldOptions, LABELS.fieldLabel.columns, dialogState.columns, applyCountChange);
+        var countLinkToggle = addLinkToggle(countRowGroup, dialogState.linkCounts, function () { applyCountChange(rowsInput); });
+        countLinkToggle.helpTip = getLabel(LABELS.tooltip.linkCounts);
 
         /* 間隔。2行の右に連動アイコン / Gaps, with the link icon to the right of the two rows */
-        var gutterPanel = settingsColumnGroup.add("panel", undefined, getLabel(LABELS.panel.gutter));
+        var gutterPanel = gridTab.add("panel", undefined, getLabel(LABELS.panel.gutter));
         setupPanel(gutterPanel);
         gutterPanel.alignChildren = ["left", "top"];
         var lengthFieldOptions = { characters: LENGTH_INPUT_CHARS, step: 1, min: 0, unit: " " + rulerUnit.label };
@@ -4276,8 +4395,39 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         var gutterLinkToggle = addLinkToggle(gutterRowGroup, dialogState.linkGutters, function () { applyGutterChange(rowGutterInput); });
         gutterLinkToggle.helpTip = getLabel(LABELS.tooltip.linkGutters);
 
+        /* マージン。上下左右の中央に連動アイコン / Margins, with the link icon in the middle of the four sides */
+        var marginGroup = marginTab.add("group");
+        marginGroup.orientation = "column";
+        marginGroup.alignChildren = ["center", "top"];
+        marginGroup.spacing = PANEL_SPACING;
+        var marginFieldOptions = { characters: MARGIN_INPUT_CHARS, labelWidth: MARGIN_LABEL_WIDTH[uiLang], step: 1, min: 0, unit: lengthFieldOptions.unit };
+        var marginTopInput = addGridField(addMarginRow(0), marginFieldOptions, LABELS.fieldLabel.marginTop, dialogState.marginTop, applyMarginChange);
+        var marginMiddleRow = addMarginRow(MARGIN_COLUMN_SPACING);
+        var marginLeftInput = addGridField(marginMiddleRow, marginFieldOptions, LABELS.fieldLabel.marginLeft, dialogState.marginLeft, applyMarginChange);
+        var marginLinkToggle = addLinkToggle(marginMiddleRow, dialogState.linkMargins, function () { applyMarginChange(marginTopInput); });
+        marginLinkToggle.helpTip = getLabel(LABELS.tooltip.linkMargins);
+        var marginRightInput = addGridField(marginMiddleRow, marginFieldOptions, LABELS.fieldLabel.marginRight, dialogState.marginRight, applyMarginChange);
+        var marginBottomInput = addGridField(addMarginRow(0), marginFieldOptions, LABELS.fieldLabel.marginBottom, dialogState.marginBottom, applyMarginChange);
+
+        /* 分割する範囲と、マージンを除いた有効サイズ（表示のみ） / The area to split and the size inside the margins, display only */
+        var sizeGroup = marginTab.add("group");
+        sizeGroup.orientation = "column";
+        sizeGroup.alignChildren = ["left", "top"];
+        sizeGroup.spacing = SIZE_ROW_SPACING;
+        var areaSizeText = addSizeRow(targets.length > 0 ? LABELS.fieldLabel.objectSize : LABELS.fieldLabel.artboardSize, LABELS.tooltip.areaSize);
+        var effectiveSizeText = addSizeRow(LABELS.fieldLabel.effectiveSize, LABELS.tooltip.effectiveSize);
+        updateSizeTexts();
+        appliedSpacings = readSpacingTexts();
+
+        /* ［マージン］タブに中央寄せの1段を追加する / Add a centered row to the Margins tab */
+        function addMarginRow(spacing) {
+            var marginRow = marginGroup.add("group");
+            setupRow(marginRow, "center", spacing);
+            return marginRow;
+        }
+
         /* オプション / Options */
-        var optionsPanel = settingsColumnGroup.add("panel", undefined, getLabel(LABELS.panel.options));
+        var optionsPanel = gridTab.add("panel", undefined, getLabel(LABELS.panel.options));
         setupPanel(optionsPanel);
         optionsPanel.alignChildren = ["left", "top"];
         var cornerRowGroup = optionsPanel.add("group");
@@ -4295,7 +4445,20 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         var cbKeepOriginal = optionsPanel.add("checkbox", undefined, getLabel(LABELS.checkbox.keepOriginal));
         /* 画像・テキスト・グループは、うっかり消さないよう残すのを初期値にする / keep images, text and groups by default so they are not lost */
         cbKeepOriginal.value = !isAllPaths(targets);
+        cbKeepOriginal.enabled = targets.length > 0; /* アートボードが対象のときは、残すものがない / nothing to keep when splitting the artboard */
         cbKeepOriginal.helpTip = getLabel(LABELS.tooltip.keepOriginal);
+
+        /* ガイド / Guides */
+        var guidePanel = gridTab.add("panel", undefined, getLabel(LABELS.panel.guides));
+        setupPanel(guidePanel);
+        guidePanel.alignChildren = ["left", "top"];
+        var cbAddGuides = guidePanel.add("checkbox", undefined, getLabel(LABELS.checkbox.addGuides));
+        cbAddGuides.value = dialogState.addGuides;
+        cbAddGuides.helpTip = getLabel(LABELS.tooltip.addGuides);
+        var guideFieldOptions = { characters: MARGIN_INPUT_CHARS, labelWidth: GUIDE_LABEL_WIDTH[uiLang], step: 1, min: 0, unit: lengthFieldOptions.unit };
+        var guideExtensionInput = addGridField(guidePanel, guideFieldOptions, LABELS.fieldLabel.guideExtension, dialogState.guideExtension, refreshResult);
+        guideExtensionInput.helpTip = getLabel(LABELS.tooltip.guideExtension);
+        setSteppedFieldEnabled(guideExtensionInput, cbAddGuides.value);
 
         var buttonRow = addButtonRow(gridDialog);
         var cbPreview = buttonRow.leftGroup.add("checkbox", undefined, getLabel(LABELS.checkbox.preview));
@@ -4311,6 +4474,12 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
                 columns: parseInt(columnsInput.text, 10),
                 rowGutter: unitToPt(parseFloat(rowGutterInput.text), rulerUnit),
                 columnGutter: unitToPt(parseFloat(columnGutterInput.text), rulerUnit),
+                margins: {
+                    top: unitToPt(parseFloat(marginTopInput.text), rulerUnit),
+                    bottom: unitToPt(parseFloat(marginBottomInput.text), rulerUnit),
+                    left: unitToPt(parseFloat(marginLeftInput.text), rulerUnit),
+                    right: unitToPt(parseFloat(marginRightInput.text), rulerUnit)
+                },
                 keepOriginal: cbKeepOriginal.value,
                 merges: merges,
                 fixedBoxes: fixedBoxes,
@@ -4331,17 +4500,22 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             merges = [];
         }
 
-        /* 固定したセルがあるときに行・列・間隔を変えたら、残りの範囲だけを分割し直す
-           When rows, columns or gaps change while cells are fixed, re-split only the rest */
+        /* 間隔とマージンの欄の値を、変わったかどうかを比べるためにつなげる / Join the gap and margin values to detect changes */
+        function readSpacingTexts() {
+            return [rowGutterInput.text, columnGutterInput.text, marginTopInput.text, marginBottomInput.text, marginLeftInput.text, marginRightInput.text].join("|");
+        }
+
+        /* 固定したセルがあるときに行・列・間隔・マージンを変えたら、残りの範囲だけを分割し直す
+           When rows, columns, gaps or margins change while cells are fixed, re-split only the rest */
         function applyFieldChanges() {
             var counts = rowsInput.text + "|" + columnsInput.text;
-            var gutters = rowGutterInput.text + "|" + columnGutterInput.text;
+            var spacings = readSpacingTexts();
             var hasUnlockedBox = getLockedBoxes(fixedBoxes).length < fixedBoxes.length;
             var needsSplit = counts !== appliedCounts
-                || (gutters !== appliedGutters && (!isRemainderOnly || hasUnlockedBox));
+                || (spacings !== appliedSpacings && (!isRemainderOnly || hasUnlockedBox));
             if (needsSplit && (fixedBoxes.length > 0 || isRemainderOnly)) splitRemainder();
             appliedCounts = counts;
-            appliedGutters = gutters;
+            appliedSpacings = spacings;
         }
 
         /* 模式図・案内・ボタンを、いまの割り付けに合わせる / Bring the schematic, hint and buttons in line with the current layout */
@@ -4372,12 +4546,63 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         }
 
         /* 連動中なら、変えた欄の値をもう片方へ写してから反映する / When linked, copy the edited value to the other field first */
+        function applyCountChange(editedInput) {
+            if (countLinkToggle.value) {
+                var otherInput = (editedInput === rowsInput) ? columnsInput : rowsInput;
+                otherInput.text = editedInput.text;
+            }
+            refreshResult();
+        }
+
+        /* 間隔も同じように反映する / Do the same for the gaps */
         function applyGutterChange(editedInput) {
             if (gutterLinkToggle.value) {
                 var otherInput = (editedInput === rowGutterInput) ? columnGutterInput : rowGutterInput;
                 otherInput.text = editedInput.text;
             }
             refreshResult();
+        }
+
+        /* 連動中なら、変えたマージンをほかの3辺へ写してから反映する / When linked, copy the edited margin to the other three sides first */
+        function applyMarginChange(editedInput) {
+            if (marginLinkToggle.value) {
+                var marginText = editedInput.text;
+                marginTopInput.text = marginText;
+                marginBottomInput.text = marginText;
+                marginLeftInput.text = marginText;
+                marginRightInput.text = marginText;
+            }
+            updateSizeTexts();
+            refreshResult();
+        }
+
+        /* サイズの1行（項目名と値）を追加し、値の欄を返す / Add one size row and return its value text */
+        function addSizeRow(labelEntry, tooltipEntry) {
+            var sizeRow = sizeGroup.add("group");
+            setupRow(sizeRow, "left", 6);
+            var sizeLabel = sizeRow.add("statictext", undefined, labelText(labelEntry));
+            sizeLabel.preferredSize.width = SIZE_LABEL_WIDTH[uiLang];
+            sizeLabel.justify = "right";
+            var sizeText = sizeRow.add("statictext", undefined, "");
+            sizeText.preferredSize.width = SIZE_VALUE_WIDTH;
+            sizeLabel.helpTip = sizeText.helpTip = getLabel(tooltipEntry);
+            return sizeText;
+        }
+
+        /* 幅と高さを「210 × 297 mm」の形にする / Format a width and height as "210 x 297 mm" */
+        function formatSize(width, height) {
+            return formatSteppedValue(width, { min: 0 }) + " × " + formatSteppedValue(height, { min: 0 }) + " " + rulerUnit.label;
+        }
+
+        /* サイズの表示を、いまのマージンに合わせる / Bring the displayed sizes in line with the current margins */
+        function updateSizeTexts() {
+            var areaWidth = ptToUnit(areaBounds[2] - areaBounds[0], rulerUnit);
+            var areaHeight = ptToUnit(areaBounds[1] - areaBounds[3], rulerUnit);
+            areaSizeText.text = formatSize(areaWidth, areaHeight);
+            effectiveSizeText.text = formatSize(
+                areaWidth - parseFloat(marginLeftInput.text) - parseFloat(marginRightInput.text),
+                areaHeight - parseFloat(marginTopInput.text) - parseFloat(marginBottomInput.text)
+            );
         }
 
         /* アートボードに描くための情報をまとめる / Collect what is needed to draw on the artboard */
@@ -4387,10 +4612,16 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
                 boxes: collectBoxes(gridLayout, fixedBoxes),
                 cornerRadius: cbRoundCorners.value ? cornerRadius : 0,
                 lockedCornerRadius: cbRoundLocked.value ? cornerRadius : 0,
-                keepOriginal: cbKeepOriginal.value
+                keepOriginal: cbKeepOriginal.value,
+                guidePositions: cbAddGuides.value ? computeGuidePositions(gridLayout, readGridSettings()) : null,
+                guideExtension: unitToPt(parseFloat(guideExtensionInput.text), rulerUnit)
             };
         }
 
+        cbAddGuides.onClick = function () {
+            setSteppedFieldEnabled(guideExtensionInput, cbAddGuides.value);
+            refreshResult();
+        };
         btnResplit.onClick = function () {
             splitRemainder();
             refreshResult();
@@ -4420,7 +4651,15 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             columns: columnsInput.text,
             rowGutter: rowGutterInput.text,
             columnGutter: columnGutterInput.text,
+            linkCounts: countLinkToggle.value,
             linkGutters: gutterLinkToggle.value,
+            addGuides: cbAddGuides.value,
+            guideExtension: guideExtensionInput.text,
+            marginTop: marginTopInput.text,
+            marginBottom: marginBottomInput.text,
+            marginLeft: marginLeftInput.text,
+            marginRight: marginRightInput.text,
+            linkMargins: marginLinkToggle.value,
             roundCorners: cbRoundCorners.value,
             cornerRadius: cornerRadiusInput.text,
             preview: cbPreview.value,
@@ -4437,26 +4676,26 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
 
     /**
      * アートボード上に結果を見せ、元のオブジェクトを一時的に隠すプレビューを作る
-     * @param {PageItem[]} targets - 選択しているオブジェクト
+     * @param {PageItem[]} targets - 選択しているオブジェクト（アートボードが対象なら空）
      * @param {number[]} areaBounds - 全体の範囲 [左, 上, 右, 下]（pt）
      * @returns {{show: Function, clear: Function}} show(drawSettings) で作り直し、clear() で消す
      */
     function createGridPreview(targets, areaBounds) {
-        var previewCells = [];
+        var previewItems = [];
         var hiddenItems = [];
 
         /* 画面を更新せずに片付ける / Clean up without redrawing */
         function removePreview() {
-            for (var i = 0; i < previewCells.length; i++) previewCells[i].remove();
+            for (var i = 0; i < previewItems.length; i++) previewItems[i].remove();
             for (var j = 0; j < hiddenItems.length; j++) hiddenItems[j].hidden = false;
-            previewCells = [];
+            previewItems = [];
             hiddenItems = [];
         }
 
         return {
             show: function (drawSettings) {
                 removePreview();
-                previewCells = drawCells(targets, areaBounds, drawSettings);
+                previewItems = drawCells(targets, areaBounds, drawSettings).concat(drawGuides(targets, areaBounds, drawSettings));
                 if (!drawSettings.keepOriginal) {
                     for (var i = 0; i < targets.length; i++) {
                         targets[i].hidden = true;
@@ -4466,7 +4705,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
                 app.redraw();
             },
             clear: function () {
-                if (previewCells.length === 0 && hiddenItems.length === 0) return;
+                if (previewItems.length === 0 && hiddenItems.length === 0) return;
                 removePreview();
                 app.redraw();
             }
@@ -4568,11 +4807,13 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
      * @property {number} cornerRadius - 角丸の半径（pt）。0なら直角
      * @property {number} lockedCornerRadius - ロックしたセルの角丸の半径（pt）。0なら直角
      * @property {boolean} keepOriginal - 元のオブジェクトを残すか
+     * @property {{xs: number[], ys: number[]}|null} guidePositions - ガイドの位置（pt、全体の左上が原点で下向きが正）。引かないときは null
+     * @property {number} guideExtension - ガイドを全体の範囲の外側へ伸ばす距離（pt）
      */
 
     /**
-     * セルを、いちばん前面の対象のすぐ前面に描く
-     * @param {PageItem[]} targets - 選択しているオブジェクト（前面から）
+     * セルを、いちばん前面の対象のすぐ前面に描く。対象がなければ、選択中のレイヤーの最前面に描く
+     * @param {PageItem[]} targets - 選択しているオブジェクト（前面から。アートボードが対象なら空）
      * @param {number[]} areaBounds - 全体の範囲 [左, 上, 右, 下]（pt）
      * @param {DrawSettings} drawSettings - 描く内容
      * @returns {PathItem[]} 作ったセル
@@ -4586,14 +4827,54 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             var top = areaBounds[1] - cellBox.top;
             var requestedRadius = cellBox.isLocked ? drawSettings.lockedCornerRadius : drawSettings.cornerRadius;
             var radius = Math.min(requestedRadius, cellBox.width / 2, cellBox.height / 2);
-            var layerPaths = targets[0].layer.pathItems;
+            var layerPaths = getTargetLayer(targets).pathItems;
             var cellPath = layerPaths.rectangle(top, left, cellBox.width, cellBox.height);
             applyPaint(cellPath, paintSource);
             if (radius > 0) applyRoundCorners(cellPath, radius);
-            cellPath.move(targets[0], ElementPlacement.PLACEBEFORE);
+            if (targets.length > 0) cellPath.move(targets[0], ElementPlacement.PLACEBEFORE);
             cellPaths.push(cellPath);
         }
         return cellPaths;
+    }
+
+    /**
+     * ガイドを、セルと同じレイヤーに引く
+     * @param {PageItem[]} targets - 選択しているオブジェクト（アートボードが対象なら空）
+     * @param {number[]} areaBounds - 全体の範囲 [左, 上, 右, 下]（pt）
+     * @param {DrawSettings} drawSettings - 描く内容
+     * @returns {PathItem[]} 引いたガイド
+     */
+    function drawGuides(targets, areaBounds, drawSettings) {
+        var guides = [];
+        if (!drawSettings.guidePositions) return guides;
+        var layer = getTargetLayer(targets);
+        var extension = drawSettings.guideExtension;
+        var xs = drawSettings.guidePositions.xs, ys = drawSettings.guidePositions.ys;
+        for (var i = 0; i < xs.length; i++) {
+            var lineX = areaBounds[0] + xs[i];
+            guides.push(addGuideLine(layer, [lineX, areaBounds[1] + extension], [lineX, areaBounds[3] - extension]));
+        }
+        for (var j = 0; j < ys.length; j++) {
+            var lineY = areaBounds[1] - ys[j];
+            guides.push(addGuideLine(layer, [areaBounds[0] - extension, lineY], [areaBounds[2] + extension, lineY]));
+        }
+        return guides;
+    }
+
+    /**
+     * ガイドを1本追加する（塗り・線なしのパスをガイドにする）
+     * @param {Layer} layer - 追加先のレイヤー
+     * @param {number[]} startPoint - 始点 [x, y]
+     * @param {number[]} endPoint - 終点 [x, y]
+     * @returns {PathItem} 追加したガイド
+     */
+    function addGuideLine(layer, startPoint, endPoint) {
+        var guideLine = layer.pathItems.add();
+        guideLine.setEntirePath([startPoint, endPoint]);
+        guideLine.stroked = false;
+        guideLine.filled = false;
+        guideLine.guides = true;
+        return guideLine;
     }
 
     // =========================================
@@ -4673,14 +4954,45 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     }
 
     /**
+     * 何も選択していないかを判定する（文字の編集中は、選択ありとみなす）
+     * @param {Document} doc - 対象ドキュメント
+     * @returns {boolean} 何も選択していなければ true
+     */
+    function isSelectionEmpty(doc) {
+        var currentSelection = doc.selection;
+        return !currentSelection || (!currentSelection.typename && currentSelection.length === 0);
+    }
+
+    /**
+     * セルを作るレイヤーを返す
+     * @param {PageItem[]} targets - 選択しているオブジェクト（アートボードが対象なら空）
+     * @returns {Layer} いちばん前面の対象のレイヤー。対象がなければ選択中のレイヤー
+     */
+    function getTargetLayer(targets) {
+        return targets.length > 0 ? targets[0].layer : app.activeDocument.activeLayer;
+    }
+
+    /**
+     * レイヤーに描けるかを、親のレイヤーまでたどって判定する
+     * @param {Layer} layer - レイヤー
+     * @returns {boolean} ロックも非表示もされていなければ true
+     */
+    function isLayerEditable(layer) {
+        for (var current = layer; current && current.typename === "Layer"; current = current.parent) {
+            if (current.locked || !current.visible) return false;
+        }
+        return true;
+    }
+
+    /**
      * ダイアログで指定を受け取り、セルを作る
      * @param {Document} doc - 対象ドキュメント
-     * @param {PageItem[]} targets - 選択しているオブジェクト
+     * @param {PageItem[]} targets - 選択しているオブジェクト（アートボードが対象なら空）
      * @param {number[]} areaBounds - 全体の範囲 [左, 上, 右, 下]（pt）
      * @returns {void}
      */
     function makeBentoGrid(doc, targets, areaBounds) {
-        placeHistoryMarker(targets[0].layer);
+        placeHistoryMarker(getTargetLayer(targets));
         var drawSettings = null;
         try {
             drawSettings = showGridDialog(doc, targets, areaBounds);
@@ -4695,6 +5007,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         if (currentTargets.length > 0) targets = currentTargets;
 
         var cellPaths = drawCells(targets, areaBounds, drawSettings);
+        drawGuides(targets, areaBounds, drawSettings);
         if (!drawSettings.keepOriginal) {
             for (var i = 0; i < targets.length; i++) targets[i].remove();
         }
@@ -4713,7 +5026,17 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         }
         var doc = app.activeDocument;
         var targets = collectTargets(doc);
-        var areaBounds = targets.length > 0 ? getClipAwareUnionBounds(targets, false) : null;
+        var areaBounds = null;
+        if (targets.length > 0) {
+            areaBounds = getClipAwareUnionBounds(targets, false);
+        } else if (isSelectionEmpty(doc)) {
+            /* 何も選択していなければ、現在のアートボードを対象にする / with nothing selected, use the active artboard */
+            if (!isLayerEditable(doc.activeLayer)) {
+                alert(getLabel(LABELS.alert.lockedLayer));
+                return;
+            }
+            areaBounds = doc.artboards[doc.artboards.getActiveArtboardIndex()].artboardRect;
+        }
         /* 幅か高さのないもの（直線など）は分割できない / nothing to split when the area has no width or height */
         if (!areaBounds || areaBounds[2] - areaBounds[0] <= 0 || areaBounds[1] - areaBounds[3] <= 0) {
             alert(getLabel(LABELS.alert.noSelection));

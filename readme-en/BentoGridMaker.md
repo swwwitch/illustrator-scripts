@@ -10,14 +10,15 @@
 
 ### Overview
 
-- Splits the area of the selected objects into rows and columns of cells.
+- Splits the area of the selected objects into rows and columns of cells. With nothing selected, it uses the active artboard.
 - Drag across cells in the dialog's schematic to merge them into a bento grid of large and small cells.
 
 ### Features
 
-- Sets the rows and columns (1 to 12), the row and column gaps, and the corner radius
+- Sets the rows and columns (1 to 12), the row and column gaps, the margins, and the corner radius
 - Drag in the schematic to merge cells; click a merged cell to split it
 - Option-click to lock cells, then Re-split to divide the remaining area as one shape
+- Adds guides along the rows and columns
 - Previews the result on the artboard
 - Carries the original path's fill, stroke and opacity over to the cells
 - Applies round corners as the Round Corners effect, editable later in the Appearance panel
@@ -26,9 +27,9 @@
 
 ### How to Use
 
-1. Select the object to split, such as a rectangle
+1. Select the object to split, such as a rectangle (select nothing to split the artboard)
 2. Run the script
-3. Set the rows, columns, gaps and corner radius
+3. Set the rows, columns, gaps, margins and corner radius
 4. Drag across the cells to merge in the schematic
 5. Click OK
 
@@ -38,6 +39,13 @@
 - If the range covers only part of a merged cell, it grows to include the whole cell.
 - Click a merged cell to split it again. Re-split undoes every merge except the locked ones.
 - Merges cut off by reducing the rows or columns come back when you restore the count, unless you click Re-split.
+
+### Margins
+
+- Leaves space inside the selected objects or the artboard and builds the grid within it. The margins start at 0.
+- Set them with Top, Bottom, Left and Right in the Margins tab. While the link icon is on, all four stay equal.
+- The size of the artboard (or the selected objects) and the effective size inside the margins are shown in the Margins tab.
+- Locked cells do not move when you change the margins.
 
 ### Locking and re-splitting
 
@@ -56,9 +64,12 @@
 | Round Corners | When on, rounds the corners of the cells by the given radius with the Round Corners effect. The paths themselves stay square. When off, the corners are square (the radius value is kept). |
 | Round Locked Cells | Turns round corners on or off separately for the locked cells. The radius is shared with Round Corners. Available only while cells are locked; it starts with the same setting as Round Corners when you lock the first cell. |
 | Keep Original Objects | When off, the original objects are deleted and replaced with the cells. Off by default when only paths are selected; on when the selection includes images, text or groups. |
+| Add Guides | When on, draws guides along the edges of the rows and columns (both sides of each gap) and around the locked cells. The guides stay even where cells are merged. Off by default. |
+| Extension | How far the guides extend beyond the artboard or the selected objects. At 0, they run from edge to edge. |
 
 ### Notes
 
+- When the artboard is used, the cells are created in 20% gray at the front of the active layer. The script cannot run if that layer is locked or hidden.
 - Circles and other shapes are split by their bounding rectangle. The cells are not clipped to the original shape.
 - When several objects are selected, the area around all of them becomes one grid.
 - The contents of images and text are not split. The cells are created in front of the originals.
@@ -70,6 +81,7 @@
 
 ### Update History
 
+- v1.4.0 (2026-12-29) Added Margins for the four sides, and Add Guides with an extension. The active artboard is now used when nothing is selected. Added a link icon to Rows and Columns to keep the two numbers equal
 - v1.3.0 (2026-12-28) Added Round Locked Cells to turn round corners on or off separately for the locked cells. Round corners are now applied as the Round Corners effect
 - v1.2.0 (2026-12-28) Added cell locking (Option-click) and Re-split, which divides the remaining area as one shape and replaces Split All
 - v1.1.0 (2026-12-28) Added a checkbox to turn round corners on and off
