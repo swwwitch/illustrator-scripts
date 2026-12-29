@@ -56,6 +56,7 @@ osacompile -o /Applications/OpenInFileViewer.app helpers/OpenInFileViewer.apples
 
 ### Update History
 
+- v1.4.1 (2026-12-30) Shows an alert and quits when opened in an app other than Illustrator (shared part added)
 - v1.4.0 (2026-12-21) Added **Settings...** to the dialog. You can change and save the export rules (scale, background, or don't export for each artboard name), subfolder, file names, anti-aliasing, what happens after the export, and whether the dialog opens on every run. The dialog opens on the first run and when you hold Option while running the script. `シンボル一覧-...` is no longer exported either
 - v1.3.0 (2026-12-21) Exports every artboard without opening the dialog (set `SHOW_DIALOG` to bring it back). `op` is now exported on a transparent background. Closing the document after export is now off by default. The output folder now opens only after the PNG files are written and the document has been closed
 - v1.2.5 (2026-12-14) `Doorkeeper` is no longer exported at 200%; it is exported at 100% only
@@ -71,4 +72,4 @@ osacompile -o /Applications/OpenInFileViewer.app helpers/OpenInFileViewer.apples
 
 ### Script info
 
-- Version: v1.4.0
+- Version: v1.4.1

@@ -34,6 +34,7 @@ Last updated: 2025-11-09
 
 ### Update History
 
+- v1.7.16 (2026-12-30): Shows an alert and quits when opened in an app other than Illustrator (shared part added)
 - v1.0 (2025-08-22): Initial version
 - v1.1 (2025-08-23): Added preview and color selection
 - v1.2 (2025-08-23): Added type (fill/stroke), stroke width, and preset saving

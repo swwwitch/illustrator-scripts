@@ -92,6 +92,7 @@ The dialog box has two tabs, Swatches and Graphic Styles. It opens on Graphic St
 
 ### Update History
 
+- v1.2.3 (2026-12-30) Shows an alert and quits when opened in an app other than Illustrator (shared part added)
 - v1.2.2 (2026-12-25) Renamed the script from PatternSwatchSquares to SwatchStyleSampler
 - v1.2.1 (2026-12-25) Fixed an issue where clicking OK on the Graphic Styles tab created swatch samples
 - v1.2.0 (2026-12-25) Added the Graphic Styles tab, which creates samples by applying the styles of Illustrator's bundled graphic style libraries to copies of the text selected when the script is run

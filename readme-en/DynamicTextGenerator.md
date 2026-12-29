@@ -50,7 +50,7 @@ Options belonging to unselected modes are dimmed. Pressing OK without picking a 
   - Tracking: keep the font size and adjust the spacing with a coarse pass followed by a fine pass
   - "Coverage" is applied after the fit: with "Font size" and "None" it scales the font size, and with "Tracking" it tightens the spacing instead, so the font size is preserved.
 - **Effect:** Illustrator's Type on a Path effect, picked from a popup menu (Rainbow (default) / Skew / 3D Ribbon / Stair Step / Gravity)
-- **Remove line breaks:** on by default. Joins the text into a single line, since it flows along one path
+- **Remove line breaks:** on by default. Joins the text into a single line (forced line breaks included), since it flows along one path
 
 ### Common Options
 
@@ -82,7 +82,7 @@ Settings that apply to every mode. Both change the glyph widths, so they are **a
 2. Copy anything that is not point text into plain point text and use that as the source. Lines that an arch or circle had pushed out of sight come back, and area type loses its frame wrapping
 3. Measure the source via temporary outlines, and build a true circular arc along the baseline, split at its apex into two Bézier segments at the height the Curve slider sets (Circle mode builds a closed circular path instead)
 4. Create the type on a path, duplicate the character attributes, then apply line-break removal, center justification, kerning, tracking, and the effect
-5. Fit to the path with the chosen method, tighten the text down to the coverage the slider sets, then shrink whatever still does not fit (any path selected together with the text is removed)
+5. Fit to the path with the chosen method, tighten the text down to the coverage the slider sets, then shrink whatever still does not fit (directly selected paths are removed together with the original text; paths inside groups are kept)
 
 **Block**
 
@@ -107,6 +107,7 @@ Settings that apply to every mode. Both change the glyph widths, so they are **a
 
 ### Update History
 
+- v1.2.13 (2026-12-30) Fixed: the preview stayed behind when closing with Esc; the original text changed even when Block could not be applied; paths inside groups were deleted (now only directly selected paths are removed, and only after a successful conversion); the result shifted vertically depending on its position on the artboard; "Remove line breaks" left forced line breaks; a negative tracking value could not be typed starting with "-"; temporary copies were left behind when measuring failed. Also shows an alert and quits when opened in an app other than Illustrator (shared part added)
 - v1.2.12 (2026-12-09) The stepper buttons are no longer redrawn before the dialog appears, which could slow down opening it (shared part updated)
 - v1.2.11 (2026-12-02) The version, the README and other links, and the name used for saved settings now keep working even when the SCRIPTMETA block at the top is removed for redistribution (shared part updated)
 - v1.2.10 (2026-11-20) Clicking the script name and version at the bottom left opens About This Script (copy the script name, open the README and other links, show in Finder; shared part updated)

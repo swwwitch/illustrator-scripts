@@ -49,6 +49,7 @@ samples and mockups.
 
 ### Update history
 
+- v1.3.3 (2026-12-30) Shows an alert and quits when opened in an app other than Illustrator (shared part added)
 - v1.3 (20260305) : Place the squares with overlap avoidance
 - v1.2 (20250713) : Function cleanup and header updates
 - v1.1 (20250511) : Comment cleanup and logic improvements

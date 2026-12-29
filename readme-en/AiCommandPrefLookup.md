@@ -68,6 +68,7 @@ https://note.com/dtp_tranist/n/n0cf4826bf4a7
 
 ### Changelog
 
+- v1.2.4 (2026-12-30) Shows an alert and quits when opened in an app other than Illustrator (shared part added)
 - v1.1.0 (20261001) : Folders now open in Path Finder while it is running, when the helper app OpenInFileViewer.app is installed
 - v1.0.0 (20260927) : Initial release
 - v1.0.1 (20260927) : Removed unnamed history preference keys (such as rulerType_1) from the list

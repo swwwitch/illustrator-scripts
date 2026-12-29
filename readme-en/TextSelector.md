@@ -51,6 +51,7 @@ https://note.com/dtp_tranist/n/n76f1e0937088
 
 ### Update History
 
+- v1.3.7 (2026-12-30) Shows an alert and quits when opened in an app other than Illustrator (shared part added)
 - v1.2.5
 - v1.2.7 (2026-09-28): The dialog now reopens where it was last closed and moves sideways to avoid covering the selection; opacity unified at 97%
 - v1.2.8 (2026-09-28): The button row is now built with the shared part

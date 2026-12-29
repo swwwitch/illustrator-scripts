@@ -55,10 +55,11 @@ Flow:
 
 ### Script info
 
-- Version: v1.4.14
+- Version: v1.4.15
 
 ### Update History
 
+- v1.4.15 (2026-12-30) Shows an alert and quits when opened in an app other than Illustrator (shared part added)
 - v1.4.14 (2026-12-15) Applying or converting with a style after switching to another document now reloads the style list and tells you, instead of applying another style with the same name or converting without the style. Fixed path text being replaced before the alert when path text and a non-rectangle shape were selected. Importing, building the "used only" list and converting are now sent without waiting, so a long run is no longer treated as a failure (nothing else is sent until it finishes). You are now told when styles removed temporarily for the "used only" list could not be restored. Objects and layers pasted while importing are no longer left behind when Paste Remembers Layers is on
 - v1.4.13 (2026-12-15) Failures in converting, applying, importing or deleting unused styles (missing style, still busy, late reply, some items not converted) are now reported. A failed conversion leaves no empty frame and keeps the original text. While editing text you are asked to select objects. The temporary action sets now have a script-specific prefix, so action sets with the same name are no longer unloaded
 - v1.4.12 (2026-12-15) While a reply is late (after a timeout) nothing more is sent; pressing again could run the operation twice

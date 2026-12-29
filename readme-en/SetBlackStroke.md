@@ -47,4 +47,5 @@ The Keyboard Increment maps to the stroke weight as follows.
 
 ### Update History
 
+- v1.0.1 (2026-12-30) Shows an alert and quits when opened in an app other than Illustrator (shared part added)
 - v1.0.0 (2026-12-24) Initial version

@@ -89,6 +89,7 @@ https://note.com/dtp_tranist/n/n15d3c6c5a1e5
 
 ### Changelog
 
+- v1.10.15 (2026-12-30): Shows an alert and quits when opened in an app other than Illustrator (shared part added)
 - v1.0 (2025-04-20): Initial version
 - v1.1 (2025-07-08): UI improvements, updated default point value
 - v1.2 (2025-07-09): UI improvements and bug fixes

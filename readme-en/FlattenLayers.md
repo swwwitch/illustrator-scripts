@@ -47,6 +47,7 @@
 
 ### Update History
 
+- v1.7.17 (2026-12-30) Shows an alert and quits when opened in an app other than Illustrator (shared part added)
 - v1.0 (20250414) : Initial release
 - v1.7.1 (20260408) : Added automatic dimming of irrelevant exclusion UI, enabled-only toggle-all behavior, consistent skipLockedLayers / skipHiddenLayers handling for sublayers, clearer guides-panel initialization, and updated overview/comments
 - v1.7.3 (20260413) : Narrowed excluded layer names to only "bg" (removed "背景" and "background")

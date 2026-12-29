@@ -82,6 +82,7 @@ Bullet and numbered lists made with Illustrator's Bullets and Numbering are turn
 
 ### Update History
 
+- v1.4.18 (2026-12-30) Shows an alert and quits when opened in an app other than Illustrator (shared part added)
 - v1.4.17 (2026-12-09) The dialog opens faster (no redrawing before it appears, the font list is not rebuilt, and the first preview is drawn once the dialog is open)
 - v1.4.16 (2026-12-05) Bug fixes: in v1.4.15, clicking the marker/number or delimiter color swatch raised an error and the color could not be changed; in text whose paragraphs had different tab stops, Cancel did not bring back each paragraph's tab stops
 - v1.4.15 (2026-12-05) Japanese UI: the title and list type now say 番号付きリスト. Corrected the Marker and Body tooltips to match what they do, and added tooltips to ABC, the line list and the sort buttons. The justification buttons now redraw reliably. Code cleanup (clearer names, merged duplicates, split long functions, fewer try blocks)

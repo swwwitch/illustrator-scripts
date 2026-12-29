@@ -45,6 +45,10 @@ To use separate shortcuts for increasing, decreasing or each multiplier, duplica
 
 ### Update History
 
+- v1.0.4 (2026-12-30): Shows an alert and quits when opened in an app other than Illustrator (shared part added)
+- v1.0.4 (2026-12-30): Shows an alert and quits when opened in an app other than Illustrator (shared part added)
+- v1.0.4 (2026-12-30): Shows an alert and quits when opened in an app other than Illustrator (shared part added)
+- v1.0.4 (2026-12-30): Shows an alert and quits when opened in an app other than Illustrator (shared part added)
 - v1.0.0 (2026-11-01): Initial release
 - v1.0.1 (2026-11-01): Raised the minimum stroke weight from 0 pt to 0.1 pt, so a thinned stroke does not become invisible
 - v1.0.2 (2026-11-02): Fixed paragraph returns and forced line breaks changing size twice when the font size is stepped; they now change by the same amount as the other characters

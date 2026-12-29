@@ -24,6 +24,7 @@ Selects the whole paragraph the text cursor is sitting in.
 
 ### Update History
 
+- v1.0.5 (2026-12-30) Shows an alert and quits when opened in an app other than Illustrator (shared part added)
 - v1.0.1 (2026-07-17)
 - v1.0.2 (2026-09-19): Renamed the label lookup to getLabel() (no change in behavior)
 - v1.0.3 (2026-10-04) Japanese labels now end with " :" (half-width space and colon) (shared part update)

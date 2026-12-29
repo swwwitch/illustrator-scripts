@@ -76,6 +76,7 @@ https://note.com/sgswkn/n/nee8c3ec1a14c
 
 ### Update History
 
+- v1.8.16 (2026-12-30): Shows an alert and quits when opened in an app other than Illustrator (shared part added)
 - v1.0.0 (20250424): Initial version
 - v1.0.1 (20250427): Added guides, bleed guides, and preset export feature
 - v1.7.1 (20260827): Added "Artboard Edges"; clearing existing guides now applies as soon as it is checked and is scoped to the target; fixed duplicate guides, empty-field errors, and modal preview alerts; fixed preset unit conversion; reorganized the UI layout and naming

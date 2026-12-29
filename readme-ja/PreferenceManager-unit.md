@@ -31,6 +31,7 @@ https://judicious-night-bca.notion.site/app-getIntegerPreference-e4088e6caef64b3
 
 ### 更新履歴
 
+- v1.3.12（2026-12-30）Illustrator 以外のアプリで開いたときに「Illustrator向けのスクリプトです」と知らせて終了するようにした（共通部品の追加）
 - v1.0 (20250804): 初期バージョン / Initial version
 - v1.1 (20250804): ダイアログを2カラムに改修、単位とフォント設定を追加 / Dialog changed to two columns; added units and font settings
 - v1.2 (20250804): 角の拡大のロジックを修正 / Fixed logic for corner scaling

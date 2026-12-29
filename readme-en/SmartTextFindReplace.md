@@ -139,6 +139,7 @@ To find and select
 
 ### Changelog
 
+- v1.5.11 (2026-12-30) Shows an alert and quits when opened in an app other than Illustrator (shared part added)
 - v1.0.0 (20260926) : Initial release
 - v1.1.0 (20260926) : Added replace fields
 - v1.2.0 (20260926) : Added Preview. Added buttons and shortcuts for paragraph and forced line breaks, buttons for match references, and a Reset button. Replacements accept `\0`–`\9` and `\\`. Fixed an error when selected text was emptied and deleted

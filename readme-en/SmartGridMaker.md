@@ -73,6 +73,7 @@ The Artboard tab is hidden when the script starts from a selected rectangle; mar
 
 ### Changelog
 
+- v1.7.14 (2026-12-30) Shows an alert and quits when opened in an app other than Illustrator (shared part added)
 - v1.7.13 (2026-12-09) The stepper buttons are no longer redrawn before the dialog appears, which could slow down opening it (shared part updated)
 - v1.7.12 (2026-12-03) Fixed the script name and version not showing at the bottom left
 - v1.7.11 (2026-12-02) The version, the README and other links, and the name used for saved settings now keep working even when the SCRIPTMETA block at the top is removed for redistribution (shared part updated)

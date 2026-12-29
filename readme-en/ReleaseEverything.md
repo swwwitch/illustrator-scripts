@@ -62,6 +62,7 @@ How clipping groups are released, and whether the mask path gets a fill, can be 
 
 ### Update History
 
+- v1.1.7 (2026-12-30) Shows an alert and quits when opened in an app other than Illustrator (shared part added)
 - v1.0.0 (20261004) : Initial release
 - v1.1.0 (20261004) : Blends, envelopes, Live Paint, image tracing, repeats, and Intertwine are now released too, along with text wrap. Renamed from ReleaseGroupsAndMasks to ReleaseEverything
 - v1.1.1 (20261004) : Fixed clipping groups inside groups not being released

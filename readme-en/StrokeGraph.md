@@ -68,6 +68,7 @@ https://note.com/dtp_tranist/n/ne78abaa5610e
 
 ### Update History
 
+- v1.1.4 (2026-12-30) Shows an alert and quits when opened in an app other than Illustrator (shared part added)
 - v1.1.3 (2026-12-09) The stepper buttons are no longer redrawn before the dialog appears, which could slow down opening it (shared part updated)
 - v1.1.2 (2026-12-02) The version, the README and other links, and the name used for saved settings now keep working even when the SCRIPTMETA block at the top is removed for redistribution (shared part updated)
 - v1.1.1 (2026-11-22) Renamed Accent % to Accent Ratio. Lined up Reverse Direction with the weight field and added space above it. Narrowed the color value text to remove the empty space on the right of the dialog box

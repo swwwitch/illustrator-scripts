@@ -28,6 +28,7 @@ In the height (%), stroke weight, corner radius and Width fields, the stepper bu
 
 ### Update History
 
+- v1.2.15 (2026-12-30): Shows an alert and quits when opened in an app other than Illustrator (shared part added)
 - v1.0 (20260124): Initial version
 - v1.1 (20260126): Added Balance (None / Left / Right) and Width so the left/right ratio can be tuned; Width takes the inter-object gap as its maximum and supports slider, numeric input and arrow keys
 - v1.2 (20260131): Introduced a PreviewManager based on `app.undo()` so the preview does not pollute the Undo history; on OK the preview is rolled back and the real run happens once, so a single Ctrl+Z reverts it

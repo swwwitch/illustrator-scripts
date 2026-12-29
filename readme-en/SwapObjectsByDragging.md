@@ -228,6 +228,7 @@ Change these in the User Settings block at the top of the script (variables star
 
 ### Update History
 
+- v1.13.4 (2026-12-30) Shows an alert and quits when opened in an app other than Illustrator (shared part added)
 - v1.13.3 (2026-12-30) Fixed text and badges in the schematic being measured at the wrong size, which pushed text off center or out of its frame (shared part updated)
 - v1.13.2 (2026-12-28) Fixed an issue where Swap Appearance Only added a black stroke to text without one
 - v1.13.1 (2026-12-28) Swap Appearance Only no longer swaps the font, size, etc. of text, which made it look as if the text itself had been swapped. Renamed Rows and Columns to Auto Group, with Rows (Horizontal) and Columns (Vertical). Grouped Cycle, Reverse and Transpose in a new Order panel, stacked vertically. Rearranged the panels (Auto Group, Order and Options on the left; On Drop and Position Reference on the right). Split Settings into Red Frame and Selection Display panels. Cycle is now dimmed when only two objects are selected. Shortened some Japanese labels in the On Drop and Options panels

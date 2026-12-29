@@ -57,6 +57,7 @@ https://note.com/dtp_tranist/n/nb845889dd553
 
 ### Update History
 
+- v1.6.7 (2026-12-30) Shows an alert and quits when opened in an app other than Illustrator (shared part added)
 - v1.6.6 (2026-12-25) Fixed instances moving when the registration point of the symbol is not the center. Fixed the name of a symbol that is also used inside another symbol changing to "New Symbol"
 - v1.6.5 (2026-12-02) The version, the README and other links, and the name used for saved settings now keep working even when the SCRIPTMETA block at the top is removed for redistribution (shared part updated)
 - v1.6.4 (2026-11-20) Clicking the script name and version at the bottom left opens About This Script (copy the script name, open the README and other links, show in Finder; shared part updated)

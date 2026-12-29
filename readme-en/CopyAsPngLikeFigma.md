@@ -34,6 +34,7 @@
 
 ### Update History
 
+- v1.0.5 (2026-12-30): Shows an alert and quits when opened in an app other than Illustrator (shared part added)
 - v1.0.0 (20250502): Initial version
 - v1.0.1 (20250603): Adjusted scaling to even integer multiples, cleaned up comments
 - v1.0.2 (20260919): Tidied up internal names (no change in behavior)

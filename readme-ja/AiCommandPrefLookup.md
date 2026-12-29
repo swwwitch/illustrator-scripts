@@ -68,6 +68,7 @@ https://note.com/dtp_tranist/n/n0cf4826bf4a7
 
 ### 更新履歴
 
+- v1.2.4（2026-12-30）Illustrator 以外のアプリで開いたときに「Illustrator向けのスクリプトです」と知らせて終了するようにした（共通部品の追加）
 - v1.1.0 (20261001) : フォルダーを開くとき、補助アプリ OpenInFileViewer.app があれば Path Finder の起動中は Path Finder で開くようにした
 - v1.0.0 (20260927) : 初期バージョン
 - v1.0.1 (20260927) : 名前のない履歴の環境設定キー（rulerType_1 など）を一覧から外した

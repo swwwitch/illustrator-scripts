@@ -24,6 +24,7 @@
 
 ### Update History
 
+- v1.1.5 (2026-12-30): Shows an alert and quits when opened in an app other than Illustrator (shared part added)
 - v1.0 (20250802): Initial version
 - v1.1 (20250802): Use the mask path of clip groups as the reference
 - v1.1.2 (20260927): Alerts are shown in English on English systems. Shows an alert instead of running while text is selected with the Type tool

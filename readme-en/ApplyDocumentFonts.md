@@ -30,6 +30,7 @@
 
 ### Update History
 
+- v1.1.13 (2026-12-30): Shows an alert and quits when opened in an app other than Illustrator (shared part added)
 - v1.0.0 (20250225): Initial version
 - v1.1.0 (20250228): Added export feature
 - v1.1.1 (20250301): Supported applying to text inside groups

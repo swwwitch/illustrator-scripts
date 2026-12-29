@@ -30,6 +30,7 @@ https://sttk3.com/blog/tips/illustrator/unify-character-set.html
 
 ### Update History
 
+- v1.1.12 (2026-12-30) Shows an alert and quits when opened in an app other than Illustrator (shared part added)
 - v1.0.0: Initial release
 - v1.0.1: Show Japanese font names in the confirmation dialog, order entries by canvas position (top to bottom), align the arrows by fixing the "before" column width, drop the version from the title, and adjust the side margins
 - v1.1.0: Expanded the convertible families (Tsukushi series, UD faces, Fontworks-derived designs, and so on)

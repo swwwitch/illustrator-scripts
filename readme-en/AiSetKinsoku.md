@@ -24,6 +24,7 @@ Applies a kinsoku (line-breaking) preset to the selected text.
 
 ### Update History
 
+- v1.0.12 (2026-12-30) Shows an alert and quits when opened in an app other than Illustrator (shared part added)
 - v1.0
 - v1.0.1 (2026-09-27): Renamed the dialog and panel titles, added English UI and tooltips
 - v1.0.2 (2026-09-28): The dialog now reopens where it was last closed and moves sideways to avoid covering the selection; opacity unified at 97%

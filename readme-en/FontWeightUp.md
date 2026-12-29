@@ -41,6 +41,8 @@
 
 ### Update History
 
+- v1.0.5 (2026-12-30): Shows an alert and quits when opened in an app other than Illustrator (shared part added)
+- v1.0.4 (2026-12-30): Shows an alert and quits when opened in an app other than Illustrator (shared part added)
 - v1.0.0 (20260927): Initial version
 - v1.0.1 (20260928): sw-L / sw-R / sw-B / sw-H are treated as one family
 - FontWeightDown v1.0.0 (20260928): Added FontWeightDown, which switches to the next lighter weight

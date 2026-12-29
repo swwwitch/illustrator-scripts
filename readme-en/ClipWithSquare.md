@@ -28,6 +28,7 @@
 
 ### Update History
 
+- v1.1.3 (2026-12-30): Shows an alert and quits when opened in an app other than Illustrator (shared part added)
 - v1.0 (20231126): Initial version
 - v1.1 (20250813): Stabilized the release-and-rebuild of clipping masks, and tidied the comments
 - v1.1.1 (20260930): Fixed an error when running with characters selected by the Type tool

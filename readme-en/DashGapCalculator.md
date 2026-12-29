@@ -131,6 +131,7 @@ The length and the results shown in the dialog belong to the **first** path, but
 
 ### Changelog
 
+- v2.2.6 (2026-12-30) Shows an alert and quits when opened in an app other than Illustrator (shared part added)
 - v1.4 (2026-02-25) : Initial version
 - v1.5 (2026-02-25) : Support for multiple paths, partial display and offset presets
 - v2.0 (2026-02-28) : Added the random mode

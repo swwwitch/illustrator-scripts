@@ -24,6 +24,7 @@ Finds the placed images that reference the same linked file as the selected one 
 
 ### Update History
 
+- v1.2.5 (2026-12-30) Shows an alert and quits when opened in an app other than Illustrator (shared part added)
 - v1.2 (2025-07-21)
 - v1.2.2 (2026-09-27): All messages now appear in English on English systems
 - v1.2.3 (2026-10-04) Japanese labels now end with " :" (half-width space and colon) (shared part update)

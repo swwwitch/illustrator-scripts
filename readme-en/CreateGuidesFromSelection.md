@@ -36,6 +36,7 @@
 
 ### Update History
 
+- v1.10.12 (2026-12-30): Shows an alert and quits when opened in an app other than Illustrator (shared part added)
 - v1.0 (20250711): Initial version
 - v1.1 (20250711): Multi-selection & clip group support, offset & bleed features, text outline support
 - v1.2 (20250711): Added appearance expansion, UI improvements, enhanced error handling

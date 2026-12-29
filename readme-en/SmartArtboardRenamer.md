@@ -64,6 +64,7 @@
 
 ### Update History
 
+- v1.5.15 (2026-12-30): Shows an alert and quits when opened in an app other than Illustrator (shared part added)
 - v1.0.0 (20250509): Initial version
 - v1.0.1 (20250512): Improved layer reference and UI adjustments
 - v1.5.2 (20260508): Refresh now commits right-column manual name edits and reorder changes

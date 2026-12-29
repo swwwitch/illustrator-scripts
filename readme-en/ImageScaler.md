@@ -32,6 +32,7 @@
 
 ### Update History
 
+- v1.4.13 (2026-12-30) Shows an alert and quits when opened in an app other than Illustrator (shared part added)
 - v1.0 (20250816) : Initial version
 - v1.1 (20250816) : Added arrow key increment feature
 - v1.2 (20250816) : Immediate application of changes (OK closes only), localization support

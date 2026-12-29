@@ -31,6 +31,7 @@
 
 ### Update History
 
+- v1.1.11 (2026-12-30): Shows an alert and quits when opened in an app other than Illustrator (shared part added)
 - v1.0.0 (20240624): Initial release
 - v1.0.1 (20240624): Bug fixes
 - v1.0.2 (20240624): Added toggle for random/sequential application

@@ -45,6 +45,7 @@ paragraph, and leaves it selected. A demo script for building samples and mockup
 
 ### Update history
 
+- v1.1.3 (2026-12-30) Shows an alert and quits when opened in an app other than Illustrator (shared part added)
 - v1.1 (20250813) : Externalized settings and font candidates, split into helpers, added centered justification
 - v1.0 (20250401) : Initial release
 - v1.1.1 (2026-10-04) Japanese labels now end with " :" (half-width space and colon) (shared part update)

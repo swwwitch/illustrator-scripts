@@ -43,6 +43,11 @@ X_PREFIX = "X-com.swwwitch-"  # 独自項目の作成者 ID / author ID of the c
 PART_TEMPLATE = os.path.join(ROOT, "jsx", "_templates", "ScriptMeta.jsx")
 PART_START = "// スクリプト情報（再利用パーツ） / Script info (reusable)"
 PART_END = "// スクリプト情報（再利用パーツ）ここまで / End of the reusable script info"
+# 対象アプリの確認の部品（全スクリプトの先頭に入れる）/ the target app check part, at the top of every script
+APP_CHECK_TEMPLATE = os.path.join(ROOT, "jsx", "_templates", "TargetAppCheck.jsx")
+APP_CHECK_START = "// 対象アプリの確認（再利用パーツ） / Target app check (reusable)"
+APP_CHECK_END = "// 対象アプリの確認（再利用パーツ）ここまで / End of the reusable target app check"
+APP_CHECK_CUSTOM = ("ColorPicker.jsx",)  # #include されるので、重ねて知らせない独自の形にしている / keeps its own variant because it is #included
 
 # SCRIPT_META_COPY に写す項目（コードが getScriptMetaValue() で読む項目）/ fields copied into SCRIPT_META_COPY
 COPY_KEYS = (
@@ -131,6 +136,8 @@ FOLDER_TAGS = {
 
 BLOCK_RE = re.compile(r"/\*\nSCRIPTMETA-BEGIN\n(?P<fields>.*?)(?:\nDescription-BEGIN\n(?P<desc>.*?)\nDescription-END)?\nSCRIPTMETA-END\n\*/\n", re.S)
 PART_RE = re.compile(re.escape(PART_START) + r"\n.*?" + re.escape(PART_END) + r"\n", re.S)
+APP_CHECK_RE = re.compile(re.escape(APP_CHECK_START) + r"\n.*?" + re.escape(APP_CHECK_END) + r"\n", re.S)
+APP_CHECK_USE_RE = re.compile(r"^\s*if \((?:!IS_TARGET_APP\) return;|IS_TARGET_APP\) main\(\);)", re.M)
 COPY_RE = re.compile(r"var SCRIPT_META_COPY = \{\n(?:    .*\n)*?\};\n")
 META_READ_RE = re.compile(r"getScriptMetaValue\(([^()]*)\)")
 SCRIPT_ID_RE = re.compile(r"^[A-Za-z0-9._-]+$")
@@ -144,6 +151,14 @@ def read_part():
         sys.exit("ERROR " + PART_TEMPLATE + " にスクリプト情報の部品がありません")
     if len(COPY_RE.findall(match.group(0))) != 1:
         sys.exit("ERROR " + PART_TEMPLATE + " の部品に SCRIPT_META_COPY がありません")
+    return match.group(0)
+
+
+def read_app_check():
+    with open(APP_CHECK_TEMPLATE, encoding="utf-8") as fp:
+        match = APP_CHECK_RE.search(fp.read())
+    if not match:
+        sys.exit("ERROR " + APP_CHECK_TEMPLATE + " に対象アプリの確認の部品がありません")
     return match.group(0)
 
 
@@ -293,6 +308,7 @@ def build_block(rel, fields, desc):
 def main():
     check = "--check" in sys.argv
     part = read_part()
+    app_check = read_app_check()
     files = sorted(
         f for f in glob.glob(os.path.join(ROOT, "jsx", "**", "*.jsx"), recursive=True)
         if not any(d in f.replace(os.sep, "/") for d in EXCLUDE_DIRS)
@@ -316,6 +332,12 @@ def main():
             check_meta_reads(new_text)
             script_part = COPY_RE.sub(lambda m: build_copy(block), part, count=1)
             new_text = PART_RE.sub(lambda m: script_part, new_text, count=1)
+            if len(APP_CHECK_RE.findall(new_text)) != 1:
+                raise ValueError("対象アプリの確認の部品がありません（" + os.path.relpath(APP_CHECK_TEMPLATE, ROOT) + " から貼る）")
+            if not APP_CHECK_USE_RE.search(new_text):
+                raise ValueError("本体の先頭に if (!IS_TARGET_APP) return; がありません")
+            if os.path.basename(path) not in APP_CHECK_CUSTOM:
+                new_text = APP_CHECK_RE.sub(lambda m: app_check, new_text, count=1)
         except ValueError as e:
             errors.append(rel + ": " + str(e))
             continue

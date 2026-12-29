@@ -207,6 +207,7 @@ TextFrame (point / path / area text), PathItem and CompoundPathItem (closed path
 
 ## Change log
 
+- v1.7.7 (2026-12-30) Shows an alert and quits when opened in an app other than Illustrator (shared part added)
 - v1.7.6 (2026-12-27) Fixed the letter-key shortcuts not working in the dialog (shared part updated)
 - v1.7.5 (2026-12-09) The stepper buttons are no longer redrawn before the dialog appears, which could slow down opening it (shared part updated)
 - v1.7.4 (2026-12-03) Fixed the script name and version not showing at the bottom left

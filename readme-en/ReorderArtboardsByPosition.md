@@ -38,6 +38,7 @@
 
 ### Changelog
 
+- v1.5.14 (2026-12-30): Shows an alert and quits when opened in an app other than Illustrator (shared part added)
 - v1.0.0 (20231115): Initial version (UI improvements and limit extension by Andrew_BJ)
 - v1.1.0 (20231116): Added tolerance auto-calculation feature, slider support, and logic cleanup
 - v1.2.0 (20260415): Refined the UI and structure as a dedicated Top Left reorder tool, and adjusted rearrange settings and preview display

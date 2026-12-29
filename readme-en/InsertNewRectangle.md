@@ -45,6 +45,7 @@ and Make Pixel Perfect. A demo script for building samples and mockups.
 
 ### Update history
 
+- v1.2.3 (2026-12-30) Shows an alert and quits when opened in an app other than Illustrator (shared part added)
 - v1.2 (20250713) : Split into functions, header cleanup
 - v1.1 (20250511) : Comment cleanup and logic improvements
 - v1.0 (20250401) : Initial release

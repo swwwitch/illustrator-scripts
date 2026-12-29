@@ -41,6 +41,7 @@ https://note.com/dtp_tranist/n/n4907511336ad
 
 ### Update History
 
+- v1.0.4 (2026-12-30) Shows an alert and quits when opened in an app other than Illustrator (shared part added)
 - v1.0 (20250711) : Initial version
 - v1.0.1 (20260927) : The no-document alert is now shown in either Japanese or English to match the UI language
 - v1.0.2 (2026-10-04) Japanese labels now end with " :" (half-width space and colon) (shared part update)

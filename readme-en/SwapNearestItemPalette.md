@@ -47,6 +47,7 @@ A floating palette stays open and the direction is picked with the arrow keys or
 
 ### Update History
 
+- v1.1.3 (2026-12-30) Shows an alert and quits when opened in an app other than Illustrator (shared part added)
 - v1.1.2 (2026-12-15) The palette now shows "Select one object" when the selection is not one object and "Could not swap" when the swap fails (both used to show "Nothing found"). Fixed the arrows sometimes stopping working when a reply never came or when focus left the palette before the key was released
 - v1.1.1 (2026-12-02) The version, the README and other links, and the name used for saved settings now keep working even when the SCRIPTMETA block at the top is removed for redistribution (shared part updated)
 - v1.1.0 (2026-11-13) Created as a floating-palette version of the dialog version (SwapNearestItemWithDialogbox.jsx). The selection can be changed while the palette is open. Added arrow buttons. The version is shown at the bottom of the window. Added to the targets of CloseAllPalettes

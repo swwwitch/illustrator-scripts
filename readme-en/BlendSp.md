@@ -39,6 +39,7 @@ When the selection already contains a blend it only configures and adjusts it; o
 
 ### Update History
 
+- v1.3.14 (2026-12-30) Shows an alert and quits when opened in an app other than Illustrator (shared part added)
 - v1.3.13 (2026-12-09) The stepper buttons are no longer redrawn before the dialog appears, which could slow down opening it (shared part updated)
 - v1.3.12 (2026-12-07) Fixed the other options not dimming when "Other" is set to "None"
 - v1.3.11 (2026-12-02) The version, the README and other links, and the name used for saved settings now keep working even when the SCRIPTMETA block at the top is removed for redistribution (shared part updated)

@@ -71,6 +71,7 @@ https://note.com/dtp_tranist/n/n9ee716675032
 
 ### Update History
 
+- v1.1.16 (2026-12-30) Shows an alert and quits when opened in an app other than Illustrator (shared part added)
 - v1.1.15 (2026-12-27) Fixed the letter-key shortcuts not working in the dialog (shared part updated)
 - v1.1.14 (2026-12-02) The version, the README and other links, and the name used for saved settings now keep working even when the SCRIPTMETA block at the top is removed for redistribution (shared part updated)
 - v1.1.13 (2026-11-22) Removed the version from the window title; the script name and version now show at the bottom left (click for About This Script)

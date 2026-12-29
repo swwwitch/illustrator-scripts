@@ -107,6 +107,7 @@ https://note.com/dtp_tranist/n/nc380e26127e8
 
 ### Update History
 
+- v2.2.4 (2026-12-30) Shows an alert and quits when opened in an app other than Illustrator (shared part added)
 - v2.2.3 (2026-12-27) Fixed the letter-key shortcuts not working in the dialog (shared part updated)
 - v2.2.2 (2026-12-09) The stepper buttons are no longer redrawn before the dialog appears, which could slow down opening it (shared part updated)
 - v2.2.1 (2026-12-05) Fixed the Em Box height for characters with a vertical scale (the em box scales about its center). Changed the article URL

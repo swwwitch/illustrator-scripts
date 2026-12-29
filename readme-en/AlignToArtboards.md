@@ -52,6 +52,7 @@
 
 ### Update History
 
+- v1.2.16 (2026-12-30): Shows an alert and quits when opened in an app other than Illustrator (shared part added)
 - v1.1.2 (20260515): Current version
 - v1.2.0 (20260927): Added stepper buttons to the number fields. The arrow keys now share the steppers' logic (to the next whole number; Shift to the next multiple of ten)
 - v1.2.1 (20260928): Replaced the Link checkbox with a link icon

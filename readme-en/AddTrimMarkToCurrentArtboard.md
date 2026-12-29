@@ -38,6 +38,7 @@
 
 ### Update History
 
+- v1.1.3 (2026-12-30): Shows an alert and quits when opened in an app other than Illustrator (shared part added)
 - v1.0 (20250205): Initial version
 - v1.1 (20260401): Unlock the トンボ layer for the run and restore its original lock state afterwards
 - v1.1.1 (20260927): Does nothing when no document is open

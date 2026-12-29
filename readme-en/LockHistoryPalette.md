@@ -64,6 +64,7 @@ The record is written into each object's **tag** (`PageItem.tags`, tag name `Loc
 
 ### Change log
 
+- v1.0.14 (2026-12-30) Shows an alert and quits when opened in an app other than Illustrator (shared part added)
 - v1.0.13 (2026-12-15) Fixed the list never reloading again after a request to Illustrator could not be sent. A button action that could not be sent is now reported
 - v1.0.12 (2026-12-15) Fixed Unlock and the other buttons acting on the same-numbered entry of another document after a document switch; nothing is changed, the list is reloaded and you are told. The red frame's layer is now non-printing and locked, and it no longer stays behind when you deselect, close the palette or switch documents
 - v1.0.11 (2026-12-03) The script name and version now appear at the bottom left of the palette; click them to open About This Script (links to the README, source code and article, and Show in Finder)
@@ -81,6 +82,6 @@ The record is written into each object's **tag** (`PageItem.tags`, tag name `Loc
 
 ### Script info
 
-- Version: v1.0.13
+- Version: v1.0.14
 - First release: 2026-09-23
 - Last updated: 2026-12-15

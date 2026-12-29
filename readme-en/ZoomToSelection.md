@@ -31,6 +31,7 @@ The animation interpolation is based on ArtboardNavigatorPalette.jsx by Yuki Fur
 
 ### Update History
 
+- v2.1.5 (2026-12-30) Shows an alert and quits when opened in an app other than Illustrator (shared part added)
 - v2.1.2 (2026-09-29) : Clip groups are now measured by their mask
 - v2.1.3 (2026-10-04) Japanese labels now end with " :" (half-width space and colon) (shared part update)
 - v2.1.4 (2026-12-02) The version, the README and other links, and the name used for saved settings now keep working even when the SCRIPTMETA block at the top is removed for redistribution (shared part updated)

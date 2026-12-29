@@ -76,6 +76,7 @@ A line can carry the font name alone, or the name followed by a size and a leadi
 
 ### Update History
 
+- v1.3.17 (2026-12-30) Shows an alert and quits when opened in an app other than Illustrator (shared part added)
 - v1.0.0: Initial release
 - v1.1.1
 - v1.3.5: Merged ApplyFontByLine.jsx, added support for sizes and leading, and renamed to ApplyFontWithFontsize.jsx (current version)

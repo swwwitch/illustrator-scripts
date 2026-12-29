@@ -81,6 +81,7 @@ Illustrator application preferences, plus the active document's artboard (pixel-
 
 ### Update History
 
+- v1.3.14 (2026-12-30) Shows an alert and quits when opened in an app other than Illustrator (shared part added)
 - v1.3.13 (2026-12-15) The preferences shown when you return to the palette, and the unit of the width and height, are now read in the main engine instead of directly from the palette. The width and height no longer shift when an artboard name contains the field separator
 - v1.3.12 (2026-12-15) Preference writes and the repaint and Video Ruler menu commands now run in the main engine instead of directly from the palette. When a preference cannot be changed, an alert tells you and the palette goes back to the current settings
 - v1.3.11 (2026-12-15) Fixed the unchanged side shrinking by the display rounding when only the width (or height) was changed. When the artboard cannot be changed, the alert now gives the actual error instead of "No document is open."

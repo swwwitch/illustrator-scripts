@@ -67,6 +67,7 @@ https://community.adobe.com/t5/illustrator-discussions/cut-multiple-jigsaw-shape
 
 ### Update History
 
+- v1.9.3 (2026-12-30): Shows an alert and quits when opened in an app other than Illustrator (shared part added)
 - v1.0.0 (20250607): Initial version
 - v1.0.1 (20250608): Added symbol and vector artwork support
 - v1.0.2 (20250609): Added grid shape support

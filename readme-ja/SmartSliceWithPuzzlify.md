@@ -73,6 +73,7 @@ https://community.adobe.com/t5/illustrator-discussions/cut-multiple-jigsaw-shape
 
 ### 更新履歴
 
+- v1.9.3（2026-12-30）Illustrator 以外のアプリで開いたときに「Illustrator向けのスクリプトです」と知らせて終了するようにした（共通部品の追加）
 - v1.0.0 (20250607): 初版
 - v1.0.1 (20250608): シンボルとベクターアートワークに対応
 - v1.0.2 (20250609): グリッド形状に対応

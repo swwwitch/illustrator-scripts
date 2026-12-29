@@ -76,6 +76,7 @@
 
 ### 更新履歴
 
+- v1.3.17（2026-12-30）Illustrator 以外のアプリで開いたときに「Illustrator向けのスクリプトです」と知らせて終了するようにした（共通部品の追加）
 - v1.0.0 : 初期バージョン
 - v1.1.1
 - v1.3.5 : ApplyFontByLine.jsx を統合し、サイズ・行送りの併記に対応。名称を ApplyFontWithFontsize.jsx に変更（現行バージョン）

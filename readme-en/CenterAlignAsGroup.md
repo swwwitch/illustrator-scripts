@@ -52,6 +52,7 @@ Align panel commands cannot be called from the DOM, so the script writes an acti
 
 ### Update history
 
+- v1.1.3 (2026-12-30) Shows an alert and quits when opened in an app other than Illustrator (shared part added)
 - v1.1.0 (20261003) : Centered point type now kerns the start of each line so lines that look off because of trailing punctuation such as 、 are pulled toward the glyph center
 - v1.0.3 (20260928) : Temporary actions now go through a shared load/play/unload routine, so the action set and temporary file are cleaned up even on failure
 - v1.0.3 (20260928) : Clip groups are measured by their masks when finding the artboard the selection is on

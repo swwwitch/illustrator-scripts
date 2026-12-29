@@ -53,6 +53,7 @@ https://note.com/dtp_tranist/n/n4a212e6eacf1
 
 ### Update History
 
+- v1.8.14 (2026-12-30): Shows an alert and quits when opened in an app other than Illustrator (shared part added)
 - v1.0 (20250720): Initial release
 - v1.1 (20250721): Added artboard conversion & custom ratio
 - v1.2 (20250722): Improved dialog structure, localization, and key input

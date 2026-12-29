@@ -70,6 +70,7 @@
 
 ### Changelog
 
+- v1.3.12 (2026-12-30) Shows an alert and quits when opened in an app other than Illustrator (shared part added)
 - v1.3.11 (2026-12-15) With text selected using the Type tool, the palette now shows "Please select an object." (it used to finish without doing anything). Changing the ruler unit after opening the palette no longer makes the shown unit and the conversion disagree (the unit at opening time is kept).
 - v1.3.10 (2026-12-15) Rebuilding after a value change no longer uses app.undo(), which could revert edits made in the document; the effects now go on a duplicate of the selection while the originals are hidden. Leaving or closing the palette finalizes the result and deletes the hidden originals. Changing a value after a timeout no longer applies the effects twice
 - v1.3.9 (2026-12-09) The stepper buttons are no longer redrawn before the dialog appears, which could slow down opening it (shared part updated)
@@ -96,6 +97,6 @@
 
 ### Script info
 
-- Version: v1.3.11
+- Version: v1.3.12
 - First release: 2026-04-14
 - Last updated: 2026-10-10

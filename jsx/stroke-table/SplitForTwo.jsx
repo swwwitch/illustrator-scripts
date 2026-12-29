@@ -1,6 +1,12 @@
 #target illustrator
 #targetengine "SplitForTwoEngine"
-app.preferences.setBooleanPreference('ShowExternalJSXWarning', false);
+// 対象アプリの確認（再利用パーツ） / Target app check (reusable)
+/* 別のアプリで開いたときは、知らせて何もしない（本体の先頭で IS_TARGET_APP を見て抜ける）
+   In another app, say so and do nothing; the main function returns when IS_TARGET_APP is false */
+var IS_TARGET_APP = (app.name.indexOf("Illustrator") >= 0);
+if (!IS_TARGET_APP) alert(String($.locale || "").indexOf("ja") === 0 ? "Illustrator向けのスクリプトです" : "This script is for Illustrator");
+// 対象アプリの確認（再利用パーツ）ここまで / End of the reusable target app check
+if (IS_TARGET_APP) app.preferences.setBooleanPreference('ShowExternalJSXWarning', false);
 
 /*
 SCRIPTMETA-BEGIN
@@ -10,11 +16,11 @@ Name=外接矩形を2分割した2色の背景に置き換え
 Name[en]=Replace an object with a two-color split background
 Author=Masahiro Takano (@swwwitch)
 Target-App=Illustrator
-Version=2.10.18
+Version=2.10.19
 Release-Date=2026-03-14
 Tags=stroke,線,table,表
 X-com.swwwitch-Script-Name=SplitForTwo
-X-com.swwwitch-Updated=2026-12-27
+X-com.swwwitch-Updated=2026-12-30
 X-com.swwwitch-README-JA=https://github.com/swwwitch/illustrator-scripts/blob/master/readme-ja/SplitForTwo.md
 X-com.swwwitch-README-EN=https://github.com/swwwitch/illustrator-scripts/blob/master/readme-en/SplitForTwo.md
 X-com.swwwitch-Article-URL=https://note.com/dtp_tranist/n/n1b7b8759e53b
@@ -74,10 +80,10 @@ var SCRIPT_META = readScriptMeta();
 /* SCRIPTMETA の写し。helpers/sync-scriptmeta.py が SCRIPTMETA から書く（手で直さない）
    A copy of SCRIPTMETA written by helpers/sync-scriptmeta.py; do not edit by hand */
 var SCRIPT_META_COPY = {
-    "Version": "2.10.18",
+    "Version": "2.10.19",
     "Name": "外接矩形を2分割した2色の背景に置き換え",
     "X-com.swwwitch-Script-Name": "SplitForTwo",
-    "X-com.swwwitch-Updated": "2026-12-27",
+    "X-com.swwwitch-Updated": "2026-12-30",
     "X-com.swwwitch-README-JA": "https://github.com/swwwitch/illustrator-scripts/blob/master/readme-ja/SplitForTwo.md",
     "X-com.swwwitch-README-EN": "https://github.com/swwwitch/illustrator-scripts/blob/master/readme-en/SplitForTwo.md",
     "X-com.swwwitch-Article-URL": "https://note.com/dtp_tranist/n/n1b7b8759e53b",
@@ -102,6 +108,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
 // http://opensource.org/licenses/mit-license.php
 
 (function () {
+    if (!IS_TARGET_APP) return;
 
     // =========================================
     // ユーザー設定 / User settings

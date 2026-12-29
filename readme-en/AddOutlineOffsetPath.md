@@ -24,6 +24,7 @@
 
 ### Update History
 
+- v1.3.6 (2026-12-30): Shows an alert and quits when opened in an app other than Illustrator (shared part added)
 - v1.1.2 (2026-09-27): Fixed the value being re-rounded when keys other than Up/Down were pressed; added an alert when no document is open
 - v1.2.0 (2026-09-27): Added stepper buttons to the number fields. The arrow keys now share the steppers' logic (to the next whole number; Shift to the next multiple of ten)
 - v1.2.1 (2026-09-28): The dialog now reopens where it was last closed and moves sideways to avoid covering the selection; opacity unified at 97%

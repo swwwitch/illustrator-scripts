@@ -32,6 +32,7 @@
 
 ### Update History
 
+- v1.0.16 (2026-12-30): Shows an alert and quits when opened in an app other than Illustrator (shared part added)
 - v1.0.0 (20250703): Initial release
 - v1.0.1 (20250703): Added layer color change function
 - v1.0.2 (20250703): Improved auto selection detection and empty layer deletion logic

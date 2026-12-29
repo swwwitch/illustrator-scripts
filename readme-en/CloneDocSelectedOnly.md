@@ -34,6 +34,7 @@ https://note.com/dtp_tranist/n/nb71dac0648f4
 
 ### Update History
 
+- v1.0.7 (2026-12-30): Shows an alert and quits when opened in an app other than Illustrator (shared part added)
 - v1.0.0 (20231226): Initial release
 - v1.0.1 (20250702): Minor adjustments
 - v1.0.2 (20260919): Tidied up internal names (no change in behavior)

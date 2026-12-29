@@ -33,6 +33,7 @@ Moves the selected objects in every other open document to the same position, us
 
 ### Update History
 
+- v1.0.4 (2026-12-30): Shows an alert and quits when opened in an app other than Illustrator (shared part added)
 - v1.0 (20251227): Initial version
 - v1.0.1 (20260903): Reorganized the alert messages into LABELS with `getLabel()` and added Japanese/English switching
 - v1.0.2 (2026-10-04) Japanese labels now end with " :" (half-width space and colon) (shared part update)

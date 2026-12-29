@@ -1,6 +1,12 @@
 #target illustrator
 #targetengine "DynamicTextGeneratorEngine"
-app.preferences.setBooleanPreference('ShowExternalJSXWarning', false);
+// 対象アプリの確認（再利用パーツ） / Target app check (reusable)
+/* 別のアプリで開いたときは、知らせて何もしない（本体の先頭で IS_TARGET_APP を見て抜ける）
+   In another app, say so and do nothing; the main function returns when IS_TARGET_APP is false */
+var IS_TARGET_APP = (app.name.indexOf("Illustrator") >= 0);
+if (!IS_TARGET_APP) alert(String($.locale || "").indexOf("ja") === 0 ? "Illustrator向けのスクリプトです" : "This script is for Illustrator");
+// 対象アプリの確認（再利用パーツ）ここまで / End of the reusable target app check
+if (IS_TARGET_APP) app.preferences.setBooleanPreference('ShowExternalJSXWarning', false);
 
 /*
 SCRIPTMETA-BEGIN
@@ -10,11 +16,11 @@ Name=選択したテキストをアーチ・円・弓のパス上文字に変換
 Name[en]=Convert text into arched, circular or bowed type, or fit line widths
 Author=Masahiro Takano (@swwwitch)
 Target-App=Illustrator
-Version=1.2.12
+Version=1.2.13
 Release-Date=2026-05-18
 Tags=text,テキスト
 X-com.swwwitch-Script-Name=DynamicTextGenerator
-X-com.swwwitch-Updated=2026-12-09
+X-com.swwwitch-Updated=2026-12-30
 X-com.swwwitch-README-JA=https://github.com/swwwitch/illustrator-scripts/blob/master/readme-ja/DynamicTextGenerator.md
 X-com.swwwitch-README-EN=https://github.com/swwwitch/illustrator-scripts/blob/master/readme-en/DynamicTextGenerator.md
 X-com.swwwitch-Article-URL=https://note.com/dtp_tranist/n/nb9e9082df5e5
@@ -74,10 +80,10 @@ var SCRIPT_META = readScriptMeta();
 /* SCRIPTMETA の写し。helpers/sync-scriptmeta.py が SCRIPTMETA から書く（手で直さない）
    A copy of SCRIPTMETA written by helpers/sync-scriptmeta.py; do not edit by hand */
 var SCRIPT_META_COPY = {
-    "Version": "1.2.12",
+    "Version": "1.2.13",
     "Name": "選択したテキストをアーチ・円・弓のパス上文字に変換、または行の幅をそろえる",
     "X-com.swwwitch-Script-Name": "DynamicTextGenerator",
-    "X-com.swwwitch-Updated": "2026-12-09",
+    "X-com.swwwitch-Updated": "2026-12-30",
     "X-com.swwwitch-README-JA": "https://github.com/swwwitch/illustrator-scripts/blob/master/readme-ja/DynamicTextGenerator.md",
     "X-com.swwwitch-README-EN": "https://github.com/swwwitch/illustrator-scripts/blob/master/readme-en/DynamicTextGenerator.md",
     "X-com.swwwitch-Article-URL": "https://note.com/dtp_tranist/n/nb9e9082df5e5",
@@ -102,6 +108,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
 // http://opensource.org/licenses/mit-license.php
 
 (function () {
+    if (!IS_TARGET_APP) return;
 
     // =========================================
     // ユーザー設定 / User Settings
@@ -2874,7 +2881,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         var buttonRow = addButtonRow(parentDialog);
         btnHiddenChar = buttonRow.leftGroup.add('button', undefined, getLabel('button.hiddenChar'));
         btnHiddenChar.helpTip = getLabel('tooltip.hiddenChar');
-        btnCancel = buttonRow.rightGroup.add('button', undefined, getLabel('button.cancel'));
+        btnCancel = buttonRow.rightGroup.add('button', undefined, getLabel('button.cancel'), { name: 'cancel' });
         btnCancel.helpTip = getLabel('tooltip.cancel');
         btnOK = buttonRow.rightGroup.add('button', undefined, getLabel('button.ok'), { name: 'ok' });
         btnOK.helpTip = getLabel('tooltip.ok');
@@ -3372,7 +3379,8 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         etLeadingAmount.onChange = refreshPreview;
 
         /* トラッキング UI 同期 / Tracking UI sync (edittext <-> slider) */
-        etTracking.onChanging = function () { syncTrackingFromEdit(); refreshPreview(); };
+        /* 入力の途中（「-」だけなど）で書き換えないよう、確定時に反映する / apply on commit so a half-typed "-" is not rewritten */
+        etTracking.onChange = function () { syncTrackingFromEdit(); refreshPreview(); };
         slTracking.onChanging = function () { syncTrackingFromSlider(); };
         slTracking.onChange = function () { syncTrackingFromSlider(); refreshPreview(); };
         cbTracking.onClick = function () {
@@ -3839,9 +3847,9 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
        Target text: point, path and area text, including inside groups (text selections are not used) */
     var TARGET_TEXT_OPTIONS = { kinds: ["point", "path", "area"], textRangeToFrame: false, unique: false };
 
-    /* 一緒に選択したパス：パスと複合パス（複合パスはまとめて1つ）をグループの中まで
-       Paths selected alongside: paths and compound paths (as a whole), including inside groups */
-    var TARGET_PATH_OPTIONS = { compoundPaths: "whole", textRangeToFrame: false, unique: false };
+    /* 一緒に選択したパス：直接選んだパスと複合パスだけ（取り除くので、グループの中のロゴや背景は対象にしない）
+       Paths selected alongside: only directly selected ones; they get removed, so artwork inside groups is left alone */
+    var TARGET_PATH_OPTIONS = { compoundPaths: "whole", enterGroups: false, textRangeToFrame: false, unique: false };
 
     // =========================================
     // パススタイル / Path style
@@ -3908,7 +3916,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     }
 
     /**
-     * テキストフレーム内の改行を削除して1行にまとめる
+     * テキストフレーム内の改行（強制改行を含む）を削除して1行にまとめる
      * contents の置換では文字ごとの書式が失われるため、改行文字だけを後ろから削除する
      * @param {TextFrame} textFrame - 対象テキストフレーム
      * @returns {void}
@@ -3918,7 +3926,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         var frameCharacters = textFrame.characters;
         for (var i = frameCharacters.length - 1; i >= 0; i--) {
             try {
-                if (/^[\r\n]$/.test(frameCharacters[i].contents)) frameCharacters[i].remove();
+                if (/^[\r\n\x03]$/.test(frameCharacters[i].contents)) frameCharacters[i].remove();
             } catch (e) { }
         }
     }
@@ -4050,10 +4058,13 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
      * @returns {number[]|null} [L, T, R, B]（B は1行目のベースライン側）。測れなければ null
      */
     function measureTextBounds(sourceText) {
+        var measureTexts = [];
+        var textBounds = null;
         try {
             /* [0] は1行目だけ（ベースラインに使う）、[1] は全体（左・上・右の端に使う）
                [0] holds only the first line (used for the baseline), [1] holds everything (left/top/right extents) */
-            var measureTexts = [sourceText.duplicate(), sourceText.duplicate()];
+            measureTexts.push(sourceText.duplicate());
+            measureTexts.push(sourceText.duplicate());
             measureTexts[0].contents = '';
             for (var i = 0; i < sourceText.lines[0].length; i++) {
                 sourceText.textRanges[i].duplicate(measureTexts[0]);
@@ -4069,16 +4080,16 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
                 measureTexts[k] = measureTexts[k].createOutline();
             }
 
-            var textBounds = measureTexts[1].geometricBounds; /* [L, T, R, B] */
-            textBounds[3] = measureTexts[0].geometricBounds[3]; /* 1行目のベースライン / baseline from the first line */
+            var measuredBounds = measureTexts[1].geometricBounds; /* [L, T, R, B] */
+            measuredBounds[3] = measureTexts[0].geometricBounds[3]; /* 1行目のベースライン / baseline from the first line */
+            textBounds = measuredBounds;
+        } catch (e) { /* 測れなければ null を返す / null when it cannot be measured */ }
 
-            for (var copyIndex = 0; copyIndex < measureTexts.length; copyIndex++) {
-                try { measureTexts[copyIndex].remove(); } catch (e) { }
-            }
-            return textBounds;
-        } catch (e) {
-            return null;
+        /* 測定の成否にかかわらず複製を取り除く / Remove the copies whether or not the measuring worked */
+        for (var copyIndex = 0; copyIndex < measureTexts.length; copyIndex++) {
+            try { measureTexts[copyIndex].remove(); } catch (e2) { }
         }
+        return textBounds;
     }
 
     /**
@@ -4220,8 +4231,6 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
      * @returns {PathItem|null} 作成したパス（作れなければ null）
      */
     function createArcPathFromText(sourceText, layer) {
-        var baselineYMultiplier = 1.02;
-
         /* 空のテキストは対象外 / Guard: empty text */
         if (sourceText.lines.length === 0 || sourceText.textRanges.length === 0) return null;
 
@@ -4230,7 +4239,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             var textBounds = measureTextBounds(sourceText);
             if (!textBounds) return null;
 
-            var baselineY = textBounds[3] * baselineYMultiplier;
+            var baselineY = textBounds[3];
 
             /* 円モードはアーチではなく閉じた円形パスを作る / Circle mode builds a closed circle instead */
             if (isCircleMode()) {
@@ -4320,10 +4329,8 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             return fitTargetTextsAsBlock(showAlerts, previewMode);
         }
 
-        /* テキストと一緒に選ばれていたパスは残さない / A path selected together with the text should not remain */
-        removeOrHideSelectedPaths(previewMode);
-
         var createdPathTexts = createPathTextsForTargets(showAlerts, previewMode);
+        if (createdPathTexts.length === 0) return false;
 
         /* フィット：「しない」以外を選んだとき（ループ後にまとめて適用）。
            以下の処理はどれもフレームごとに例外を受け止めている
@@ -4345,7 +4352,10 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         /* 変換で位置が大きく変わるので、結果が画面から外れていたら見える位置へ / Bring the result into view */
         ensureItemsVisible(createdPathTexts);
 
-        return createdPathTexts.length > 0;
+        /* 変換できたので、テキストと一緒に選ばれていたパスを取り除く / Converted: drop the paths selected together with the text */
+        removeOrHideSelectedPaths(previewMode);
+
+        return true;
     }
 
     /**
@@ -4874,7 +4884,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
 
     /**
      * ブロックを適用する
-     * プレビューはUndoを使わない仕組みのため、複製へ適用して元のテキストを隠す
+     * 複製へ適用し、できたら元のテキストを取り除く（プレビューでは隠す）
      * @param {boolean} showAlerts - 対象が1つもないときに警告を出すなら true
      * @param {boolean} previewMode - プレビューなら true
      * @returns {boolean} 1つでも適用できたら true
@@ -4885,15 +4895,13 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         for (var i = 0; i < targetTextFrames.length; i++) {
             var originalText = targetTextFrames[i];
 
-            /* プレビューはUndoを使わないため、複製へ適用して元のテキストは隠す
-               Preview never undoes, so work on a duplicate and hide the original */
-            var workingText = originalText;
-            if (previewMode) {
-                try {
-                    workingText = originalText.duplicate();
-                } catch (e) {
-                    continue;
-                }
+            /* 適用できなかったときに元のテキストが変わらないよう、本適用でも複製へ適用する
+               Always work on a duplicate, so the original stays intact when nothing can be applied */
+            var workingText;
+            try {
+                workingText = originalText.duplicate();
+            } catch (duplicateError) {
+                continue;
             }
 
             /* ポイント文字以外は行ごとに測れないので、いったんポイント文字へ変換する。
@@ -4903,7 +4911,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             if (!isPointTextFrame(workingText)) {
                 var convertedText = convertToPointText(workingText);
                 if (convertedText === null) {
-                    discardWorkingText(workingText, originalText, previewMode);
+                    discardWorkingText(workingText);
                     continue;
                 }
                 workingText = convertedText;
@@ -4914,7 +4922,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
 
             /* 1行では最長行が自分自身になり変倍が起きないため対象外 / a single line has nothing to fit to */
             if (getLineAmount(workingText) <= 1) {
-                discardWorkingText(workingText, originalText, previewMode);
+                discardWorkingText(workingText);
                 continue;
             }
 
@@ -4924,7 +4932,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             applyTrackingDelta(workingText);
 
             if (!fitLinesToWidestLine(doc, workingText)) {
-                discardWorkingText(workingText, originalText, previewMode);
+                discardWorkingText(workingText);
                 continue;
             }
 
@@ -4934,7 +4942,15 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
                 previewTempItems.push(workingText);
                 hideOriginalForPreview(originalText);
             } else {
-                /* 変換でオブジェクトが差し替わっているので、選択を作り直したテキストへ移す */
+                /* 適用できたので元のテキストを取り除く。消せなければ二重に残さないよう複製のほうを捨てる
+                   Applied: remove the original; if it refuses, drop the duplicate instead of leaving both */
+                try {
+                    originalText.remove();
+                } catch (removeError) {
+                    discardWorkingText(workingText);
+                    continue;
+                }
+                /* オブジェクトが差し替わっているので、選択を作り直したテキストへ移す */
                 try { workingText.selected = true; } catch (e) { }
             }
             appliedTexts.push(workingText);
@@ -4951,16 +4967,11 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     }
 
     /**
-     * 適用できなかった作業用テキストを片づける
-     * プレビュー用の複製だけを取り除き、本適用で解除済みのテキストは残す（パス上文字へは戻せないため）
-     * @param {TextFrame} workingText - 作業対象のテキストフレーム
-     * @param {TextFrame} originalText - 元のテキストフレーム
-     * @param {boolean} previewMode - プレビューなら true
+     * 適用できなかった作業用の複製を取り除く（元のテキストは変わらない）
+     * @param {TextFrame} workingText - 作業用の複製
      * @returns {void}
      */
-    function discardWorkingText(workingText, originalText, previewMode) {
-        if (!previewMode) return;
-        if (workingText === originalText) return;
+    function discardWorkingText(workingText) {
         try { workingText.remove(); } catch (e) { }
     }
 
@@ -5274,7 +5285,8 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
 
         addVersionFooter(dynamicTextDialog);
         prepareDialogWindow(dynamicTextDialog, SCRIPT_NAME);
-        dynamicTextDialog.show();
+        /* OK 以外で閉じたら（Esc など）、必ずプレビューを片づける / Closed by anything but OK (e.g. Esc): always clear the preview */
+        if (dynamicTextDialog.show() !== 1) clearPreview();
     }
 
     main();

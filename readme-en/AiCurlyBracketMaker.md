@@ -99,6 +99,7 @@ https://note.com/dtp_tranist/n/nd6b3e36ff79d
 
 ### Update History
 
+- v1.1.15 (2026-12-30) Shows an alert and quits when opened in an app other than Illustrator (shared part added)
 - v1.0.0 (20260905) : Initial release
 - v1.0.1 (20260906) : The center radius now accepts 0
 - v1.0.2 (20260906) : Brushes can be picked from the bundled `brushlibrary.ai`

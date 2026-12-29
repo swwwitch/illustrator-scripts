@@ -57,6 +57,7 @@ The layout calculation is ported from [Masonry](https://masonry.desandro.com) v3
 
 ### Update History
 
+- v1.2.4 (2026-12-30): Shows an alert and quits when opened in an app other than Illustrator (shared part added)
 - v1.0.0 (2026-11-07): Initial release
 - v1.1.0 (2026-11-07): Added Fit to Artboard, Match Width to Column, Margin, and From Center for the artboard
 - v1.1.1 (2026-11-07): The dialog now opens with Current Artboard, Fit to Artboard on, From Center both ways, and Random order

@@ -32,6 +32,7 @@
 
 ### Change Log
 
+- v1.4.5 (2026-12-30): Shows an alert and quits when opened in an app other than Illustrator (shared part added)
 - v1.0 (20250713): Initial version
 - v1.1 (20250714): Added layer selection and repeat functionality
 - v1.2.1 (20260706): Extracted dialog-window creation into a helper, added a locale-aware colon, appended colons to input labels, two-column layout with a bottom button bar, consolidated units into a shared dropdown + per-field unit labels, reverted the canvas ruler-origin offset (fixed misplacement from coordinate-space mismatch), deduplicated UI with helpers (addPanel/addColumnGroup/addLabeledField), added tooltips to key fields, trimmed unused symbol cases

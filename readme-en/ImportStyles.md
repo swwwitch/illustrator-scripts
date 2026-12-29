@@ -50,6 +50,7 @@
 
 ### Update History
 
+- v1.5.16 (2026-12-30): Shows an alert and quits when opened in an app other than Illustrator (shared part added)
 - v1.0 (2025-08-14): Initial release
 - v1.1 (2025-08-15): Added delete option in CANDIDATES to remember after loading
 - v1.2 (2025-08-15): Load CANDIDATES from an external TSV file

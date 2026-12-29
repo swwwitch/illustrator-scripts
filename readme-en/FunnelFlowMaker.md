@@ -132,4 +132,5 @@ Change these in User settings at the top of the script.
 
 ### Update History
 
+- v1.0.1 (2026-12-30) Shows an alert and quits when opened in an app other than Illustrator (shared part added)
 - v1.0.0 (2026-12-20) Initial version

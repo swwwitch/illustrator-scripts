@@ -30,6 +30,7 @@ Lists the fonts installed on the system and generates a specimen sheet for them 
 
 ### Update History
 
+- v1.7.18 (2026-12-30) Shows an alert and quits when opened in an app other than Illustrator (shared part added)
 - v1.7.17 (2026-12-09) The stepper buttons are no longer redrawn before the dialog appears, which could slow down opening it (shared part updated)
 - v1.7.16 (2026-12-07) Fixed the exclude list never being saved or loaded (ExtendScript has no JSON)
 - v1.7.15 (2026-12-02) The version, the README and other links, and the name used for saved settings now keep working even when the SCRIPTMETA block at the top is removed for redistribution (shared part updated)

@@ -119,6 +119,7 @@ Enter is deliberately unassigned, because it conflicts with editing notes.
 
 ## Changelog
 
+- v1.7.16 (2026-12-30) Shows an alert and quits when opened in an app other than Illustrator (shared part added)
 - v1.7.15 (2026-12-15) Selecting a group now also counts the links, embedded images, transparency, groups and so on inside it (before, only paths and text). Fixed an error when counting while editing text (it now counts the whole document as with no selection). Export no longer overwrites a file with the same name; it adds a serial number. The Notes tab now shows up to the first 100 fields (selecting thousands of objects froze the palette)
 - v1.7.14 (2026-12-15) Fixed Apply on the Notes tab writing the note to a different object when the selection changed after the notes were loaded (it now writes nothing, reloads the notes and says so)
 - v1.7.13 (2026-12-15) Closing no longer redraws the document, which could crash Illustrator

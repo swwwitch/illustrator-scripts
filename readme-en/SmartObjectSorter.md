@@ -40,6 +40,7 @@ Full license: http://www.wundes.com/js4ai/copyright.txt
 
 ### Update History
 
+- v0.1.11 (2026-12-30): Shows an alert and quits when opened in an app other than Illustrator (shared part added)
 - v0.0.1 (20240603): Initial release
 - v0.0.2 (20240604): Adjusted alignment feature
 - v0.0.3 (20240604): Fixed vertical center alignment, disabled auto preview

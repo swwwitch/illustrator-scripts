@@ -45,6 +45,7 @@ For example, selecting one red-stroked object and one blue-filled object selects
 
 ### Update History
 
+- v1.2.3 (2026-12-30) Shows an alert and quits when opened in an app other than Illustrator (shared part added)
 - v1.1.0 (20261001) : Symbol instances now select the instances of the same symbol
 - v1.0.0 (20260906) : Initial release
 - v1.1.1 (2026-10-04) Japanese labels now end with " :" (half-width space and colon) (shared part update)

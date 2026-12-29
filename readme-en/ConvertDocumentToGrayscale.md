@@ -42,6 +42,7 @@ Locked or hidden layers and objects are unlocked and shown while processing, the
 
 ### Change Log
 
+- v1.2.2 (2026-12-30): Shows an alert and quits when opened in an app other than Illustrator (shared part added)
 - v1.0.0 (20261121): Initial release
 - v1.1.0 (20261121): Added Convert to CMYK and the switch to CMYK document color mode, grayscale conversion of symbol contents, and K100 text
 - v1.2.0 (20261121): Unused symbols are deleted without being converted (shorter conversion time)

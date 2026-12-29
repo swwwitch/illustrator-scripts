@@ -44,6 +44,7 @@ Menu commands such as View > Show ... simply flip the current state, so you have
 
 ### Update History
 
+- v1.1.5 (2026-12-30) Shows an alert and quits when opened in an app other than Illustrator (shared part added)
 - v1.1.4 (2026-12-02) The version, the README and other links, and the name used for saved settings now keep working even when the SCRIPTMETA block at the top is removed for redistribution (shared part updated)
 - v1.1.3 (2026-11-22) Removed the version from the window title; the script name and version now show at the bottom left (click for About This Script)
 - v1.1.2 (2026-11-20) Shared part update (icon buttons: added the Auto icon; no change in behavior)

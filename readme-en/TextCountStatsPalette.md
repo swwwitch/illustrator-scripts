@@ -29,6 +29,7 @@
 
 ### Update History
 
+- v1.1.12 (2026-12-30): Shows an alert and quits when opened in an app other than Illustrator (shared part added)
 - v1.0 (20250806): Initial version
 - v1.1 (20260702): Palette conversion (#targetengine + BridgeTalk delegation), refresh button, status line, localization cleanup
 - v1.1.2 (2026-09-26) Renamed the file from `TextCountStats.jsx` to `TextCountStatsPalette.jsx`.
@@ -45,4 +46,4 @@
 
 ### Script info
 
-- Version: v1.1.11
+- Version: v1.1.12

@@ -32,6 +32,7 @@ The target is the edge of the active artboard, or a matching guide. The directio
 
 ### Update History
 
+- v1.0.6 (2026-12-30) Shows an alert and quits when opened in an app other than Illustrator (shared part added)
 - v1.0 (2025-04-06)
 - v1.0.2 (2026-09-27) : Alert messages are now localized for English. An invalid GUIDE_SEARCH_MODE is reported even when the document has no guides
 - v1.0.3 (2026-09-29) : Clip groups are measured by their masks, now also when nested inside a group (hidden parts are left out)

@@ -128,6 +128,7 @@ The template-layer attribute cannot be set through the API, so a temporary actio
 
 ## Update history
 
+- v2.3.7 (2026-12-30) Shows an alert and quits when opened in an app other than Illustrator (shared part added)
 - v2.3.6 (2026-12-15) When outlining or restoring gets no response after 60 seconds, the status now reads "Waiting for a response" instead of "Error", and no other operation is accepted until the result arrives (pressing again no longer runs it twice). If the template-layer action renames other layers to `outlined_text`, their names are now given back
 - v2.3.5 (2026-12-15) A thread of linked area type with a locked or hidden frame is no longer outlined (the thread came half unlinked). When restoring a thread fails partway, the empty frames made so far are no longer left behind. Fixed an error when text is selected with the Type tool. Fixed a typo in the temporary action definition and how existing `outlined_text` layer names are matched
 - v2.3.4 (2026-12-15) Fixed restore deleting sublayers with their contents when it merged existing `outlined_text` layers into one (sublayers are now moved too, and only layers left empty are removed)

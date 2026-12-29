@@ -120,6 +120,7 @@ Run the script with nothing or a single object selected, and it first imports im
 
 ## Changelog
 
+- v3.9.4 (2026-12-30) Shows an alert and quits when opened in an app other than Illustrator (shared part added)
 - v3.9.3 (2026-12-09) The stepper buttons are no longer redrawn before the dialog appears, which could slow down opening it (shared part updated)
 - v3.9.2 (2026-12-02) The version, the README and other links, and the name used for saved settings now keep working even when the SCRIPTMETA block at the top is removed for redistribution (shared part updated)
 - v3.9.1 (2026-11-22) Backmost Object now uses the backmost of the selected objects instead of the backmost object in the whole document (fixes a frame being taken from outside the selection or from inside a group, which put every selected object into the cells). The Object Anchor widget is now centered in its panel

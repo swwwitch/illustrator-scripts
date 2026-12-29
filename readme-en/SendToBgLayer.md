@@ -31,6 +31,7 @@
 
 ### Update History
 
+- v1.1.2 (2026-12-30): Shows an alert and quits when opened in an app other than Illustrator (shared part added)
 - v1.0.0 (20240624): Initial version
 - v1.1 (20240625): Added localization support, improved error handling
 - v1.1.1 (20261202): The version, the README and other links, and the name used for saved settings now keep working even when the SCRIPTMETA block at the top is removed for redistribution (shared part updated)

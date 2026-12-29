@@ -105,6 +105,7 @@ When on, red frames (no fill, 10 pt stroke, 50% opacity) show where the groups w
 
 ### Update History
 
+- v1.1.3 (2026-12-30): Shows an alert and quits when opened in an app other than Illustrator (shared part added)
 - v0.0.1 (20240605): Initial release
 - v0.0.2 (20240610): Simplified UI and restructured
 - v0.0.3 (20240610): Added placed-only and square mask options

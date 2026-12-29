@@ -14,10 +14,11 @@ A persistent palette that applies the "Convert to Shape" live effect to the sele
 
 ### Script info
 
-- Version: v1.1.13
+- Version: v1.1.14
 
 ### Update History
 
+- v1.1.14 (2026-12-30) Shows an alert and quits when opened in an app other than Illustrator (shared part added)
 - v1.1.13 (2026-12-15) The preview no longer uses app.undo(), which could revert edits made in the document; it now works on a duplicate of the selection while the originals are hidden. Apply changes the original objects directly. While a reply is late nothing more is sent, so nothing is applied twice
 - v1.1.12 (2026-12-15) Undoing the preview when the palette is closed during a preview is now sent without waiting for a reply; closing could hang or crash Illustrator
 - v1.1.11 (2026-12-09) The stepper buttons are no longer redrawn before the dialog appears, which could slow down opening it (shared part updated)

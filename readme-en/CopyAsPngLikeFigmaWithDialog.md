@@ -31,6 +31,7 @@
 
 ### Update History
 
+- v1.1.8 (2026-12-30): Shows an alert and quits when opened in an app other than Illustrator (shared part added)
 - v1.0.0 (20250502): Initial version
 - v1.0.1 (20250603): Refined labels and scaling adjustments
 - v1.1.0 (20260927): Added stepper buttons to the number fields. The arrow keys now share the steppers' logic (to the next whole number; Shift to the next multiple of ten)

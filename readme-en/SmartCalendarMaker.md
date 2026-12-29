@@ -22,6 +22,7 @@
 
 ### Update history
 
+- v1.4.14 (2026-12-30) Shows an alert and quits when opened in an app other than Illustrator (shared part added)
 - v1.4.13 (2026-12-27) Fixed the letter-key shortcuts not working in the dialog (shared part updated)
 - v1.4.12 (2026-12-09) The stepper buttons are no longer redrawn before the dialog appears, which could slow down opening it (shared part updated)
 - v1.4.11 (2026-12-07) Fixed the font list cache never being saved across restarts (the script used a Photoshop-only API). The cache is now saved to a file and rebuilt when the number of fonts changes

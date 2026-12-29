@@ -28,6 +28,7 @@
 
 ### Update History
 
+- v1.1.18 (2026-12-30): Shows an alert and quits when opened in an app other than Illustrator (shared part added)
 - v1.0.0 (20250509): Initial version
 - v1.1.0 (20260428): Expanded conversion formats and added actual font preview, keyboard shortcuts, and final reapply on OK
 - v1.1.1 (20260608): Allow running from a partial character selection (TextRange), made OK the default button, internal refactor

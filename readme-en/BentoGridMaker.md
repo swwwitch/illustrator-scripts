@@ -81,6 +81,7 @@
 
 ### Update History
 
+- v1.4.1 (2026-12-30) Shows an alert and quits when opened in an app other than Illustrator (shared part added)
 - v1.4.0 (2026-12-29) Added Margins for the four sides, and Add Guides with an extension. The active artboard is now used when nothing is selected. Added a link icon to Rows and Columns to keep the two numbers equal
 - v1.3.0 (2026-12-28) Added Round Locked Cells to turn round corners on or off separately for the locked cells. Round corners are now applied as the Round Corners effect
 - v1.2.0 (2026-12-28) Added cell locking (Option-click) and Re-split, which divides the remaining area as one shape and replaces Split All

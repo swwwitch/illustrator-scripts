@@ -33,6 +33,7 @@ https://note.com/dtp_tranist/n/nd4afdd8315f0
 
 ### Update History
 
+- v1.4.15 (2026-12-30) Shows an alert and quits when opened in an app other than Illustrator (shared part added)
 - v1.4.14 (2026-12-27) The letter keys now pick the source object as soon as the dialog opens
 - v1.4.13 (2026-12-27) Fixed the letter-key shortcuts not working in the dialog (shared part updated)
 - v1.4.12 (2026-12-03) Fixed the script name and version not showing at the bottom left

@@ -34,6 +34,7 @@
 
 ### Change Log
 
+- v1.3.4 (2026-12-30): Shows an alert and quits when opened in an app other than Illustrator (shared part added)
 - v1.0.0 (20250707): Initial release
 - v1.3.1 (20260922): Reworked the processing; objects can now be moved into clipping groups masked by text; locked or hidden subgroups are now left intact
 - v1.3.2 (20261123): Clipping groups inside the selection are now kept, so their masks are not released

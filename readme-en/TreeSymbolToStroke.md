@@ -75,6 +75,7 @@ The lines (including the box) are created as a group named "Tree Lines" on the c
 
 ### Update History
 
+- v1.2.6 (2026-12-30) Shows an alert and quits when opened in an app other than Illustrator (shared part added)
 - v1.0.0 (2026-10-01) Initial release
 - v1.0.1 (2026-10-01) The long vowel mark ー is no longer treated as a line and stays as text. Supports the heavy corners ┣ and ┗ and runs of bars such as ├── (tree command output). Empty text is now skipped
 - v1.0.2 (2026-10-01) Fixed an error ("undefined is not an object") that could stop the script before the dialog opened

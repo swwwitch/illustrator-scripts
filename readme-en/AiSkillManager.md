@@ -69,5 +69,6 @@ osacompile -o /Applications/AiSkillsFolderMover.app helpers/AiSkillsFolderMover.
 
 ### Update History
 
+- v1.1.1 (2026-12-30) Shows an alert and quits when opened in an app other than Illustrator (shared part added)
 - v1.1.0 (2026-12-07) Added merging when the destination already has skills, and Create Link... when skills is missing (or a broken link). The list is shown again after moving. Fixed the result of the helper not being read, which reported a failure even when the move had worked (rebuild the helper app too)
 - v1.0.0 (2026-12-07) First release

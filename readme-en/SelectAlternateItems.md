@@ -33,6 +33,7 @@ Counts the selected objects in order and reselects only the odd- or even-numbere
 
 ### Update History
 
+- v1.1.15 (2026-12-30) Shows an alert and quits when opened in an app other than Illustrator (shared part added)
 - v1.1.0
 - v1.1.2 (2026-09-28): The dialog now reopens where it was last closed and moves sideways to avoid covering the selection; opacity unified at 97%
 - v1.1.3 (2026-09-29): Keyboard shortcuts now use the shared part (ignored while Cmd etc. are held)

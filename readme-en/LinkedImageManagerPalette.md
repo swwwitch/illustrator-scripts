@@ -304,6 +304,7 @@ The ◀ ▶ artboard stepper draws its triangles as vectors on the button face r
 
 ## Changelog
 
+- v1.7.4 (2026-12-30) Shows an alert and quits when opened in an app other than Illustrator (shared part added)
 - v1.7.3 (2026-12-23) Fixed images inside the group made by embedding a PSD failing to unembed with "Could not select the target image". Also fixed images outside isolation mode failing when embedding, unembedding or selecting from the list; the palette now leaves isolation mode first
 - v1.7.2 (2026-12-22) Unembedding now also removes rotation, skew and reflection from the exported PSD and puts them back after placing. Fixed rotated and unrotated placements of one image being exported as separate PSDs
 - v1.7.1 (2026-12-22) Fixed the remaining embedded images going back to "(Unknown File Name)" until the document was saved, after some of them were unembedded

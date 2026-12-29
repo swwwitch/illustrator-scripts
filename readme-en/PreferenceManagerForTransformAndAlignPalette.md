@@ -29,6 +29,7 @@ A persistent palette for switching a range of Illustrator preferences. Every cha
 
 ### Update History
 
+- v1.7.10 (2026-12-30) Shows an alert and quits when opened in an app other than Illustrator (shared part added)
 - v1.7.9 (2026-12-15) Added ft/in, m, yd and ft to the unit popup (with these ruler units, the unit shown did not match the value). Fixed a value being typed into Keyboard Increment getting overwritten by the saved value when the palette was clicked back into focus. The steppers and Up/Down keys now save on every step (the delayed save never worked)
 - v1.7.8 (2026-12-09) The stepper buttons are no longer redrawn before the dialog appears, which could slow down opening it (shared part updated)
 - v1.7.7 (2026-12-02) The version, the README and other links, and the name used for saved settings now keep working even when the SCRIPTMETA block at the top is removed for redistribution (shared part updated)

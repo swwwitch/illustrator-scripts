@@ -19,6 +19,7 @@ This script targets a layer named `_guide` in the active Adobe Illustrator docum
 
 ### Update History
 
+- v1.0.4 (2026-12-30): Shows an alert and quits when opened in an app other than Illustrator (shared part added)
 - v1.0.1 (20260916): Renamed from unlockGuideLayerAndClearGuides to ReleaseGuidesAsPaths. Fixed the stroke not becoming K100. Shows an alert when no document is open or no "_guide" layer exists. The destination layer is now "ReleasedGuides" (an existing "UnlockedGuides" layer is still reused)
 - v1.0 (20250716): Initial version
 - v1.0.2 (2026-10-04) Japanese labels now end with " :" (half-width space and colon) (shared part update)

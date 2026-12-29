@@ -53,6 +53,7 @@ Finds the digits, letters, dates or times in the selected text frame and duplica
 
 ### Update History
 
+- v2.0.13 (2026-12-30) Shows an alert and quits when opened in an app other than Illustrator (shared part added)
 - v2.0.0
 - v2.0.2 (20260920) : Renamed the fields to Gap / Start value / Merge into one text, fixed zero padding for negative values, dropped the increment-target row when there is nothing to choose, and disabled OK while the start value is invalid
 - v2.0.3 (20260930) : Added stepper buttons to the numeric fields, with the arrow keys sharing the same stepping. Moved the dialog position, opacity, button row and spacing to the shared parts (the position is kept until Illustrator quits). Fixed an error when run with characters selected by the Type tool. Reworded the alerts and tooltips, and renamed Zero pad / Merge into one text to Pad with zeros / Merge into one text object

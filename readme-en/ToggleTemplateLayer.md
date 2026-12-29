@@ -19,6 +19,7 @@
 
 ### Update History
 
+- v1.3.11 (2026-12-30): Shows an alert and quits when opened in an app other than Illustrator (shared part added)
 - v1.0 (20240721): Initial version
 - v1.1 (20260601): Reorganized the temporary-action creation and execution into a standard pattern
 - v1.2 (20260601): Read the active layer name dynamically and inject it into parameter-3

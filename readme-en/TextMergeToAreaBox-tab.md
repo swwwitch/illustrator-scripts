@@ -37,6 +37,7 @@ https://note.com/dtp_tranist/n/ne8d31278c266
 
 ### Update History
 
+- v1.2.5 (2026-12-30): Shows an alert and quits when opened in an app other than Illustrator (shared part added)
 - v1.0 (2025-07-18): Initial release
 - v1.1 (2025-07-19): Added support for single line text, set kinsoku rules
 - v1.2 (2025-07-20): Added handling for line breaks after English words

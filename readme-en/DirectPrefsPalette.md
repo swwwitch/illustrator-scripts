@@ -16,10 +16,11 @@ See the README for details.
 
 ### Script info
 
-- Version: v1.1.11
+- Version: v1.1.12
 
 ### Update History
 
+- v1.1.12 (2026-12-30) Shows an alert and quits when opened in an app other than Illustrator (shared part added)
 - v1.1.11 (2026-12-15) Clicking a button again before the previous change finishes is now ignored (a toggle used to switch back while the status said it was toggled). Running the script again now closes the open palette before opening a new one. A keyboard increment of 0 is no longer applied (it stopped the arrow keys from moving anything).
 - v1.1.10 (2026-12-09) The stepper buttons are no longer redrawn before the dialog appears, which could slow down opening it (shared part updated)
 - v1.1.9 (2026-12-02) The version, the README and other links, and the name used for saved settings now keep working even when the SCRIPTMETA block at the top is removed for redistribution (shared part updated)

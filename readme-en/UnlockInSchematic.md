@@ -57,6 +57,7 @@
 
 ### Update History
 
+- v1.4.1 (2026-12-30) Shows an alert and quits when opened in an app other than Illustrator (shared part added)
 - v1.4.0 (2026-12-30) Added the Unlock All button and Show Locked Objects Only. Split the exclusion settings into two side-by-side panels, Excluded Objects and Excluded Layers, and moved the locked object count above the schematic, centered
 - v1.3.0 (2026-12-30) Added Excluded layers to leave the layers you choose out of the schematic, and to lock or unlock layers
 - v1.2.0 (2026-12-30) Objects covering most of the artboard can be excluded (90% or more by default)

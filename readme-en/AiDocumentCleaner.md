@@ -109,6 +109,7 @@ Option/alt-clicking a checkbox sets every checkbox in that panel to the clicked 
 
 ### Update History
 
+- v1.1.17 (2026-12-30) Shows an alert and quits when opened in an app other than Illustrator (shared part added)
 - v1.1.16 (2026-12-17) Shortened Dropbox paths now also drop the `Dropbox-shared/` shared folder
 - v1.1.15 (2026-12-17) Fixed Dropbox paths not being shortened when the team Dropbox holds more than one folder
 - v1.1.14 (2026-12-02) The version, the README and other links, and the name used for saved settings now keep working even when the SCRIPTMETA block at the top is removed for redistribution (shared part updated)

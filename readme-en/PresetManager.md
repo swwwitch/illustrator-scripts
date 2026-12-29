@@ -197,6 +197,7 @@ Every checkbox item is declared once, on a single line that carries its preferen
 
 ### Change Log
 
+- v1.10.8 (2026-12-30): Shows an alert and quits when opened in an app other than Illustrator (shared part added)
 - v1.0 (20250807): Initial release
 - v1.6 (20260323): UI layout adjustments, localization improvements, removed incomplete features, fixed preference key (useSysDefEdit)
 - v1.7.0 (20260422): Refined localization, naming, comments, and structure

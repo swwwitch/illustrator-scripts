@@ -25,6 +25,7 @@
 
 ### Change Log
 
+- v1.0.5 (2026-12-30): Shows an alert and quits when opened in an app other than Illustrator (shared part added)
 - v1.0.2 (20260927): The new groups are selected afterwards. Alerts are shown in English on English systems. Shows an alert and stops while text is selected with the Type tool
 - v1.0.3 (2026-10-04) Japanese labels now end with " :" (half-width space and colon) (shared part update)
 - v1.0.4 (2026-12-02) The version, the README and other links, and the name used for saved settings now keep working even when the SCRIPTMETA block at the top is removed for redistribution (shared part updated)

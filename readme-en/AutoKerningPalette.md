@@ -62,6 +62,7 @@ The palette position is saved to `Folder.userData` on every move and restored on
 
 ### Update History
 
+- v1.1.12 (2026-12-30) Shows an alert and quits when opened in an app other than Illustrator (shared part added)
 - v1.1.11 (2026-12-15) Fixed radio buttons and the checkbox sometimes being ignored when clicked while another change was in progress (they are now applied in order). When some paragraphs cannot be changed, the palette now says how many
 - v1.1.10 (2026-12-02) The version, the README and other links, and the name used for saved settings now keep working even when the SCRIPTMETA block at the top is removed for redistribution (shared part updated)
 - v1.1.9 (2026-11-20) Clicking the script name and version at the bottom left opens About This Script (copy the script name, open the README and other links, show in Finder; shared part updated)

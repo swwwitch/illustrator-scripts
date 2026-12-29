@@ -83,6 +83,7 @@ https://note.com/dtp_tranist/n/n41d8dc1961be
 
 ### Update History
 
+- v2.4.8 (2026-12-30) Shows an alert and quits when opened in an app other than Illustrator (shared part added)
 - v2.4.7 (2026-12-15) Added ft/in, m, yd and ft to the unit popup (with these ruler units, the unit shown did not match the value). Fixed the palette sometimes showing the old value when clicked right after a setting was changed
 - v2.4.6 (2026-12-09) The stepper buttons are no longer redrawn before the dialog appears, which could slow down opening it (shared part updated)
 - v2.4.5 (2026-12-02) The version, the README and other links, and the name used for saved settings now keep working even when the SCRIPTMETA block at the top is removed for redistribution (shared part updated)

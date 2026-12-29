@@ -33,6 +33,7 @@
 
 ### Update History
 
+- v1.0.9 (2026-12-30): Shows an alert and quits when opened in an app other than Illustrator (shared part added)
 - v1.0.0 (20250610): Initial release
 - v1.0.1 (20250612): Added exclusion of group/compound path children and lock support
 - v1.0.2 (20250613): Refactored with getCenter() and getSize()

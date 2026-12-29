@@ -23,6 +23,7 @@
 
 ### Update History
 
+- v1.0.11 (2026-12-30): Shows an alert and quits when opened in an app other than Illustrator (shared part added)
 - v1.0 (20250806): Initial release
 - v1.0.2 (20260928): The dialog now reopens where it was last closed and moves sideways to avoid covering the selection; opacity unified at 97%
 - v1.0.3 (20260929): Dialog opacity changed to 98%

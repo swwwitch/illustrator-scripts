@@ -33,6 +33,7 @@
 
 ### Update History
 
+- v1.4.4 (2026-12-30): Shows an alert and quits when opened in an app other than Illustrator (shared part added)
 - v1.0 (20250816): Initial version with guide collection, recursive walking, and lock/visibility restore
 - v1.1 (20250816): Added a narrowed scan that only visits layers containing guides
 - v1.2 (20250816): Added settings for restoring guide visibility and lock afterwards

@@ -120,6 +120,7 @@ Egor Chistyakov https://x.com/tchegr
 
 ### Update History
 
+- v1.2.2 (2026-12-30) Shows an alert and quits when opened in an app other than Illustrator (shared part added)
 - v1.2.1 (2026-12-30) Fixed text and badges in the schematic being measured at the wrong size, which pushed text off center or out of its frame (shared part updated)
 - v1.2.0 (2026-12-28) When no key object is set, you can now click the start object in a schematic (previously chosen by position in a 3x3 grid)
 - v1.1.14 (2026-12-09) The stepper buttons are no longer redrawn before the dialog appears, which could slow down opening it (shared part updated)

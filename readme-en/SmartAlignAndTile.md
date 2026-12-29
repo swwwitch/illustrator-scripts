@@ -71,6 +71,7 @@ https://gorolib.blog.jp/archives/77282974.html
 
 ### Update History
 
+- v2.2.2 (2026-12-30) Shows an alert and quits when opened in an app other than Illustrator (shared part added)
 - v2.2.1 (2026-12-17) Fixed Random confirming a different order from the preview. The order now stays the same while other settings change, and is reshuffled only when Random is turned on again
 - v2.2.0 (2026-12-17) Added Fit to Window (on by default): zooms so the rearranged objects fill a given share of the window; Cancel restores the original view
 - v2.1.14 (2026-12-09) The stepper buttons are no longer redrawn before the dialog appears, which could slow down opening it (shared part updated)
@@ -96,4 +97,4 @@ https://gorolib.blog.jp/archives/77282974.html
 
 ### Script info
 
-- Version: v2.2.1
+- Version: v2.2.2

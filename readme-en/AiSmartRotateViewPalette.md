@@ -60,12 +60,13 @@ Illustrator stores the actual constraint direction in `constrain/sin` and `const
 
 ## Script info
 
-- Version: v1.1.11
+- Version: v1.1.12
 - First release: 2026-06-05
 - Last updated: 2026-10-10
 
 ### Update History
 
+- v1.1.12 (2026-12-30) Shows an alert and quits when opened in an app other than Illustrator (shared part added)
 - v1.1.11 (2026-12-15) [Reset selection rotation] now finds the `BBAccumRotation` tag even when it is not the first tag, and removes it after restoring, so a second click does not rotate back again. External scripts now run even when their path contains ' or \. Fixed the display sometimes going back to an old angle when a slider was moved right after the palette came to the front.
 - v1.1.10 (2026-12-15) Fixed a quick double click on Rotate Selection to Match View and similar buttons running twice and rotating by twice the angle (nothing more is sent until the result arrives)
 - v1.1.9 (2026-12-09) The stepper buttons are no longer redrawn before the dialog appears, which could slow down opening it (shared part updated)

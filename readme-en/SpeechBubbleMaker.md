@@ -89,6 +89,7 @@ The dialog box has Presets centered at the top, the Tail and Text Options panels
 
 ### Update History
 
+- v1.2.6 (2026-12-30): Shows an alert and quits when opened in an app other than Illustrator (shared part added)
 - v1.0.0 (2026-11-02): Initial release
 - v1.0.1 (2026-11-02): Added the built-in preset Simple speech bubble and grouped the built-in presets with separators (staple, underlines, brackets, boxes). Renamed the Options panel to Text Options and Center the text as area type to Center as area type. Moved Shadow below Corner radius and made the save icon slightly smaller. The position slider moves in 10% steps with Shift held. Fixed the Color Picker sometimes opening in grayscale
 - v1.0.2 (2026-11-02): Added the built-in preset Wide curly (an underline with a taper and round caps)

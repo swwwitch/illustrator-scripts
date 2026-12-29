@@ -33,6 +33,7 @@ When the selection contains gradients, images, or other items that cannot be bak
 
 ### Update History
 
+- v1.1.3 (2026-12-30) Shows an alert and quits when opened in an app other than Illustrator (shared part added)
 - v1.0
 - v1.0.2 (2026-09-27) Alerts are now shown in English as well
 - v1.1.0 (2026-09-29) Merged FlattenTransparency.jsx; selections containing anything that cannot be baked are now processed with the built-in Flatten Transparency

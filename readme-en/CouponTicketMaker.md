@@ -198,6 +198,7 @@ While the dialog is open, anchor-point display and the bounding box are toggled 
 
 ## Update History
 
+- v1.5.12 (2026-12-30): Shows an alert and quits when opened in an app other than Illustrator (shared part added)
 - v1.5.0 (20260927): Added stepper buttons to the number fields. The arrow keys now share the steppers' logic (to the next whole number; Shift to the next multiple of ten)
 - v1.5.1 (20260928): The dialog now reopens where it was last closed and moves sideways to avoid covering the selection; opacity unified at 97%
 - v1.5.2 (20260928): Removed the space after the colon in English field labels, matching the Japanese labels. Temporary actions now go through a shared load/play/unload routine, so the action set and temporary file are cleaned up even on failure

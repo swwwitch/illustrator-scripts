@@ -27,6 +27,7 @@ Each press of the cross buttons (↑ / ← 0 → / ↓) applies one step to what
 
 ### Update History
 
+- v1.1.14 (2026-12-30) Shows an alert and quits when opened in an app other than Illustrator (shared part added)
 - v1.1.13 (2026-12-15) The selection and the preferences (Keyboard Increment, Size/Leading) are now asked of Illustrator itself when you return to the palette (if reading them failed, the dimmed buttons could stay as they were when the palette opened)
 - v1.1.12 (2026-12-15) Sorting top to bottom and left to right no longer uses a method that can misorder in Illustrator (the fixed edge could land on a different object and break the layout). The palette now tells you when the selection is not enough or the change failed. Text selected with the Type tool no longer stops the palette
 - v1.1.11 (2026-12-09) The stepper buttons are no longer redrawn before the dialog appears, which could slow down opening it (shared part updated)

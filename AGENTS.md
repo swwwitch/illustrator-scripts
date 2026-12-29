@@ -112,6 +112,16 @@ the sync tool. `getScriptMetaValue()` returns the SCRIPTMETA value first and fal
 version and links and keeps its settings key when SCRIPTMETA is removed for redistribution. When code starts reading a new field with
 `getScriptMetaValue("…")`, add it to `COPY_KEYS`; the sync tool reports literal keys that are missing from it.
 
+## Target app check
+
+Every script starts with the TargetAppCheck part (`jsx/_templates/TargetAppCheck.jsx`), right after `#target` / `#targetengine`
+and before any `#include` or line that uses `app`. In another app it alerts「Illustrator向けのスクリプトです」and sets `IS_TARGET_APP` to false.
+
+- Put `if (!IS_TARGET_APP) return;` first in the main IIFE
+- Prefix lines before the IIFE that touch `app` (such as `ShowExternalJSXWarning`) with `if (IS_TARGET_APP)`
+- `helpers/sync-scriptmeta.py` rewrites the part to match the template and reports scripts that lack it
+- `jsx/_templates/` files do not carry it
+
 ## Version
 
 Bump `Version` in SCRIPTMETA whenever a change alters behavior; do not wait to be told.

@@ -24,5 +24,6 @@
 
 ### Change Log
 
+- v1.0.4 (2026-12-30): Shows an alert and quits when opened in an app other than Illustrator (shared part added)
 - v1.0.3 (20261202): The version, the README and other links, and the name used for saved settings now keep working even when the SCRIPTMETA block at the top is removed for redistribution (shared part updated)
 - v1.0.2 (20260927): Does nothing while text is selected with the Type tool

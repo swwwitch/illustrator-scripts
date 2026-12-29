@@ -45,6 +45,7 @@
 
 ### Update History
 
+- v1.4.15 (2026-12-30): Shows an alert and quits when opened in an app other than Illustrator (shared part added)
 - v1.0 (20250815): Initial release
 - v1.1 (20250815): Added the tolerance UI and arrow-key increments, clipping-group rotation, mirrored image handling, and per-item Reset Bounding Box after rotation
 - v1.2 (20250815): Fixed clip scope to "Topmost" and removed scope selection from the UI

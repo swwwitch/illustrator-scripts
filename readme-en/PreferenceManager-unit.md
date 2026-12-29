@@ -29,6 +29,7 @@ https://judicious-night-bca.notion.site/app-getIntegerPreference-e4088e6caef64b3
 
 ### Update History
 
+- v1.3.12 (2026-12-30): Shows an alert and quits when opened in an app other than Illustrator (shared part added)
 - v1.0 (20250804): Initial version
 - v1.1 (20250804): Reworked the dialog into two columns; added units and font settings
 - v1.2 (20250804): Fixed the corner-scaling logic
