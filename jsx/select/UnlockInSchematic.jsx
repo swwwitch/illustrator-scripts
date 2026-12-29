@@ -10,7 +10,7 @@ Name=模式図をクリックしてロック／ロック解除
 Name[en]=Lock and unlock objects by clicking them in a schematic
 Author=Masahiro Takano (@swwwitch)
 Target-App=Illustrator
-Version=1.3.0
+Version=1.4.0
 Release-Date=2026-12-30
 Tags=selection,選択
 X-com.swwwitch-Script-Name=UnlockInSchematic
@@ -71,7 +71,7 @@ var SCRIPT_META = readScriptMeta();
 /* SCRIPTMETA の写し。helpers/sync-scriptmeta.py が SCRIPTMETA から書く（手で直さない）
    A copy of SCRIPTMETA written by helpers/sync-scriptmeta.py; do not edit by hand */
 var SCRIPT_META_COPY = {
-    "Version": "1.3.0",
+    "Version": "1.4.0",
     "Name": "模式図をクリックしてロック／ロック解除",
     "X-com.swwwitch-Script-Name": "UnlockInSchematic",
     "X-com.swwwitch-Updated": "2026-12-30",
@@ -103,6 +103,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     // ユーザー設定 / User settings
     // =========================================
     var DEFAULT_EXCLUDE_LARGE = true;  /* 大きいオブジェクトを除外するかの初期値 / initial state of excluding large objects */
+    var DEFAULT_LOCKED_ONLY = false;   /* ［ロックされているオブジェクトのみを表示］の初期値 / initial state of showing locked objects only */
     var DEFAULT_MIN_COVERAGE = 90;     /* アートボードの何％以上を覆うものを除外するかの初期値 / initial coverage (%) from which objects are excluded */
 
     // =========================================
@@ -191,7 +192,10 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     var CANVAS_MAX_SIZE = [480, 400];  /* 模式図の最大の大きさ（px） / largest schematic size */
     var CANVAS_MIN_SIZE = [300, 80];   /* 模式図の最小の大きさ（px）。細長いアートボード用 / smallest schematic size, for elongated artboards */
     var LOCK_TILE_SIZE = [16, 18];     /* 錠前のアイコンの下地（px） / tile behind the padlock icon */
-    var COVERAGE_INPUT_CHARS = 5;      /* 割合の入力欄の文字数 / characters for the coverage field */
+    var COVERAGE_INPUT_CHARS = 4;      /* 割合の入力欄の文字数 / characters for the coverage field */
+    var DISPLAY_ROW_BOTTOM_MARGIN = 10; /* 模式図の下のオプションと、パネルの間に足す余白（px） / extra space between the option below the schematic and the panels */
+    var COVERAGE_PANEL_WIDTH = 184;    /* ［除外するオブジェクト］パネルの幅（px） / width of the coverage panel */
+    var LAYER_NAME_MIN_WIDTH = 140;    /* レイヤーの一覧の名前の最小の幅（px） / smallest width of the layer names */
     var LAYER_LIST_MAX_ROWS = 5;       /* レイヤーの一覧に一度に見せる行数。超えた分はスクロール / rows shown at once in the layer list; the rest scroll */
     var LAYER_LIST_SCROLLBAR_WIDTH = 16; /* レイヤーの一覧のスクロールバーの幅（px） / width of its scroll bar */
     var LAYER_LIST_SPACING = 6;        /* レイヤーの一覧の行間と、錠前と名前の間隔（px） / gaps between rows, and between the padlock and the name */
@@ -1407,15 +1411,20 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         dialog: {
             title: { ja: "模式図でロック／ロック解除", en: "Lock and Unlock in Schematic" }
         },
+        panel: {
+            coverage: { ja: "除外するオブジェクト", en: "Excluded Objects" },
+            excludedLayers: { ja: "対象外のレイヤー", en: "Excluded Layers" }
+        },
         checkbox: {
-            excludeLarge: { ja: "アートボードの", en: "Exclude objects covering" }
+            lockedOnly: { ja: "ロックされているオブジェクトのみを表示", en: "Show Locked Objects Only" },
+            excludeLarge: { ja: "アートボード比率", en: "Artboard Coverage" }
         },
         fieldLabel: {
-            excludeLargeSuffix: { ja: "以上を覆うものを除外", en: "or more" },
-            excludedLayers: { ja: "対象外のレイヤー", en: "Excluded layers" },
+            excludeLargeSuffix: { ja: "以上を除外", en: "or more" },
             lockedCount: { ja: "ロックされているオブジェクト", en: "Locked objects" }
         },
         button: {
+            unlockAll: { ja: "すべてロック解除", en: "Unlock All" },
             cancel: { ja: "キャンセル", en: "Cancel" },
             ok: { ja: "OK", en: "OK" }
         },
@@ -1424,6 +1433,10 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
                 ja: "ロックされているレイヤーにあるオブジェクトをクリックすると、レイヤーのロックも解除する",
                 en: "Clicking an object on a locked layer unlocks the layer as well"
             },
+            lockedOnly: {
+                ja: "ロックされていないオブジェクトを模式図に表示しない（ダイアログボックスで解除したものは、元に戻せるように残す）",
+                en: "Hide unlocked objects from the schematic (those you unlock here stay visible so you can undo it)"
+            },
             excludeLarge: {
                 ja: "背景など、アートボードを広く覆うオブジェクトを模式図に表示せず、クリックの対象からも外す",
                 en: "Hide objects that cover most of the artboard, such as backgrounds, so they cannot be clicked"
@@ -1431,6 +1444,10 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             excludedLayer: {
                 ja: "ONのときは、レイヤーのオブジェクトを模式図に表示せず、クリックの対象からも外す",
                 en: "When on, objects on this layer are hidden from the schematic and cannot be clicked"
+            },
+            unlockAll: {
+                ja: "現在のアートボードで、模式図に表示しているオブジェクトのロックをすべて解除する（対象外のレイヤーは除く）",
+                en: "Unlock every object shown in the schematic of the active artboard (excluded layers are left alone)"
             },
             layerLock: { ja: "クリックでレイヤーをロック／ロック解除", en: "Click to lock or unlock the layer" },
             /* ステップボタン用 / for the stepper */
@@ -3414,7 +3431,8 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
                         wasLocked: 最初の状態, isLocked: いまの状態 }。サブレイヤーは、ロックされているものだけを記録する
        対象（target）：{ lock: 自分のロック, container: ロックされたオブジェクトを含むグループの対象（最上位なら null）,
                         shapes: 模式図の部品, isGroup, coverage: アートボードを覆う割合（%）,
-                        layerEntry: 最上位のレイヤー（グループの中のものは null）, canvasBox: 模式図での範囲, iconBox: アイコンの範囲 }
+                        layerEntry: 最上位のレイヤー（グループの中のものは null）, canvasBox: 模式図での範囲, iconBox: アイコンの範囲,
+                        isShown: いま模式図に表示しているか }
        レイヤー（layerEntry）：{ name, lock: レイヤーのロック, hasTargets: 対象があるか（サブレイヤーも含む）, isExcluded: 対象外に指定したか }
        A lock holds the initial and current state of a layer or object; a target is one clickable thing in the schematic */
 
@@ -3653,7 +3671,25 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             target.lock.isLocked = true;
             return;
         }
+        unlockTarget(target);
+    }
+
+    /**
+     * 対象のロックを、含んでいるグループ・レイヤーも合わせて解除する
+     * @param {Object} target - 対象
+     * @returns {void}
+     */
+    function unlockTarget(target) {
         for (var lock = target.lock; lock; lock = lock.parentLock) lock.isLocked = false;
+    }
+
+    /**
+     * 対象のロックをすべて解除する（グループの中で個別にロックされているものも含む）
+     * @param {Object[]} targets - 対象（除外したものは含めずに渡す）
+     * @returns {void}
+     */
+    function unlockAllTargets(targets) {
+        for (var i = 0; i < targets.length; i++) unlockTarget(targets[i]);
     }
 
     /**
@@ -3675,6 +3711,26 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
      */
     function hasVisibleIcon(target) {
         return isTargetReachable(target) && (isTargetLocked(target) || wasTargetLocked(target));
+    }
+
+    /**
+     * 模式図に表示する対象を選び、isShown に記録する
+     * @param {Object[]} targets - 対象
+     * @param {number|null} minCoverage - この割合（%）以上を覆うものを除く（null なら割合では除かない）
+     * @param {boolean} isLockedOnly - ロックされているものだけにするか（最初にロックされていたものは、解除しても残す）
+     * @returns {Object[]} 表示する対象
+     */
+    function selectShownTargets(targets, minCoverage, isLockedOnly) {
+        var remaining = filterTargets(targets, minCoverage);
+        var shownTargets = [];
+        var i;
+        for (i = 0; i < targets.length; i++) targets[i].isShown = false;
+        for (i = 0; i < remaining.length; i++) {
+            if (isLockedOnly && !isTargetLocked(remaining[i]) && !wasTargetLocked(remaining[i])) continue;
+            remaining[i].isShown = true;
+            shownTargets.push(remaining[i]);
+        }
+        return shownTargets;
     }
 
     /**
@@ -3864,7 +3920,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
      * @param {Window} parent - 追加先
      * @param {Function} readTargets - いま表示する対象（背面→前面の順）を返す関数
      * @param {Object} view - createSchematicView() の戻り値
-     * @param {Function} onChange - ロックが変わったときに呼ぶ関数
+     * @param {Function} onChange - ロックが変わったときに呼ぶ関数（模式図の描き直しもここで行う）
      * @returns {Group} 描画域
      */
     function addLockCanvas(parent, readTargets, view, onChange) {
@@ -3877,12 +3933,14 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
            Draw one target; those inside a group are outlined only, so they hide nothing */
         function drawTarget(canvasGraphics, target) {
             var isLocked = isTargetLocked(target);
-            if (target.container && (!isLocked || !isTargetReachable(target))) return;
+            /* 入っているグループを表示していないときは、単独のオブジェクトとして描く / drawn on its own when its group is not shown */
+            var isInsideShown = target.container && target.container.isShown;
+            if (isInsideShown && (!isLocked || !isTargetReachable(target))) return;
             var colors = isLocked ? lockedColors : baseColors;
             if (target.isGroup) drawSchematicGroupFrame(canvasGraphics, target, 0, 0, colors, 1);
             for (var i = 0; i < target.shapes.length; i++) {
                 var shape = target.shapes[i];
-                if (target.container) shape = { kind: shape.kind, outlines: shape.outlines, filled: false, text: "" };
+                if (isInsideShown) shape = { kind: shape.kind, outlines: shape.outlines, filled: false, text: "" };
                 drawSchematicShape(canvasGraphics, shape, colors, 1, colors.outline);
             }
         }
@@ -3911,7 +3969,6 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             var clickedTarget = findTargetAtPoint(readTargets(), mouseEvent.clientX, mouseEvent.clientY);
             if (!clickedTarget) return;
             toggleTargetLock(clickedTarget);
-            redrawThumbnailCanvas(lockCanvas);
             onChange();
         });
         return lockCanvas;
@@ -3950,22 +4007,22 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     /**
      * 最上位のレイヤーの一覧を追加する。各行は、レイヤーのロックを切り替える錠前と、対象外のON／OFF
      * 行は LAYER_LIST_MAX_ROWS まで作り、それより多いときはスクロールバーで中身を入れ替える
-     * @param {Window} parent - 追加先
+     * @param {Panel} parent - 追加先
      * @param {Object[]} layerEntries - レイヤー（前面→背面の順）。操作の結果を isExcluded と lock.isLocked に書き込む
+     * @param {number} listWidth - 一覧の幅（px）
      * @param {Function} onChange - 操作したときに呼ぶ関数
      * @returns {{redrawIcons: Function}} redrawIcons()＝錠前を描き直す（模式図のクリックでレイヤーのロックが変わったとき）
      */
-    function addLayerList(parent, layerEntries, onChange) {
+    function addLayerList(parent, layerEntries, listWidth, onChange) {
         var rowCount = Math.min(layerEntries.length, LAYER_LIST_MAX_ROWS);
         var hasScrollbar = layerEntries.length > rowCount;
-        var nameWidth = CANVAS_MIN_SIZE[0] - LOCK_TILE_SIZE[0] - LAYER_LIST_SPACING -
-            (hasScrollbar ? LAYER_LIST_SCROLLBAR_WIDTH + LAYER_LIST_SPACING : 0);
+        var nameWidth = Math.max(LAYER_NAME_MIN_WIDTH, listWidth - LOCK_TILE_SIZE[0] - LAYER_LIST_SPACING -
+            (hasScrollbar ? LAYER_LIST_SCROLLBAR_WIDTH + LAYER_LIST_SPACING : 0));
         var firstIndex = 0; /* いちばん上の行に出しているレイヤーの番号 / layer shown in the top row */
         var layerRows = [];
 
-        parent.add("statictext", undefined, labelText(LABELS.fieldLabel.excludedLayers));
         var layerListGroup = parent.add("group");
-        setupRow(layerListGroup, "left", LAYER_LIST_SPACING);
+        setupRow(layerListGroup, ["left", "top"], LAYER_LIST_SPACING);
         var rowsGroup = layerListGroup.add("group");
         rowsGroup.orientation = "column";
         rowsGroup.alignChildren = ["left", "center"];
@@ -4034,7 +4091,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         var view = createSchematicView(artboardRect);
         layoutTargets(collected.targets, artboardRect, view);
         var dialogSettings = settingsStore.load({
-            excludeLarge: DEFAULT_EXCLUDE_LARGE, minCoverage: DEFAULT_MIN_COVERAGE, excludedLayerNames: []
+            excludeLarge: DEFAULT_EXCLUDE_LARGE, minCoverage: DEFAULT_MIN_COVERAGE, lockedOnly: DEFAULT_LOCKED_ONLY, excludedLayerNames: []
         });
         var listedLayers = [];
         var layerList = null;
@@ -4049,51 +4106,83 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
                 if (listedLayers[i].name === dialogSettings.excludedLayerNames[j]) listedLayers[i].isExcluded = true;
             }
         }
-        var shownTargets = filterTargets(collected.targets, dialogSettings.excludeLarge ? dialogSettings.minCoverage : null);
+        var shownTargets = selectShownTargets(collected.targets, dialogSettings.excludeLarge ? dialogSettings.minCoverage : null, dialogSettings.lockedOnly);
 
         var lockDialog = new Window("dialog", getLabel(LABELS.dialog.title));
         setupWindow(lockDialog);
 
+        /* ロックすると数が増えるので、広めに確保する / leave room for the count to grow */
+        var lockedCountText = lockDialog.add("statictext", undefined, labelValueText(LABELS.fieldLabel.lockedCount, "00000"));
+        lockedCountText.alignment = ["fill", "top"];
+        lockedCountText.justify = "center";
+        lockedCountText.helpTip = getLabel(LABELS.tooltip.howToToggle); /* 模式図に付けると図形を隠すので、数の表示に付ける / a tip on the schematic would cover the shapes */
+
         var schematicGroup = lockDialog.add("group");
         schematicGroup.orientation = "column";
         schematicGroup.alignChildren = ["center", "top"];
-        var lockCanvas = addLockCanvas(schematicGroup, function () { return shownTargets; }, view, refreshLockStates);
+        var lockCanvas = addLockCanvas(schematicGroup, function () { return shownTargets; }, view, updateShownTargets);
 
-        /* ロックすると数が増えるので、広めに確保する / leave room for the count to grow */
-        var lockedCountText = lockDialog.add("statictext", undefined, labelValueText(LABELS.fieldLabel.lockedCount, "00000"));
-        lockedCountText.helpTip = getLabel(LABELS.tooltip.howToToggle); /* 模式図に付けると図形を隠すので、数の表示に付ける / a tip on the schematic would cover the shapes */
+        var displayRowGroup = lockDialog.add("group");
+        setupRow(displayRowGroup, "center");
+        displayRowGroup.margins = [0, 0, 0, DISPLAY_ROW_BOTTOM_MARGIN];
+        var cbLockedOnly = displayRowGroup.add("checkbox", undefined, getLabel(LABELS.checkbox.lockedOnly));
+        cbLockedOnly.value = dialogSettings.lockedOnly;
+        cbLockedOnly.helpTip = getLabel(LABELS.tooltip.lockedOnly);
+        cbLockedOnly.onClick = updateShownTargets;
 
-        var excludeRowGroup = lockDialog.add("group");
-        setupRow(excludeRowGroup, "left", 4);
-        var cbExcludeLarge = excludeRowGroup.add("checkbox", undefined, getLabel(LABELS.checkbox.excludeLarge));
+        /* 左に覆う割合、右にレイヤー / Coverage on the left, layers on the right */
+        var exclusionRowGroup = lockDialog.add("group");
+        exclusionRowGroup.orientation = "row";
+        exclusionRowGroup.alignment = ["fill", "top"];
+        exclusionRowGroup.alignChildren = ["left", "fill"];
+        exclusionRowGroup.spacing = COLUMN_SPACING;
+        var coveragePanel = exclusionRowGroup.add("panel", undefined, getLabel(LABELS.panel.coverage));
+        setupPanel(coveragePanel);
+        coveragePanel.preferredSize.width = COVERAGE_PANEL_WIDTH;
+        var cbExcludeLarge = coveragePanel.add("checkbox", undefined, getLabel(LABELS.checkbox.excludeLarge));
         cbExcludeLarge.value = dialogSettings.excludeLarge;
         cbExcludeLarge.helpTip = getLabel(LABELS.tooltip.excludeLarge);
-        var minCoverageInput = addSteppedField(excludeRowGroup, {
+        var coverageRowGroup = coveragePanel.add("group");
+        setupRow(coverageRowGroup, ["left", "top"], 4);
+        var minCoverageInput = addSteppedField(coverageRowGroup, {
             text: dialogSettings.minCoverage + "%", characters: COVERAGE_INPUT_CHARS,
-            step: 1, min: 1, max: 100, integer: true, unit: "%", onStep: updateExclusion
+            step: 1, min: 1, max: 100, integer: true, unit: "%", onStep: updateShownTargets
         });
-        excludeRowGroup.add("statictext", undefined, getLabel(LABELS.fieldLabel.excludeLargeSuffix));
+        coverageRowGroup.add("statictext", undefined, getLabel(LABELS.fieldLabel.excludeLargeSuffix));
         setSteppedFieldEnabled(minCoverageInput, cbExcludeLarge.value);
 
-        if (hasLayerList) layerList = addLayerList(lockDialog, listedLayers, updateExclusion);
+        if (hasLayerList) {
+            var layersPanel = exclusionRowGroup.add("panel", undefined, getLabel(LABELS.panel.excludedLayers));
+            setupPanel(layersPanel);
+            layerList = addLayerList(layersPanel, listedLayers,
+                view.canvasSize[0] - COVERAGE_PANEL_WIDTH - COLUMN_SPACING - PANEL_MARGINS[0] - PANEL_MARGINS[2], updateShownTargets);
+        }
 
-        /* 除外の条件を読み直して、模式図と数を更新する / Re-read the exclusion and refresh the schematic and the count */
-        function updateExclusion() {
-            shownTargets = filterTargets(collected.targets, cbExcludeLarge.value ? parseFloat(minCoverageInput.text) : null);
+        /* 除外と表示の条件を読み直して、模式図と数を更新する / Re-read the conditions and refresh the schematic and the count */
+        function updateShownTargets() {
+            shownTargets = selectShownTargets(collected.targets, cbExcludeLarge.value ? parseFloat(minCoverageInput.text) : null, cbLockedOnly.value);
             redrawThumbnailCanvas(lockCanvas);
             refreshLockStates();
         }
         cbExcludeLarge.onClick = function () {
             setSteppedFieldEnabled(minCoverageInput, cbExcludeLarge.value);
-            updateExclusion();
+            updateShownTargets();
         };
 
         var buttonRow = addButtonRow(lockDialog);
+        var btnUnlockAll = buttonRow.leftGroup.add("button", undefined, getLabel(LABELS.button.unlockAll));
+        btnUnlockAll.helpTip = getLabel(LABELS.tooltip.unlockAll);
+        btnUnlockAll.onClick = function () {
+            unlockAllTargets(shownTargets);
+            updateShownTargets();
+        };
         buttonRow.rightGroup.add("button", undefined, getLabel(LABELS.button.cancel), { name: "cancel" });
         buttonRow.rightGroup.add("button", undefined, getLabel(LABELS.button.ok), { name: "ok" });
 
         function updateLockedCount() {
-            lockedCountText.text = labelValueText(LABELS.fieldLabel.lockedCount, countLockedTargets(shownTargets));
+            var lockedCount = countLockedTargets(shownTargets);
+            lockedCountText.text = labelValueText(LABELS.fieldLabel.lockedCount, lockedCount);
+            btnUnlockAll.enabled = lockedCount > 0;
         }
         /* 数と、レイヤーの錠前を更新する / Refresh the count and the layer padlocks */
         function refreshLockStates() {
@@ -4102,7 +4191,6 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         }
         lockDialog.onShow = updateLockedCount;
 
-        alignRightOnlyButtonRow(buttonRow);
         addVersionFooter(lockDialog);
         prepareDialogWindow(lockDialog, SCRIPT_NAME);
         if (lockDialog.show() !== 1) return false;
@@ -4119,7 +4207,8 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             if (listedLayers[i].isExcluded) savedLayerNames.push(listedLayers[i].name);
         }
         settingsStore.save({
-            excludeLarge: cbExcludeLarge.value, minCoverage: parseFloat(minCoverageInput.text), excludedLayerNames: savedLayerNames
+            excludeLarge: cbExcludeLarge.value, minCoverage: parseFloat(minCoverageInput.text),
+            lockedOnly: cbLockedOnly.value, excludedLayerNames: savedLayerNames
         });
         return true;
     }

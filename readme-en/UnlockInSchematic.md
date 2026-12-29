@@ -21,6 +21,7 @@
 - Handles locked layers
 - Excludes objects that cover most of the artboard, such as backgrounds
 - Excludes the layers you choose
+- Unlocks everything on the active artboard
 - Japanese / English UI
 
 ### How to Use
@@ -34,14 +35,16 @@
 
 | Item | Description |
 | --- | --- |
-| Exclude objects covering [90%] or more | When on, objects covering at least this share of the artboard are not shown and cannot be clicked, so you do not lock or unlock a background by mistake. On at 90% by default. Remembered until Illustrator quits. |
-| Excluded layers | Lists the top-level layers. Turn on a checkbox to hide the objects on that layer (sublayers included) and keep them from being clicked. Layer names are remembered until Illustrator quits, so layers with the same names start out on next time. |
+| Show Locked Objects Only | When on, unlocked objects are not shown in the schematic. Those you unlock in the dialog stay visible so you can undo it. Off by default. Remembered until Illustrator quits. |
+| Excluded Objects: Artboard Coverage | When on, objects covering at least this share of the artboard are not shown and cannot be clicked, so you do not lock or unlock a background by mistake. On at 90% by default. Remembered until Illustrator quits. |
+| Excluded Layers | Lists the top-level layers. Turn on a checkbox to hide the objects on that layer (sublayers included) and keep them from being clicked. Layer names are remembered until Illustrator quits, so layers with the same names start out on next time. |
 | Layer padlock | Shows whether the layer is locked. Click it to lock or unlock the layer, even when the layer is excluded. |
+| Unlock All | Unlocks every object on the active artboard, including objects locked inside groups and locked layers. Excluded layers and objects left out by Artboard Coverage are not changed. Applied when you click OK. |
 
 ### Notes
 
 - Coverage is the area of the object's bounding box that overlaps the artboard. A group is measured as a whole, and excluding it hides the objects inside as well.
-- Excluded layers lists only the layers with objects on the active artboard. The list is not shown when there is just one, and scrolls when there are six or more.
+- Excluded Layers lists only the layers with objects on the active artboard. The list is not shown when there is just one, and scrolls when there are six or more.
 - If you exclude an object after changing its lock, the change is still applied when you click OK.
 - The Locked objects count leaves out excluded objects. To unlock a background, turn the exclusion off.
 
@@ -54,6 +57,7 @@
 
 ### Update History
 
+- v1.4.0 (2026-12-30) Added the Unlock All button and Show Locked Objects Only. Split the exclusion settings into two side-by-side panels, Excluded Objects and Excluded Layers, and moved the locked object count above the schematic, centered
 - v1.3.0 (2026-12-30) Added Excluded layers to leave the layers you choose out of the schematic, and to lock or unlock layers
 - v1.2.0 (2026-12-30) Objects covering most of the artboard can be excluded (90% or more by default)
 - v1.1.0 (2026-12-30) Click an unlocked object to lock it. Fixed text and badges in the schematic being measured at the wrong size, which pushed text off center or out of its frame (shared part updated)
