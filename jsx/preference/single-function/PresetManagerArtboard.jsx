@@ -275,7 +275,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         artboardColorGrey: {
             ja: "ライトグレー",
             en: "Light Gray"
-        },
+        }
     };
 
     // =========================================

@@ -16,7 +16,7 @@ Name=フォントサイズやベースラインの調整
 Name[en]=Adjust Text Scale Baseline
 Author=Masahiro Takano (@swwwitch)
 Target-App=Illustrator
-Version=1.5.10
+Version=1.5.11
 Release-Date=2025-07-23
 Tags=text,テキスト
 X-com.swwwitch-Script-Name=AdjustTextScaleBaseline
@@ -77,7 +77,7 @@ var SCRIPT_META = readScriptMeta();
 /* SCRIPTMETA の写し。helpers/sync-scriptmeta.py が SCRIPTMETA から書く（手で直さない）
    A copy of SCRIPTMETA written by helpers/sync-scriptmeta.py; do not edit by hand */
 var SCRIPT_META_COPY = {
-    "Version": "1.5.10",
+    "Version": "1.5.11",
     "Name": "フォントサイズやベースラインの調整",
     "X-com.swwwitch-Script-Name": "AdjustTextScaleBaseline",
     "X-com.swwwitch-Updated": "2026-12-30",
@@ -2215,7 +2215,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         btnColumnGroup.alignment = "right";
         btnColumnGroup.orientation = "column";
         var btnOK = btnColumnGroup.add("button", undefined, getLabel("button.ok"));
-        var btnCancel = btnColumnGroup.add("button", undefined, getLabel("button.cancel"));
+        var btnCancel = btnColumnGroup.add("button", undefined, getLabel("button.cancel"), { name: "cancel" });
         var cancelResetSpacer = btnColumnGroup.add("statictext", undefined, "");
         cancelResetSpacer.preferredSize.height = CANCEL_RESET_GAP;
         var btnReset = btnColumnGroup.add("button", undefined, getLabel("button.reset"));
@@ -2286,7 +2286,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
      * @param {Object} dialogControls - buildDialog() の戻り値
      * @param {TextRange[]} targetRanges - 調整対象の TextRange
      * @param {string} defaultTargetChars - 対象文字の初期値
-     * @returns {void}
+     * @returns {PreviewManager} プレビューの管理（閉じたあとの片づけに使う）
      */
     function bindDialogEvents(dialogControls, targetRanges, defaultTargetChars) {
         var adjustDialog = dialogControls.dialog;
@@ -2397,7 +2397,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             /* Undo を1回にまとめて確定 / Confirm as a single undo step */
             previewManager.confirm(applyCurrentValues);
             targetCharInput.onChange = null;
-            adjustDialog.close();
+            adjustDialog.close(1);
         };
 
         adjustDialog.onShow = function () {
@@ -2410,6 +2410,8 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         /* 初期状態も管理下で1回プレビュー適用（この時点で undoDepth=1 になる）
            Apply the initial state once under management (undoDepth becomes 1 here) */
         updatePreview();
+
+        return previewManager;
     }
 
     // =========================================
@@ -2433,10 +2435,11 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
 
         var defaultTargetChars = findDefaultTargetChars(targetRanges);
         var dialogControls = buildDialog(defaultTargetChars, getUnitInfo("text/units").label);
-        bindDialogEvents(dialogControls, targetRanges, defaultTargetChars);
+        var previewManager = bindDialogEvents(dialogControls, targetRanges, defaultTargetChars);
         addVersionFooter(dialogControls.dialog); /* 左下にスクリプト名とバージョン / script name and version at the bottom left */
         prepareDialogWindow(dialogControls.dialog, SCRIPT_NAME);
-        dialogControls.dialog.show();
+        /* OK 以外で閉じたら（Esc など）、必ずプレビューを片づける / Closed by anything but OK (e.g. Esc): always clear the preview */
+        if (dialogControls.dialog.show() !== 1) previewManager.rollback();
     }
 
     main();

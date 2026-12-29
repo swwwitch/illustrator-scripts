@@ -16,7 +16,7 @@ Name=アートボード・シンボル・レイヤー名を一括リネーム
 Name[en]=Batch rename and reorder artboards, symbols and layers
 Author=Masahiro Takano (@swwwitch)
 Target-App=Illustrator
-Version=1.6.13
+Version=1.6.14
 Release-Date=2025-05-09
 Tags=misc,その他
 X-com.swwwitch-Script-Name=SmartRenamer
@@ -80,7 +80,7 @@ var SCRIPT_META = readScriptMeta();
 /* SCRIPTMETA の写し。helpers/sync-scriptmeta.py が SCRIPTMETA から書く（手で直さない）
    A copy of SCRIPTMETA written by helpers/sync-scriptmeta.py; do not edit by hand */
 var SCRIPT_META_COPY = {
-    "Version": "1.6.13",
+    "Version": "1.6.14",
     "Name": "アートボード・シンボル・レイヤー名を一括リネーム",
     "X-com.swwwitch-Script-Name": "SmartRenamer",
     "X-com.swwwitch-Updated": "2026-12-30",
@@ -3873,7 +3873,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         var textMap = {};
         for (var i = 0; i < frontmostFrames.length; i++) {
             if (!frontmostFrames[i]) continue;
-            textMap[i] = [frontmostFrames[i].contents.replace(/[\r\n\t]/g, "")];
+            textMap[i] = [frontmostFrames[i].contents.replace(/[\r\n\t\x03]/g, "")];
         }
         return textMap;
     }

@@ -16,7 +16,7 @@ Name=選択したテキストをアーチ状のパス上文字に変換
 Name[en]=Convert the selected text into arched type on a path
 Author=Masahiro Takano (@swwwitch)
 Target-App=Illustrator
-Version=1.2.12
+Version=1.2.13
 Tags=text,テキスト
 X-com.swwwitch-Script-Name=ArcTextGenerator
 X-com.swwwitch-Updated=2026-12-30
@@ -77,7 +77,7 @@ var SCRIPT_META = readScriptMeta();
 /* SCRIPTMETA の写し。helpers/sync-scriptmeta.py が SCRIPTMETA から書く（手で直さない）
    A copy of SCRIPTMETA written by helpers/sync-scriptmeta.py; do not edit by hand */
 var SCRIPT_META_COPY = {
-    "Version": "1.2.12",
+    "Version": "1.2.13",
     "Name": "選択したテキストをアーチ状のパス上文字に変換",
     "X-com.swwwitch-Script-Name": "ArcTextGenerator",
     "X-com.swwwitch-Updated": "2026-12-30",
@@ -1368,9 +1368,9 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
        Target text: point and path text, including inside groups (text selections are not used) */
     var TARGET_TEXT_OPTIONS = { kinds: ["point", "path"], textRangeToFrame: false, unique: false };
 
-    /* 一緒に選択したパス：パスと複合パス（複合パスはまとめて1つ）をグループの中まで
-       Paths selected alongside: paths and compound paths (as a whole), including inside groups */
-    var TARGET_PATH_OPTIONS = { compoundPaths: "whole", textRangeToFrame: false, unique: false };
+    /* 一緒に選択したパス：直接選んだパスと複合パスだけ（取り除くので、グループの中のロゴや背景は対象にしない）
+       Paths selected alongside: only directly selected ones; they get removed, so artwork inside groups is left alone */
+    var TARGET_PATH_OPTIONS = { compoundPaths: "whole", enterGroups: false, textRangeToFrame: false, unique: false };
 
     /* ===== 選択の取得 / Selection ===== */
     if (app.documents.length === 0) {
@@ -2395,7 +2395,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     cbPreview.helpTip = getLabel('tipPreview');
     cbPreview.value = true;
 
-    var btnCancel = buttonRow.rightGroup.add('button', undefined, getLabel('cancel'));
+    var btnCancel = buttonRow.rightGroup.add('button', undefined, getLabel('cancel'), { name: 'cancel' });
     var btnOK = buttonRow.rightGroup.add('button', undefined, getLabel('ok'), { name: 'ok' });
 
     /* ===== プレビュー（Undoなし） / Preview (no undo) ===== */
@@ -2506,7 +2506,8 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         trackingSyncLock = false;
     }
 
-    etTracking.onChanging = function () { syncTrackingFromEdit(); refreshPreviewIfNeeded(); };
+    /* 入力の途中（「-」だけなど）で書き換えないよう、確定時に反映する / apply on commit so a half-typed "-" is not rewritten */
+    etTracking.onChange = function () { syncTrackingFromEdit(); refreshPreviewIfNeeded(); };
     slTracking.onChanging = function () { syncTrackingFromSlider(); };
     slTracking.onChange = function () { syncTrackingFromSlider(); refreshPreviewIfNeeded(); };
     cbTracking.onClick = function () {
@@ -2554,7 +2555,11 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     addVersionFooter(dlg);
     prepareDialogWindow(dlg, SCRIPT_NAME);
     var dialogResult = dlg.show();
-    if (dialogResult !== 1) return;
+    /* OK 以外で閉じたら（Esc など）、必ずプレビューを片づける / Closed by anything but OK (e.g. Esc): always clear the preview */
+    if (dialogResult !== 1) {
+        clearPreview();
+        return;
+    }
 
     /* ===== パススタイル / Path style ===== */
 
@@ -2684,10 +2689,13 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
 
     // Measure rendered text bounds via temporary outlines: [L, T, R, B] or null
     function measureTextBounds(originalText) {
+        var measureTexts = [];
+        var bounds = null;
         try {
             // [0] holds only the first line (used for the baseline),
             // [1] holds everything (used for the left/top/right extents).
-            var measureTexts = [originalText.duplicate(), originalText.duplicate()];
+            measureTexts.push(originalText.duplicate());
+            measureTexts.push(originalText.duplicate());
             measureTexts[0].contents = '';
             for (var i = 0; i < originalText.lines[0].length; i++) {
                 originalText.textRanges[i].duplicate(measureTexts[0]);
@@ -2697,16 +2705,16 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
                 measureTexts[k] = measureTexts[k].createOutline();
             }
 
-            var bounds = measureTexts[1].geometricBounds; // [L, T, R, B]
-            bounds[3] = measureTexts[0].geometricBounds[3]; // baseline from the first line
+            var measuredBounds = measureTexts[1].geometricBounds; // [L, T, R, B]
+            measuredBounds[3] = measureTexts[0].geometricBounds[3]; // baseline from the first line
+            bounds = measuredBounds;
+        } catch (e) { /* 測れなければ null を返す / null when it cannot be measured */ }
 
-            for (var r = 0; r < measureTexts.length; r++) {
-                try { measureTexts[r].remove(); } catch (e) { }
-            }
-            return bounds;
-        } catch (e) {
-            return null;
+        /* 測定の成否にかかわらず複製を取り除く / Remove the copies whether or not the measuring worked */
+        for (var r = 0; r < measureTexts.length; r++) {
+            try { measureTexts[r].remove(); } catch (e2) { }
         }
+        return bounds;
     }
 
     // Roundness from the slider, clamped to 0-100 (50 = default arch)
@@ -2738,7 +2746,6 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
 
     // Create an arc-shaped path sized to the given point text
     function createArcPathFromText(originalText, layer) {
-        var baselineYMultiplier = 1.02;
 
         // Guard: empty / invalid text
         try {
@@ -2754,7 +2761,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             if (!textBounds) return null;
 
             // Base straight path along the baseline
-            var baselineY = textBounds[3] * baselineYMultiplier;
+            var baselineY = textBounds[3];
             var arcPath = layer.pathItems.add();
             arcPath.setEntirePath([
                 [textBounds[0], baselineY],
@@ -2780,9 +2787,6 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         if (typeof previewMode === 'undefined') previewMode = false;
         if (typeof showAlerts === 'undefined') showAlerts = true;
         var createdTexts = [];
-
-        // A path selected together with text should not remain in arc mode
-        handleSelectedPaths(previewMode);
 
         for (var j = 0; j < targetItems.length; j++) {
             var originalText = targetItems[j];
@@ -2850,6 +2854,9 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             // 文字サイズを変更してパス幅に合わせる（従来）
             try { fitTextToOpenPath(createdTexts); } catch (e) { }
         }
+
+        // 変換できたので、一緒に選択したパスを取り除く / Converted: drop the paths selected together with the text
+        if (createdTexts.length > 0) handleSelectedPaths(previewMode);
     }
 
     /* ===== フィット / Fit ===== */

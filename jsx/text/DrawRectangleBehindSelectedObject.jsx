@@ -16,7 +16,7 @@ Name=選択の背面にオフセット付きの長方形を作成
 Name[en]=Create an offset rectangle behind the selection
 Author=Masahiro Takano (@swwwitch)
 Target-App=Illustrator
-Version=1.7.16
+Version=1.7.17
 Release-Date=2025-08-22
 Tags=text,テキスト
 X-com.swwwitch-Script-Name=DrawRectangleBehindSelectedObject
@@ -77,7 +77,7 @@ var SCRIPT_META = readScriptMeta();
 /* SCRIPTMETA の写し。helpers/sync-scriptmeta.py が SCRIPTMETA から書く（手で直さない）
    A copy of SCRIPTMETA written by helpers/sync-scriptmeta.py; do not edit by hand */
 var SCRIPT_META_COPY = {
-    "Version": "1.7.16",
+    "Version": "1.7.17",
     "Name": "選択の背面にオフセット付きの長方形を作成",
     "X-com.swwwitch-Script-Name": "DrawRectangleBehindSelectedObject",
     "X-com.swwwitch-Updated": "2026-12-30",
@@ -3601,13 +3601,17 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             if (mirror) mirror(editText.text);
         }
 
-        /* 入力中：先頭の「-」を禁止し、範囲内に収める / While typing: no leading minus, keep in range */
+        /* 入力中：先頭の「-」を禁止し、範囲内に収める。「1.」などの途中の形は書き換えない
+           While typing: no leading minus, keep in range; leave half-typed values such as "1." alone */
         editText.onChanging = function () {
-            editText.text = String(editText.text || '').replace(/^-+/, '');
-            var value = parseFloat(editText.text);
+            var typedText = String(editText.text || '');
+            var unsignedText = typedText.replace(/^-+/, '');
+            if (unsignedText !== typedText) editText.text = unsignedText;
+            var value = parseFloat(unsignedText);
             if (!isNaN(value)) {
-                editText.text = String(clampFieldValue(value, false));
-                if (mirror) mirror(editText.text);
+                var clampedValue = clampFieldValue(value, false);
+                if (clampedValue !== value) editText.text = String(clampedValue);
+                if (mirror) mirror(String(clampedValue));
             }
             onTyping();
         };

@@ -16,7 +16,7 @@ Name=テキスト数・アンカー数・リンク切れを点検
 Name[en]=Inspect text, anchor and missing-link counts
 Author=Masahiro Takano (@swwwitch)
 Target-App=Illustrator
-Version=1.7.16
+Version=1.7.17
 Release-Date=2025-08-06
 Tags=misc,その他
 X-com.swwwitch-Script-Name=SelectionInspectorPalette
@@ -80,7 +80,7 @@ var SCRIPT_META = readScriptMeta();
 /* SCRIPTMETA の写し。helpers/sync-scriptmeta.py が SCRIPTMETA から書く（手で直さない）
    A copy of SCRIPTMETA written by helpers/sync-scriptmeta.py; do not edit by hand */
 var SCRIPT_META_COPY = {
-    "Version": "1.7.16",
+    "Version": "1.7.17",
     "Name": "テキスト数・アンカー数・リンク切れを点検",
     "X-com.swwwitch-Script-Name": "SelectionInspectorPalette",
     "X-com.swwwitch-Updated": "2026-12-30",
@@ -1568,10 +1568,10 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         if (pathItem.closed) { pathStats.closedPath++; } else { pathStats.openPath++; }
     }
 
-    /* 文字列に含まれる改行（\n）を数える / Count \n in a string */
+    /* 文字列に含まれる強制改行（Illustrator では \x03）を数える / Count forced line breaks (\x03 in Illustrator) */
     function wkCountForcedBreaks(contentsText) {
         if (!contentsText || !contentsText.length) { return 0; }
-        var breakMatches = contentsText.match(/[\n]/g);
+        var breakMatches = contentsText.match(/[\n\x03]/g);
         return breakMatches ? breakMatches.length : 0;
     }
 

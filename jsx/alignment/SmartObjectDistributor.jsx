@@ -4472,18 +4472,6 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     }
 
     /**
-     * 基準点ウィジェットのセルを選んで描き直します（onChange は呼びません）。/ Set an anchor widget's cell and redraw it.
-     *
-     * @param {Button} anchorWidget - addAnchorWidget() で作ったウィジェット。
-     * @param {number|string} anchorValue - 0〜8 か "topLeft" などの名前。
-     * @returns {void}
-     */
-    function setAnchorWidgetValue(anchorWidget, anchorValue) {
-        anchorWidget.anchorWidgetIndex = resolveAnchorWidgetIndex(anchorValue, anchorWidget.anchorAllowNone);
-        redrawAnchorWidget(anchorWidget);
-    }
-
-    /**
      * マスクのプリセットの行を作成します（［マスク］パネルの先頭。ドロップダウン・保存と削除のアイコン）。/ Build the mask preset row.
      *
      * @param {Panel} parentPanel - 追加先の［マスク］パネル。

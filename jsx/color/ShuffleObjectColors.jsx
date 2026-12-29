@@ -16,7 +16,7 @@ Name=カラーをランダム適用
 Name[en]=Reapply fill and stroke colors at random
 Author=Masahiro Takano (@swwwitch)
 Target-App=Illustrator
-Version=1.1.11
+Version=1.1.12
 Release-Date=2024-06-24
 Tags=color,カラー
 X-com.swwwitch-Script-Name=ShuffleObjectColors
@@ -79,7 +79,7 @@ var SCRIPT_META = readScriptMeta();
 /* SCRIPTMETA の写し。helpers/sync-scriptmeta.py が SCRIPTMETA から書く（手で直さない）
    A copy of SCRIPTMETA written by helpers/sync-scriptmeta.py; do not edit by hand */
 var SCRIPT_META_COPY = {
-    "Version": "1.1.11",
+    "Version": "1.1.12",
     "Name": "カラーをランダム適用",
     "X-com.swwwitch-Script-Name": "ShuffleObjectColors",
     "X-com.swwwitch-Updated": "2026-12-30",
@@ -1728,7 +1728,8 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
 
         addVersionFooter(dialog);
         prepareDialogWindow(dialog, SCRIPT_NAME);
-        dialog.show();
+        /* OK 以外で閉じたら（Esc など）、［適用］で変えた色を戻す / Closed by anything but OK (e.g. Esc): revert the applied colors */
+        if (dialog.show() !== 1) undoAppliedColors();
     }
 
     function buildTargetPanel(parent) {
@@ -1776,7 +1777,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         var buttonRow = addButtonRow(dialog);
         var btnApply = buttonRow.leftGroup.add("button", undefined, getLabel("apply"));
         btnApply.helpTip = getLabel("tipApply");
-        var btnCancel = buttonRow.rightGroup.add("button", undefined, getLabel("cancel"));
+        var btnCancel = buttonRow.rightGroup.add("button", undefined, getLabel("cancel"), { name: "cancel" });
         var btnOK = buttonRow.rightGroup.add("button", undefined, getLabel("ok"));
         alignRightOnlyButtonRow(buttonRow);
 
@@ -1792,19 +1793,23 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         };
 
         btnCancel.onClick = function () {
-            if (previewApplied) {
-                app.undo();
-                previewApplied = false;
-            }
+            undoAppliedColors();
             dialog.close(0);
         };
     }
 
+    /**
+     * ［適用］で変えた色を元に戻す（変えていなければ何もしない）
+     * @returns {void}
+     */
+    function undoAppliedColors() {
+        if (!previewApplied) return;
+        app.undo();
+        previewApplied = false;
+    }
+
     function applyWithPreview() {
-        if (previewApplied) {
-            app.undo();
-            previewApplied = false;
-        }
+        undoAppliedColors();
         if (applyColors()) {
             previewApplied = true;
             app.redraw();

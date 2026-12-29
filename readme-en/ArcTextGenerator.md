@@ -47,6 +47,7 @@
 
 ### Update History
 
+- v1.2.13 (2026-12-30) Fixed the preview staying and the original text remaining hidden after closing with Esc, results shifting vertically depending on the position on the artboard, paths selected with the text being deleted even when the conversion failed, paths inside groups being deleted as well (only directly selected paths are removed now), temporary copies left behind when measuring failed, and the tracking field not accepting a leading "-"
 - v1.2.12 (2026-12-30) Shows an alert and quits when opened in an app other than Illustrator (shared part added)
 - v1.2.11 (2026-12-09) The stepper buttons are no longer redrawn before the dialog appears, which could slow down opening it (shared part updated)
 - v1.2.10 (2026-12-02) The version, the README and other links, and the name used for saved settings now keep working even when the SCRIPTMETA block at the top is removed for redistribution (shared part updated)

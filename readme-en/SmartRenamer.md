@@ -48,6 +48,7 @@
     - Cancelling restores pre-dialog names for all three item types
 
 ### Update History
+- v1.6.14 (2026-12-30) Fixed forced line break characters remaining in names taken from text
 - v1.6.13 (2026-12-30) Shows an alert and quits when opened in an app other than Illustrator (shared part added)
 - v1.6.12 (2026-12-02) The version, the README and other links, and the name used for saved settings now keep working even when the SCRIPTMETA block at the top is removed for redistribution (shared part updated)
 - v1.6.11 (2026-11-20) Clicking the script name and version at the bottom left opens About This Script (copy the script name, open the README and other links, show in Finder; shared part updated)

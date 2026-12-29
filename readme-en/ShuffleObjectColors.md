@@ -31,6 +31,7 @@
 
 ### Update History
 
+- v1.1.12 (2026-12-30): Fixed colors staying changed when the dialog was closed with Esc after clicking Apply
 - v1.1.11 (2026-12-30): Shows an alert and quits when opened in an app other than Illustrator (shared part added)
 - v1.0.0 (20240624): Initial release
 - v1.0.1 (20240624): Bug fixes

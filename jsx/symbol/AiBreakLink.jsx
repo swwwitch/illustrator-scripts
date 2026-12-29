@@ -16,7 +16,7 @@ Name=シンボルインスタンスのリンクを解除
 Name[en]=Break the link of symbol instances
 Author=Masahiro Takano (@swwwitch)
 Target-App=Illustrator
-Version=1.2.16
+Version=1.2.17
 Release-Date=2026-05-04
 Tags=symbol,シンボル
 X-com.swwwitch-Script-Name=AiBreakLink
@@ -78,7 +78,7 @@ var SCRIPT_META = readScriptMeta();
 /* SCRIPTMETA の写し。helpers/sync-scriptmeta.py が SCRIPTMETA から書く（手で直さない）
    A copy of SCRIPTMETA written by helpers/sync-scriptmeta.py; do not edit by hand */
 var SCRIPT_META_COPY = {
-    "Version": "1.2.16",
+    "Version": "1.2.17",
     "Name": "シンボルインスタンスのリンクを解除",
     "X-com.swwwitch-Script-Name": "AiBreakLink",
     "X-com.swwwitch-Updated": "2026-12-30",
@@ -2212,7 +2212,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             var contents = textFrame.contents;
             if (contents === null || typeof contents === "undefined") return null;
 
-            contents = contents.replace(/[\r\n]+/g, " ");
+            contents = contents.replace(/[\r\n\x03]+/g, " ");
             return contents.length === 0 ? null : contents;
         }
 

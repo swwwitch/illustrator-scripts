@@ -16,7 +16,7 @@ Name=アートボード名を最前面のテキストや特定のレイヤーの
 Name[en]=Batch rename artboards with a prefix and suffix
 Author=Masahiro Takano (@swwwitch)
 Target-App=Illustrator
-Version=1.5.15
+Version=1.5.16
 Release-Date=2025-05-09
 Tags=artboard,アートボード
 X-com.swwwitch-Script-Name=SmartArtboardRenamer
@@ -80,7 +80,7 @@ var SCRIPT_META = readScriptMeta();
 /* SCRIPTMETA の写し。helpers/sync-scriptmeta.py が SCRIPTMETA から書く（手で直さない）
    A copy of SCRIPTMETA written by helpers/sync-scriptmeta.py; do not edit by hand */
 var SCRIPT_META_COPY = {
-    "Version": "1.5.15",
+    "Version": "1.5.16",
     "Name": "アートボード名を最前面のテキストや特定のレイヤーのテキストに設定",
     "X-com.swwwitch-Script-Name": "SmartArtboardRenamer",
     "X-com.swwwitch-Updated": "2026-12-30",
@@ -942,7 +942,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
      * @returns {string} 改行・タブを除いた文字列
      */
     function cleanTextContents(textFrame) {
-        return textFrame.contents.replace(/[\r\n\t]/g, "");
+        return textFrame.contents.replace(/[\r\n\t\x03]/g, "");
     }
 
     /**

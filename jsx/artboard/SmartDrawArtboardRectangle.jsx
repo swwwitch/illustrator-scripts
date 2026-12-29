@@ -16,7 +16,7 @@ Name=アートボードと同じサイズの長方形を描く
 Name[en]=Draw a rectangle the size of the artboard
 Author=Masahiro Takano (@swwwitch)
 Target-App=Illustrator
-Version=1.7.13
+Version=1.7.14
 Release-Date=2025-08-20
 Tags=artboard,アートボード
 X-com.swwwitch-Script-Name=SmartDrawArtboardRectangle
@@ -80,7 +80,7 @@ var SCRIPT_META = readScriptMeta();
 /* SCRIPTMETA の写し。helpers/sync-scriptmeta.py が SCRIPTMETA から書く（手で直さない）
    A copy of SCRIPTMETA written by helpers/sync-scriptmeta.py; do not edit by hand */
 var SCRIPT_META_COPY = {
-    "Version": "1.7.13",
+    "Version": "1.7.14",
     "Name": "アートボードと同じサイズの長方形を描く",
     "X-com.swwwitch-Script-Name": "SmartDrawArtboardRectangle",
     "X-com.swwwitch-Updated": "2026-12-30",
@@ -2981,7 +2981,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         var btnDisplayToggle = buttonRow.leftGroup.add('button', undefined, getLabel('button.previewOutline'));
         btnDisplayToggle.helpTip = getLabel('tooltip.previewToggle');
 
-        var btnCancel = buttonRow.rightGroup.add('button', undefined, getLabel('button.cancel'));
+        var btnCancel = buttonRow.rightGroup.add('button', undefined, getLabel('button.cancel'), { name: 'cancel' });
         var btnOK = buttonRow.rightGroup.add('button', undefined, getLabel('button.ok'));
         alignRightOnlyButtonRow(buttonRow);
 
@@ -3051,11 +3051,16 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
 
         var dialogButtons = buildButtonRow(settingsDialog);
 
-        /* プレビューを片付けてから閉じる / Clean the preview up, then close */
-        function closeWithCleanup(resultCode) {
+        /* 予約中の更新を止め、プレビューを片付ける（何度呼んでもよい） / Stop pending updates and clear the preview; safe to repeat */
+        function cleanUpPreview() {
             PreviewHistory.cancelTask(previewDebounceTaskId);
             PreviewHistory.undo();
             clearPreview(true); /* undo回数に依存せず _preview レイヤーを確実に削除 */
+        }
+
+        /* プレビューを片付けてから閉じる / Clean the preview up, then close */
+        function closeWithCleanup(resultCode) {
+            cleanUpPreview();
             settingsDialog.close(resultCode);
         }
 
@@ -3071,7 +3076,11 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
 
         addVersionFooter(settingsDialog);
         prepareDialogWindow(settingsDialog, SCRIPT_NAME);
-        if (settingsDialog.show() != 1) return null;
+        /* OK 以外で閉じたら（Esc など）、必ずプレビューを片づける / Closed by anything but OK (e.g. Esc): always clear the preview */
+        if (settingsDialog.show() != 1) {
+            cleanUpPreview();
+            return null;
+        }
 
         /* 確定値もプレビューと同じ計算経路から取る / Final values come from the same computation as the preview */
         return collectDrawSettings(dialogControls);
