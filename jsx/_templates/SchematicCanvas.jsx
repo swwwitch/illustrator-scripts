@@ -19,10 +19,10 @@ Includes a picker that lets the user click one of the shapes (for example, inste
 // 基本情報 / Basic info
 // =========================================
 var SCRIPT_NAME     = "SchematicCanvas";              /* スクリプト名 / script name */
-var SCRIPT_VERSION  = "v1.0.0";                       /* バージョン / version */
+var SCRIPT_VERSION  = "v1.0.1";                       /* バージョン / version */
 var SCRIPT_AUTHOR   = "Masahiro Takano (@swwwitch)";  /* 作者 / author */
 var SCRIPT_RELEASED = "2026-12-28";                   /* 最初のリリース日 / first release date */
-var SCRIPT_UPDATED  = "2026-12-28";                   /* 更新日 / last updated */
+var SCRIPT_UPDATED  = "2026-12-30";                   /* 更新日 / last updated */
 
 // Released under the MIT license
 // http://opensource.org/licenses/mit-license.php
@@ -49,6 +49,9 @@ var SCRIPT_UPDATED  = "2026-12-28";                   /* 更新日 / last update
     var SCHEMATIC_GROUP_FRAME_DASH = [4, 3];  /* グループの枠の破線 [線分, 間隔]（px） / dash and gap of the group frame */
     var SCHEMATIC_TEXT_MAX_SIZE = 24;         /* 文字サイズの上限（px） / largest text size */
     var SCHEMATIC_TEXT_MIN_SIZE = 7;          /* これより小さくなる文字は描かない（px） / smaller text is not drawn */
+
+    var SCHEMATIC_MEASURED_FONT_SIZE = 13;    /* measureString が文字サイズの指定を無視するときに、実際に測っている文字サイズ（px） / size measureString really uses when it ignores the font size */
+    var schematicIgnoresFontSize = null;      /* measureString が文字サイズの指定を無視するか（最初に測るときに調べる） / whether measureString ignores the font size; checked on first use */
 
     /* 部品（shape）は次の形。座標は、読み取ったときはドキュメントの pt（y は上向き）、fitSchematicToCanvas() のあとは描画域の px（y は下向き）
        { kind: "path" / "text" / "image" / "box", outlines: [{ points: [[x, y], …], closed }], filled, text }
@@ -458,6 +461,24 @@ var SCRIPT_UPDATED  = "2026-12-28";                   /* 更新日 / last update
     }
 
     /**
+     * 指定した文字サイズでの、文字列の幅と高さを返す。
+     * Illustrator の measureString は文字サイズの指定を無視して 13px 相当で測るので、比率で直す
+     * @param {ScriptUIGraphics} canvasGraphics - 描画先
+     * @param {string} text - 文字列
+     * @param {number} fontSize - 文字サイズ（px）
+     * @returns {number[]} [幅, 高さ]（px）
+     */
+    function measureSchematicText(canvasGraphics, text, fontSize) {
+        if (schematicIgnoresFontSize === null) {
+            schematicIgnoresFontSize = measureThumbnailText(canvasGraphics, "MMMM", getThumbnailFont(canvasGraphics, 10))[0] ===
+                measureThumbnailText(canvasGraphics, "MMMM", getThumbnailFont(canvasGraphics, 20))[0];
+        }
+        var measuredSize = measureThumbnailText(canvasGraphics, text, getThumbnailFont(canvasGraphics, fontSize));
+        var sizeRatio = schematicIgnoresFontSize ? fontSize / SCHEMATIC_MEASURED_FONT_SIZE : 1;
+        return [measuredSize[0] * sizeRatio, measuredSize[1] * sizeRatio];
+    }
+
+    /**
      * 枠に収まる大きさで文字を描く（小さくなりすぎるときは描かない）
      * @param {ScriptUIGraphics} canvasGraphics - 描画先
      * @param {string} text - 文字列
@@ -470,7 +491,7 @@ var SCRIPT_UPDATED  = "2026-12-28";                   /* 更新日 / last update
         var fontSize = Math.floor(Math.min(SCHEMATIC_TEXT_MAX_SIZE, boxHeight * 0.7));
         while (fontSize >= SCHEMATIC_TEXT_MIN_SIZE) {
             var textFont = getThumbnailFont(canvasGraphics, fontSize);
-            var textSize = measureThumbnailText(canvasGraphics, text, textFont);
+            var textSize = measureSchematicText(canvasGraphics, text, fontSize);
             if (textSize[0] <= boxWidth - 4 && textSize[1] <= boxHeight) {
                 canvasGraphics.drawString(text, textPen, corners[0][0] + (boxWidth - textSize[0]) / 2,
                     corners[0][1] + (boxHeight - textSize[1]) / 2, textFont);
@@ -524,7 +545,7 @@ var SCRIPT_UPDATED  = "2026-12-28";                   /* 更新日 / last update
      */
     function drawSchematicBadge(canvasGraphics, unit, badgeText, shiftX, shiftY, colors) {
         var badgeFont = getThumbnailFont(canvasGraphics, SCHEMATIC_BADGE_FONT_SIZE);
-        var badgeTextSize = measureThumbnailText(canvasGraphics, badgeText, badgeFont);
+        var badgeTextSize = measureSchematicText(canvasGraphics, badgeText, SCHEMATIC_BADGE_FONT_SIZE);
         var badgeWidth = badgeTextSize[0] + SCHEMATIC_BADGE_PADDING[0] * 2, badgeHeight = badgeTextSize[1] + SCHEMATIC_BADGE_PADDING[1] * 2;
         if (unit.canvasBox.right - unit.canvasBox.left < badgeWidth && unit.canvasBox.bottom - unit.canvasBox.top < badgeHeight) return;
         var badgeLeft = unit.canvasBox.left + shiftX, badgeTop = unit.canvasBox.top + shiftY;

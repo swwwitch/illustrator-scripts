@@ -176,6 +176,7 @@ The key-object detection is based on the idea published in this article.
 
 ## Update history
 
+- v1.6.2 (2026-12-30) Fixed text and badges in the schematic being measured at the wrong size, which pushed text off center or out of its frame (shared part updated)
 - v1.6.1 (2026-12-28) Replaced the "Choose..." button with a key icon, which also shows whether the key object is set by how solid it is
 - v1.6.0 (2026-12-28) The key object can now be chosen by clicking it in a schematic when none is set. Added a "Choose..." button to change it
 - v1.5.11 (2026-12-09) The stepper buttons are no longer redrawn before the dialog appears, which could slow down opening it (shared part updated)

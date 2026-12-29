@@ -364,7 +364,7 @@ After release, we continue to fix bugs and make adjustments through daily use.
 - [Create a longer Latin point text at the center of the view](readme-en/InsertNewTextELong.md)
 - [Create a Japanese point text at the center of the view](readme-en/InsertNewTextJ.md)
 - [Keep a history of what you locked and bring it back](readme-en/LockHistoryPalette.md)
-- [Unlock objects by clicking them in a schematic](readme-en/UnlockInSchematic.md)
+- [Lock and unlock objects by clicking them in a schematic](readme-en/UnlockInSchematic.md)
 - [Renames graphic styles, brushes, swatches and symbols…](readme-en/RenameAssets.md)
 - [Lays out the artboards (or PDF pages) of the .ai / .pd…](readme-en/SlideCollage.md)
 - [Creates calendars (Monday start) for the given number…](readme-en/SmartCalendarMaker.md)

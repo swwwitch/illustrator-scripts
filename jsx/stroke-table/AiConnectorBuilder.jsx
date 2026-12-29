@@ -10,11 +10,11 @@ Name=キーオブジェクトから各図形へコネクターを引く
 Name[en]=Draw connectors from the key object to each object
 Author=Masahiro Takano (@swwwitch)
 Target-App=Illustrator
-Version=1.2.0
+Version=1.2.1
 Release-Date=2026-09-05
 Tags=stroke,線,table,表
 X-com.swwwitch-Script-Name=AiConnectorBuilder
-X-com.swwwitch-Updated=2026-12-28
+X-com.swwwitch-Updated=2026-12-30
 X-com.swwwitch-README-JA=https://github.com/swwwitch/illustrator-scripts/blob/master/readme-ja/AiConnectorBuilder.md
 X-com.swwwitch-README-EN=https://github.com/swwwitch/illustrator-scripts/blob/master/readme-en/AiConnectorBuilder.md
 X-com.swwwitch-Article-URL=https://note.com/dtp_tranist/n/nd0d3486e5f68
@@ -74,10 +74,10 @@ var SCRIPT_META = readScriptMeta();
 /* SCRIPTMETA の写し。helpers/sync-scriptmeta.py が SCRIPTMETA から書く（手で直さない）
    A copy of SCRIPTMETA written by helpers/sync-scriptmeta.py; do not edit by hand */
 var SCRIPT_META_COPY = {
-    "Version": "1.2.0",
+    "Version": "1.2.1",
     "Name": "キーオブジェクトから各図形へコネクターを引く",
     "X-com.swwwitch-Script-Name": "AiConnectorBuilder",
-    "X-com.swwwitch-Updated": "2026-12-28",
+    "X-com.swwwitch-Updated": "2026-12-30",
     "X-com.swwwitch-README-JA": "https://github.com/swwwitch/illustrator-scripts/blob/master/readme-ja/AiConnectorBuilder.md",
     "X-com.swwwitch-README-EN": "https://github.com/swwwitch/illustrator-scripts/blob/master/readme-en/AiConnectorBuilder.md",
     "X-com.swwwitch-Article-URL": "https://note.com/dtp_tranist/n/nd0d3486e5f68",
@@ -2699,6 +2699,9 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     var SCHEMATIC_TEXT_MAX_SIZE = 24;         /* 文字サイズの上限（px） / largest text size */
     var SCHEMATIC_TEXT_MIN_SIZE = 7;          /* これより小さくなる文字は描かない（px） / smaller text is not drawn */
 
+    var SCHEMATIC_MEASURED_FONT_SIZE = 13;    /* measureString が文字サイズの指定を無視するときに、実際に測っている文字サイズ（px） / size measureString really uses when it ignores the font size */
+    var schematicIgnoresFontSize = null;      /* measureString が文字サイズの指定を無視するか（最初に測るときに調べる） / whether measureString ignores the font size; checked on first use */
+
     /* 部品（shape）は次の形。座標は、読み取ったときはドキュメントの pt（y は上向き）、fitSchematicToCanvas() のあとは描画域の px（y は下向き）
        { kind: "path" / "text" / "image" / "box", outlines: [{ points: [[x, y], …], closed }], filled, text }
        Shape record; document points (y up) when read, canvas pixels (y down) after fitSchematicToCanvas() */
@@ -3107,6 +3110,24 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     }
 
     /**
+     * 指定した文字サイズでの、文字列の幅と高さを返す。
+     * Illustrator の measureString は文字サイズの指定を無視して 13px 相当で測るので、比率で直す
+     * @param {ScriptUIGraphics} canvasGraphics - 描画先
+     * @param {string} text - 文字列
+     * @param {number} fontSize - 文字サイズ（px）
+     * @returns {number[]} [幅, 高さ]（px）
+     */
+    function measureSchematicText(canvasGraphics, text, fontSize) {
+        if (schematicIgnoresFontSize === null) {
+            schematicIgnoresFontSize = measureThumbnailText(canvasGraphics, "MMMM", getThumbnailFont(canvasGraphics, 10))[0] ===
+                measureThumbnailText(canvasGraphics, "MMMM", getThumbnailFont(canvasGraphics, 20))[0];
+        }
+        var measuredSize = measureThumbnailText(canvasGraphics, text, getThumbnailFont(canvasGraphics, fontSize));
+        var sizeRatio = schematicIgnoresFontSize ? fontSize / SCHEMATIC_MEASURED_FONT_SIZE : 1;
+        return [measuredSize[0] * sizeRatio, measuredSize[1] * sizeRatio];
+    }
+
+    /**
      * 枠に収まる大きさで文字を描く（小さくなりすぎるときは描かない）
      * @param {ScriptUIGraphics} canvasGraphics - 描画先
      * @param {string} text - 文字列
@@ -3119,7 +3140,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         var fontSize = Math.floor(Math.min(SCHEMATIC_TEXT_MAX_SIZE, boxHeight * 0.7));
         while (fontSize >= SCHEMATIC_TEXT_MIN_SIZE) {
             var textFont = getThumbnailFont(canvasGraphics, fontSize);
-            var textSize = measureThumbnailText(canvasGraphics, text, textFont);
+            var textSize = measureSchematicText(canvasGraphics, text, fontSize);
             if (textSize[0] <= boxWidth - 4 && textSize[1] <= boxHeight) {
                 canvasGraphics.drawString(text, textPen, corners[0][0] + (boxWidth - textSize[0]) / 2,
                     corners[0][1] + (boxHeight - textSize[1]) / 2, textFont);
@@ -3173,7 +3194,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
      */
     function drawSchematicBadge(canvasGraphics, unit, badgeText, shiftX, shiftY, colors) {
         var badgeFont = getThumbnailFont(canvasGraphics, SCHEMATIC_BADGE_FONT_SIZE);
-        var badgeTextSize = measureThumbnailText(canvasGraphics, badgeText, badgeFont);
+        var badgeTextSize = measureSchematicText(canvasGraphics, badgeText, SCHEMATIC_BADGE_FONT_SIZE);
         var badgeWidth = badgeTextSize[0] + SCHEMATIC_BADGE_PADDING[0] * 2, badgeHeight = badgeTextSize[1] + SCHEMATIC_BADGE_PADDING[1] * 2;
         if (unit.canvasBox.right - unit.canvasBox.left < badgeWidth && unit.canvasBox.bottom - unit.canvasBox.top < badgeHeight) return;
         var badgeLeft = unit.canvasBox.left + shiftX, badgeTop = unit.canvasBox.top + shiftY;

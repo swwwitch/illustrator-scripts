@@ -6,11 +6,11 @@ app.preferences.setBooleanPreference('ShowExternalJSXWarning', false);
 SCRIPTMETA-BEGIN
 Script-ID=com.swwwitch.illustrator.UnlockInSchematic
 Meta-Default-language=ja
-Name=模式図をクリックしてロックを解除
-Name[en]=Unlock objects by clicking them in a schematic
+Name=模式図をクリックしてロック／ロック解除
+Name[en]=Lock and unlock objects by clicking them in a schematic
 Author=Masahiro Takano (@swwwitch)
 Target-App=Illustrator
-Version=1.0.0
+Version=1.1.0
 Release-Date=2026-12-30
 Tags=selection,選択
 X-com.swwwitch-Script-Name=UnlockInSchematic
@@ -20,9 +20,9 @@ X-com.swwwitch-README-EN=https://github.com/swwwitch/illustrator-scripts/blob/ma
 X-com.swwwitch-Source-URL=https://github.com/swwwitch/illustrator-scripts/blob/master/jsx/select/UnlockInSchematic.jsx
 Description-BEGIN
 [ja]
-現在のアートボードにあるオブジェクトの模式図をダイアログボックスに表示し、ロックされているものに錠前のアイコンを付けます。クリックしたオブジェクトのロックを解除します。
+現在のアートボードにあるオブジェクトの模式図をダイアログボックスに表示し、ロックされているものに錠前のアイコンを付けます。クリックで、ロックとロック解除を切り替えます。
 [en]
-Shows a schematic of the objects on the active artboard in a dialog and marks the locked ones with a padlock. Click an object to unlock it.
+Shows a schematic of the objects on the active artboard in a dialog and marks the locked ones with a padlock. Click an object to lock or unlock it.
 Description-END
 SCRIPTMETA-END
 */
@@ -71,8 +71,8 @@ var SCRIPT_META = readScriptMeta();
 /* SCRIPTMETA の写し。helpers/sync-scriptmeta.py が SCRIPTMETA から書く（手で直さない）
    A copy of SCRIPTMETA written by helpers/sync-scriptmeta.py; do not edit by hand */
 var SCRIPT_META_COPY = {
-    "Version": "1.0.0",
-    "Name": "模式図をクリックしてロックを解除",
+    "Version": "1.1.0",
+    "Name": "模式図をクリックしてロック／ロック解除",
     "X-com.swwwitch-Script-Name": "UnlockInSchematic",
     "X-com.swwwitch-Updated": "2026-12-30",
     "X-com.swwwitch-README-JA": "https://github.com/swwwitch/illustrator-scripts/blob/master/readme-ja/UnlockInSchematic.md",
@@ -291,10 +291,10 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
 
     var LABELS = {
         dialog: {
-            title: { ja: "模式図でロックを解除", en: "Unlock in Schematic" }
+            title: { ja: "模式図でロック／ロック解除", en: "Lock and Unlock in Schematic" }
         },
         message: {
-            howToUnlock: { ja: "クリックでロック解除、もう一度クリックで元に戻す", en: "Click to unlock; click again to undo" }
+            howToToggle: { ja: "クリックでロック／ロック解除", en: "Click an object to lock or unlock it" }
         },
         fieldLabel: {
             lockedCount: { ja: "ロックされているオブジェクト", en: "Locked objects" }
@@ -304,7 +304,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             ok: { ja: "OK", en: "OK" }
         },
         tooltip: {
-            howToUnlock: {
+            howToToggle: {
                 ja: "ロックされているレイヤーにあるオブジェクトをクリックすると、レイヤーのロックも解除する",
                 en: "Clicking an object on a locked layer unlocks the layer as well"
             }
@@ -312,7 +312,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         alert: {
             noDocument: { ja: "ドキュメントを開いてください。", en: "Please open a document." },
             noObjects: { ja: "現在のアートボードに、表示されているオブジェクトがありません。", en: "There are no visible objects on the active artboard." },
-            failed: { ja: "ロックを解除できませんでした。\n", en: "Could not unlock the objects.\n" }
+            failed: { ja: "ロックを変更できませんでした。\n", en: "Could not change the locks.\n" }
         }
     };
 
@@ -1771,6 +1771,9 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     var SCHEMATIC_TEXT_MAX_SIZE = 24;         /* 文字サイズの上限（px） / largest text size */
     var SCHEMATIC_TEXT_MIN_SIZE = 7;          /* これより小さくなる文字は描かない（px） / smaller text is not drawn */
 
+    var SCHEMATIC_MEASURED_FONT_SIZE = 13;    /* measureString が文字サイズの指定を無視するときに、実際に測っている文字サイズ（px） / size measureString really uses when it ignores the font size */
+    var schematicIgnoresFontSize = null;      /* measureString が文字サイズの指定を無視するか（最初に測るときに調べる） / whether measureString ignores the font size; checked on first use */
+
     /* 部品（shape）は次の形。座標は、読み取ったときはドキュメントの pt（y は上向き）、fitSchematicToCanvas() のあとは描画域の px（y は下向き）
        { kind: "path" / "text" / "image" / "box", outlines: [{ points: [[x, y], …], closed }], filled, text }
        Shape record; document points (y up) when read, canvas pixels (y down) after fitSchematicToCanvas() */
@@ -2179,6 +2182,24 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     }
 
     /**
+     * 指定した文字サイズでの、文字列の幅と高さを返す。
+     * Illustrator の measureString は文字サイズの指定を無視して 13px 相当で測るので、比率で直す
+     * @param {ScriptUIGraphics} canvasGraphics - 描画先
+     * @param {string} text - 文字列
+     * @param {number} fontSize - 文字サイズ（px）
+     * @returns {number[]} [幅, 高さ]（px）
+     */
+    function measureSchematicText(canvasGraphics, text, fontSize) {
+        if (schematicIgnoresFontSize === null) {
+            schematicIgnoresFontSize = measureThumbnailText(canvasGraphics, "MMMM", getThumbnailFont(canvasGraphics, 10))[0] ===
+                measureThumbnailText(canvasGraphics, "MMMM", getThumbnailFont(canvasGraphics, 20))[0];
+        }
+        var measuredSize = measureThumbnailText(canvasGraphics, text, getThumbnailFont(canvasGraphics, fontSize));
+        var sizeRatio = schematicIgnoresFontSize ? fontSize / SCHEMATIC_MEASURED_FONT_SIZE : 1;
+        return [measuredSize[0] * sizeRatio, measuredSize[1] * sizeRatio];
+    }
+
+    /**
      * 枠に収まる大きさで文字を描く（小さくなりすぎるときは描かない）
      * @param {ScriptUIGraphics} canvasGraphics - 描画先
      * @param {string} text - 文字列
@@ -2191,7 +2212,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         var fontSize = Math.floor(Math.min(SCHEMATIC_TEXT_MAX_SIZE, boxHeight * 0.7));
         while (fontSize >= SCHEMATIC_TEXT_MIN_SIZE) {
             var textFont = getThumbnailFont(canvasGraphics, fontSize);
-            var textSize = measureThumbnailText(canvasGraphics, text, textFont);
+            var textSize = measureSchematicText(canvasGraphics, text, fontSize);
             if (textSize[0] <= boxWidth - 4 && textSize[1] <= boxHeight) {
                 canvasGraphics.drawString(text, textPen, corners[0][0] + (boxWidth - textSize[0]) / 2,
                     corners[0][1] + (boxHeight - textSize[1]) / 2, textFont);
@@ -2245,7 +2266,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
      */
     function drawSchematicBadge(canvasGraphics, unit, badgeText, shiftX, shiftY, colors) {
         var badgeFont = getThumbnailFont(canvasGraphics, SCHEMATIC_BADGE_FONT_SIZE);
-        var badgeTextSize = measureThumbnailText(canvasGraphics, badgeText, badgeFont);
+        var badgeTextSize = measureSchematicText(canvasGraphics, badgeText, SCHEMATIC_BADGE_FONT_SIZE);
         var badgeWidth = badgeTextSize[0] + SCHEMATIC_BADGE_PADDING[0] * 2, badgeHeight = badgeTextSize[1] + SCHEMATIC_BADGE_PADDING[1] * 2;
         if (unit.canvasBox.right - unit.canvasBox.left < badgeWidth && unit.canvasBox.bottom - unit.canvasBox.top < badgeHeight) return;
         var badgeLeft = unit.canvasBox.left + shiftX, badgeTop = unit.canvasBox.top + shiftY;
@@ -2260,10 +2281,11 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     // ロックの読み取り / Reading the locks
     // =========================================
 
-    /* ロック（lock）：{ owner: ロックされているレイヤーかオブジェクト, parentLock: それを含むロック（なければ null）, isLocked }
-       対象（target）：{ lock: 自分にかかるいちばん内側のロック（なければ null）, container: ロックされたオブジェクトを含むグループの対象（最上位なら null）,
-                        shapes: 模式図の部品, isGroup, canvasBox: 模式図での範囲, iconBox: アイコンの範囲（ロックがなければ null） }
-       A lock is a locked layer or object; a target is one clickable thing in the schematic */
+    /* ロック（lock）：{ owner: ロックの対象のレイヤーかオブジェクト, parentLock: それを含むロック（なければ null）,
+                        wasLocked: 最初の状態, isLocked: いまの状態 }。レイヤーは、ロックされているものだけを記録する
+       対象（target）：{ lock: 自分のロック, container: ロックされたオブジェクトを含むグループの対象（最上位なら null）,
+                        shapes: 模式図の部品, isGroup, canvasBox: 模式図での範囲, iconBox: アイコンの範囲 }
+       A lock holds the initial and current state of a layer or object; a target is one clickable thing in the schematic */
 
     /**
      * アートボードにかかる、表示中のオブジェクトを集める
@@ -2319,14 +2341,15 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     }
 
     /**
-     * ロックを1つ記録する
-     * @param {Layer|PageItem} owner - ロックされているもの
+     * ロックの状態を1つ記録する
+     * @param {Layer|PageItem} owner - レイヤーかオブジェクト
      * @param {Object|null} parentLock - それを含むロック
      * @param {Object} collected - 加える先
      * @returns {Object} ロック
      */
     function addLock(owner, parentLock, collected) {
-        var lock = { owner: owner, parentLock: parentLock, isLocked: true };
+        var isOwnerLocked = owner.locked;
+        var lock = { owner: owner, parentLock: parentLock, wasLocked: isOwnerLocked, isLocked: isOwnerLocked };
         collected.locks.push(lock);
         return lock;
     }
@@ -2346,7 +2369,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         appendSchematicShapes(item, shapes, collected.progress);
         if (shapes.length === 0) return;
         var target = {
-            lock: item.locked ? addLock(item, layerLock, collected) : layerLock,
+            lock: addLock(item, layerLock, collected),
             container: null, shapes: shapes, isGroup: isPlainSchematicGroup(item), canvasBox: null, iconBox: null
         };
         collected.targets.push(target);
@@ -2444,24 +2467,37 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     }
 
     /**
-     * ロックされている対象は、含んでいるレイヤーも合わせて解除する。解除済みの対象は、ロックに戻す
-     * @param {Object} target - 対象（lock のあるもの）
-     * @param {Object[]} locks - すべてのロック
+     * 対象のロックを切り替える。ロックされているときは、含んでいるレイヤーも合わせて解除する
+     * @param {Object} target - 対象
      * @returns {void}
      */
-    function toggleTargetLock(target, locks) {
-        if (isTargetLocked(target)) {
-            for (var lock = target.lock; lock; lock = lock.parentLock) lock.isLocked = false;
+    function toggleTargetLock(target) {
+        if (!isTargetLocked(target)) {
+            target.lock.isLocked = true;
             return;
         }
-        target.lock.isLocked = true;
-        /* 中のロックも元に戻す（外側がロックされたままでは、中だけを解除できない）
-           Restore the locks inside too; they cannot be unlocked while the outer one is locked */
-        for (var i = 0; i < locks.length; i++) {
-            for (var ancestor = locks[i].parentLock; ancestor; ancestor = ancestor.parentLock) {
-                if (ancestor === target.lock) locks[i].isLocked = true;
-            }
+        for (var lock = target.lock; lock; lock = lock.parentLock) lock.isLocked = false;
+    }
+
+    /**
+     * 対象が最初にロックされていたかを、含んでいるグループ・レイヤーまでたどって判定する
+     * @param {Object} target - 対象
+     * @returns {boolean} ロックされていたなら true
+     */
+    function wasTargetLocked(target) {
+        for (var lock = target.lock; lock; lock = lock.parentLock) {
+            if (lock.wasLocked) return true;
         }
+        return false;
+    }
+
+    /**
+     * 錠前のアイコンを出すかを返す。ロックされているものと、ダイアログで解除したものに出す
+     * @param {Object} target - 対象
+     * @returns {boolean} 出すなら true
+     */
+    function hasVisibleIcon(target) {
+        return isTargetReachable(target) && (isTargetLocked(target) || wasTargetLocked(target));
     }
 
     /**
@@ -2478,13 +2514,22 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     }
 
     /**
-     * ダイアログで解除したロックを、ドキュメントに反映する
-     * @param {Object[]} locks - すべてのロック（外側→内側の順。外側から解除しないとエラーになる）
+     * ダイアログで切り替えたロックを、ドキュメントに反映する。
+     * 外側がロックされていると中を変えられないので、外側から順に解除したあと、内側から順にロックする
+     * @param {Object[]} locks - すべてのロック（外側→内側の順）
      * @returns {void}
      */
-    function applyUnlocks(locks) {
-        for (var i = 0; i < locks.length; i++) {
-            if (!locks[i].isLocked) locks[i].owner.locked = false;
+    function applyLockChanges(locks) {
+        var i;
+        for (i = 0; i < locks.length; i++) {
+            if (locks[i].isLocked === locks[i].wasLocked) continue;
+            for (var lock = locks[i]; lock; lock = lock.parentLock) lock.needsUnlock = lock.wasLocked;
+        }
+        for (i = 0; i < locks.length; i++) {
+            if (locks[i].needsUnlock) locks[i].owner.locked = false;
+        }
+        for (i = locks.length - 1; i >= 0; i--) {
+            if (locks[i].isLocked && (locks[i].needsUnlock || !locks[i].wasLocked)) locks[i].owner.locked = true;
         }
     }
 
@@ -2518,9 +2563,10 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
      */
     function layoutTargets(targets, artboardRect, view) {
         var placedIcons = {};
+        var i;
         /* 前面のものから中央に置き、背景など背面の大きいものは空いている端に回す
            Front objects get their center first; large objects behind them move to a free edge */
-        for (var i = targets.length - 1; i >= 0; i--) {
+        for (i = targets.length - 1; i >= 0; i--) {
             var target = targets[i];
             eachSchematicOutline(target.shapes, function (outline) {
                 for (var j = 0; j < outline.points.length; j++) {
@@ -2531,7 +2577,11 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
                 }
             });
             target.canvasBox = getSchematicCanvasBox(target.shapes, target.isGroup);
-            if (target.lock) target.iconBox = placeLockIcon(target.canvasBox, view.artboardBox, placedIcons);
+            if (wasTargetLocked(target)) target.iconBox = placeLockIcon(target.canvasBox, view.artboardBox, placedIcons);
+        }
+        /* ロックされていないものの位置は、残りの空いているところに決めておく / objects not locked yet take the remaining space */
+        for (i = targets.length - 1; i >= 0; i--) {
+            if (!targets[i].iconBox) targets[i].iconBox = placeLockIcon(targets[i].canvasBox, view.artboardBox, placedIcons);
         }
     }
 
@@ -2633,26 +2683,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     }
 
     /**
-     * テキストの1行目を、枠の左上から収まる大きさで描く（小さくなりすぎるときは描かない）。
-     * measureString は和文の幅を実際より狭く返すので、文字数から幅を見積もる
-     * @param {ScriptUIGraphics} canvasGraphics - 描画先
-     * @param {Object} shape - テキストの部品（座標は px）
-     * @param {number[]} color - RGBA
-     * @returns {void}
-     */
-    function drawTextLabel(canvasGraphics, shape, color) {
-        var corners = shape.outlines[0].points;
-        var boxWidth = corners[2][0] - corners[0][0], boxHeight = corners[2][1] - corners[0][1];
-        var widthInEms = 0;
-        for (var i = 0; i < shape.text.length; i++) widthInEms += shape.text.charCodeAt(i) > 0xFF ? 1 : 0.6;
-        var fontSize = Math.floor(Math.min(SCHEMATIC_TEXT_MAX_SIZE, boxHeight * 0.7, (boxWidth - 4) / widthInEms));
-        if (fontSize < SCHEMATIC_TEXT_MIN_SIZE) return;
-        canvasGraphics.drawString(shape.text, canvasGraphics.newPen(canvasGraphics.PenType.SOLID_COLOR, color, 1),
-            corners[0][0] + 2, corners[0][1] + 1, getThumbnailFont(canvasGraphics, fontSize));
-    }
-
-    /**
-     * アートボードの模式図を追加する。クリックでロックの解除・取りやめを切り替える
+     * アートボードの模式図を追加する。クリックでロックとロック解除を切り替える
      * @param {Window} parent - 追加先
      * @param {{targets: Object[], locks: Object[]}} collected - collectLockTargets() の戻り値
      * @param {Object} view - createSchematicView() の戻り値
@@ -2675,10 +2706,8 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             if (target.isGroup) drawSchematicGroupFrame(canvasGraphics, target, 0, 0, colors, 1);
             for (var i = 0; i < target.shapes.length; i++) {
                 var shape = target.shapes[i];
-                /* 文字は drawTextLabel() で描くので、ここでは渡さない / text is drawn by drawTextLabel() instead */
-                drawSchematicShape(canvasGraphics, { kind: shape.kind, outlines: shape.outlines, filled: shape.filled && !target.container, text: "" },
-                    colors, 1, colors.outline);
-                if (shape.text && !target.container) drawTextLabel(canvasGraphics, shape, colors.outline);
+                if (target.container) shape = { kind: shape.kind, outlines: shape.outlines, filled: false, text: "" };
+                drawSchematicShape(canvasGraphics, shape, colors, 1, colors.outline);
             }
         }
 
@@ -2698,14 +2727,13 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             strokeThumbnailRect(canvasGraphics, artboardBox.left, artboardBox.top,
                 artboardBox.right - artboardBox.left, artboardBox.bottom - artboardBox.top, baseColors.frame);
             for (i = 0; i < targets.length; i++) {
-                if (targets[i].iconBox && isTargetReachable(targets[i])) drawLockIcon(canvasGraphics, targets[i].iconBox, isTargetLocked(targets[i]));
+                if (hasVisibleIcon(targets[i])) drawLockIcon(canvasGraphics, targets[i].iconBox, isTargetLocked(targets[i]));
             }
         });
         lockCanvas.addEventListener("mousedown", function (mouseEvent) {
             var clickedTarget = findTargetAtPoint(targets, mouseEvent.clientX, mouseEvent.clientY);
-            /* ロックされていなかったものは変えない / leave objects that were not locked */
-            if (!clickedTarget || !clickedTarget.lock) return;
-            toggleTargetLock(clickedTarget, collected.locks);
+            if (!clickedTarget) return;
+            toggleTargetLock(clickedTarget);
             redrawThumbnailCanvas(lockCanvas);
             onChange();
         });
@@ -2723,7 +2751,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         var i;
         for (i = targets.length - 1; i >= 0; i--) {
             var iconBox = targets[i].iconBox;
-            if (iconBox && isTargetReachable(targets[i]) &&
+            if (hasVisibleIcon(targets[i]) &&
                 x >= iconBox.left && x <= iconBox.right && y >= iconBox.top && y <= iconBox.bottom) return targets[i];
         }
         for (i = targets.length - 1; i >= 0; i--) {
@@ -2745,36 +2773,36 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
      * @param {number[]} artboardRect - アートボードの範囲（pt）
      * @returns {boolean} ［OK］なら true
      */
-    function showUnlockDialog(collected, artboardRect) {
+    function showLockDialog(collected, artboardRect) {
         var view = createSchematicView(artboardRect);
         layoutTargets(collected.targets, artboardRect, view);
 
-        var unlockDialog = new Window("dialog", getLabel(LABELS.dialog.title));
-        setupWindow(unlockDialog);
+        var lockDialog = new Window("dialog", getLabel(LABELS.dialog.title));
+        setupWindow(lockDialog);
 
-        var schematicGroup = unlockDialog.add("group");
+        var schematicGroup = lockDialog.add("group");
         schematicGroup.orientation = "column";
         schematicGroup.alignChildren = ["center", "top"];
         addLockCanvas(schematicGroup, collected, view, updateLockedCount);
 
-        var howToText = unlockDialog.add("statictext", undefined, getLabel(LABELS.message.howToUnlock));
-        howToText.helpTip = getLabel(LABELS.tooltip.howToUnlock); /* 模式図に付けると図形を隠すので、説明文に付ける / a tip on the schematic would cover the shapes */
-        /* 解除を取りやめると数が増えることがあるので、広めに確保する / leave room for the count to grow */
-        var lockedCountText = unlockDialog.add("statictext", undefined, labelValueText(LABELS.fieldLabel.lockedCount, "00000"));
+        var howToText = lockDialog.add("statictext", undefined, getLabel(LABELS.message.howToToggle));
+        howToText.helpTip = getLabel(LABELS.tooltip.howToToggle); /* 模式図に付けると図形を隠すので、説明文に付ける / a tip on the schematic would cover the shapes */
+        /* ロックすると数が増えるので、広めに確保する / leave room for the count to grow */
+        var lockedCountText = lockDialog.add("statictext", undefined, labelValueText(LABELS.fieldLabel.lockedCount, "00000"));
 
-        var buttonRow = addButtonRow(unlockDialog);
+        var buttonRow = addButtonRow(lockDialog);
         buttonRow.rightGroup.add("button", undefined, getLabel(LABELS.button.cancel), { name: "cancel" });
         buttonRow.rightGroup.add("button", undefined, getLabel(LABELS.button.ok), { name: "ok" });
 
         function updateLockedCount() {
             lockedCountText.text = labelValueText(LABELS.fieldLabel.lockedCount, countLockedTargets(collected.targets));
         }
-        unlockDialog.onShow = updateLockedCount;
+        lockDialog.onShow = updateLockedCount;
 
         alignRightOnlyButtonRow(buttonRow);
-        addVersionFooter(unlockDialog);
-        prepareDialogWindow(unlockDialog, SCRIPT_NAME);
-        return unlockDialog.show() === 1;
+        addVersionFooter(lockDialog);
+        prepareDialogWindow(lockDialog, SCRIPT_NAME);
+        return lockDialog.show() === 1;
     }
 
     // =========================================
@@ -2782,7 +2810,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     // =========================================
 
     /**
-     * 現在のアートボードを読み取り、ダイアログで選んだロックを解除する
+     * 現在のアートボードを読み取り、ダイアログで切り替えたロックを反映する
      * @returns {void}
      */
     function main() {
@@ -2805,9 +2833,9 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             alert(getLabel(LABELS.alert.noObjects));
             return;
         }
-        if (!showUnlockDialog(collected, artboardRect)) return;
+        if (!showLockDialog(collected, artboardRect)) return;
         try {
-            applyUnlocks(collected.locks);
+            applyLockChanges(collected.locks);
         } catch (e) {
             alert(getLabel(LABELS.alert.failed) + e);
         }

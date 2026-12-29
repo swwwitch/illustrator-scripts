@@ -367,7 +367,7 @@ Adobe Illustratorでのデザイン制作に役立つスクリプト集です。
 - [表示領域の中心に長めの欧文ポイントテキストを作成](readme-ja/InsertNewTextELong.md)
 - [表示領域の中心に和文のポイントテキストを作成](readme-ja/InsertNewTextJ.md)
 - [ロックしたオブジェクトを履歴に残して戻す](readme-ja/LockHistoryPalette.md)
-- [模式図をクリックしてロックを解除](readme-ja/UnlockInSchematic.md)
+- [模式図をクリックしてロック／ロック解除](readme-ja/UnlockInSchematic.md)
 - [グラフィックスタイル／ブラシ／スウォッチ／シンボルの「名前」を、ダイアログで指定した「検索→置換」で一括変更…](readme-ja/RenameAssets.md)
 - [アクティブなドキュメントに、選んだ .ai / .pdf のアートボード（PDF はページ）をグリッド状に並…](readme-ja/SlideCollage.md)
 - [基準日をもとに、指定した月数ぶんのカレンダー（月曜はじまり）をアートボード中心に作成します](readme-ja/SmartCalendarMaker.md)

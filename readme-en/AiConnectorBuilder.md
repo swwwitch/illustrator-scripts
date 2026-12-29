@@ -120,6 +120,7 @@ Egor Chistyakov https://x.com/tchegr
 
 ### Update History
 
+- v1.2.1 (2026-12-30) Fixed text and badges in the schematic being measured at the wrong size, which pushed text off center or out of its frame (shared part updated)
 - v1.2.0 (2026-12-28) When no key object is set, you can now click the start object in a schematic (previously chosen by position in a 3x3 grid)
 - v1.1.14 (2026-12-09) The stepper buttons are no longer redrawn before the dialog appears, which could slow down opening it (shared part updated)
 - v1.1.13 (2026-12-02) The version, the README and other links, and the name used for saved settings now keep working even when the SCRIPTMETA block at the top is removed for redistribution (shared part updated)
