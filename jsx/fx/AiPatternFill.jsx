@@ -16,7 +16,7 @@ Name=選択したオブジェクトの中にパターンを敷き詰める
 Name[en]=Fill the selected objects with a pattern
 Author=Masahiro Takano (@swwwitch)
 Target-App=Illustrator
-Version=1.1.1
+Version=1.2.0
 Release-Date=2026-12-31
 Tags=effect,効果
 X-com.swwwitch-Script-Name=AiPatternFill
@@ -77,7 +77,7 @@ var SCRIPT_META = readScriptMeta();
 /* SCRIPTMETA の写し。helpers/sync-scriptmeta.py が SCRIPTMETA から書く（手で直さない）
    A copy of SCRIPTMETA written by helpers/sync-scriptmeta.py; do not edit by hand */
 var SCRIPT_META_COPY = {
-    "Version": "1.1.1",
+    "Version": "1.2.0",
     "Name": "選択したオブジェクトの中にパターンを敷き詰める",
     "X-com.swwwitch-Script-Name": "AiPatternFill",
     "X-com.swwwitch-Updated": "2027-01-01",
@@ -120,6 +120,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     var DEFAULT_OFFSET_MM = 0;            /* ドットを収める形のオフセットの初期値（mm）/ default offset of the shape that holds the dots (mm) */
     var DEFAULT_KEEPS_OVERFLOW = false;   /* 縁で欠ける図形も残すか（［縁で欠ける図形を除く］の逆）の初期値 / opposite of Remove Shapes Cut by the Edge, which is on by default */
     var DEFAULT_EXPANDS_PATTERN = false;  /* ［パターンを拡張］の初期値 / Expand Pattern is off by default */
+    var DEFAULT_APPLIES_TO_ORIGINAL = false; /* ［適用先］の初期値。false なら元のオブジェクトを残して複製に適用 / the pattern goes to a copy, and the original stays */
     var DEFAULT_MAKES_SWATCH = false;     /* ［パターンスウォッチにする］の初期値 / Make a Pattern Swatch is off by default */
     var DEFAULT_REPLACES_PATTERN = true;  /* ［作成済みの柄を置き換える］の初期値 / Replace Existing Pattern is on by default */
     var DEFAULT_EDGE_FIT = "full";        /* 両端の扱いの初期値 / default fit to the edges */
@@ -134,6 +135,10 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     // =========================================
     var MIN_SIDE_PT = 0.1;                /* これより細いもの（直線など）は対象にしない / thinner objects such as lines are skipped */
     var WRAPPER_NOTE = SCRIPT_NAME;       /* オブジェクトと柄をまとめたグループの目印（属性のメモ）/ note marking the group that holds the object and its pattern */
+    var MAX_ATTEMPTS = 20; /* レイヤーへの操作が失敗したときに、やり直す回数の上限 / attempts when the layer refuses a change */
+    var RETRY_WAIT_MS = 50; /* やり直すまでに待つ時間（ミリ秒） / pause before each new attempt */
+    var LAYER_BUSY_ERROR = 8705; /* 「Target layer cannot be modified」の番号。消すときは番号のない「TNAC」になる / its error number; removing items gives a bare "TNAC" instead */
+    var STROKE_PROPERTIES = ["strokeColor", "strokeWidth", "strokeCap", "strokeJoin", "strokeMiterLimit", "strokeDashes", "strokeDashOffset", "strokeOverprint"]; /* マスクにしたあとで付け直す線の設定 / stroke settings restored after masking */
     var ART_NOTE = SCRIPT_NAME + ":art";  /* 柄の目印 / note marking the pattern itself */
     var EXPAND_RESOLUTION = 300;          /* パターンの拡張で画像になる部分の解像度（ppi）/ resolution of the parts rasterized by Expand Pattern */
     var SAMPLE_SIDE_PT = 120;             /* 見本に写す範囲の一辺（pt、原寸の柄）/ side of the area shown in a sample, at 100% */
@@ -1896,6 +1901,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             scale: { ja: "拡大・縮小率", en: "Scale" },
             angle: { ja: "角度", en: "Angle" },
             margin: { ja: "マージン", en: "Margin" },
+            applyTo: { ja: "適用先", en: "Apply to" },
             patternName: { ja: "パターン", en: "Pattern" }
         },
         statusText: {
@@ -1964,8 +1970,12 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
                 en: "Space between the object's edge and the pattern. The pattern fills the shape moved inward by this width"
             },
             expandsPattern: {
-                ja: "パターンの塗り（基本パターンの線は、線の設定）を、通常のパスに変換します。柄を1つずつ編集できますが、パターンの塗りには戻せません。線以外の基本パターンは、［パターンスウォッチにする］がオフなら、いつも通常のパスです",
-                en: "Converts the pattern fill (strokes for the basic lines) to regular paths. You can edit each shape, but it is no longer a pattern fill. Basic patterns other than lines are always regular paths unless made into a pattern swatch"
+                ja: "柄を、通常のパスに変換します。オブジェクトの形からはみ出した分は［パスファインダー］の［切り抜き］で切り取るので、クリッピングマスクは付かず、パスも重なりません。柄を1つずつ編集できますが、パターンの塗りや線の設定には戻せません",
+                en: "Converts the pattern to regular paths. Pathfinder Crop cuts off everything outside the object's shape, so there is no clipping mask and no paths overlap. You can edit each shape, but it is no longer a pattern fill or strokes"
+            },
+            applyTo: {
+                ja: "［元のオブジェクト］では、パターンの塗りは元のオブジェクトの塗りにし、図形を並べる柄（［マージン］があるときは、すべての柄）は元のオブジェクトをクリッピングマスクにします。塗りをパターンにするとき、［背景色］は使えません。［複製（元を残す）］では、元のオブジェクトを残し、同じ形の柄をすぐ前面に置きます。［パターンを拡張］がオンのときは、いつも複製です",
+                en: "Original: pattern fills replace the fill of the object itself; with separate shapes (or any pattern with a margin), the object becomes the clipping mask. Background is not available when the fill becomes a pattern. Copy: keeps the object and places the pattern in the same shape directly in front of it. Expand Pattern always uses a copy"
             },
             makesSwatch: {
                 ja: "図形を並べる代わりに、くり返しの1つ分をパターンスウォッチに登録し、オブジェクトの形のパスをその柄で塗ります。縁にかかる図形は、縁で切れます。ドット（ランダムを除く。［大きさのゆらぎ］は0%）、線、市松模様、ギンガムチェックで使えます",
@@ -1997,6 +2007,10 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             none: { ja: "なし", en: "None" },
             half: { ja: "半分", en: "Half" },
             full: { ja: "ぴったり", en: "Whole" }
+        },
+        applyTo: {
+            original: { ja: "元のオブジェクト", en: "Original" },
+            copy: { ja: "複製（元を残す）", en: "Copy (keep original)" }
         },
         background: {
             unchanged: { ja: "変更しない", en: "Leave As Is" },
@@ -2856,9 +2870,27 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
      */
     function isFillableItem(item) {
         if (!item.editable) return false;
-        if (item.typename === "PathItem") return !item.clipping && !item.guides;
-        if (item.typename !== "CompoundPathItem" || item.pathItems.length === 0) return false;
-        return !item.pathItems[0].clipping && !item.pathItems[0].guides;
+        if (item.typename !== "PathItem" && (item.typename !== "CompoundPathItem" || item.pathItems.length === 0)) return false;
+        var stylePath = getStylePath(item);
+        return !stylePath.guides && (!stylePath.clipping || isOwnMask(item));
+    }
+
+    /**
+     * 塗りや線を持つパスを返す（複合パスでは最初のパス）
+     * @param {PageItem} item - パスか複合パス
+     * @returns {PathItem} パス
+     */
+    function getStylePath(item) {
+        return item.typename === "CompoundPathItem" ? item.pathItems[0] : item;
+    }
+
+    /**
+     * このスクリプトが、元のオブジェクトをクリッピングマスクにしたものか
+     * @param {PageItem} item - 調べるオブジェクト
+     * @returns {boolean} そうなら true
+     */
+    function isOwnMask(item) {
+        return item.parent.typename === "GroupItem" && item.parent.note === WRAPPER_NOTE && item.parent.clipped;
     }
 
     /**
@@ -2962,6 +2994,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
      * @property {string} edgeFit - 両端の扱い（EDGE_FITS の1つ）
      * @property {string} backgroundName - 基本パターンの背景色（スウォッチ名）。空なら変更しない、NO_BACKGROUND なら塗りなし
      * @property {boolean} expandsPattern - 通常のパスに変換するなら true
+     * @property {boolean} appliesToOriginal - 元のオブジェクトに適用するなら true。false なら、元を残して複製に適用する
      * @property {boolean} makesSwatch - 基本パターンをパターンスウォッチにするなら true（canMakeSwatch() の柄だけ）
      */
 
@@ -2987,7 +3020,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             basicSizePt: toDefaultLength(DEFAULT_BASIC_SIZE_MM), basicGapPt: toDefaultLength(DEFAULT_BASIC_GAP_MM),
             basicGapYPt: toDefaultLength(DEFAULT_BASIC_GAP_MM), offsetPt: toDefaultLength(DEFAULT_OFFSET_MM), marginPt: toDefaultLength(DEFAULT_MARGIN_MM),
             matchesGap: DEFAULT_MATCHES_GAP, linksPitch: DEFAULT_LINKS_PITCH, sizeJitter: DEFAULT_SIZE_JITTER, density: DEFAULT_DENSITY,
-            keepsOverflow: DEFAULT_KEEPS_OVERFLOW, replacesPattern: DEFAULT_REPLACES_PATTERN, expandsPattern: DEFAULT_EXPANDS_PATTERN, makesSwatch: DEFAULT_MAKES_SWATCH,
+            keepsOverflow: DEFAULT_KEEPS_OVERFLOW, replacesPattern: DEFAULT_REPLACES_PATTERN, expandsPattern: DEFAULT_EXPANDS_PATTERN, makesSwatch: DEFAULT_MAKES_SWATCH, appliesToOriginal: DEFAULT_APPLIES_TO_ORIGINAL,
             colorName: "", edgeFit: DEFAULT_EDGE_FIT, backgroundName: DEFAULT_BACKGROUND_NAME, randomSeed: createRandomSeed()
         };
     }
@@ -3522,6 +3555,26 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
      */
     function usesSwatch(basicPattern, settings) {
         return settings.makesSwatch && canMakeSwatch(basicPattern, settings.sizeJitter);
+    }
+
+    /**
+     * 柄を通常のパスに変換するか。パターンスウォッチにするときは変換しない
+     * @param {Object|null} basicPattern - BASIC_PATTERNS の1つ。ライブラリ・ドキュメントの柄では null
+     * @param {Object} settings - FillSettings のうち、expandsPattern・makesSwatch・sizeJitter
+     * @returns {boolean} 変換するなら true
+     */
+    function expandsToPaths(basicPattern, settings) {
+        return settings.expandsPattern && !(basicPattern && usesSwatch(basicPattern, settings));
+    }
+
+    /**
+     * 柄が、オブジェクトの塗りになるか（図形や線を並べず、パターンで塗るもの）
+     * @param {Object|null} basicPattern - BASIC_PATTERNS の1つ。ライブラリ・ドキュメントの柄では null
+     * @param {Object} settings - FillSettings のうち、expandsPattern・makesSwatch・sizeJitter
+     * @returns {boolean} 塗りになるなら true
+     */
+    function isPatternFill(basicPattern, settings) {
+        return basicPattern ? usesSwatch(basicPattern, settings) : !settings.expandsPattern;
     }
 
     /**
@@ -4859,7 +4912,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         var marginInput = addSteppedField(optionsPanel, {
             label: labelText("fieldLabel.margin"), labelWidth: FIELD_LABEL_WIDTH,
             text: formatLength(settings.marginPt), characters: 8, step: getLengthStep(rulerUnit), min: 0, max: toLengthLimit(100), unit: lengthUnit,
-            onStep: function () { samplePicker.redraw(); }
+            onStep: refreshDots
         });
         marginInput.helpTip = getLabel("tooltip.margin");
         var fitCheckbox = optionsPanel.add("checkbox", undefined, getLabel("checkbox.removesCutShapes"));
@@ -4874,6 +4927,21 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         var replaceCheckbox = optionsPanel.add("checkbox", undefined, getLabel("checkbox.replacesPattern"));
         replaceCheckbox.value = settings.replacesPattern;
         replaceCheckbox.helpTip = getLabel("tooltip.replacesPattern");
+
+        var applyRowGroup = optionsPanel.add("group");
+        setupRow(applyRowGroup, "left", 6);
+        var applyLabel = applyRowGroup.add("statictext", undefined, labelText("fieldLabel.applyTo"));
+        applyLabel.preferredSize.width = FIELD_LABEL_WIDTH;
+        applyLabel.justify = "right";
+        var applyRadioGroup = applyRowGroup.add("group");
+        applyRadioGroup.orientation = "column";
+        applyRadioGroup.alignChildren = ["left", "top"];
+        applyRadioGroup.spacing = 6;
+        var originalRadio = applyRadioGroup.add("radiobutton", undefined, getLabel("applyTo.original"));
+        var copyRadio = applyRadioGroup.add("radiobutton", undefined, getLabel("applyTo.copy"));
+        applyRowGroup.alignChildren = ["left", "top"];
+        selectApplyTarget(settings.appliesToOriginal);
+        originalRadio.helpTip = copyRadio.helpTip = getLabel("tooltip.applyTo");
 
         var buttonRow = addButtonRow(optionsDialog);
         var resetButton = buttonRow.leftGroup.add("button", undefined, getLabel("button.reset"));
@@ -4966,6 +5034,16 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         }
 
         /**
+         * 適用先を選ぶ
+         * @param {boolean} appliesToOriginal - 元のオブジェクトなら true
+         * @returns {void}
+         */
+        function selectApplyTarget(appliesToOriginal) {
+            originalRadio.value = appliesToOriginal;
+            copyRadio.value = !appliesToOriginal;
+        }
+
+        /**
          * 選んでいる背景色を、見本とプレビュー用の色で返す
          * @returns {Array<number>|null} 色。［変更しない］［なし］では null
          */
@@ -4998,6 +5076,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             settings.marginPt = readLength(marginInput, defaultSettings.marginPt);
             settings.expandsPattern = expandCheckbox.value;
             settings.makesSwatch = swatchCheckbox.value;
+            settings.appliesToOriginal = originalRadio.value;
             settings.replacesPattern = replaceCheckbox.value;
         }
 
@@ -5124,6 +5203,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             fitCheckbox.value = !DEFAULT_KEEPS_OVERFLOW;
             expandCheckbox.value = DEFAULT_EXPANDS_PATTERN;
             swatchCheckbox.value = DEFAULT_MAKES_SWATCH;
+            selectApplyTarget(DEFAULT_APPLIES_TO_ORIGINAL);
             replaceCheckbox.value = DEFAULT_REPLACES_PATTERN;
             refreshDots();
         }
@@ -5184,7 +5264,11 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             var cutsShapes = isBasic && cutsShapesAtEdges(basicPattern, getEdgeFit(), angle);
             fitRowGroup.enabled = isBasic && canFitEdges(basicPattern, angle);
             fitCheckbox.enabled = isBasic && !isLine && !cutsShapes && !isSwatch;
-            expandCheckbox.enabled = !isBasic || (isLine && !isSwatch);
+            expandCheckbox.enabled = !isSwatch;
+            var isExpanded = expandCheckbox.value && !isSwatch;
+            applyRowGroup.enabled = !isExpanded;
+            /* 元のオブジェクトの塗りがパターンになるときは、背景色を付けるところがない / no room for a background when the fill itself becomes the pattern */
+            backgroundRowGroup.enabled = !(isSwatch && originalRadio.value && readLength(marginInput, defaultSettings.marginPt) === 0);
             swatchCheckbox.enabled = canSwatch;
             redrawSteppersIn(basicPanel);
             redrawSteppersIn(dotPanel);
@@ -5242,8 +5326,11 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         };
         fitCheckbox.onClick = refreshDots;
         swatchCheckbox.onClick = refreshDots;
+        expandCheckbox.onClick = refreshDots;
+        originalRadio.onClick = refreshDots;
+        copyRadio.onClick = refreshDots;
         afterCommit(offsetInput, samplePicker.redraw);
-        afterCommit(marginInput, samplePicker.redraw);
+        afterCommit(marginInput, refreshDots);
         resetButton.onClick = resetInputs;
         reshuffleButton.onClick = function () {
             settings.randomSeed = createRandomSeed();
@@ -6162,6 +6249,60 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         return gatherArt(workLayer);
     }
 
+    /**
+     * 柄を、オブジェクトの形で切り抜いた通常のパスにする。形のパスを最前面に置いたグループに［パスファインダー］の［切り抜き］の効果を掛け、
+     * アピアランスを分割する。はみ出しも、パスどうしの重なりもなくなる。画像は切り抜けないので、含むときはクリッピングマスクにする
+     * @param {Layer} workLayer - 一時レイヤー（中身は art だけ）
+     * @param {PageItem} art - 柄（塗りだけのパス）
+     * @param {DotShape} shape - オブジェクトの形
+     * @param {number} margin - 縁から空ける幅（pt）
+     * @returns {PageItem} 切り抜いたパスのグループ
+     */
+    function cropArt(workLayer, art, shape, margin) {
+        if (app.activeDocument.rasterItems.length > 0 && containsRaster(art)) return clipArt(workLayer, art, shape, margin);
+        var outline = drawOutline(workLayer, shape, margin);
+        var cropGroup = workLayer.groupItems.add();
+        art.move(cropGroup, ElementPlacement.PLACEATEND);
+        outline.move(cropGroup, ElementPlacement.PLACEATBEGINNING);
+        /* isPre がないと、効果がグループの「内容」より下に入り、柄が切り抜かれない / without isPre the effect goes below the contents and crops nothing */
+        cropGroup.applyEffect("<LiveEffect name='Adobe Pathfinder' isPre='1'><Dict data='I Command 9 B ConvertCustom 1 B ExtractUnpainted 1 R Precision 10 B RemovePoints 1 '/></LiveEffect>");
+        expandAppearance(cropGroup);
+        var croppedArt = gatherArt(workLayer);
+        if (croppedArt.typename === "GroupItem") removeUnpaintedPaths(croppedArt);
+        return croppedArt;
+    }
+
+    /**
+     * 画像を含むか
+     * @param {PageItem} item - 調べるオブジェクト
+     * @returns {boolean} 含むなら true
+     */
+    function containsRaster(item) {
+        if (item.typename === "RasterItem") return true;
+        if (item.typename !== "GroupItem") return false;
+        if (item.rasterItems.length > 0) return true;
+        for (var i = 0; i < item.groupItems.length; i++) if (containsRaster(item.groupItems[i])) return true;
+        return false;
+    }
+
+    /**
+     * ［切り抜き］で残った、塗りも線もないパスを消す
+     * @param {GroupItem} group - グループ
+     * @returns {void}
+     */
+    function removeUnpaintedPaths(group) {
+        for (var i = group.pageItems.length - 1; i >= 0; i--) {
+            var item = group.pageItems[i];
+            if (item.typename === "GroupItem") {
+                removeUnpaintedPaths(item);
+                if (item.pageItems.length === 0) item.remove();
+            } else if (item.typename === "PathItem" || item.typename === "CompoundPathItem") {
+                var stylePath = getStylePath(item);
+                if (!stylePath.filled && !stylePath.stroked) item.remove();
+            }
+        }
+    }
+
     // =========================================
     // 実行 / Filling
     // =========================================
@@ -6259,28 +6400,37 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     }
 
     /**
-     * 基本パターンの柄を、一時レイヤーの上に作る
+     * 基本パターンの柄を、一時レイヤーの上に作る。通常のパスに変換するときは、はみ出しと重なりを切り取る
      * @param {Layer} workLayer - 一時レイヤー
      * @param {Object} basicPattern - BASIC_PATTERNS の1つ
      * @param {FillSettings} settings - 設定
      * @param {DotShape} targetShape - 対象の形
      * @param {Array<Object>|null} shapes - computeShapes() の1つ（線では null）
      * @param {Color} color - カラー
+     * @param {boolean} masksWithOriginal - あとで元のオブジェクトをクリッピングマスクにするなら true
      * @returns {PageItem} 柄
      */
-    function buildBasicArt(workLayer, basicPattern, settings, targetShape, shapes, color) {
+    function buildBasicArt(workLayer, basicPattern, settings, targetShape, shapes, color, masksWithOriginal) {
+        var expands = expandsToPaths(basicPattern, settings);
+        var art;
+        var needsCut = true;
         if (basicPattern.shape === "line") {
-            var lineGroup = drawLines(workLayer, createOverflowArea(targetShape, settings), targetShape.center, basicPattern.baseAngle + settings.angle,
-                computeLineLayout(basicPattern, settings, targetShape), color, settings.expandsPattern);
-            return clipArt(workLayer, lineGroup, targetShape, settings.marginPt);
+            art = drawLines(workLayer, createOverflowArea(targetShape, settings), targetShape.center, basicPattern.baseAngle + settings.angle,
+                computeLineLayout(basicPattern, settings, targetShape), color, expands);
+        } else {
+            var solidShapes = [];
+            var lightShapes = [];
+            for (var i = 0; i < shapes.length; i++) (shapes[i].isLight ? lightShapes : solidShapes).push(shapes[i]);
+            if (lightShapes.length > 0) importShapes(workLayer, lightShapes, targetShape.center, createLightColor(color));
+            if (solidShapes.length > 0) importShapes(workLayer, solidShapes, targetShape.center, color);
+            art = gatherArt(workLayer);
+            /* 薄いマスは濃いマスの下へ伸ばしてあるので、はみ出しがなくても重なっている / light squares reach under the solid ones even when nothing is cut */
+            needsCut = keepsCutShapes(basicPattern, settings) || (expands && lightShapes.length > 0);
         }
-        var solidShapes = [];
-        var lightShapes = [];
-        for (var i = 0; i < shapes.length; i++) (shapes[i].isLight ? lightShapes : solidShapes).push(shapes[i]);
-        if (lightShapes.length > 0) importShapes(workLayer, lightShapes, targetShape.center, createLightColor(color));
-        if (solidShapes.length > 0) importShapes(workLayer, solidShapes, targetShape.center, color);
-        var art = gatherArt(workLayer);
-        return keepsCutShapes(basicPattern, settings) ? clipArt(workLayer, art, targetShape, settings.marginPt) : art;
+        if (!needsCut) return art;
+        if (expands) return cropArt(workLayer, art, targetShape, settings.marginPt);
+        /* 元のオブジェクトをマスクにするときは、マージンがなければ、ここで切り抜かなくてよい / the original will crop it, unless there is a margin */
+        return masksWithOriginal && !(settings.marginPt > 0) ? art : clipArt(workLayer, art, targetShape, settings.marginPt);
     }
 
     /**
@@ -6293,7 +6443,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
      */
     function buildPatternArt(workLayer, settings, targetShape, patternColor) {
         var rectangle = drawPatternRectangle(workLayer, createOverflowArea(targetShape, settings), targetShape.center, patternColor, settings);
-        if (settings.expandsPattern) return clipArt(workLayer, expandPatternFill(workLayer, rectangle), targetShape, settings.marginPt);
+        if (settings.expandsPattern) return cropArt(workLayer, expandPatternFill(workLayer, rectangle), targetShape, settings.marginPt);
         return fillOutline(workLayer, targetShape, settings.marginPt, rectangle);
     }
 
@@ -6519,7 +6669,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
      */
     function fillOutline(workLayer, targetShape, margin, rectangle) {
         var outline = drawOutline(workLayer, targetShape, margin);
-        (outline.typename === "CompoundPathItem" ? outline.pathItems[0] : outline).fillColor = rectangle.fillColor;
+        getStylePath(outline).fillColor = rectangle.fillColor;
         rectangle.remove();
         return outline;
     }
@@ -6530,22 +6680,148 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
      * @param {PageItem} art - 柄
      * @param {string} artName - 柄に付ける名前
      * @param {boolean} replacesPattern - 前に作った柄を消すなら true
+     * @param {boolean} masksWithOriginal - 対象をクリッピングマスクにするなら true
      * @returns {GroupItem} 対象と柄のグループ
      */
-    function attachArt(targetItem, art, artName, replacesPattern) {
+    function attachArt(targetItem, art, artName, replacesPattern, masksWithOriginal) {
+        releaseOwnMask(targetItem);
+        if (replacesPattern) removeArts(targetItem);
         var wrapper = targetItem.parent;
-        if (wrapper.typename !== "GroupItem" || wrapper.note !== WRAPPER_NOTE) {
+        if (!isWrapper(wrapper)) {
             wrapper = targetItem.parent.groupItems.add();
             wrapper.note = WRAPPER_NOTE;
             wrapper.move(targetItem, ElementPlacement.PLACEBEFORE);
             targetItem.move(wrapper, ElementPlacement.PLACEATEND);
-        } else if (replacesPattern) {
-            for (var i = wrapper.pageItems.length - 1; i >= 0; i--) if (wrapper.pageItems[i].note === ART_NOTE) wrapper.pageItems[i].remove();
         }
         art.name = artName;
         art.note = ART_NOTE;
         art.move(wrapper, ElementPlacement.PLACEATBEGINNING);
-        return wrapper;
+        return masksWithOriginal ? maskWrapper(wrapper, targetItem) : wrapper;
+    }
+
+    /**
+     * 対象と柄をまとめたグループか
+     * @param {PageItem|Layer} container - 調べるもの
+     * @returns {boolean} そうなら true
+     */
+    function isWrapper(container) {
+        return container.typename === "GroupItem" && container.note === WRAPPER_NOTE;
+    }
+
+    /**
+     * 対象と同じグループにある、前に作った柄を消す
+     * @param {PageItem} targetItem - 対象
+     * @returns {void}
+     */
+    function removeArts(targetItem) {
+        var wrapper = targetItem.parent;
+        if (!isWrapper(wrapper)) return;
+        for (var i = wrapper.pageItems.length - 1; i >= 0; i--) if (wrapper.pageItems[i].note === ART_NOTE) wrapper.pageItems[i].remove();
+    }
+
+    /**
+     * 対象を、グループの柄のクリッピングマスクにする。マスクにすると塗りと線が消えるので、付け直す（塗りは柄の背面、線は前面に出る）
+     * @param {GroupItem} wrapper - 対象と柄のグループ
+     * @param {PageItem} targetItem - 対象
+     * @returns {GroupItem} クリップグループ
+     */
+    function maskWrapper(wrapper, targetItem) {
+        var style = readPathStyle(targetItem);
+        targetItem.move(wrapper, ElementPlacement.PLACEATBEGINNING);
+        var groupedItems = [];
+        for (var i = 0; i < wrapper.pageItems.length; i++) groupedItems.push(wrapper.pageItems[i]);
+        app.activeDocument.selection = null;
+        app.activeDocument.selection = groupedItems;
+        app.executeMenuCommand("makeMask");
+        app.activeDocument.selection = null;
+        writePathStyle(targetItem, style);
+        targetItem.parent.note = WRAPPER_NOTE;
+        return targetItem.parent;
+    }
+
+    /**
+     * 前に実行したときに対象をクリッピングマスクにしていれば、解除して、ふつうのグループ（対象が最背面）に戻す
+     * @param {PageItem} targetItem - 対象
+     * @returns {void}
+     */
+    function releaseOwnMask(targetItem) {
+        if (!isOwnMask(targetItem)) return;
+        var style = readPathStyle(targetItem);
+        app.activeDocument.selection = null;
+        app.activeDocument.selection = [targetItem.parent];
+        app.executeMenuCommand("releaseMask"); /* グループも解かれ、中身が選択される / also dissolves the group and selects its items */
+        var releasedItems = [];
+        for (var i = 0; i < app.activeDocument.selection.length; i++) releasedItems.push(app.activeDocument.selection[i]);
+        app.activeDocument.selection = null;
+        var wrapper = targetItem.parent.groupItems.add();
+        wrapper.note = WRAPPER_NOTE;
+        wrapper.move(targetItem, ElementPlacement.PLACEBEFORE);
+        for (var j = 0; j < releasedItems.length; j++) if (releasedItems[j] !== targetItem) releasedItems[j].move(wrapper, ElementPlacement.PLACEATEND);
+        targetItem.move(wrapper, ElementPlacement.PLACEATEND);
+        writePathStyle(targetItem, style);
+    }
+
+    /**
+     * パスの塗りと線の設定を読む
+     * @param {PageItem} item - パスか複合パス
+     * @returns {Object} 設定
+     */
+    function readPathStyle(item) {
+        var stylePath = getStylePath(item);
+        var style = { filled: stylePath.filled, stroked: stylePath.stroked };
+        if (style.filled) style.fillColor = stylePath.fillColor;
+        if (style.stroked) for (var i = 0; i < STROKE_PROPERTIES.length; i++) style[STROKE_PROPERTIES[i]] = stylePath[STROKE_PROPERTIES[i]];
+        return style;
+    }
+
+    /**
+     * パスに塗りと線の設定を付ける
+     * @param {PageItem} item - パスか複合パス
+     * @param {Object} style - readPathStyle() の結果
+     * @returns {void}
+     */
+    function writePathStyle(item, style) {
+        var stylePath = getStylePath(item);
+        stylePath.filled = style.filled;
+        if (style.filled) stylePath.fillColor = style.fillColor;
+        stylePath.stroked = style.stroked;
+        if (style.stroked) for (var i = 0; i < STROKE_PROPERTIES.length; i++) stylePath[STROKE_PROPERTIES[i]] = style[STROKE_PROPERTIES[i]];
+    }
+
+    /**
+     * 対象の塗りを、できあがった柄と同じパターンにする。前に作った柄がグループに残っていなければ、グループも解く
+     * @param {PageItem} targetItem - 対象
+     * @param {PageItem} art - パターンで塗ったパスか複合パス（消す）
+     * @param {boolean} replacesPattern - 前に作った柄を消すなら true
+     * @returns {PageItem} 対象、またはそのグループ
+     */
+    function applyPatternFill(targetItem, art, replacesPattern) {
+        releaseOwnMask(targetItem);
+        retryWhileBusy(function () {
+            if (replacesPattern) removeArts(targetItem);
+            getStylePath(targetItem).filled = true;
+            getStylePath(targetItem).fillColor = getStylePath(art).fillColor;
+        });
+        art.remove();
+        var wrapper = targetItem.parent;
+        if (!isWrapper(wrapper)) return targetItem;
+        if (wrapper.pageItems.length > 1) return wrapper;
+        targetItem.move(wrapper, ElementPlacement.PLACEBEFORE);
+        if (isAlive(wrapper)) wrapper.remove();
+        return targetItem;
+    }
+
+    /**
+     * オブジェクトが残っているか（空になったグループは、自動で消えることがある）
+     * @param {PageItem} item - 調べるオブジェクト
+     * @returns {boolean} 残っていれば true
+     */
+    function isAlive(item) {
+        try {
+            return item.typename !== undefined && item.pageItems.length === 0;
+        } catch (e) {
+            return false;
+        }
     }
 
     /**
@@ -6555,15 +6831,40 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
      * @returns {void}
      */
     function applyBackground(targetItem, backgroundColor) {
-        var filledPath = targetItem.typename === "CompoundPathItem" ? targetItem.pathItems[0] : targetItem;
+        var filledPath = getStylePath(targetItem);
         filledPath.filled = (backgroundColor !== null);
         if (backgroundColor) filledPath.fillColor = backgroundColor;
     }
 
     /**
+     * 処理を実行する。作業用のドキュメントを閉じた直後などは、レイヤーへの操作がときどき失敗するので、そのときはやり直す
+     * @param {function(number): *} work - 処理（何回目かを受け取る。途中で止まっても、はじめからやり直せるもの）
+     * @returns {*} 処理の戻り値
+     */
+    function retryWhileBusy(work) {
+        for (var attempt = 1; ; attempt++) {
+            try {
+                return work(attempt);
+            } catch (e) {
+                if (attempt >= MAX_ATTEMPTS || (e.number !== LAYER_BUSY_ERROR && String(e.message).indexOf("TNAC") < 0)) throw e;
+                $.sleep(RETRY_WAIT_MS);
+            }
+        }
+    }
+
+    /**
+     * レイヤーの中身を消す
+     * @param {Layer} layer - レイヤー
+     * @returns {void}
+     */
+    function clearLayer(layer) {
+        while (layer.pageItems.length > 0) layer.pageItems[0].remove();
+    }
+
+    /**
      * いちばん手前に一時レイヤーを作って処理し、終わったらレイヤーを消して、作業中のレイヤーと警告の設定を元に戻す
      * @param {Document} targetDocument - 対象のドキュメント
-     * @param {Function} work - 処理（一時レイヤーを渡す）
+     * @param {Function} work - 処理（一時レイヤーと、一時レイヤーを新しいものに替える関数を渡す）
      * @returns {*} work の戻り値
      */
     function withWorkLayer(targetDocument, work) {
@@ -6572,9 +6873,14 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         app.userInteractionLevel = UserInteractionLevel.DONTDISPLAYALERTS;
         var workLayer = targetDocument.layers.add();
         try {
-            return work(workLayer);
+            return work(workLayer, function () {
+                var failedLayer = workLayer;
+                workLayer = targetDocument.layers.add();
+                failedLayer.remove();
+                return workLayer;
+            });
         } finally {
-            workLayer.remove();
+            retryWhileBusy(function () { workLayer.remove(); });
             targetDocument.activeLayer = previousLayer;
             app.userInteractionLevel = previousInteraction;
         }
@@ -6596,6 +6902,9 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         var makesSwatch = basicPattern !== null && usesSwatch(basicPattern, settings);
         var basicColor = colorChoices[findColorIndex(colorChoices, settings.colorName)].color;
         var madeColors = {};
+        var appliesToOriginal = settings.appliesToOriginal && !expandsToPaths(basicPattern, settings);
+        var fillsOriginal = appliesToOriginal && isPatternFill(basicPattern, settings) && !(settings.marginPt > 0);
+        var masksWithOriginal = appliesToOriginal && !fillsOriginal;
         var shapesByTarget = null;
         if (basicPattern && basicPattern.shape !== "line" && !makesSwatch) {
             shapesByTarget = computeShapes(targetShapes, basicPattern, settings);
@@ -6608,7 +6917,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         var firstError = "";
         var progress = createProgressWindow();
         try {
-            withWorkLayer(targetDocument, function (workLayer) {
+            withWorkLayer(targetDocument, function (workLayer, renewWorkLayer) {
                 var patternColor = basicPattern ? null : bringPatternColor(source, settings.patternName, workLayer);
                 for (var i = 0; i < targetItems.length; i++) {
                     progress.update(getLabel("progress.making", { current: i + 1, total: targetItems.length }));
@@ -6617,16 +6926,23 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
                         continue;
                     }
                     try {
-                        var art;
-                        if (makesSwatch) art = buildSwatchArt(workLayer, basicPattern, settings, targetShapes[i], basicColor, madeColors);
-                        else if (basicPattern) art = buildBasicArt(workLayer, basicPattern, settings, targetShapes[i], shapesByTarget ? shapesByTarget[i] : null, basicColor);
-                        else art = buildPatternArt(workLayer, settings, targetShapes[i], patternColor);
-                        wrappers.push(attachArt(targetItems[i], art, artName, settings.replacesPattern));
+                        var art = retryWhileBusy(function (attempt) {
+                            /* 同じレイヤーのままだと失敗が続くことがあるので、新しいレイヤーでやり直す / a failing layer may keep failing, so start over on a new one */
+                            if (attempt > 1) workLayer = renewWorkLayer();
+                            if (makesSwatch) return buildSwatchArt(workLayer, basicPattern, settings, targetShapes[i], basicColor, madeColors);
+                            if (basicPattern) return buildBasicArt(workLayer, basicPattern, settings, targetShapes[i], shapesByTarget ? shapesByTarget[i] : null, basicColor, masksWithOriginal);
+                            return buildPatternArt(workLayer, settings, targetShapes[i], patternColor);
+                        });
+                        if (fillsOriginal) {
+                            wrappers.push(applyPatternFill(targetItems[i], art, settings.replacesPattern));
+                            continue;
+                        }
+                        wrappers.push(attachArt(targetItems[i], art, artName, settings.replacesPattern, masksWithOriginal));
                         if (basicPattern && settings.backgroundName) applyBackground(targetItems[i], findBackgroundColor(colorChoices, settings.backgroundName));
                     } catch (e) {
                         failedCount++;
                         if (!firstError) firstError = e.message;
-                        while (workLayer.pageItems.length > 0) workLayer.pageItems[0].remove();
+                        retryWhileBusy(function () { clearLayer(workLayer); });
                     }
                 }
             });
@@ -6636,7 +6952,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         } finally {
             progress.close();
         }
-        targetDocument.selection = wrappers.length > 0 ? wrappers : targetItems;
+        retryWhileBusy(function () { targetDocument.selection = wrappers.length > 0 ? wrappers : targetItems; });
         if (failedCount > 0) alert(getLabel("alert.fillFailed", { count: failedCount, message: firstError }));
         if (emptyCount > 0) alert(getLabel("alert.noShapeFits", { count: emptyCount }));
     }

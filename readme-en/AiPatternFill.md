@@ -11,7 +11,7 @@
 ### Overview
 
 Pick a pattern from the basic patterns (dots, lines, checkerboard, gingham and more), the pattern libraries bundled with Illustrator, or the pattern swatches of open documents, and fill the shape of the selected objects with it.
-The original objects are kept and grouped with the pattern, which is placed directly in front of them. This is the Illustrator-only version of [IdPatternFill](https://github.com/swwwitch/indesign-scripts/blob/main/readme-en/IdPatternFill.md) for InDesign.
+You can keep the original objects and place the pattern directly in front of them, or apply it to the originals themselves. This is the Illustrator-only version of [IdPatternFill](https://github.com/swwwitch/indesign-scripts/blob/main/readme-en/IdPatternFill.md) for InDesign.
 
 ### Features
 
@@ -24,7 +24,8 @@ The original objects are kept and grouped with the pattern, which is placed dire
 - Click a sample to choose a pattern
 - Patterns are previewed in the dialog, inside the selected object's shape
 - Set the scale, angle and margin
-- Optionally expand the pattern to regular paths
+- Optionally expand the pattern to regular paths, with nothing outside the shape and no overlaps
+- Apply the pattern to the original object or to a copy
 - Optionally make evenly spaced dots, lines, the checkerboard and the gingham into a pattern swatch
 - Fill several objects at once
 - Running the script again replaces the previous pattern, or adds another in front of it
@@ -38,7 +39,7 @@ The original objects are kept and grouped with the pattern, which is placed dire
 3. Click a pattern sample (double-clicking is the same as OK)
 4. Set the options and click OK
 
-To change the pattern, select the resulting group and run the script again.
+To change the pattern, select the resulting group (or object) and run the script again.
 
 ### Options
 
@@ -69,19 +70,25 @@ To change the pattern, select the resulting group and run the script again.
 - Angle: rotates only the pattern. For diagonal lines it is added to their 45 degrees. Not used by Dots (Random)
 - Margin: space between the object's edge and the pattern. The pattern fills the shape moved inward by this width, following ellipses and rounded corners too. For dots, it is combined with Offset
 - Remove Shapes Cut by the Edge: when on (default), only the dots, checkerboard and gingham squares, triangles or hexagons that fit completely inside the object's shape (inside the margin, if any) are placed. When off, those crossing the edge are kept and cropped by the shape, and Offset for dots is not used. Not used for lines or library and document patterns
-- Expand Pattern: converts the pattern fill (strokes for the basic lines) to regular paths. You can edit each shape, but it is no longer a pattern fill. Basic patterns other than lines are always regular paths unless Make a Pattern Swatch is on
+- Expand Pattern: converts the pattern to regular paths. You can edit each shape, but it is no longer a pattern fill or strokes
+  - Pathfinder Crop cuts off everything outside the object's shape, so there is no clipping mask, and the paths of the gingham do not overlap
+  - Not available while Make a Pattern Swatch is on
 - Make a Pattern Swatch: instead of placing separate shapes, adds one repeat to the swatches as a pattern and fills a path in the object's shape with it (off by default)
   - Available for dots (except random, and with no size jitter), lines, the checkerboard and the gingham
   - Fit to edges, Angle and Margin work the same as with separate shapes
   - Shapes crossing the edge are cut there. Remove Shapes Cut by the Edge, Offset for dots and Expand Pattern for lines are not used
   - The swatch is named after the pattern, size and gap, for example "Dots (Grid) 3mm-3mm" (the adjusted values when fitted to the edges)
+- Apply to: the object that receives the pattern
+  - Original: pattern fills replace the fill of the object itself (Background is then not available). For separate shapes and lines, or with a margin, the object becomes a clipping mask with the pattern inside. Its fill stays behind the pattern and its stroke in front
+  - Copy (keep original) (default): keeps the object, places the pattern in the same shape directly in front of it, and groups them
+  - Expand Pattern always uses a copy
 - Replace Existing Pattern: when on (default), a pattern made earlier with this script is removed and replaced. When off, the new pattern is added in front of it, for example lines over dots
 - Reset (button at the lower left): returns every setting to its default, except the source and the selected pattern
 
 ### Notes
 
 - How the pattern is built depends on its kind
-  - Dots, squares and so on: one regular path per shape. When shapes crossing the edge are kept, a clipping mask in the object's shape crops them
+  - Dots, squares and so on: one regular path per shape. When shapes crossing the edge are kept, a clipping mask in the object's shape crops them (with Expand Pattern on, the paths themselves are cropped)
   - Lines: stroked paths, cropped by a clipping mask
   - Basic patterns with Make a Pattern Swatch on: a path in the object's shape (moved inward by the Margin), filled with the new pattern
   - Library and document patterns: a path in the object's shape (moved inward by the Margin), filled with the pattern. The pattern is added to the document's swatches
@@ -98,7 +105,8 @@ To change the pattern, select the resulting group and run the script again.
 - When shapes cut by the edge are removed, the rest are arranged around the object's center so that as many as possible fit (above 10,000 shapes, one is simply placed at the center).
 - The limit is about 50,000 dots, filled squares, triangles or hexagons per object (10,000 for random).
 - Changing the object's shape or size afterwards does not change the pattern. Run the script again.
-- With Expand Pattern, the gradient areas of patterns with gradients become 300 ppi images.
+- With Expand Pattern, the gradient areas of patterns with gradients become 300 ppi images. Images cannot be cropped, so a clipping mask is used in that case.
+- With Apply to set to Original, the object's own appearance (multiple fills or strokes, effects) may be lost.
 - Samples are made for up to 300 patterns. For the rest, hover over or click a cell to see the name.
 - Working documents and libraries open briefly during processing and close without being saved.
 - Undoing the result may take several steps.
@@ -106,6 +114,7 @@ To change the pattern, select the resulting group and run the script again.
 
 ### Update History
 
+- v1.2.0 (2027-01-01) Added Apply to (Original / Copy). Expand Pattern now cuts off overflow and overlaps, and works with every basic pattern
 - v1.1.1 (2027-01-01) Fixed hairlines that could appear in PDF viewers in dots and the checkerboard made into a pattern swatch
 - v1.1.0 (2026-12-31) Added Make a Pattern Swatch for evenly spaced dots, lines, the checkerboard and the gingham
 - v1.0.0 (2026-12-31) First release
