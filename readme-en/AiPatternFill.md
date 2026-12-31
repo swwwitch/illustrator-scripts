@@ -25,6 +25,7 @@ The original objects are kept and grouped with the pattern, which is placed dire
 - Patterns are previewed in the dialog, inside the selected object's shape
 - Set the scale, angle and margin
 - Optionally expand the pattern to regular paths
+- Optionally make evenly spaced dots, lines, the checkerboard and the gingham into a pattern swatch
 - Fill several objects at once
 - Running the script again replaces the previous pattern, or adds another in front of it
 - Lengths follow Illustrator's ruler units
@@ -68,7 +69,12 @@ To change the pattern, select the resulting group and run the script again.
 - Angle: rotates only the pattern. For diagonal lines it is added to their 45 degrees. Not used by Dots (Random)
 - Margin: space between the object's edge and the pattern. The pattern fills the shape moved inward by this width, following ellipses and rounded corners too. For dots, it is combined with Offset
 - Remove Shapes Cut by the Edge: when on (default), only the dots, checkerboard and gingham squares, triangles or hexagons that fit completely inside the object's shape (inside the margin, if any) are placed. When off, those crossing the edge are kept and cropped by the shape, and Offset for dots is not used. Not used for lines or library and document patterns
-- Expand Pattern: converts the pattern fill (strokes for the basic lines) to regular paths. You can edit each shape, but it is no longer a pattern fill. Basic patterns other than lines are always regular paths
+- Expand Pattern: converts the pattern fill (strokes for the basic lines) to regular paths. You can edit each shape, but it is no longer a pattern fill. Basic patterns other than lines are always regular paths unless Make a Pattern Swatch is on
+- Make a Pattern Swatch: instead of placing separate shapes, adds one repeat to the swatches as a pattern and fills a path in the object's shape with it (off by default)
+  - Available for dots (except random, and with no size jitter), lines, the checkerboard and the gingham
+  - Fit to edges, Angle and Margin work the same as with separate shapes
+  - Shapes crossing the edge are cut there. Remove Shapes Cut by the Edge, Offset for dots and Expand Pattern for lines are not used
+  - The swatch is named after the pattern, size and gap, for example "Dots (Grid) 3mm-3mm" (the adjusted values when fitted to the edges)
 - Replace Existing Pattern: when on (default), a pattern made earlier with this script is removed and replaced. When off, the new pattern is added in front of it, for example lines over dots
 - Reset (button at the lower left): returns every setting to its default, except the source and the selected pattern
 
@@ -77,7 +83,10 @@ To change the pattern, select the resulting group and run the script again.
 - How the pattern is built depends on its kind
   - Dots, squares and so on: one regular path per shape. When shapes crossing the edge are kept, a clipping mask in the object's shape crops them
   - Lines: stroked paths, cropped by a clipping mask
+  - Basic patterns with Make a Pattern Swatch on: a path in the object's shape (moved inward by the Margin), filled with the new pattern
   - Library and document patterns: a path in the object's shape (moved inward by the Margin), filled with the pattern. The pattern is added to the document's swatches
+- With Fit to edges, the gap depends on the object's size, so one swatch is added for each size. Running the script again with the same pattern adds none. Swatches of replaced patterns remain.
+- When only the object is moved, a pattern fill may shift inside it. Turn on Transform Patterns when moving, or run the script again. Moving the ruler origin also shifts it.
 - Works on paths and compound paths. Text, images, lines, clipping paths, guides and locked or hidden objects are skipped. Create outlines before filling text.
 - When a group is selected, each path inside it is filled.
 - A sample shows an area of about 42 mm square at 100%. It does not reflect the scale and angle. Samples of lines, triangles and hexagons (size-to-gap ratio and color) and the checkerboard and gingham (color only) are schematic. Samples of dots reflect every setting except the offset and overflow.
@@ -96,4 +105,5 @@ To change the pattern, select the resulting group and run the script again.
 
 ### Update History
 
+- v1.1.0 (2026-12-31) Added Make a Pattern Swatch for evenly spaced dots, lines, the checkerboard and the gingham
 - v1.0.0 (2026-12-31) First release

@@ -16,7 +16,7 @@ Name=選択したオブジェクトの中にパターンを敷き詰める
 Name[en]=Fill the selected objects with a pattern
 Author=Masahiro Takano (@swwwitch)
 Target-App=Illustrator
-Version=1.0.0
+Version=1.1.0
 Release-Date=2026-12-31
 Tags=effect,効果
 X-com.swwwitch-Script-Name=AiPatternFill
@@ -77,7 +77,7 @@ var SCRIPT_META = readScriptMeta();
 /* SCRIPTMETA の写し。helpers/sync-scriptmeta.py が SCRIPTMETA から書く（手で直さない）
    A copy of SCRIPTMETA written by helpers/sync-scriptmeta.py; do not edit by hand */
 var SCRIPT_META_COPY = {
-    "Version": "1.0.0",
+    "Version": "1.1.0",
     "Name": "選択したオブジェクトの中にパターンを敷き詰める",
     "X-com.swwwitch-Script-Name": "AiPatternFill",
     "X-com.swwwitch-Updated": "2026-12-31",
@@ -120,6 +120,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     var DEFAULT_OFFSET_MM = 0;            /* ドットを収める形のオフセットの初期値（mm）/ default offset of the shape that holds the dots (mm) */
     var DEFAULT_KEEPS_OVERFLOW = false;   /* 縁で欠ける図形も残すか（［縁で欠ける図形を除く］の逆）の初期値 / opposite of Remove Shapes Cut by the Edge, which is on by default */
     var DEFAULT_EXPANDS_PATTERN = false;  /* ［パターンを拡張］の初期値 / Expand Pattern is off by default */
+    var DEFAULT_MAKES_SWATCH = false;     /* ［パターンスウォッチにする］の初期値 / Make a Pattern Swatch is off by default */
     var DEFAULT_REPLACES_PATTERN = true;  /* ［作成済みの柄を置き換える］の初期値 / Replace Existing Pattern is on by default */
     var DEFAULT_EDGE_FIT = "full";        /* 両端の扱いの初期値 / default fit to the edges */
     var EDGE_FITS = ["none", "half", "full"]; /* 両端の扱い：なし、半分、ぴったり / no fit, half a shape at each edge, a whole shape at each edge */
@@ -141,6 +142,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     var PREVIEW_RESOLUTION = 144;         /* その解像度 / its resolution */
     var PREVIEW_RENDER_PIXELS = 1200;     /* ［更新］で作る画像の長辺（px）/ long side of the image made by Update */
     var PREVIEW_RENDER_MAX_RESOLUTION = 432; /* ［更新］で作る画像の解像度の上限 / upper limit of its resolution */
+    var TILE_OVERLAP_RATIO = 0.1;         /* 線のタイルを隣のタイルと重ねる割合。境目に筋が見えないようにする / overlap of neighboring line tiles, which hides the seams */
     var MAX_SAMPLE_COUNT = 300;           /* 見本を作る数の上限。超えた分は名前だけ / patterns beyond this get no sample */
     var MAX_DOT_COUNT = 50000;            /* ドットの数の上限（オブジェクト1つあたり）/ upper limit of dots per object */
     var MAX_RANDOM_DOT_COUNT = 10000;     /* ランダムのドットの数の上限。1つにつき何度も位置を試すので少なめ / lower for random, which tries many positions */
@@ -1962,8 +1964,12 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
                 en: "Space between the object's edge and the pattern. The pattern fills the shape moved inward by this width"
             },
             expandsPattern: {
-                ja: "パターンの塗り（基本パターンの線は、線の設定）を、通常のパスに変換します。柄を1つずつ編集できますが、パターンの塗りには戻せません。線以外の基本パターンは、いつも通常のパスです",
-                en: "Converts the pattern fill (strokes for the basic lines) to regular paths. You can edit each shape, but it is no longer a pattern fill. Basic patterns other than lines are always regular paths"
+                ja: "パターンの塗り（基本パターンの線は、線の設定）を、通常のパスに変換します。柄を1つずつ編集できますが、パターンの塗りには戻せません。線以外の基本パターンは、［パターンスウォッチにする］がオフなら、いつも通常のパスです",
+                en: "Converts the pattern fill (strokes for the basic lines) to regular paths. You can edit each shape, but it is no longer a pattern fill. Basic patterns other than lines are always regular paths unless made into a pattern swatch"
+            },
+            makesSwatch: {
+                ja: "図形を並べる代わりに、くり返しの1つ分をパターンスウォッチに登録し、オブジェクトの形のパスをその柄で塗ります。縁にかかる図形は、縁で切れます。ドット（ランダムを除く。［大きさのゆらぎ］は0%）、線、市松模様、ギンガムチェックで使えます",
+                en: "Instead of placing separate shapes, adds one repeat to the swatches as a pattern and fills a path in the object's shape with it. Shapes crossing the edge are cut there. For dots (except random, and with no size jitter), lines, the checkerboard and the gingham"
             },
             stepUp: {
                 ja: "値を増やす（shift＋クリックで10の倍数へ、option＋クリックで0.1ずつ）",
@@ -1978,6 +1984,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         },
         checkbox: {
             expandsPattern: { ja: "パターンを拡張", en: "Expand Pattern" },
+            makesSwatch: { ja: "パターンスウォッチにする", en: "Make a Pattern Swatch" },
             replacesPattern: { ja: "作成済みの柄を置き換える", en: "Replace Existing Pattern" },
             dotMatchesGap: { ja: "直径と同じ", en: "Same as diameter" },
             lineMatchesGap: { ja: "太さと同じ", en: "Same as width" },
@@ -2064,6 +2071,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
                 ja: "{count}個のオブジェクトには、丸ごと収まる図形がないため、何も作っていません。\n図形を小さくするか、［縁で欠ける図形を除く］をオフにしてください。",
                 en: "Nothing was made in {count} objects because no shape fits completely inside.\nReduce the size, or turn off Remove Shapes Cut by the Edge."
             },
+            swatchFailed: { ja: "パターンスウォッチを作れませんでした。", en: "The pattern swatch could not be made." },
             writeFailed: { ja: "作業用のファイルを書き出せませんでした。\n{path}", en: "A working file could not be written.\n{path}" },
             fillFailed: { ja: "{count}個のオブジェクトで失敗しました。\n{message}", en: "The pattern could not be made in {count} objects.\n{message}" }
         }
@@ -2954,6 +2962,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
      * @property {string} edgeFit - 両端の扱い（EDGE_FITS の1つ）
      * @property {string} backgroundName - 基本パターンの背景色（スウォッチ名）。空なら変更しない、NO_BACKGROUND なら塗りなし
      * @property {boolean} expandsPattern - 通常のパスに変換するなら true
+     * @property {boolean} makesSwatch - 基本パターンをパターンスウォッチにするなら true（canMakeSwatch() の柄だけ）
      */
 
     /**
@@ -2978,7 +2987,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             basicSizePt: toDefaultLength(DEFAULT_BASIC_SIZE_MM), basicGapPt: toDefaultLength(DEFAULT_BASIC_GAP_MM),
             basicGapYPt: toDefaultLength(DEFAULT_BASIC_GAP_MM), offsetPt: toDefaultLength(DEFAULT_OFFSET_MM), marginPt: toDefaultLength(DEFAULT_MARGIN_MM),
             matchesGap: DEFAULT_MATCHES_GAP, linksPitch: DEFAULT_LINKS_PITCH, sizeJitter: DEFAULT_SIZE_JITTER, density: DEFAULT_DENSITY,
-            keepsOverflow: DEFAULT_KEEPS_OVERFLOW, replacesPattern: DEFAULT_REPLACES_PATTERN, expandsPattern: DEFAULT_EXPANDS_PATTERN,
+            keepsOverflow: DEFAULT_KEEPS_OVERFLOW, replacesPattern: DEFAULT_REPLACES_PATTERN, expandsPattern: DEFAULT_EXPANDS_PATTERN, makesSwatch: DEFAULT_MAKES_SWATCH,
             colorName: "", edgeFit: DEFAULT_EDGE_FIT, backgroundName: DEFAULT_BACKGROUND_NAME, randomSeed: createRandomSeed()
         };
     }
@@ -3495,13 +3504,34 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     }
 
     /**
-     * 縁で欠ける図形も残すか。フィットで図形やマスを縁で半分にするときは、［縁で欠ける図形を除く］によらず残す
+     * パターンスウォッチにできる柄か（均等にくり返すドット・線・市松模様・ギンガムチェック）
      * @param {Object} basicPattern - BASIC_PATTERNS の1つ
-     * @param {Object} settings - FillSettings のうち、edgeFit・angle・keepsOverflow
+     * @param {number} sizeJitter - 大きさのゆらぎ（％）
+     * @returns {boolean} できれば true
+     */
+    function canMakeSwatch(basicPattern, sizeJitter) {
+        if (basicPattern.shape === "dot") return basicPattern.layout !== "random" && sizeJitter === 0;
+        return basicPattern.shape === "line" || isSquarePattern(basicPattern);
+    }
+
+    /**
+     * 今の設定でパターンスウォッチにするか
+     * @param {Object} basicPattern - BASIC_PATTERNS の1つ
+     * @param {Object} settings - FillSettings のうち、makesSwatch・sizeJitter
+     * @returns {boolean} するなら true
+     */
+    function usesSwatch(basicPattern, settings) {
+        return settings.makesSwatch && canMakeSwatch(basicPattern, settings.sizeJitter);
+    }
+
+    /**
+     * 縁で欠ける図形も残すか。フィットで図形やマスを縁で半分にするときと、パターンスウォッチにするときは、［縁で欠ける図形を除く］によらず残す
+     * @param {Object} basicPattern - BASIC_PATTERNS の1つ
+     * @param {Object} settings - FillSettings のうち、edgeFit・angle・keepsOverflow・makesSwatch・sizeJitter
      * @returns {boolean} 残すなら true
      */
     function keepsCutShapes(basicPattern, settings) {
-        return settings.keepsOverflow || cutsShapesAtEdges(basicPattern, settings.edgeFit, settings.angle);
+        return settings.keepsOverflow || usesSwatch(basicPattern, settings) || cutsShapesAtEdges(basicPattern, settings.edgeFit, settings.angle);
     }
 
     /**
@@ -4838,6 +4868,9 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         var expandCheckbox = optionsPanel.add("checkbox", undefined, getLabel("checkbox.expandsPattern"));
         expandCheckbox.value = settings.expandsPattern;
         expandCheckbox.helpTip = getLabel("tooltip.expandsPattern");
+        var swatchCheckbox = optionsPanel.add("checkbox", undefined, getLabel("checkbox.makesSwatch"));
+        swatchCheckbox.value = settings.makesSwatch;
+        swatchCheckbox.helpTip = getLabel("tooltip.makesSwatch");
         var replaceCheckbox = optionsPanel.add("checkbox", undefined, getLabel("checkbox.replacesPattern"));
         replaceCheckbox.value = settings.replacesPattern;
         replaceCheckbox.helpTip = getLabel("tooltip.replacesPattern");
@@ -4964,6 +4997,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             settings.angle = readNumber(angleInput.text, DEFAULT_ANGLE);
             settings.marginPt = readLength(marginInput, defaultSettings.marginPt);
             settings.expandsPattern = expandCheckbox.value;
+            settings.makesSwatch = swatchCheckbox.value;
             settings.replacesPattern = replaceCheckbox.value;
         }
 
@@ -5029,7 +5063,8 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
                 angle: readNumber(angleInput.text, DEFAULT_ANGLE),
                 offsetPt: readLength(offsetInput, defaultSettings.offsetPt),
                 marginPt: readLength(marginInput, defaultSettings.marginPt),
-                matchesGap: matchCheckbox.value, edgeFit: getEdgeFit(), keepsOverflow: !fitCheckbox.value, randomSeed: settings.randomSeed
+                matchesGap: matchCheckbox.value, edgeFit: getEdgeFit(), keepsOverflow: !fitCheckbox.value, makesSwatch: swatchCheckbox.value,
+                randomSeed: settings.randomSeed
             };
         }
 
@@ -5088,6 +5123,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             writeLength(marginInput, defaultSettings.marginPt);
             fitCheckbox.value = !DEFAULT_KEEPS_OVERFLOW;
             expandCheckbox.value = DEFAULT_EXPANDS_PATTERN;
+            swatchCheckbox.value = DEFAULT_MAKES_SWATCH;
             replaceCheckbox.value = DEFAULT_REPLACES_PATTERN;
             refreshDots();
         }
@@ -5109,7 +5145,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         }
 
         /**
-         * ドットの設定・角度・両端のフィットを変えたあとに、使える項目と見本を更新する
+         * ドットの設定・角度・両端のフィット・パターンスウォッチにするかを変えたあとに、使える項目と見本を更新する
          * @returns {void}
          */
         function refreshDots() {
@@ -5127,7 +5163,9 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             var isDot = isBasic && basicPattern.shape === "dot";
             var isLine = isBasic && basicPattern.shape === "line";
             var isRandom = isDot && basicPattern.layout === "random";
-            var fitsInside = isDot && fitCheckbox.value && !cutsShapesAtEdges(basicPattern, getEdgeFit(), readNumber(angleInput.text, DEFAULT_ANGLE));
+            var canSwatch = isBasic && canMakeSwatch(basicPattern, readNumber(jitterInput.text, DEFAULT_SIZE_JITTER));
+            var isSwatch = canSwatch && swatchCheckbox.value;
+            var fitsInside = isDot && fitCheckbox.value && !isSwatch && !cutsShapesAtEdges(basicPattern, getEdgeFit(), readNumber(angleInput.text, DEFAULT_ANGLE));
             basicPanel.enabled = isBasic;
             sizeInput.fieldLabel.text = labelText("fieldLabel." + (isBasic ? basicPattern.shape + "Size" : "basicSize"));
             var usesGap = isBasic && !isSquarePattern(basicPattern);
@@ -5145,8 +5183,9 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             var angle = readNumber(angleInput.text, DEFAULT_ANGLE);
             var cutsShapes = isBasic && cutsShapesAtEdges(basicPattern, getEdgeFit(), angle);
             fitRowGroup.enabled = isBasic && canFitEdges(basicPattern, angle);
-            fitCheckbox.enabled = isBasic && !isLine && !cutsShapes;
-            expandCheckbox.enabled = !isBasic || isLine;
+            fitCheckbox.enabled = isBasic && !isLine && !cutsShapes && !isSwatch;
+            expandCheckbox.enabled = !isBasic || (isLine && !isSwatch);
+            swatchCheckbox.enabled = canSwatch;
             redrawSteppersIn(basicPanel);
             redrawSteppersIn(dotPanel);
         }
@@ -5202,6 +5241,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             syncGap();
         };
         fitCheckbox.onClick = refreshDots;
+        swatchCheckbox.onClick = refreshDots;
         afterCommit(offsetInput, samplePicker.redraw);
         afterCommit(marginInput, samplePicker.redraw);
         resetButton.onClick = resetInputs;
@@ -6254,8 +6294,222 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     function buildPatternArt(workLayer, settings, targetShape, patternColor) {
         var rectangle = drawPatternRectangle(workLayer, createOverflowArea(targetShape, settings), targetShape.center, patternColor, settings);
         if (settings.expandsPattern) return clipArt(workLayer, expandPatternFill(workLayer, rectangle), targetShape, settings.marginPt);
-        /* 拡大・縮小と回転は、カラーごと引き継がれる / the color carries the pattern's scale and angle along */
-        var outline = drawOutline(workLayer, targetShape, settings.marginPt);
+        return fillOutline(workLayer, targetShape, settings.marginPt, rectangle);
+    }
+
+    /**
+     * @typedef {Object} SwatchTile - パターンスウォッチにする、くり返しの1つ分（回転させる前の形）
+     * @property {number} width - 幅（pt）
+     * @property {number} height - 高さ（pt）
+     * @property {Array<Object>} shapes - ドット {x, y, radius} か多角形の頂点（タイルの中心が原点。塗る順）。タイルからはみ出す分は隣のタイルと重なる
+     * @property {number} angle - 角度（°）
+     * @property {Array<number>} offset - オブジェクトの中心からタイルの中心までの [x, y]（pt、回転させる前）
+     * @property {string} sizeText - 大きさと間隔の表記（スウォッチ名に使う）
+     */
+
+    /**
+     * 基本パターンの、くり返しの1つ分を計算する。両端のフィットも反映する
+     * @param {Object} basicPattern - BASIC_PATTERNS の1つ（canMakeSwatch() のもの）
+     * @param {FillSettings} settings - 設定
+     * @param {DotShape} targetShape - 対象の形
+     * @returns {SwatchTile} タイル
+     */
+    function computeSwatchTile(basicPattern, settings, targetShape) {
+        if (basicPattern.shape === "line") return computeLineTile(basicPattern, settings, targetShape);
+        if (basicPattern.shape === "dot") return computeDotTile(basicPattern, settings, targetShape);
+        return computeSquareTile(basicPattern, settings, targetShape);
+    }
+
+    /**
+     * 線のタイルを計算する。中央に横線を1本置き、左右は隣のタイルと少し重ねる
+     * @param {Object} basicPattern - BASIC_PATTERNS の1つ（線）
+     * @param {FillSettings} settings - 設定
+     * @param {DotShape} targetShape - 対象の形
+     * @returns {SwatchTile} タイル
+     */
+    function computeLineTile(basicPattern, settings, targetShape) {
+        var lineLayout = computeLineLayout(basicPattern, settings, targetShape);
+        var pitch = lineLayout.pitch;
+        var halfLength = pitch * (0.5 + TILE_OVERLAP_RATIO);
+        var halfSize = lineLayout.size / 2;
+        return {
+            width: pitch, height: pitch, angle: basicPattern.baseAngle + settings.angle, offset: [0, lineLayout.phase * pitch],
+            shapes: [[[-halfLength, -halfSize], [halfLength, -halfSize], [halfLength, halfSize], [-halfLength, halfSize]]],
+            sizeText: formatTileLength(lineLayout.size) + "-" + formatTileLength(pitch - lineLayout.size)
+        };
+    }
+
+    /**
+     * ドットのタイルを計算する。1行（1列）おきにずらす並びでは、2行（2列）を1つ分にする
+     * @param {Object} basicPattern - BASIC_PATTERNS の1つ（ランダムを除くドット）
+     * @param {FillSettings} settings - 設定
+     * @param {DotShape} targetShape - 対象の形
+     * @returns {SwatchTile} タイル
+     */
+    function computeDotTile(basicPattern, settings, targetShape) {
+        var dotLayout = createDotLayout(basicPattern, settings, 0, targetShape);
+        var stepY = dotLayout.pitchY * (dotLayout.type === "hexagon" ? HEXAGON_ROW_RATIO : 1);
+        var phase = dotLayout.phase || [0, 0];
+        var angle = dotLayout.angle;
+        /* 45°のグリッドをフィットさせると、1行おきにずらした並びになっている。間隔の表記は、もとの並びに戻す
+           A fitted 45-degree grid has become offset rows; the gaps are written for the original grid */
+        var isConverted = dotLayout.type !== basicPattern.layout;
+        var gapX = dotLayout.pitchX / (isConverted ? Math.SQRT2 : 1) - dotLayout.size;
+        var gapY = dotLayout.pitchY / (isConverted ? Math.SQRT1_2 : 1) - dotLayout.size;
+        var width = dotLayout.pitchX * (BRICK_DIRECTIONS[dotLayout.type] === "columns" ? 2 : 1);
+        var height = stepY * (BRICK_DIRECTIONS[dotLayout.type] === "rows" ? 2 : 1);
+        dotLayout.angle = 0;
+        var sizeText = formatTileLength(dotLayout.size) + "-" + formatTileLength(gapX);
+        if (formatTileLength(gapX) !== formatTileLength(gapY)) sizeText += "-" + formatTileLength(gapY);
+        return {
+            width: width, height: height, angle: angle, offset: [phase[0] * dotLayout.pitchX, -phase[1] * stepY],
+            shapes: computeLatticeDots(createRectangleShape(width, height), dotLayout, [0, 0]), sizeText: sizeText
+        };
+    }
+
+    /**
+     * 市松模様・ギンガムチェックのタイルを計算する（2マス四方で1つ分、中央に濃いマス）
+     * @param {Object} basicPattern - BASIC_PATTERNS の1つ（市松模様かギンガムチェック）
+     * @param {FillSettings} settings - 設定
+     * @param {DotShape} targetShape - 対象の形
+     * @returns {SwatchTile} タイル
+     */
+    function computeSquareTile(basicPattern, settings, targetShape) {
+        var side = settings.basicSizePt;
+        /* フィットの倍率とずれはページの縦横で決まり、柄は90°回しても同じなので、フィットするときは回さない
+           The fit is given along the page's axes and the pattern looks the same when turned by 90 degrees, so a fitted one is not rotated */
+        var polygonFit = computePolygonFit(basicPattern, settings, targetShape);
+        var scaleX = polygonFit ? polygonFit.scaleX : 1;
+        var scaleY = polygonFit ? polygonFit.scaleY : 1;
+        var squares = connectGinghamSquares(computeSquares(side * 2, side * 2, 0, side, basicPattern.shape === "gingham"));
+        for (var i = 0; i < squares.length; i++) {
+            for (var j = 0; j < squares[i].length; j++) squares[i][j] = [squares[i][j][0] * scaleX, squares[i][j][1] * scaleY];
+        }
+        var sizeText = formatTileLength(side * scaleX);
+        if (sizeText !== formatTileLength(side * scaleY)) sizeText += "×" + formatTileLength(side * scaleY);
+        return {
+            width: side * 2 * scaleX, height: side * 2 * scaleY, angle: polygonFit ? 0 : settings.angle,
+            offset: polygonFit ? [polygonFit.shiftX * scaleX, polygonFit.shiftY * scaleY] : [0, 0], shapes: squares, sizeText: sizeText
+        };
+    }
+
+    /**
+     * スウォッチ名に使う長さの表記を作る（ルーラーの単位、小数点以下2桁まで）
+     * @param {number} lengthPt - 長さ（pt）
+     * @returns {string} 単位付きの表記
+     */
+    function formatTileLength(lengthPt) {
+        var rulerUnit = getUnitInfo("rulerType");
+        return Math.round(ptToUnit(lengthPt, rulerUnit) * 100) / 100 + rulerUnit.label;
+    }
+
+    /**
+     * タイルを描く。いちばん背面に置いた塗りも線もない長方形が、くり返しの大きさになる
+     * @param {Layer} workLayer - 追加先の一時レイヤー
+     * @param {SwatchTile} tile - タイル
+     * @param {Color} color - カラー
+     * @returns {GroupItem} 図形と長方形のグループ
+     */
+    function drawTile(workLayer, tile, color) {
+        var tileGroup = workLayer.groupItems.add();
+        var lightColor = createLightColor(color);
+        var boundary = tileGroup.pathItems.rectangle(tile.height / 2, -tile.width / 2, tile.width, tile.height);
+        boundary.filled = false;
+        boundary.stroked = false;
+        /* 後から足したものほど前面になる / items added later come in front */
+        for (var i = 0; i < tile.shapes.length; i++) {
+            var shape = tile.shapes[i];
+            var path;
+            if (shape.radius) {
+                path = tileGroup.pathItems.ellipse(shape.y + shape.radius, shape.x - shape.radius, shape.radius * 2, shape.radius * 2);
+            } else {
+                path = tileGroup.pathItems.add();
+                path.setEntirePath([shape[0], shape[1], shape[2], shape[3]]);
+                path.closed = true;
+            }
+            path.stroked = false;
+            path.filled = true;
+            path.fillColor = shape.isLight ? lightColor : color;
+        }
+        return tileGroup;
+    }
+
+    /**
+     * タイルからパターンスウォッチを作り、対象のドキュメントに加える。［パターン］＞［作成］はパターン編集モードに入り、
+     * スクリプトからは抜けられないので、作業用のドキュメントで作り、塗った長方形を複製して運ぶ
+     * （同じ名前で同じ絵柄のスウォッチがあれば、増えずにそれを使う。絵柄が異なれば、名前の後ろに番号が付く）
+     * @param {Layer} workLayer - 一時レイヤー（対象のドキュメントのもの）
+     * @param {SwatchTile} tile - タイル
+     * @param {Color} color - カラー
+     * @param {string} swatchName - スウォッチ名
+     * @returns {PatternColor} カラー
+     */
+    function makePatternColor(workLayer, tile, color, swatchName) {
+        var targetDocument = app.activeDocument;
+        var tileGroup = drawTile(workLayer, tile, color);
+        var workDocument = app.documents.add(targetDocument.documentColorSpace, 200, 200);
+        try {
+            targetDocument.activate(); /* 複製は、作業中のドキュメントのものだけできる / only items of the active document can be duplicated */
+            var workGroup = tileGroup.duplicate(workDocument.layers[0], ElementPlacement.PLACEATBEGINNING);
+            tileGroup.remove();
+            workDocument.activate();
+            var swatchNames = listSwatchNames(workDocument);
+            workDocument.selection = null;
+            workDocument.selection = [workGroup];
+            app.executeMenuCommand("Adobe Make Pattern");
+            var patternSwatch = null;
+            for (var i = 0; i < workDocument.swatches.length; i++) {
+                if (!swatchNames["name:" + workDocument.swatches[i].name] && workDocument.swatches[i].color.typename === "PatternColor") patternSwatch = workDocument.swatches[i];
+            }
+            if (!patternSwatch) throw new Error(getLabel("alert.swatchFailed"));
+            patternSwatch.name = swatchName;
+            var carrier = drawFilledRectangle(workDocument, [0, 10, 10, 0], patternSwatch.color).duplicate(workLayer, ElementPlacement.PLACEATBEGINNING);
+            var carriedColor = carrier.fillColor;
+            carrier.remove();
+            return carriedColor;
+        } finally {
+            workDocument.close(SaveOptions.DONOTSAVECHANGES);
+            targetDocument.activate();
+        }
+    }
+
+    /**
+     * 基本パターンをパターンスウォッチにし、対象の形のパスをその柄で塗る
+     * @param {Layer} workLayer - 一時レイヤー
+     * @param {Object} basicPattern - BASIC_PATTERNS の1つ
+     * @param {FillSettings} settings - 設定
+     * @param {DotShape} targetShape - 対象の形
+     * @param {Color} color - カラー
+     * @param {Object} madeColors - この実行で作ったパターンのカラー（同じタイルなら使い回す。書き足す）
+     * @returns {PageItem} 柄
+     */
+    function buildSwatchArt(workLayer, basicPattern, settings, targetShape, color, madeColors) {
+        var tile = computeSwatchTile(basicPattern, settings, targetShape);
+        var tileKey = "tile:" + tile.sizeText + ":" + tile.width.toFixed(3) + ":" + tile.height.toFixed(3);
+        if (!madeColors[tileKey]) {
+            madeColors[tileKey] = makePatternColor(workLayer, tile, color, getLabel("basicPattern." + basicPattern.key) + " " + tile.sizeText);
+        }
+        var center = targetShape.center;
+        var rectangle = drawFilledRectangle(workLayer,
+            [center[0] - targetShape.width / 2, center[1] + targetShape.height / 2, center[0] + targetShape.width / 2, center[1] - targetShape.height / 2], madeColors[tileKey]);
+        /* タイルは定規の原点を角にして並ぶので、その中心が決めた位置に来るまで柄だけをずらし、オブジェクトの中心で回す
+           Tiles start with a corner at the ruler origin; shift only the pattern to its place, then rotate it around the object's center */
+        rectangle.translate((center[0] + tile.offset[0] - tile.width / 2) % tile.width, (center[1] + tile.offset[1] - tile.height / 2) % tile.height,
+            false, true, false, false);
+        if (tile.angle !== 0) rectangle.rotate(tile.angle, false, true, false, false, Transformation.CENTER);
+        return fillOutline(workLayer, targetShape, settings.marginPt, rectangle);
+    }
+
+    /**
+     * 対象の形のパスを、長方形と同じパターンで塗る。拡大・縮小、回転、位置は、カラーごと引き継がれる。長方形は消す
+     * @param {Layer} workLayer - 一時レイヤー
+     * @param {DotShape} targetShape - 対象の形
+     * @param {number} margin - 縁から空ける幅（pt）
+     * @param {PathItem} rectangle - パターンで塗った長方形
+     * @returns {PageItem} パスか複合パス
+     */
+    function fillOutline(workLayer, targetShape, margin, rectangle) {
+        var outline = drawOutline(workLayer, targetShape, margin);
         (outline.typename === "CompoundPathItem" ? outline.pathItems[0] : outline).fillColor = rectangle.fillColor;
         rectangle.remove();
         return outline;
@@ -6330,8 +6584,11 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         var settings = fillOptions.settings;
         var source = fillOptions.source;
         var basicPattern = source.kind === "basic" ? findBasicPattern(settings.patternName) : null;
+        var makesSwatch = basicPattern !== null && usesSwatch(basicPattern, settings);
+        var basicColor = colorChoices[findColorIndex(colorChoices, settings.colorName)].color;
+        var madeColors = {};
         var shapesByTarget = null;
-        if (basicPattern && basicPattern.shape !== "line") {
+        if (basicPattern && basicPattern.shape !== "line" && !makesSwatch) {
             shapesByTarget = computeShapes(targetShapes, basicPattern, settings);
             if (!shapesByTarget) return;
         }
@@ -6351,10 +6608,10 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
                         continue;
                     }
                     try {
-                        var art = basicPattern ?
-                            buildBasicArt(workLayer, basicPattern, settings, targetShapes[i], shapesByTarget ? shapesByTarget[i] : null,
-                                colorChoices[findColorIndex(colorChoices, settings.colorName)].color) :
-                            buildPatternArt(workLayer, settings, targetShapes[i], patternColor);
+                        var art;
+                        if (makesSwatch) art = buildSwatchArt(workLayer, basicPattern, settings, targetShapes[i], basicColor, madeColors);
+                        else if (basicPattern) art = buildBasicArt(workLayer, basicPattern, settings, targetShapes[i], shapesByTarget ? shapesByTarget[i] : null, basicColor);
+                        else art = buildPatternArt(workLayer, settings, targetShapes[i], patternColor);
                         wrappers.push(attachArt(targetItems[i], art, artName, settings.replacesPattern));
                         if (basicPattern && settings.backgroundName) applyBackground(targetItems[i], findBackgroundColor(colorChoices, settings.backgroundName));
                     } catch (e) {
