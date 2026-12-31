@@ -1,0 +1,99 @@
+# Fill the selected objects with a pattern
+
+[![Direct](https://img.shields.io/badge/Direct%20Link-AiPatternFill.jsx-ffcc00.svg)](https://github.com/swwwitch/illustrator-scripts/blob/master/jsx/fx/AiPatternFill.jsx)
+
+[![Japanese](https://img.shields.io/badge/README-Japanese-4b8bbe.svg)](https://github.com/swwwitch/illustrator-scripts/blob/master/readme-ja/AiPatternFill.md)
+
+[![Direct](https://img.shields.io/badge/Back%20to%20home-All%20scripts-cccccc.svg)](https://github.com/swwwitch/illustrator-scripts/blob/master/README-en.md)
+
+---
+
+### Overview
+
+Pick a pattern from the basic patterns (dots, lines, checkerboard, gingham and more), the pattern libraries bundled with Illustrator, or the pattern swatches of open documents, and fill the shape of the selected objects with it.
+The original objects are kept and grouped with the pattern, which is placed directly in front of them. This is the Illustrator-only version of [IdPatternFill](https://github.com/swwwitch/indesign-scripts/blob/main/readme-en/IdPatternFill.md) for InDesign.
+
+### Features
+
+- Three kinds of sources
+  - Basic patterns: dots (grid, staggered, brick by row, brick by column, hexagon, random), diagonal lines (rising or falling), horizontal lines, vertical lines, checkerboard, gingham, triangles and hexagons, with size, gap, color and background
+  - Libraries: the pattern libraries bundled with Illustrator, including the classic ones
+  - Pattern swatches of open documents
+- Only dots, checkerboard and gingham squares, triangles and hexagons that fit completely inside the object's shape are placed, so none are cut off at the edge (you can also keep those crossing the edge, cropped by the shape)
+- Fits the ends of the pattern to the edges of the object
+- Click a sample to choose a pattern
+- Patterns are previewed in the dialog, inside the selected object's shape
+- Set the scale, angle and margin
+- Optionally expand the pattern to regular paths
+- Fill several objects at once
+- Running the script again replaces the previous pattern, or adds another in front of it
+- Lengths follow Illustrator's ruler units
+- The settings confirmed with OK are remembered
+
+### Usage
+
+1. Select the paths or compound paths to fill (several objects and groups are fine)
+2. Run the script and choose a Source
+3. Click a pattern sample (double-clicking is the same as OK)
+4. Set the options and click OK
+
+To change the pattern, select the resulting group and run the script again.
+
+### Options
+
+#### Basic Pattern Settings (when the source is Basic Patterns)
+
+- Diameter / Width / Square side / Side: dot diameter, line width, side of a checkerboard or gingham square or of a triangle, or width of a hexagon between opposite sides (the label follows the selected pattern)
+- Horizontal gap: blank space between neighboring dots, lines, triangles or hexagons (with a diameter of 5 mm and a gap of 5 mm, the dots are 5 mm apart). They touch at 0, which gives a solid fill for lines and hexagons. Only dots also use the vertical gap. The checkerboard and gingham do not use it
+- Same as width (diameter / side): keeps both gaps equal to the size of the shapes. The gap fields cannot be edited while it is on. Not used for the checkerboard and gingham
+- Vertical gap: blank space between dots above and below. With Link on, it equals the horizontal gap. In the hexagonal layout, equal values give the same gap in every direction
+- Fit to edges: adjusts the pattern slightly so that it ends evenly at all four edges (inside the margin, if any). Not available for slanted patterns (diagonal lines, or angles that are not multiples of 90°) or random dots
+  - Half: lines, dots, squares, triangles or hexagons are cut in half at the edges (their centers fall on the edges)
+  - Whole (default): they touch the edges without being cut. For the gingham, the edges fall in the middle of the blank squares, so every side looks the same
+  - Lines keep their width and dots their diameter; only the gap changes (for lines with Same as width on, the width changes too, so that both stay equal). Other patterns are stretched slightly, shapes included
+  - Half, and any fit of the gingham, ignores Remove Shapes Cut by the Edge
+- Color: a solid swatch of the document. The default is black. Global and spot colors stay linked to their swatches. The light squares of the gingham are 50% of this color
+- Background: sets the fill of the objects to the chosen swatch. It covers the whole object, including the margin. Leave As Is (default) keeps the current fill, and None removes it
+
+#### Dot Settings (when a dot pattern is selected)
+
+- Size jitter: varies the dot size. Dots shrink from the given diameter by up to this percentage (0-90%)
+- Density: share of the randomly placed dots to keep. Used only by Dots (Random)
+- Offset: fits the dots inside the object's shape offset by this amount. Negative values shrink it; positive values allow overflow
+- Reshuffle: draws a new random arrangement and size jitter
+
+#### Options
+
+- Scale: scales only the pattern (1-1000%). Not used for the basic patterns
+- Angle: rotates only the pattern. For diagonal lines it is added to their 45 degrees. Not used by Dots (Random)
+- Margin: space between the object's edge and the pattern. The pattern fills the shape moved inward by this width, following ellipses and rounded corners too. For dots, it is combined with Offset
+- Remove Shapes Cut by the Edge: when on (default), only the dots, checkerboard and gingham squares, triangles or hexagons that fit completely inside the object's shape (inside the margin, if any) are placed. When off, those crossing the edge are kept and cropped by the shape, and Offset for dots is not used. Not used for lines or library and document patterns
+- Expand Pattern: converts the pattern fill (strokes for the basic lines) to regular paths. You can edit each shape, but it is no longer a pattern fill. Basic patterns other than lines are always regular paths
+- Replace Existing Pattern: when on (default), a pattern made earlier with this script is removed and replaced. When off, the new pattern is added in front of it, for example lines over dots
+- Reset (button at the lower left): returns every setting to its default, except the source and the selected pattern
+
+### Notes
+
+- How the pattern is built depends on its kind
+  - Dots, squares and so on: one regular path per shape. When shapes crossing the edge are kept, a clipping mask in the object's shape crops them
+  - Lines: stroked paths, cropped by a clipping mask
+  - Library and document patterns: a path in the object's shape (moved inward by the Margin), filled with the pattern. The pattern is added to the document's swatches
+- Works on paths and compound paths. Text, images, lines, clipping paths, guides and locked or hidden objects are skipped. Create outlines before filling text.
+- When a group is selected, each path inside it is filled.
+- A sample shows an area of about 42 mm square at 100%. It does not reflect the scale and angle. Samples of lines, triangles and hexagons (size-to-gap ratio and color) and the checkerboard and gingham (color only) are schematic. Samples of dots reflect every setting except the offset and overflow.
+- Library samples are made the first time you choose the library and kept in `~/Library/Application Support/AiPatternFill/samples`, so they appear at once from then on.
+- With several objects selected, the preview shows the shape of the first one.
+- When the pattern is too fine to see as a whole, the preview enlarges the center. Exact positions (or the arrangement, for random) may then differ from the result.
+- For patterns from libraries and documents, the preview scales an image made when the source was loaded. It ignores the angle, and the pattern may start at a different position. Click Update to render the preview exactly as the result (the dialog closes and reopens).
+- When shapes cut by the edge are removed, the rest are arranged around the object's center so that as many as possible fit (above 10,000 shapes, one is simply placed at the center).
+- The limit is about 50,000 dots, filled squares, triangles or hexagons per object (10,000 for random).
+- Changing the object's shape or size afterwards does not change the pattern. Run the script again.
+- With Expand Pattern, the gradient areas of patterns with gradients become 300 ppi images.
+- Samples are made for up to 300 patterns. For the rest, hover over or click a cell to see the name.
+- Working documents and libraries open briefly during processing and close without being saved.
+- Undoing the result may take several steps.
+- Tested with Illustrator 2027.
+
+### Update History
+
+- v1.0.0 (2026-12-31) First release

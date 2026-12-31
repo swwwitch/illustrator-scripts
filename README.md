@@ -191,6 +191,7 @@ Adobe Illustratorでのデザイン制作に役立つスクリプト集です。
 - [破線を1本ずつの線分に分割](readme-ja/DashNipper.md)
 - [グラデーションを単色オブジェクトに分割](readme-ja/ExpandGradient.md)
 - [パターンの塗りを通常のパスに展開](readme-ja/ExpandPattern.md)
+- [選択したオブジェクトの中にパターンを敷き詰める](readme-ja/AiPatternFill.md)
 - [テキストの背面に座布団を作る](readme-ja/FitShapeToContent.md)
 - [数値や並んだ図形からファネル図を作る](readme-ja/FunnelFlowMaker.md)
 - [テキストを原稿用紙に組む](readme-ja/GenkoYoshiMaker.md)
