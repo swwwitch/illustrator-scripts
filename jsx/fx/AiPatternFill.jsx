@@ -16,7 +16,7 @@ Name=選択したオブジェクトの中にパターンを敷き詰める
 Name[en]=Fill the selected objects with a pattern
 Author=Masahiro Takano (@swwwitch)
 Target-App=Illustrator
-Version=1.3.1
+Version=1.3.2
 Release-Date=2026-12-31
 Tags=effect,効果
 X-com.swwwitch-Script-Name=AiPatternFill
@@ -78,7 +78,7 @@ var SCRIPT_META = readScriptMeta();
 /* SCRIPTMETA の写し。helpers/sync-scriptmeta.py が SCRIPTMETA から書く（手で直さない）
    A copy of SCRIPTMETA written by helpers/sync-scriptmeta.py; do not edit by hand */
 var SCRIPT_META_COPY = {
-    "Version": "1.3.1",
+    "Version": "1.3.2",
     "Name": "選択したオブジェクトの中にパターンを敷き詰める",
     "X-com.swwwitch-Script-Name": "AiPatternFill",
     "X-com.swwwitch-Updated": "2027-01-01",
@@ -159,8 +159,9 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     var MAX_CENTERING_DOT_COUNT = 10000;  /* 中央の置き方を試して選ぶ、ドットの数の上限 / up to this many dots, the best centering is searched for */
     var MAX_SIZE_JITTER = 90;             /* 大きさのゆらぎの上限（％）/ upper limit of the size jitter (%) */
     var DOT_SAMPLE_PITCH_COUNT = 5;       /* ドットの見本の一辺に入れる間隔の数 / pitches along one side of a dot sample */
-    var RENDER_RESULT = 3;                /* ダイアログの戻り値：プレビューを作ってから開き直す / dialog result: render the preview, then reopen */
-    var RELOAD_RESULT = 2;                /* ダイアログの戻り値：参照元を読み込んでから開き直す / dialog result: load the source, then reopen */
+    /* ［キャンセル］や Esc で閉じると show() は 2 を返すので、2 は使わない / show() returns 2 on Cancel or Esc, so never use 2 here */
+    var RENDER_RESULT = 11;               /* ダイアログの戻り値：プレビューを作ってから開き直す / dialog result: render the preview, then reopen */
+    var RELOAD_RESULT = 12;               /* ダイアログの戻り値：参照元を読み込んでから開き直す / dialog result: load the source, then reopen */
     /* 付属のパターンライブラリの場所（Illustrator のプリセットの言語フォルダーからの相対パス）/ bundled pattern libraries, relative to the presets' language folder */
     var LIBRARY_SUBPATHS = ["スウォッチ/パターン", "Swatches/Patterns"];
     /* 基本パターン。baseAngle は並べる向き（°）で、［角度］はこれに足す。layout はドットの並べ方
@@ -2026,6 +2027,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         },
         source: {
             basic: { ja: "基本パターン", en: "Basic Patterns" },
+            classic: { ja: "クラシック", en: "Classic" },
             openDocuments: { ja: "開いているドキュメント...", en: "Open Documents..." }
         },
         fallbackName: {
@@ -4565,6 +4567,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
      * @property {string} key - 設定に保存するキー
      * @property {string} name - 一覧に出す名前
      * @property {boolean} startsGroup - 一覧でこの前に区切り線を入れるなら true
+     * @property {boolean} [isClassic] - ［クラシック］の見出しの下に並べるなら true
      * @property {Array<string>|null} patterns - パターン名。まだ読んでいなければ null
      * @property {Array<string>} [samples] - 見本の画像のパス
      * @property {File} [libraryFile] - ライブラリのファイル
@@ -4583,17 +4586,23 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         var patternSources = [{ kind: "basic", key: "basic", name: getLabel("source.basic"), startsGroup: false, patterns: basicKeys }];
 
         var libraryFiles = findLibraryFiles();
+        /* 直下のライブラリより深い階層にあるものがクラシック。直下にライブラリがない旧バージョンでは、どれも該当しない */
+        var topFolderPath = libraryFiles.length > 0 ? libraryFiles[0].parent.fullName + "/" : "";
         var startsGroup = true;
+        var hasClassic = false;
         for (var j = 0; j < libraryFiles.length; j++) {
             if (!libraryFiles[j]) {
                 startsGroup = true;
                 continue;
             }
             var libraryName = getLibraryDisplayName(libraryFiles[j]);
+            var isClassic = libraryFiles[j].parent.fullName.indexOf(topFolderPath) === 0;
             patternSources.push({
-                kind: "library", key: "library:" + libraryName, name: libraryName, startsGroup: startsGroup,
+                kind: "library", key: "library:" + libraryName, name: libraryName,
+                startsGroup: startsGroup && !(isClassic && hasClassic), isClassic: isClassic,
                 patterns: null, libraryFile: libraryFiles[j]
             });
+            if (isClassic) hasClassic = true;
             startsGroup = false;
         }
         patternSources.push({ kind: "openDocuments", key: "openDocuments", name: getLabel("source.openDocuments"), startsGroup: true, patterns: null });
@@ -4623,8 +4632,8 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
 
     /**
      * フォルダー内の .ai ファイルを名前順に集める。
-     * サブフォルダーも探すときは、ファイルとサブフォルダーを名前順に混ぜ、サブフォルダーはその位置に中身を展開し、
-     * グループの切れ目に null を挟む（Illustrator の［スウォッチライブラリを開く］のメニューと同じ順・区切り）
+     * サブフォルダーも探すときは、直下のファイルを先に、サブフォルダーの中身をあとに並べ（［パターン (クラシック)］が下になる）、
+     * グループの切れ目に null を挟む
      * @param {Folder} libraryFolder - 探すフォルダー
      * @param {boolean} includesSubfolders - サブフォルダーも探すなら true
      * @returns {Array<File|null>} ライブラリのファイル（切れ目は null）
@@ -4638,17 +4647,13 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             var folderEntry = folderEntries[i];
             if (folderEntry instanceof Folder) {
                 if (!includesSubfolders) continue;
-                if (ownFiles.length > 0) {
-                    fileGroups.push(ownFiles);
-                    ownFiles = [];
-                }
                 var subfolderFiles = collectLibraryFiles(folderEntry, true);
                 if (subfolderFiles.length > 0) fileGroups.push(subfolderFiles);
             } else if (/\.ai$/i.test(folderEntry.name)) {
                 ownFiles.push(folderEntry);
             }
         }
-        if (ownFiles.length > 0) fileGroups.push(ownFiles);
+        if (ownFiles.length > 0) fileGroups.unshift(ownFiles);
 
         var libraryFiles = [];
         for (var j = 0; j < fileGroups.length; j++) {
@@ -4883,6 +4888,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         sourceDropdown.helpTip = getLabel("tooltip.source");
         for (var i = 0; i < patternSources.length; i++) {
             if (patternSources[i].startsGroup) addMenuRule(sourceDropdown, SOURCE_LIST_WIDTH);
+            if (patternSources[i].startsGroup && patternSources[i].isClassic) sourceDropdown.add("item", getLabel("source.classic")).enabled = false;
             var sourceItem = sourceDropdown.add("item", patternSources[i].name);
             sourceItem.patternSource = patternSources[i];
             if (patternSources[i] === initialSource) sourceDropdown.selection = sourceItem;
