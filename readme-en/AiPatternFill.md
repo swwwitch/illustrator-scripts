@@ -113,6 +113,10 @@ To change the pattern, select the resulting group (or object) and run the script
 - Undoing the result may take several steps.
 - Tested with Illustrator 2027.
 
+### Article
+
+[Fill objects with a pattern without cutting it at the edges, with an Illustrator script (Japanese)](https://note.com/dtp_tranist/n/nf6dbfad58aa1)
+
 ### Update History
 
 - v1.3.1 (2027-01-01) The dropdown menus now show a thin rule between groups instead of a blank row

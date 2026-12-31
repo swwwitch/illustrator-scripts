@@ -23,6 +23,7 @@ X-com.swwwitch-Script-Name=AiPatternFill
 X-com.swwwitch-Updated=2027-01-01
 X-com.swwwitch-README-JA=https://github.com/swwwitch/illustrator-scripts/blob/master/readme-ja/AiPatternFill.md
 X-com.swwwitch-README-EN=https://github.com/swwwitch/illustrator-scripts/blob/master/readme-en/AiPatternFill.md
+X-com.swwwitch-Article-URL=https://note.com/dtp_tranist/n/nf6dbfad58aa1
 X-com.swwwitch-Source-URL=https://github.com/swwwitch/illustrator-scripts/blob/master/jsx/fx/AiPatternFill.jsx
 Description-BEGIN
 [ja]
@@ -83,6 +84,7 @@ var SCRIPT_META_COPY = {
     "X-com.swwwitch-Updated": "2027-01-01",
     "X-com.swwwitch-README-JA": "https://github.com/swwwitch/illustrator-scripts/blob/master/readme-ja/AiPatternFill.md",
     "X-com.swwwitch-README-EN": "https://github.com/swwwitch/illustrator-scripts/blob/master/readme-en/AiPatternFill.md",
+    "X-com.swwwitch-Article-URL": "https://note.com/dtp_tranist/n/nf6dbfad58aa1",
     "X-com.swwwitch-Source-URL": "https://github.com/swwwitch/illustrator-scripts/blob/master/jsx/fx/AiPatternFill.jsx"
 };
 
