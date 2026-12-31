@@ -16,7 +16,7 @@ Name=選択したオブジェクトの中にパターンを敷き詰める
 Name[en]=Fill the selected objects with a pattern
 Author=Masahiro Takano (@swwwitch)
 Target-App=Illustrator
-Version=1.2.1
+Version=1.3.0
 Release-Date=2026-12-31
 Tags=effect,効果
 X-com.swwwitch-Script-Name=AiPatternFill
@@ -26,9 +26,9 @@ X-com.swwwitch-README-EN=https://github.com/swwwitch/illustrator-scripts/blob/ma
 X-com.swwwitch-Source-URL=https://github.com/swwwitch/illustrator-scripts/blob/master/jsx/fx/AiPatternFill.jsx
 Description-BEGIN
 [ja]
-ドット・線・市松模様・ギンガムチェック・三角形・六角形の基本パターン、Illustrator 付属のパターンライブラリ、開いているドキュメントのパターンスウォッチから柄を選び、選択したオブジェクトの形の中に敷き詰めます。元のオブジェクトは残し、柄とグループにします。
+ドット・線・市松模様・ギンガムチェック・三角形・六角形・八角形の基本パターン、Illustrator 付属のパターンライブラリ、開いているドキュメントのパターンスウォッチからパターンを選び、選択したオブジェクトの形の中に敷き詰めます。元のオブジェクトは残し、パターンとグループにします。
 [en]
-Pick a pattern from the basic dots, lines, checkerboard, gingham, triangles and hexagons, Illustrator's bundled pattern libraries, or the swatches of open documents, and fill the shape of the selected objects with it. The original objects are kept and grouped with the pattern.
+Pick a pattern from the basic dots, lines, checkerboard, gingham, triangles, hexagons and octagons, Illustrator's bundled pattern libraries, or the swatches of open documents, and fill the shape of the selected objects with it. The original objects are kept and grouped with the pattern.
 Description-END
 SCRIPTMETA-END
 */
@@ -77,7 +77,7 @@ var SCRIPT_META = readScriptMeta();
 /* SCRIPTMETA の写し。helpers/sync-scriptmeta.py が SCRIPTMETA から書く（手で直さない）
    A copy of SCRIPTMETA written by helpers/sync-scriptmeta.py; do not edit by hand */
 var SCRIPT_META_COPY = {
-    "Version": "1.2.1",
+    "Version": "1.3.0",
     "Name": "選択したオブジェクトの中にパターンを敷き詰める",
     "X-com.swwwitch-Script-Name": "AiPatternFill",
     "X-com.swwwitch-Updated": "2027-01-01",
@@ -122,7 +122,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     var DEFAULT_EXPANDS_PATTERN = false;  /* ［パターンを拡張］の初期値 / Expand Pattern is off by default */
     var DEFAULT_APPLIES_TO_ORIGINAL = false; /* ［適用先］の初期値。false なら元のオブジェクトを残して複製に適用 / the pattern goes to a copy, and the original stays */
     var DEFAULT_MAKES_SWATCH = false;     /* ［パターンスウォッチにする］の初期値 / Make a Pattern Swatch is off by default */
-    var DEFAULT_REPLACES_PATTERN = true;  /* ［作成済みの柄を置き換える］の初期値 / Replace Existing Pattern is on by default */
+    var DEFAULT_REPLACES_PATTERN = true;  /* ［作成済みのパターンを置き換える］の初期値 / Replace Existing Pattern is on by default */
     var DEFAULT_EDGE_FIT = "full";        /* 両端の扱いの初期値 / default fit to the edges */
     var EDGE_FITS = ["none", "half", "full"]; /* 両端の扱い：なし、半分、ぴったり / no fit, half a shape at each edge, a whole shape at each edge */
     var DEFAULT_BACKGROUND_NAME = "";     /* 背景色の初期値（空なら変更しない）/ default background; empty leaves the fill alone */
@@ -177,7 +177,8 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         { key: "checker", shape: "checker", baseAngle: 0 },
         { key: "gingham", shape: "gingham", baseAngle: 0 },
         { key: "triangle", shape: "triangle", baseAngle: 0 },
-        { key: "hexagon", shape: "hexagon", baseAngle: 0 }
+        { key: "hexagon", shape: "hexagon", baseAngle: 0 },
+        { key: "octagon", shape: "octagon", baseAngle: 0 }
     ];
 
     // =========================================
@@ -1892,6 +1893,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             ginghamSize: { ja: "マスの一辺", en: "Square side" },
             triangleSize: { ja: "一辺", en: "Side" },
             hexagonSize: { ja: "幅", en: "Width" },
+            octagonSize: { ja: "幅", en: "Width" },
             basicGap: { ja: "間隔（横）", en: "Horizontal gap" },
             basicGapY: { ja: "間隔（縦）", en: "Vertical gap" },
             sizeJitter: { ja: "大きさのゆらぎ", en: "Size jitter" },
@@ -1919,19 +1921,19 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
                 en: "Basic patterns, Illustrator's bundled pattern libraries, or the pattern swatches of open documents"
             },
             basicSize: {
-                ja: "ドットの直径、線の太さ、市松模様・ギンガムチェックのマスや三角形の一辺、または六角形の幅（向かい合う辺の間）",
-                en: "Dot diameter, line width, side of a checkerboard or gingham square or of a triangle, or width of a hexagon (between opposite sides)"
+                ja: "ドットの直径、線の太さ、市松模様・ギンガムチェックのマスや三角形の一辺、または六角形・八角形の幅（向かい合う辺の間）",
+                en: "Dot diameter, line width, side of a checkerboard or gingham square or of a triangle, or width of a hexagon or octagon (between opposite sides)"
             },
             basicGap: {
-                ja: "隣り合うドット・線・三角形・六角形の間の、余白の距離。0 にすると接します。ドット以外では、この値だけを使います",
-                en: "Blank space between neighboring dots, lines, triangles or hexagons. They touch at 0. Only dots also use the vertical gap"
+                ja: "隣り合うドット・線・三角形・六角形・八角形の間の、余白の距離。0 にすると接します。ドット以外では、この値だけを使います",
+                en: "Blank space between neighboring dots, lines, triangles, hexagons or octagons. They touch at 0. Only dots also use the vertical gap"
             },
             basicGapY: {
                 ja: "上下に隣り合うドットの間の、余白の距離。［ドット（六角形）］では、横と同じ値にすると、どの向きも同じ間隔になります",
                 en: "Blank space between dots above and below. In the hexagonal layout, equal values give the same gap in every direction"
             },
             replacesPattern: {
-                ja: "オンのときは、このスクリプトで前に作った柄を消して、新しい柄に置き換えます。オフのときは、前の柄を残して、その前面に重ねます",
+                ja: "オンのときは、このスクリプトで前に作ったパターンを消して、新しいパターンに置き換えます。オフのときは、前のパターンを残して、その前面に重ねます",
                 en: "When on, a pattern made earlier with this script is removed and replaced. When off, the new pattern is added in front of it"
             },
             matchesGap: {
@@ -1949,38 +1951,38 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
                 en: "Fits the dots inside the object's shape offset by this amount. Negative values shrink it; positive values allow overflow"
             },
             removesCutShapes: {
-                ja: "ドット、市松模様・ギンガムチェックのマス、三角形、六角形のうち、オブジェクトの形（［マージン］があるときは、その内側）に丸ごと収まるものだけを並べます。オフのときは、縁にかかるものも残し、形で切り抜きます",
-                en: "Places only the dots, squares, triangles or hexagons that fit completely inside the object's shape (inside the margin, if any). When off, those crossing the edge are kept and cropped"
+                ja: "ドット、市松模様・ギンガムチェックのマス、三角形、六角形、八角形のうち、オブジェクトの形（［マージン］があるときは、その内側）に丸ごと収まるものだけを並べます。オフのときは、縁にかかるものも残し、形で切り抜きます",
+                en: "Places only the dots, squares, triangles, hexagons or octagons that fit completely inside the object's shape (inside the margin, if any). When off, those crossing the edge are kept and cropped"
             },
             renderPreview: {
-                ja: "角度や柄の位置も実行結果と同じプレビューを作ります。ダイアログボックスをいったん閉じて、開き直します",
+                ja: "角度やパターンの位置も実行結果と同じプレビューを作ります。ダイアログボックスをいったん閉じて、開き直します",
                 en: "Renders the preview exactly as the result, including the angle. The dialog closes and reopens"
             },
             reset: { ja: "［参照元］とパターンの選択を除く、すべての設定を初期値に戻します", en: "Returns every setting to its default, except the source and the selected pattern" },
             reshuffle: { ja: "ランダムな並びと大きさのゆらぎを引き直します", en: "Draws a new random arrangement and size jitter" },
             basicColor: { ja: "ドキュメントのスウォッチから選びます。グローバルカラーと特色は、スウォッチとのつながりを保ちます。ギンガムチェックの薄いマスは、このカラーの50%です", en: "Swatches of the document. Global and spot colors stay linked to their swatches. The light squares of the gingham are 50% of this color" },
             edgeFit: {
-                ja: "オブジェクトの両端がそろうように、柄を少し調整します。［半分］は縁で図形や線が半分になり、［ぴったり］は欠けずに縁に接します（ギンガムチェックでは、縁が余白のマスの中央になります）。線とドットは間隔を、ほかの柄は図形の大きさも調整します。斜めの柄と［ドット（ランダム）］では使えません",
-                en: "Adjusts the pattern slightly so that both ends match. Half cuts shapes or lines in half at the edges; Whole puts complete ones against the edges (for the gingham, the edges fall in the middle of the blank squares). Lines and dots change only in pitch; other patterns also change in shape size. Not available for slanted patterns or random dots"
+                ja: "オブジェクトの両端がそろうように、パターンを少し調整します。［半分］は縁で図形や線が半分になり、［ぴったり］は欠けずに縁に接します（ギンガムチェックでは、縁が余白のマスの中央になります）。線・ドット・三角形・六角形・八角形は、図形の形と大きさを変えずに間隔を調整します。市松模様・ギンガムチェックと、間隔が 0 の三角形・六角形・八角形は、縦横の比率がなるべく変わらないように、数と大きさを調整します。斜めのパターンと［ドット（ランダム）］では使えません",
+                en: "Adjusts the pattern slightly so that both ends match. Half cuts shapes or lines in half at the edges; Whole puts complete ones against the edges (for the gingham, the edges fall in the middle of the blank squares). Lines, dots, triangles, hexagons and octagons keep their shape and size, and only the gap changes. The checkerboard and gingham, and triangles, hexagons and octagons with no gap, change in count and size so that their proportions stay as close as possible to the original. Not available for slanted patterns or random dots"
             },
             background: {
                 ja: "オブジェクトの塗りをこのカラーにします。［マージン］の部分も含めて、オブジェクト全体に付きます。［変更しない］では、今の塗りを残します",
                 en: "Sets the fill of the objects. It covers the whole object, including the margin. Leave As Is keeps the current fill"
             },
             margin: {
-                ja: "オブジェクトの縁から内側に空けるアキ。柄は、縁に沿ってこの幅だけ縮めた形の中に入ります",
+                ja: "オブジェクトの縁から内側に空けるアキ。パターンは、縁に沿ってこの幅だけ縮めた形の中に入ります",
                 en: "Space between the object's edge and the pattern. The pattern fills the shape moved inward by this width"
             },
             expandsPattern: {
-                ja: "柄を、通常のパスに変換します。オブジェクトの形からはみ出した分は［パスファインダー］の［切り抜き］で切り取るので、クリッピングマスクは付かず、パスも重なりません。柄を1つずつ編集できますが、パターンの塗りや線の設定には戻せません",
+                ja: "パターンを、通常のパスに変換します。オブジェクトの形からはみ出した分は［パスファインダー］の［切り抜き］で切り取るので、クリッピングマスクは付かず、パスも重なりません。図形を1つずつ編集できますが、パターンの塗りや線の設定には戻せません",
                 en: "Converts the pattern to regular paths. Pathfinder Crop cuts off everything outside the object's shape, so there is no clipping mask and no paths overlap. You can edit each shape, but it is no longer a pattern fill or strokes"
             },
             applyTo: {
-                ja: "［元のオブジェクト］では、パターンの塗りは元のオブジェクトの塗りにし、図形を並べる柄（［マージン］があるときは、すべての柄）は元のオブジェクトをクリッピングマスクにします。塗りをパターンにするとき、［背景色］は使えません。［複製（元を残す）］では、元のオブジェクトを残し、同じ形の柄をすぐ前面に置きます。［パターンを拡張］がオンのときは、いつも複製です",
+                ja: "［元のオブジェクト］では、パターンの塗りは元のオブジェクトの塗りにし、図形を並べるパターン（［マージン］があるときは、すべてのパターン）は元のオブジェクトをクリッピングマスクにします。塗りをパターンにするとき、［背景色］は使えません。［複製（元を残す）］では、元のオブジェクトを残し、同じ形のパターンをすぐ前面に置きます。［パターンを拡張］がオンのときは、いつも複製です",
                 en: "Original: pattern fills replace the fill of the object itself; with separate shapes (or any pattern with a margin), the object becomes the clipping mask. Background is not available when the fill becomes a pattern. Copy: keeps the object and places the pattern in the same shape directly in front of it. Expand Pattern always uses a copy"
             },
             makesSwatch: {
-                ja: "図形を並べる代わりに、くり返しの1つ分をパターンスウォッチに登録し、オブジェクトの形のパスをその柄で塗ります。縁にかかる図形は、縁で切れます。ドット（ランダムを除く。［大きさのゆらぎ］は0%）、線、市松模様、ギンガムチェックで使えます",
+                ja: "図形を並べる代わりに、くり返しの1つ分をパターンスウォッチに登録し、オブジェクトの形のパスをそのパターンで塗ります。縁にかかる図形は、縁で切れます。ドット（ランダムを除く。［大きさのゆらぎ］は0%）、線、市松模様、ギンガムチェックで使えます",
                 en: "Instead of placing separate shapes, adds one repeat to the swatches as a pattern and fills a path in the object's shape with it. Shapes crossing the edge are cut there. For dots (except random, and with no size jitter), lines, the checkerboard and the gingham"
             },
             stepUp: {
@@ -1997,11 +1999,12 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         checkbox: {
             expandsPattern: { ja: "パターンを拡張", en: "Expand Pattern" },
             makesSwatch: { ja: "パターンスウォッチにする", en: "Make a Pattern Swatch" },
-            replacesPattern: { ja: "作成済みの柄を置き換える", en: "Replace Existing Pattern" },
+            replacesPattern: { ja: "作成済みのパターンを置き換える", en: "Replace Existing Pattern" },
             dotMatchesGap: { ja: "直径と同じ", en: "Same as diameter" },
             lineMatchesGap: { ja: "太さと同じ", en: "Same as width" },
             triangleMatchesGap: { ja: "一辺と同じ", en: "Same as side" },
             hexagonMatchesGap: { ja: "幅と同じ", en: "Same as width" },
+            octagonMatchesGap: { ja: "幅と同じ", en: "Same as width" },
             linksPitch: { ja: "連動", en: "Link" },
             removesCutShapes: { ja: "縁で欠ける図形を除く", en: "Remove Shapes Cut by the Edge" }
         },
@@ -2039,7 +2042,8 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             checker: { ja: "市松模様", en: "Checkerboard" },
             gingham: { ja: "ギンガムチェック", en: "Gingham" },
             triangle: { ja: "三角形", en: "Triangles" },
-            hexagon: { ja: "六角形", en: "Hexagons" }
+            hexagon: { ja: "六角形", en: "Hexagons" },
+            octagon: { ja: "八角形", en: "Octagons" }
         },
         button: {
             renderPreview: { ja: "更新", en: "Update" },
@@ -2080,7 +2084,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
                 en: "There would be too many shapes (about {count}).\nIncrease the gap to bring them down to {limit} or fewer."
             },
             marginTooLarge: {
-                ja: "{count}個のオブジェクトは、［マージン］が大きすぎて柄を入れる場所がないため、何も作っていません。",
+                ja: "{count}個のオブジェクトは、［マージン］が大きすぎてパターンを適用する場所がないため、何も作っていません。",
                 en: "Nothing was made in {count} objects because the margin leaves no room for the pattern."
             },
             noShapeFits: {
@@ -3677,11 +3681,68 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     }
 
     /**
-     * 多角形の柄を、縦横の両端がそろうように伸び縮みさせる倍率と、起点のずれを求める
-     * @param {Object} basicPattern - BASIC_PATTERNS の1つ（市松模様・ギンガムチェック・三角形・六角形）
+     * 1方向のくり返し。両端の間の長さは「回数×step＋extra」になる
+     * @typedef {Object} FitAxis
+     * @property {number} length - そろえる長さ（pt）
+     * @property {number} step - くり返しの1つ分
+     * @property {number} extra - くり返しに足す長さ（［ぴったり］では図形1つ分）
+     * @property {number} minCount - 回数の下限
+     */
+
+    /**
+     * 縦横のくり返しの回数を、倍率の縦横の差がなるべく小さくなるように選ぶ。次に、もとの大きさに近いものを優先する
+     * @param {FitAxis} axisX - 横
+     * @param {FitAxis} axisY - 縦
+     * @returns {Array<number>} 横と縦の回数
+     */
+    function findEvenCounts(axisX, axisY) {
+        var ASPECT_WEIGHT = 4;   /* 縦横比のくずれを、大きさの変化の何倍重く見るか / how much more distortion counts than a change in size */
+        var MAX_SEARCH_COUNT = 20;
+
+        function getScale(axis, count) {
+            return axis.length / (count * axis.step + axis.extra);
+        }
+
+        /* 倍率 scale に最も近くなる回数（小数）/ the fractional count that would give this scale */
+        function getCount(axis, scale) {
+            return Math.max(axis.minCount, (axis.length / scale - axis.extra) / axis.step);
+        }
+
+        var best = null;
+        function tryCounts(countX, countY) {
+            var logX = Math.log(getScale(axisX, countX));
+            var logY = Math.log(getScale(axisY, countY));
+            var cost = Math.abs(logX - logY) * ASPECT_WEIGHT + Math.abs(logX + logY) / 2;
+            if (!best || cost < best.cost - 1e-9) best = { cost: cost, counts: [countX, countY] };
+        }
+
+        /* 一方の回数を決め、もう一方は、同じ倍率に近い回数を前後2つ試す / fix one count and try the two counts around the same scale for the other */
+        function searchFrom(axis, otherAxis, isX) {
+            var idealCount = getCount(axis, 1);
+            var reach = Math.min(MAX_SEARCH_COUNT, Math.ceil(idealCount * 0.25) + 1);
+            for (var count = Math.max(axis.minCount, Math.round(idealCount) - reach); count <= Math.round(idealCount) + reach; count++) {
+                var otherCount = getCount(otherAxis, getScale(axis, count));
+                for (var i = 0; i < 2; i++) {
+                    var candidate = Math.floor(otherCount + EDGE_TOLERANCE) + i;
+                    if (isX) tryCounts(count, candidate);
+                    else tryCounts(candidate, count);
+                }
+            }
+        }
+
+        searchFrom(axisX, axisY, true);
+        searchFrom(axisY, axisX, false);
+        return best.counts;
+    }
+
+    /**
+     * 多角形のパターンの、縦横の両端がそろう並べ方を求める。図形の縦横比は、なるべく変えない。
+     * 三角形・六角形・八角形は、図形をそのままにして間隔だけを変える。すき間のない並び（市松模様・ギンガムチェックと、間隔が 0 のとき）は、縦横がほぼ同じ倍率になる数を選ぶ
+     * @param {Object} basicPattern - BASIC_PATTERNS の1つ（線・ドット以外）
      * @param {Object} settings - FillSettings のうち、大きさ・間隔・角度・余白・edgeFit
      * @param {{width: number, height: number}} frameSize - オブジェクトの大きさ（pt）
-     * @returns {{scaleX: number, scaleY: number, shiftX: number, shiftY: number}|null} 倍率と、伸び縮みさせる前のずれ（pt）。そろえないときは null
+     * @returns {{scaleX: number, scaleY: number, shiftX: number, shiftY: number, pitch: number, rowPitch: number}|null}
+     *     倍率、伸び縮みさせる前のずれ、列と行の間隔（pt）。そろえないときは null
      */
     function computePolygonFit(basicPattern, settings, frameSize) {
         if (settings.edgeFit === "none" || !canFitEdges(basicPattern, settings.angle)) return null;
@@ -3691,38 +3752,58 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         var lengthY = (isTurned ? frameSize.width : frameSize.height) - inset * 2;
         if (lengthX <= 0 || lengthY <= 0) return null;
 
-        /* 1方向について、端から端までの図形の数を決め、もとの大きさでの長さと比べる
-           For one direction, choose how many shapes span the edges and compare with their original length */
-        function fitAxis(length, shapeLength, step) {
-            var isFull = (settings.edgeFit === "full");
-            var gapCount = isFull ? Math.max(0, Math.round((length - shapeLength) / step)) : Math.max(1, Math.round(length / step));
-            return { scale: length / (gapCount * step + (isFull ? shapeLength : 0)), shift: isOdd(gapCount) ? step / 2 : 0 };
+        var isFull = (settings.edgeFit === "full");
+        var isGingham = (basicPattern.shape === "gingham");
+        var size = settings.basicSizePt;
+        var isSquare = isSquarePattern(basicPattern);
+        var pitch = isSquare ? size : getPitchX(settings);
+        var rowPitch = pitch * getRowRatio(basicPattern);
+        var shapeHeight = size;
+        if (basicPattern.shape === "triangle") shapeHeight = size * Math.sqrt(3) / 2;
+        else if (basicPattern.shape === "hexagon") shapeHeight = size * 2 / Math.sqrt(3);
+
+        var hasGap = !isSquare && pitch > size + EDGE_TOLERANCE;
+        var fitsShape = !isFull || (lengthX >= size && lengthY >= shapeHeight);
+        if (hasGap && fitsShape) {
+            var fittedX = fitStep(lengthX, size, pitch, size, settings.edgeFit);
+            var fittedY = fitStep(lengthY, shapeHeight, rowPitch, rowPitch * size / pitch, settings.edgeFit);
+            var gapShiftX = fittedX.phase * fittedX.step;
+            var gapShiftY = fittedY.phase * fittedY.step;
+            /* ずれはページの縦横、間隔は並びの向き / the shifts follow the page's axes, the pitches follow the rows */
+            return { scaleX: 1, scaleY: 1, shiftX: isTurned ? gapShiftY : gapShiftX, shiftY: isTurned ? gapShiftX : gapShiftY, pitch: fittedX.step, rowPitch: fittedY.step };
         }
 
         /* ギンガムチェックは、帯と余白の組をくり返しの単位にする。［ぴったり］では両端に余白の半分、［半分］では帯の半分が来る
            The gingham repeats a band and a blank. "full" puts half a blank at each edge, "half" puts half a band there */
-        function fitGinghamAxis(length, step) {
-            var repeatCount = Math.max(1, Math.round(length / step));
-            var hasBandAtCenter = isOdd(repeatCount) === (settings.edgeFit === "full");
-            return { scale: length / (repeatCount * step), shift: hasBandAtCenter ? 0 : step / 2 };
+        var addsShape = isFull && !isGingham;
+        var stepX = isGingham ? size * 2 : pitch;
+        var stepY = isGingham ? size * 2 : rowPitch;
+        var minCount = addsShape ? 0 : 1;
+        var counts = findEvenCounts({ length: lengthX, step: stepX, extra: addsShape ? size : 0, minCount: minCount },
+            { length: lengthY, step: stepY, extra: addsShape ? shapeHeight : 0, minCount: minCount });
+        var scaleX = lengthX / (counts[0] * stepX + (addsShape ? size : 0));
+        var scaleY = lengthY / (counts[1] * stepY + (addsShape ? shapeHeight : 0));
+
+        /* 中央に図形が来ないときは、半分ずらす / shift by half when no shape comes to the center */
+        function getShift(count, step) {
+            var hasShapeAtCenter = isGingham ? isOdd(count) === isFull : !isOdd(count);
+            return hasShapeAtCenter ? 0 : step / 2;
         }
 
-        var size = settings.basicSizePt;
-        var pitch = getPitchX(settings);
-        var fittedX, fittedY;
-        if (basicPattern.shape === "gingham") {
-            fittedX = fitGinghamAxis(lengthX, size * 2);
-            fittedY = fitGinghamAxis(lengthY, size * 2);
-        } else if (basicPattern.shape === "checker") {
-            fittedX = fitAxis(lengthX, size, size);
-            fittedY = fitAxis(lengthY, size, size);
-        } else {
-            fittedX = fitAxis(lengthX, size, pitch);
-            fittedY = fitAxis(lengthY, basicPattern.shape === "triangle" ? size * Math.sqrt(3) / 2 : size * 2 / Math.sqrt(3), pitch * HEXAGON_ROW_RATIO);
-        }
+        var shiftX = getShift(counts[0], stepX);
+        var shiftY = getShift(counts[1], stepY);
         /* 90°回したときは、ページの縦横に直す / swap to the page's axes when turned by 90 degrees */
-        return isTurned ? { scaleX: fittedY.scale, scaleY: fittedX.scale, shiftX: fittedY.shift, shiftY: fittedX.shift } :
-            { scaleX: fittedX.scale, scaleY: fittedY.scale, shiftX: fittedX.shift, shiftY: fittedY.shift };
+        return isTurned ? { scaleX: scaleY, scaleY: scaleX, shiftX: shiftY, shiftY: shiftX, pitch: pitch, rowPitch: rowPitch } :
+            { scaleX: scaleX, scaleY: scaleY, shiftX: shiftX, shiftY: shiftY, pitch: pitch, rowPitch: rowPitch };
+    }
+
+    /**
+     * 行の間隔の、列の間隔に対する比率。八角形は縦横にそろえ、三角形・六角形は1行ごとに半分ずらして詰める
+     * @param {Object} basicPattern - BASIC_PATTERNS の1つ（線・ドット以外）
+     * @returns {number} 比率
+     */
+    function getRowRatio(basicPattern) {
+        return isSquarePattern(basicPattern) || basicPattern.shape === "octagon" ? 1 : HEXAGON_ROW_RATIO;
     }
 
     /**
@@ -3737,9 +3818,9 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         var angle = basicPattern.baseAngle + settings.angle;
         var size = settings.basicSizePt;
         var pitch = getPitchX(settings);
-        if (!polygonFit) return computePolygons(basicPattern, area.width, area.height, angle, size, pitch);
+        if (!polygonFit) return computePolygons(basicPattern, area.width, area.height, angle, size, pitch, pitch * getRowRatio(basicPattern));
         var polygons = computePolygons(basicPattern, area.width / polygonFit.scaleX + polygonFit.shiftX * 2, area.height / polygonFit.scaleY + polygonFit.shiftY * 2,
-            angle, size, pitch);
+            angle, size, polygonFit.pitch, polygonFit.rowPitch);
         var visiblePolygons = [];
         for (var i = 0; i < polygons.length; i++) {
             var polygon = polygons[i];
@@ -3831,24 +3912,31 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     }
 
     /**
-     * 範囲を覆う三角形（上向きの正三角形）か六角形（左右が縦の辺の正六角形）の頂点を求める。
-     * 1行ごとに半分ずらして並べ、中央の1つは中心にそろえる
-     * @param {string} shapeName - "triangle" か "hexagon"
+     * 範囲を覆う三角形（上向きの正三角形）、六角形（左右が縦の辺の正六角形）、八角形（上下左右に辺のある正八角形）の頂点を求める。
+     * 三角形・六角形は1行ごとに半分ずらし、八角形は縦横にそろえて並べる。中央の1つは中心にそろえる
+     * @param {string} shapeName - "triangle"・"hexagon"・"octagon"
      * @param {number} width - 範囲の幅
      * @param {number} height - 範囲の高さ
      * @param {number} angle - 角度（°）
-     * @param {number} size - 三角形の一辺、または六角形の向かい合う辺の間
-     * @param {number} pitch - 隣の中心までの距離
+     * @param {number} size - 三角形の一辺、または六角形・八角形の向かい合う辺の間
+     * @param {number} pitch - 列の間隔（隣の中心までの距離）
+     * @param {number} rowPitch - 行の間隔
      * @returns {Array<Array<Array<number>>>} 1つごとの頂点の [x, y]（中心が原点、Y は上が正）
      */
-    function computeTiles(shapeName, width, height, angle, size, pitch) {
+    function computeTiles(shapeName, width, height, angle, size, pitch, rowPitch) {
         var cosValue = Math.cos(angle * Math.PI / 180);
         var sinValue = Math.sin(angle * Math.PI / 180);
         var isTriangle = (shapeName === "triangle");
-        /* 三角形は外接矩形の中心、六角形は中心を原点にする / the origin is the center of the triangle's bounds, or of the hexagon */
+        /* 三角形は外接矩形の中心、六角形・八角形は中心を原点にする / the origin is the center of the triangle's bounds, or of the hexagon or octagon */
         var halfHeight = isTriangle ? size * Math.sqrt(3) / 4 : size / Math.sqrt(3);
         var points = isTriangle ? [[-size / 2, -halfHeight], [size / 2, -halfHeight], [0, halfHeight]] :
             [[size / 2, -halfHeight / 2], [size / 2, halfHeight / 2], [0, halfHeight], [-size / 2, halfHeight / 2], [-size / 2, -halfHeight / 2], [0, -halfHeight]];
+        if (shapeName === "octagon") {
+            var halfSize = size / 2;
+            var halfSide = halfSize * (Math.SQRT2 - 1);
+            points = [[halfSize, -halfSide], [halfSize, halfSide], [halfSide, halfSize], [-halfSide, halfSize], [-halfSize, halfSide], [-halfSize, -halfSide], [-halfSide, -halfSize], [halfSide, -halfSize]];
+        }
+        var rowShift = shapeName === "octagon" ? 0 : 0.5;
         var turnedPoints = [];
         var reachX = 0;
         var reachY = 0;
@@ -3860,13 +3948,12 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         /* 範囲に図形の届く幅を足して、回した格子の行と列の数を決める / rows and columns of the turned lattice, for the area plus the reach of a shape */
         var halfWidth = width / 2 + reachX;
         var halfAreaHeight = height / 2 + reachY;
-        var rowPitch = pitch * HEXAGON_ROW_RATIO;
         var columnCount = Math.ceil((halfWidth * Math.abs(cosValue) + halfAreaHeight * Math.abs(sinValue)) / pitch) + 1;
         var rowCount = Math.ceil((halfWidth * Math.abs(sinValue) + halfAreaHeight * Math.abs(cosValue)) / rowPitch);
         var tiles = [];
         for (var row = -rowCount; row <= rowCount; row++) {
             for (var column = -columnCount; column <= columnCount; column++) {
-                var latticeX = (column + (isOdd(row) ? 0.5 : 0)) * pitch;
+                var latticeX = (column + (isOdd(row) ? rowShift : 0)) * pitch;
                 var latticeY = row * rowPitch;
                 var centerX = latticeX * cosValue - latticeY * sinValue;
                 var centerY = latticeX * sinValue + latticeY * cosValue;
@@ -3932,23 +4019,24 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     }
 
     /**
-     * 範囲を覆う多角形の柄（市松模様・ギンガムチェック・三角形・六角形）の頂点を求める
+     * 範囲を覆う多角形の柄（市松模様・ギンガムチェック・三角形・六角形・八角形）の頂点を求める
      * @param {Object} basicPattern - BASIC_PATTERNS の1つ
      * @param {number} width - 範囲の幅
      * @param {number} height - 範囲の高さ
      * @param {number} angle - 角度（°）
-     * @param {number} size - マス・三角形の一辺、または六角形の幅
-     * @param {number} pitch - 間隔（市松模様・ギンガムチェックでは使わない）
+     * @param {number} size - マス・三角形の一辺、または六角形・八角形の幅
+     * @param {number} pitch - 列の間隔（市松模様・ギンガムチェックでは使わない）
+     * @param {number} rowPitch - 行の間隔（同上）
      * @returns {Array<Array<Array<number>>>} 1つごとの頂点の [x, y]（中心が原点、Y は上が正）
      */
-    function computePolygons(basicPattern, width, height, angle, size, pitch) {
+    function computePolygons(basicPattern, width, height, angle, size, pitch, rowPitch) {
         if (isSquarePattern(basicPattern)) return computeSquares(width, height, angle, size, basicPattern.shape === "gingham");
-        return computeTiles(basicPattern.shape, width, height, angle, size, pitch);
+        return computeTiles(basicPattern.shape, width, height, angle, size, pitch, rowPitch);
     }
 
     /**
      * 形に丸ごと収まる多角形だけを並べる。両端をそろえないときは、起点を変えて試し、いちばん多く収まる並びにする
-     * @param {Object} basicPattern - BASIC_PATTERNS の1つ（市松模様・ギンガムチェック・三角形・六角形）
+     * @param {Object} basicPattern - BASIC_PATTERNS の1つ（市松模様・ギンガムチェック・三角形・六角形・八角形）
      * @param {Object} settings - FillSettings のうち、大きさ・間隔・角度・余白
      * @param {DotShape} shape - 形
      * @param {Object|null} polygonFit - computePolygonFit() の結果
@@ -3962,10 +4050,10 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         if (polygonFit) return keepFittingPolygons(coverAreaWithPolygons(basicPattern, settings, shape, polygonFit), shape, margin, 0, 0, {});
         var isSquare = isSquarePattern(basicPattern);
         var stepX = isSquare ? size : pitch;
-        var stepY = isSquare ? size : pitch * HEXAGON_ROW_RATIO;
+        var stepY = (isSquare ? size : pitch) * getRowRatio(basicPattern);
         /* 起点をずらしても端が足りるように、1つ分ずつ広く並べる / one extra step on each side, so shifting the origin leaves no gap */
         var extra = Math.max(stepX, stepY) * 2;
-        var polygons = computePolygons(basicPattern, shape.width + extra, shape.height + extra, angle, size, pitch);
+        var polygons = computePolygons(basicPattern, shape.width + extra, shape.height + extra, angle, size, pitch, pitch * getRowRatio(basicPattern));
         if (polygons.length > MAX_CENTERING_DOT_COUNT) return keepFittingPolygons(polygons, shape, margin, 0, 0, {});
         var centerPhases = [[0, 0], [0.5, 0], [0, 0.5], [0.5, 0.5]];
         /* マスの柄では、中央に来るマスの種類も変えて試す / square patterns also try the other kinds of squares at the center */
@@ -4380,7 +4468,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         if (basicPattern.shape !== "line") {
             var isGingham = (basicPattern.shape === "gingham");
             var lightBrush = canvasGraphics.newBrush(canvasGraphics.BrushType.SOLID_COLOR, lightenColor(basicStyle.color));
-            var tiles = connectGinghamSquares(computePolygons(basicPattern, side, side, 0, isGingham ? side / 7 : shapeSize, pitch));
+            var tiles = connectGinghamSquares(computePolygons(basicPattern, side, side, 0, isGingham ? side / 7 : shapeSize, pitch, pitch * getRowRatio(basicPattern)));
             for (i = 0; i < tiles.length; i++) {
                 var tilePoints = clipPolygonToSquare(tiles[i], side);
                 if (tilePoints.length < 3) continue;
@@ -6407,7 +6495,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         var pitch = getPitchX(settings);
         /* 多角形1つあたりの面積（色の付かないマスも含む。市松模様は2マスに1つ、ギンガムチェックは4マスに3つ色が付く）
            Area per polygon, blank squares included: 1 in 2 is filled for the checkerboard, 3 in 4 for the gingham */
-        var areaPerPolygon = isSquare ? size * size * (basicPattern.shape === "gingham" ? 4 / 3 : 2) : pitch * pitch * HEXAGON_ROW_RATIO;
+        var areaPerPolygon = isSquare ? size * size * (basicPattern.shape === "gingham" ? 4 / 3 : 2) : pitch * pitch * getRowRatio(basicPattern);
         var tooManyKey = isDot ? "alert.tooManyDots" : (isSquare ? "alert.tooManySquares" : "alert.tooManyShapes");
         var keepsCut = keepsCutShapes(basicPattern, settings);
         var areas = [];
@@ -6415,7 +6503,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         for (var i = 0; i < targetShapes.length; i++) {
             areas.push(keepsCut ? createOverflowArea(targetShapes[i], settings) : targetShapes[i]);
             layouts.push(isDot ? createDotLayout(basicPattern, settings, i, targetShapes[i]) : computePolygonFit(basicPattern, settings, targetShapes[i]));
-            var estimatedCount = Math.ceil(isDot ? estimateDotCount(areas[i], layouts[i]) : areas[i].width * areas[i].height / areaPerPolygon);
+            var estimatedCount = Math.ceil(isDot ? estimateDotCount(areas[i], layouts[i]) : areas[i].width * areas[i].height / areaPerPolygon / (layouts[i] ? layouts[i].scaleX * layouts[i].scaleY : 1));
             if (estimatedCount > maxCount) {
                 alert(getLabel(tooManyKey, { count: estimatedCount, limit: maxCount }));
                 return null;
