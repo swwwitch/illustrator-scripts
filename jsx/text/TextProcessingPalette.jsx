@@ -16,11 +16,11 @@ Name=テキスト処理
 Name[en]=Text Processing
 Author=Masahiro Takano (@swwwitch)
 Target-App=Illustrator
-Version=1.11.9
+Version=1.11.10
 Release-Date=2026-03-18
 Tags=text,テキスト
 X-com.swwwitch-Script-Name=TextProcessingPalette
-X-com.swwwitch-Updated=2026-12-30
+X-com.swwwitch-Updated=2027-01-01
 X-com.swwwitch-README-JA=https://github.com/swwwitch/illustrator-scripts/blob/master/readme-ja/TextProcessingPalette.md
 X-com.swwwitch-README-EN=https://github.com/swwwitch/illustrator-scripts/blob/master/readme-en/TextProcessingPalette.md
 X-com.swwwitch-Article-URL=https://note.com/dtp_tranist/n/nf6f34559ba46
@@ -80,10 +80,10 @@ var SCRIPT_META = readScriptMeta();
 /* SCRIPTMETA の写し。helpers/sync-scriptmeta.py が SCRIPTMETA から書く（手で直さない）
    A copy of SCRIPTMETA written by helpers/sync-scriptmeta.py; do not edit by hand */
 var SCRIPT_META_COPY = {
-    "Version": "1.11.9",
+    "Version": "1.11.10",
     "Name": "テキスト処理",
     "X-com.swwwitch-Script-Name": "TextProcessingPalette",
-    "X-com.swwwitch-Updated": "2026-12-30",
+    "X-com.swwwitch-Updated": "2027-01-01",
     "X-com.swwwitch-README-JA": "https://github.com/swwwitch/illustrator-scripts/blob/master/readme-ja/TextProcessingPalette.md",
     "X-com.swwwitch-README-EN": "https://github.com/swwwitch/illustrator-scripts/blob/master/readme-en/TextProcessingPalette.md",
     "X-com.swwwitch-Article-URL": "https://note.com/dtp_tranist/n/nf6f34559ba46",
@@ -1807,8 +1807,8 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
                 en: "Merge horizontally and format the result as area text"
             },
             breakAtChars: {
-                ja: "下の欄の文字で改行します\nOption+クリックで［すべて1行に］を実行してから改行",
-                en: "Insert line breaks at the characters below\nOption-click to run \"Merge All into One Line\" first"
+                ja: "下の欄の文字で改行します\nOption+クリックで［すべて1行に］を実行してから改行し、「、」を削除",
+                en: "Insert line breaks at the characters below\nOption-click to run \"Merge All into One Line\" first and delete each \"、\""
             },
             breakAtCount: {
                 ja: "指定文字数ごとに改行します\nOption+クリックで［すべて1行に］を実行してから改行",
@@ -3131,8 +3131,9 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         }
 
         /* 指定した記号の後に改行を挿入し、beforeChars の文字は直前で改行する関数
-           （既定は和文・欧文の句読点と終止記号の後で改行。直前の改行は指定時のみ）*/
-        function addLineBreakAtPunctuation(objects, punctuationChars, beforeChars) {
+           （既定は和文・欧文の句読点と終止記号の後で改行。直前の改行は指定時のみ）。
+           removeTouten が true なら、改行の対象に「、」があるとき、その「、」を残さず改行だけにする */
+        function addLineBreakAtPunctuation(objects, punctuationChars, beforeChars, removeTouten) {
             var punctuation = punctuationChars || DEFAULT_BREAK_CHARS;
             var breakBefore = beforeChars || "";
             transformContents(objects, function (txt) {
@@ -3147,8 +3148,12 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
                     if (activeBreakBefore.indexOf(currentChar) !== -1 && result !== "" && !isAnyBreak(result.charAt(result.length - 1))) {
                         result += "\r";
                     }
-                    result += currentChar;
-                    if (punctuation.indexOf(currentChar) === -1 || i >= lastVisibleIndex) continue;
+                    var isBreakChar = punctuation.indexOf(currentChar) !== -1;
+                    var isRemoved = removeTouten && isBreakChar && currentChar === "\u3001"; /* 、 */
+                    if (!isRemoved) result += currentChar;
+                    if (!isBreakChar || i >= lastVisibleIndex) continue;
+                    /* 「、」を消した位置が行頭なら、空の行を作らない */
+                    if (isRemoved && (result === "" || isAnyBreak(result.charAt(result.length - 1)))) continue;
                     if (!isAnyBreak(txt.charAt(i + 1))) result += "\r";
                 }
                 return result;
@@ -4580,10 +4585,10 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
                     collapseSpaces(flattenTargets);
                     return flattenTargets;
                 }
-                /* Option+［指定文字で改行］：すべて1行にしてから指定文字で改行 */
+                /* Option+［指定文字で改行］：すべて1行にしてから指定文字で改行し、「、」を削除 */
                 case "flattenPunctuation": {
                     var flatTargets = runStructureAction("flatten", targets, params);
-                    addLineBreakAtPunctuation(flatTargets, params.chars, params.beforeChars);
+                    addLineBreakAtPunctuation(flatTargets, params.chars, params.beforeChars, true);
                     return flatTargets;
                 }
                 /* Option+［指定文字数で改行］：すべて1行にしてから指定文字数で改行 */

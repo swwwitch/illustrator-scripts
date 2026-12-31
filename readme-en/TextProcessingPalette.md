@@ -58,7 +58,7 @@ When a break sits between two Latin words, it becomes a space so the words do no
 
 Characters in the lower field (default `・•→`) get a line break right before them (e.g. `A・B` → `A` / `・B`). No break is added when the character already starts a line, or when it appears only once in the text. Leave it empty to skip this. Both fields apply only to *At Specified Characters*, not to *At Character Count*.
 
-Option-click *At Specified Characters* or *At Character Count* to run *Merge All into One Line* first.
+Option-click *At Specified Characters* or *At Character Count* to run *Merge All into One Line* first. With *At Specified Characters*, this also deletes each `、` it breaks at (e.g. `A、B` → `A` / `B`). A `、` is kept when it is not in the upper field.
 
 *At Character Count* defaults to 35. Turn on the *Forced Break* checkbox next to it to wrap with forced breaks instead of paragraph breaks. Character counting restarts on each existing line.
 
@@ -261,6 +261,7 @@ Split and merge results are left ungrouped (Option-click a split button to group
 
 ### Update History
 
+- v1.11.10 (2027-01-01) Option-clicking *At Specified Characters* now deletes each `、` it breaks at
 - v1.11.9 (2026-12-30) Shows an alert and quits when opened in an app other than Illustrator (shared part added)
 - v1.11.8 (2026-12-15) Closing with the close box now also turns hidden characters back off when this button turned them on. Fixed *Merge Horizontally (Merge Rows)* losing the original text when the output could not be made. Fixed the palette staying busy and not closing with Esc when a request could not be sent to the main engine. Reworked how items are sorted
 - v1.11.7 (2026-12-15) Fixed Line Edit replacing the contents of a different text frame with the listed lines when the selection or the text changed after the list was loaded (the list is now reloaded, with a notice). Fixed *Bullet List* and *Number List* resetting character and paragraph formatting along with the markers. Fixed closing the palette ungrouping groups you made yourself (only groups this palette created are ungrouped)
