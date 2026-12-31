@@ -76,7 +76,7 @@ To change the pattern, select the resulting group (or object) and run the script
 - Make a Pattern Swatch: instead of placing separate shapes, adds one repeat to the swatches as a pattern and fills a path in the object's shape with it (off by default)
   - Available for dots (except random, and with no size jitter), lines, the checkerboard and the gingham
   - Fit to edges, Angle and Margin work the same as with separate shapes
-  - Shapes crossing the edge are cut there. Remove Shapes Cut by the Edge, Offset for dots and Expand Pattern for lines are not used
+  - Shapes crossing the edge are cut there. Remove Shapes Cut by the Edge, Offset for dots and Expand Pattern are not used
   - The swatch is named after the pattern, size and gap, for example "Dots (Grid) 3mm-3mm" (the adjusted values when fitted to the edges)
 - Apply to: the object that receives the pattern
   - Original: pattern fills replace the fill of the object itself (Background is then not available). For separate shapes and lines, or with a margin, the object becomes a clipping mask with the pattern inside. Its fill stays behind the pattern and its stroke in front
@@ -114,6 +114,7 @@ To change the pattern, select the resulting group (or object) and run the script
 
 ### Update History
 
+- v1.2.1 (2027-01-01) Fixed occasional failures with "an Illustrator error occurred: 1346458189 ('MRAP')" or "Target layer cannot be modified" (the script now retries). Fixed zero-width paths left along the edge by Expand Pattern
 - v1.2.0 (2027-01-01) Added Apply to (Original / Copy). Expand Pattern now cuts off overflow and overlaps, and works with every basic pattern
 - v1.1.1 (2027-01-01) Fixed hairlines that could appear in PDF viewers in dots and the checkerboard made into a pattern swatch
 - v1.1.0 (2026-12-31) Added Make a Pattern Swatch for evenly spaced dots, lines, the checkerboard and the gingham

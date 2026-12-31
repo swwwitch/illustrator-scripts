@@ -16,7 +16,7 @@ Name=選択したオブジェクトの中にパターンを敷き詰める
 Name[en]=Fill the selected objects with a pattern
 Author=Masahiro Takano (@swwwitch)
 Target-App=Illustrator
-Version=1.2.0
+Version=1.2.1
 Release-Date=2026-12-31
 Tags=effect,効果
 X-com.swwwitch-Script-Name=AiPatternFill
@@ -77,7 +77,7 @@ var SCRIPT_META = readScriptMeta();
 /* SCRIPTMETA の写し。helpers/sync-scriptmeta.py が SCRIPTMETA から書く（手で直さない）
    A copy of SCRIPTMETA written by helpers/sync-scriptmeta.py; do not edit by hand */
 var SCRIPT_META_COPY = {
-    "Version": "1.2.0",
+    "Version": "1.2.1",
     "Name": "選択したオブジェクトの中にパターンを敷き詰める",
     "X-com.swwwitch-Script-Name": "AiPatternFill",
     "X-com.swwwitch-Updated": "2027-01-01",
@@ -133,11 +133,13 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     // =========================================
     // 内部の設定 / Internal settings
     // =========================================
+    var SLIVER_WIDTH_PT = 0.01;           /* 切り抜いたあと、これより細いパスは消す / cropped paths thinner than this are removed */
     var MIN_SIDE_PT = 0.1;                /* これより細いもの（直線など）は対象にしない / thinner objects such as lines are skipped */
     var WRAPPER_NOTE = SCRIPT_NAME;       /* オブジェクトと柄をまとめたグループの目印（属性のメモ）/ note marking the group that holds the object and its pattern */
     var MAX_ATTEMPTS = 20; /* レイヤーへの操作が失敗したときに、やり直す回数の上限 / attempts when the layer refuses a change */
     var RETRY_WAIT_MS = 50; /* やり直すまでに待つ時間（ミリ秒） / pause before each new attempt */
-    var LAYER_BUSY_ERROR = 8705; /* 「Target layer cannot be modified」の番号。消すときは番号のない「TNAC」になる / its error number; removing items gives a bare "TNAC" instead */
+    var BUSY_ERROR_PATTERN = /TNAC|MRAP|Target layer cannot be modified/; /* 正しい操作でもときどき出るエラー（番号は 8705 か 1200）/ errors that valid operations raise now and then */
+    var LAYER_BUSY_ERROR = 8705; /* 「Target layer cannot be modified」の番号（日本語のメッセージでも見分ける）/ its number, for localized messages */
     var STROKE_PROPERTIES = ["strokeColor", "strokeWidth", "strokeCap", "strokeJoin", "strokeMiterLimit", "strokeDashes", "strokeDashOffset", "strokeOverprint"]; /* マスクにしたあとで付け直す線の設定 / stroke settings restored after masking */
     var ART_NOTE = SCRIPT_NAME + ":art";  /* 柄の目印 / note marking the pattern itself */
     var EXPAND_RESOLUTION = 300;          /* パターンの拡張で画像になる部分の解像度（ppi）/ resolution of the parts rasterized by Expand Pattern */
@@ -5723,11 +5725,13 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
      * @returns {PathItem} 長方形
      */
     function drawFilledRectangle(container, bounds, fillColor) {
-        var rectangle = container.pathItems.rectangle(bounds[1], bounds[0], bounds[2] - bounds[0], bounds[1] - bounds[3]);
-        rectangle.stroked = false;
-        rectangle.filled = true;
-        rectangle.fillColor = fillColor;
-        return rectangle;
+        return createItem(function () {
+            return container.pathItems.rectangle(bounds[1], bounds[0], bounds[2] - bounds[0], bounds[1] - bounds[3]);
+        }, function (rectangle) {
+            rectangle.stroked = false;
+            rectangle.filled = true;
+            rectangle.fillColor = fillColor;
+        });
     }
 
     /**
@@ -6010,7 +6014,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         var halfDiagonal = Math.sqrt(area.width * area.width + area.height * area.height) / 2;
         var halfCount = Math.ceil((halfDiagonal + lineLayout.size / 2) / lineLayout.pitch + lineLayout.phase);
         var halfLength = halfCount * lineLayout.pitch;
-        var lineGroup = workLayer.groupItems.add();
+        var lineGroup = createItem(function () { return workLayer.groupItems.add(); });
 
         /**
          * 線の上の位置を、ドキュメントの座標にする
@@ -6022,9 +6026,13 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             return [center[0] + directionX * along - directionY * across, center[1] + directionY * along + directionX * across];
         }
 
-        for (var i = -halfCount; i <= halfCount; i++) {
-            var across = (i + lineLayout.phase) * lineLayout.pitch;
-            var linePath = lineGroup.pathItems.add();
+        /**
+         * 1本分のパスの形と、塗り・線を設定する
+         * @param {PathItem} linePath - パス
+         * @param {number} across - 線と直角の向きの位置
+         * @returns {void}
+         */
+        function setUpLine(linePath, across) {
             if (asPaths) {
                 var halfSize = lineLayout.size / 2;
                 linePath.setEntirePath([pointAt(-halfLength, across - halfSize), pointAt(halfLength, across - halfSize),
@@ -6042,6 +6050,10 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
                 linePath.strokeCap = StrokeCap.BUTTENDCAP;
                 linePath.strokeDashes = [];
             }
+        }
+
+        for (var i = -halfCount; i <= halfCount; i++) {
+            createItem(function () { return lineGroup.pathItems.add(); }, function (linePath) { setUpLine(linePath, (i + lineLayout.phase) * lineLayout.pitch); });
         }
         return lineGroup;
     }
@@ -6070,16 +6082,16 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             var wasSaved = sourceDocument.saved;
             var previousLayer = sourceDocument.activeLayer;
             sourceDocument.activate();
-            var temporaryLayer = sourceDocument.layers.add();
+            var temporaryLayer = retryWhileBusy(function () { return sourceDocument.layers.add(); });
             try {
                 var carrier = drawFilledRectangle(temporaryLayer, [0, 0, 10, -10], patternSwatch.color).duplicate(workLayer, ElementPlacement.PLACEATBEGINNING);
             } finally {
-                temporaryLayer.remove();
+                removeItem(temporaryLayer);
                 sourceDocument.activeLayer = previousLayer;
                 if (wasSaved) sourceDocument.saved = true;
             }
             var carriedColor = carrier.fillColor;
-            carrier.remove();
+            removeItem(carrier);
             return carriedColor;
         } finally {
             if (isOpenedHere) sourceDocument.close(SaveOptions.DONOTSAVECHANGES);
@@ -6125,8 +6137,8 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
      */
     function expandPatternFill(workLayer, item) {
         var targetDocument = app.activeDocument;
-        var expandGroup = workLayer.groupItems.add();
-        item.move(expandGroup, ElementPlacement.PLACEATBEGINNING);
+        var expandGroup = createItem(function () { return workLayer.groupItems.add(); });
+        moveItem(item, expandGroup, ElementPlacement.PLACEATBEGINNING);
         var previousResolution = targetDocument.rasterEffectSettings.resolution;
         if (previousResolution < EXPAND_RESOLUTION) setRasterResolution(targetDocument, EXPAND_RESOLUTION);
         try {
@@ -6192,8 +6204,8 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         if (workLayer.pageItems.length === 1) return workLayer.pageItems[0];
         var layerItems = [];
         for (var i = 0; i < workLayer.pageItems.length; i++) layerItems.push(workLayer.pageItems[i]);
-        var artGroup = workLayer.groupItems.add();
-        for (var j = 0; j < layerItems.length; j++) layerItems[j].move(artGroup, ElementPlacement.PLACEATEND);
+        var artGroup = createItem(function () { return workLayer.groupItems.add(); });
+        for (var j = 0; j < layerItems.length; j++) moveItem(layerItems[j], artGroup, ElementPlacement.PLACEATEND);
         return artGroup;
     }
 
@@ -6205,21 +6217,31 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
      * @returns {PageItem} パスか複合パス
      */
     function drawOutline(workLayer, shape, margin) {
-        var outline = shape.contours.length > 1 ? workLayer.compoundPathItems.add() : null;
+        var outline = shape.contours.length > 1 ? createItem(function () { return workLayer.compoundPathItems.add(); }) : null;
         var contourPath;
-        for (var i = 0; i < shape.contours.length; i++) {
-            contourPath = (outline || workLayer).pathItems.add();
-            for (var j = 0; j < shape.contours[i].length; j++) {
-                var node = shape.contours[i][j];
-                var pathPoint = contourPath.pathPoints.add();
+
+        /**
+         * 輪郭1つ分のパスを設定する
+         * @param {PathItem} path - パス
+         * @param {Array<Object>} nodes - 輪郭の点
+         * @returns {void}
+         */
+        function setUpContour(path, nodes) {
+            for (var j = 0; j < nodes.length; j++) {
+                var node = nodes[j];
+                var pathPoint = path.pathPoints.add();
                 pathPoint.anchor = [shape.center[0] + node.anchor[0], shape.center[1] + node.anchor[1]];
                 pathPoint.leftDirection = [shape.center[0] + node.left[0], shape.center[1] + node.left[1]];
                 pathPoint.rightDirection = [shape.center[0] + node.right[0], shape.center[1] + node.right[1]];
             }
-            contourPath.closed = true;
-            contourPath.evenodd = true;
-            contourPath.filled = true;
-            contourPath.stroked = false;
+            path.closed = true;
+            path.evenodd = true;
+            path.filled = true;
+            path.stroked = false;
+        }
+
+        for (var i = 0; i < shape.contours.length; i++) {
+            contourPath = createItem(function () { return (outline || workLayer).pathItems.add(); }, function (path) { setUpContour(path, shape.contours[i]); });
         }
         if (!outline) outline = contourPath;
         if (!(margin > 0)) return outline;
@@ -6229,7 +6251,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         app.executeMenuCommand("compoundPath");
         var insetOutline = app.activeDocument.selection[0];
         while (insetOutline.typename === "GroupItem") insetOutline = insetOutline.pageItems[0];
-        insetOutline.move(workLayer, ElementPlacement.PLACEATBEGINNING);
+        moveItem(insetOutline, workLayer, ElementPlacement.PLACEATBEGINNING);
         return insetOutline;
     }
 
@@ -6243,7 +6265,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
      */
     function clipArt(workLayer, art, shape, margin) {
         var clipPath = drawOutline(workLayer, shape, margin);
-        clipPath.move(art, ElementPlacement.PLACEBEFORE);
+        moveItem(clipPath, art, ElementPlacement.PLACEBEFORE);
         app.activeDocument.selection = [clipPath, art];
         app.executeMenuCommand("makeMask");
         return gatherArt(workLayer);
@@ -6261,9 +6283,9 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     function cropArt(workLayer, art, shape, margin) {
         if (app.activeDocument.rasterItems.length > 0 && containsRaster(art)) return clipArt(workLayer, art, shape, margin);
         var outline = drawOutline(workLayer, shape, margin);
-        var cropGroup = workLayer.groupItems.add();
-        art.move(cropGroup, ElementPlacement.PLACEATEND);
-        outline.move(cropGroup, ElementPlacement.PLACEATBEGINNING);
+        var cropGroup = createItem(function () { return workLayer.groupItems.add(); });
+        moveItem(art, cropGroup, ElementPlacement.PLACEATEND);
+        moveItem(outline, cropGroup, ElementPlacement.PLACEATBEGINNING);
         /* isPre がないと、効果がグループの「内容」より下に入り、柄が切り抜かれない / without isPre the effect goes below the contents and crops nothing */
         cropGroup.applyEffect("<LiveEffect name='Adobe Pathfinder' isPre='1'><Dict data='I Command 9 B ConvertCustom 1 B ExtractUnpainted 1 R Precision 10 B RemovePoints 1 '/></LiveEffect>");
         expandAppearance(cropGroup);
@@ -6286,7 +6308,16 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     }
 
     /**
-     * ［切り抜き］で残った、塗りも線もないパスを消す
+     * ［切り抜き］で縁に残った、幅のないパスか（図形の辺が縁と重なるとできる。画面や印刷では細い線に見える）
+     * @param {PathItem} path - パス
+     * @returns {boolean} 幅がなければ true
+     */
+    function isSliver(path) {
+        return !path.stroked && Math.abs(path.area) * 2 <= path.length * SLIVER_WIDTH_PT;
+    }
+
+    /**
+     * ［切り抜き］で残った、塗りも線もないパスと、幅のないパスを消す
      * @param {GroupItem} group - グループ
      * @returns {void}
      */
@@ -6295,10 +6326,10 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             var item = group.pageItems[i];
             if (item.typename === "GroupItem") {
                 removeUnpaintedPaths(item);
-                if (item.pageItems.length === 0) item.remove();
+                if (item.pageItems.length === 0) removeItem(item);
             } else if (item.typename === "PathItem" || item.typename === "CompoundPathItem") {
                 var stylePath = getStylePath(item);
-                if (!stylePath.filled && !stylePath.stroked) item.remove();
+                if ((!stylePath.filled && !stylePath.stroked) || (item.typename === "PathItem" && isSliver(item))) removeItem(item);
             }
         }
     }
@@ -6570,26 +6601,35 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
      * @returns {GroupItem} 図形と長方形のグループ
      */
     function drawTile(workLayer, tile, color) {
-        var tileGroup = workLayer.groupItems.add();
+        var tileGroup = createItem(function () { return workLayer.groupItems.add(); });
         var lightColor = createLightColor(color);
-        var boundary = tileGroup.pathItems.rectangle(tile.height / 2, -tile.width / 2, tile.width, tile.height);
-        boundary.filled = false;
-        boundary.stroked = false;
-        /* 後から足したものほど前面になる / items added later come in front */
-        for (var i = 0; i < tile.shapes.length; i++) {
-            var shape = tile.shapes[i];
-            var path;
-            if (shape.radius) {
-                path = tileGroup.pathItems.ellipse(shape.y + shape.radius, shape.x - shape.radius, shape.radius * 2, shape.radius * 2);
-            } else {
-                path = tileGroup.pathItems.add();
-                path.setEntirePath([shape[0], shape[1], shape[2], shape[3]]);
-                path.closed = true;
-            }
-            path.stroked = false;
-            path.filled = true;
-            path.fillColor = shape.isLight ? lightColor : color;
+        createItem(function () { return tileGroup.pathItems.rectangle(tile.height / 2, -tile.width / 2, tile.width, tile.height); }, function (boundary) {
+            boundary.filled = false;
+            boundary.stroked = false;
+        });
+
+        /**
+         * 図形を1つ描く
+         * @param {Object} shape - ドットか多角形
+         * @returns {void}
+         */
+        function drawTileShape(shape) {
+            createItem(function () {
+                if (shape.radius) return tileGroup.pathItems.ellipse(shape.y + shape.radius, shape.x - shape.radius, shape.radius * 2, shape.radius * 2);
+                return tileGroup.pathItems.add();
+            }, function (path) {
+                if (!shape.radius) {
+                    path.setEntirePath([shape[0], shape[1], shape[2], shape[3]]);
+                    path.closed = true;
+                }
+                path.stroked = false;
+                path.filled = true;
+                path.fillColor = shape.isLight ? lightColor : color;
+            });
         }
+
+        /* 後から足したものほど前面になる / items added later come in front */
+        for (var i = 0; i < tile.shapes.length; i++) drawTileShape(tile.shapes[i]);
         return tileGroup;
     }
 
@@ -6610,7 +6650,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         try {
             targetDocument.activate(); /* 複製は、作業中のドキュメントのものだけできる / only items of the active document can be duplicated */
             var workGroup = tileGroup.duplicate(workDocument.layers[0], ElementPlacement.PLACEATBEGINNING);
-            tileGroup.remove();
+            removeItem(tileGroup);
             workDocument.activate();
             var swatchNames = listSwatchNames(workDocument);
             workDocument.selection = null;
@@ -6624,7 +6664,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             patternSwatch.name = swatchName;
             var carrier = drawFilledRectangle(workDocument, [0, 10, 10, 0], patternSwatch.color).duplicate(workLayer, ElementPlacement.PLACEATBEGINNING);
             var carriedColor = carrier.fillColor;
-            carrier.remove();
+            removeItem(carrier);
             return carriedColor;
         } finally {
             workDocument.close(SaveOptions.DONOTSAVECHANGES);
@@ -6670,7 +6710,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     function fillOutline(workLayer, targetShape, margin, rectangle) {
         var outline = drawOutline(workLayer, targetShape, margin);
         getStylePath(outline).fillColor = rectangle.fillColor;
-        rectangle.remove();
+        removeItem(rectangle);
         return outline;
     }
 
@@ -6688,15 +6728,31 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         if (replacesPattern) removeArts(targetItem);
         var wrapper = targetItem.parent;
         if (!isWrapper(wrapper)) {
-            wrapper = targetItem.parent.groupItems.add();
-            wrapper.note = WRAPPER_NOTE;
-            wrapper.move(targetItem, ElementPlacement.PLACEBEFORE);
-            targetItem.move(wrapper, ElementPlacement.PLACEATEND);
+            wrapper = wrapTarget(targetItem);
         }
         art.name = artName;
         art.note = ART_NOTE;
-        art.move(wrapper, ElementPlacement.PLACEATBEGINNING);
+        moveItem(art, wrapper, ElementPlacement.PLACEATBEGINNING);
         return masksWithOriginal ? maskWrapper(wrapper, targetItem) : wrapper;
+    }
+
+    /**
+     * 対象と柄をまとめるグループを、対象と同じ重ね順に作り、対象を入れる。入れられなければ、空のグループを残さない
+     * @param {PageItem} targetItem - 対象
+     * @returns {GroupItem} グループ
+     */
+    function wrapTarget(targetItem) {
+        var wrapper = createItem(function () { return targetItem.parent.groupItems.add(); }, function (group) {
+            group.note = WRAPPER_NOTE;
+            group.move(targetItem, ElementPlacement.PLACEBEFORE);
+        });
+        try {
+            moveItem(targetItem, wrapper, ElementPlacement.PLACEATEND);
+        } catch (e) {
+            if (isAlive(wrapper)) removeItem(wrapper);
+            throw e;
+        }
+        return wrapper;
     }
 
     /**
@@ -6716,7 +6772,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     function removeArts(targetItem) {
         var wrapper = targetItem.parent;
         if (!isWrapper(wrapper)) return;
-        for (var i = wrapper.pageItems.length - 1; i >= 0; i--) if (wrapper.pageItems[i].note === ART_NOTE) wrapper.pageItems[i].remove();
+        for (var i = wrapper.pageItems.length - 1; i >= 0; i--) if (wrapper.pageItems[i].note === ART_NOTE) removeItem(wrapper.pageItems[i]);
     }
 
     /**
@@ -6727,14 +6783,14 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
      */
     function maskWrapper(wrapper, targetItem) {
         var style = readPathStyle(targetItem);
-        targetItem.move(wrapper, ElementPlacement.PLACEATBEGINNING);
+        moveItem(targetItem, wrapper, ElementPlacement.PLACEATBEGINNING);
         var groupedItems = [];
         for (var i = 0; i < wrapper.pageItems.length; i++) groupedItems.push(wrapper.pageItems[i]);
         app.activeDocument.selection = null;
         app.activeDocument.selection = groupedItems;
         app.executeMenuCommand("makeMask");
         app.activeDocument.selection = null;
-        writePathStyle(targetItem, style);
+        retryWhileBusy(function () { writePathStyle(targetItem, style); });
         targetItem.parent.note = WRAPPER_NOTE;
         return targetItem.parent;
     }
@@ -6753,12 +6809,14 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         var releasedItems = [];
         for (var i = 0; i < app.activeDocument.selection.length; i++) releasedItems.push(app.activeDocument.selection[i]);
         app.activeDocument.selection = null;
-        var wrapper = targetItem.parent.groupItems.add();
-        wrapper.note = WRAPPER_NOTE;
-        wrapper.move(targetItem, ElementPlacement.PLACEBEFORE);
-        for (var j = 0; j < releasedItems.length; j++) if (releasedItems[j] !== targetItem) releasedItems[j].move(wrapper, ElementPlacement.PLACEATEND);
-        targetItem.move(wrapper, ElementPlacement.PLACEATEND);
-        writePathStyle(targetItem, style);
+        try {
+            /* ここであきらめると、前の柄がグループの外に残るので、グループごと作り直す / giving up here would leave the old art outside the group */
+            var wrapper = retryWhileBusy(function () { return wrapTarget(targetItem); });
+            /* 対象が最背面に残るように、後ろのものから順に前へ入れる / from back to front, so the target stays at the back */
+            for (var j = releasedItems.length - 1; j >= 0; j--) if (releasedItems[j] !== targetItem) moveItem(releasedItems[j], wrapper, ElementPlacement.PLACEATBEGINNING);
+        } finally {
+            retryWhileBusy(function () { writePathStyle(targetItem, style); });
+        }
     }
 
     /**
@@ -6802,12 +6860,12 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             getStylePath(targetItem).filled = true;
             getStylePath(targetItem).fillColor = getStylePath(art).fillColor;
         });
-        art.remove();
+        removeItem(art);
         var wrapper = targetItem.parent;
         if (!isWrapper(wrapper)) return targetItem;
         if (wrapper.pageItems.length > 1) return wrapper;
-        targetItem.move(wrapper, ElementPlacement.PLACEBEFORE);
-        if (isAlive(wrapper)) wrapper.remove();
+        moveItem(targetItem, wrapper, ElementPlacement.PLACEBEFORE);
+        if (isAlive(wrapper)) removeItem(wrapper);
         return targetItem;
     }
 
@@ -6837,7 +6895,50 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     }
 
     /**
-     * 処理を実行する。作業用のドキュメントを閉じた直後などは、レイヤーへの操作がときどき失敗するので、そのときはやり直す
+     * オブジェクトを作って設定する。失敗したオブジェクトに同じ操作をくり返しても失敗が続き、すぐに消すと次に作ったものも失敗しやすいので、
+     * 残したまま新しいものを作り直し、できてから消す
+     * @param {function(): PageItem} create - オブジェクトを作る処理
+     * @param {function(PageItem): void} [setUp] - 作ったオブジェクトを設定する処理
+     * @returns {PageItem} できたオブジェクト
+     */
+    function createItem(create, setUp) {
+        var failedItems = [];
+        var createdItem = retryWhileBusy(function () {
+            var item = create();
+            try {
+                if (setUp) setUp(item);
+            } catch (e) {
+                failedItems.push(item);
+                throw e;
+            }
+            return item;
+        });
+        for (var i = 0; i < failedItems.length; i++) removeItem(failedItems[i]);
+        return createdItem;
+    }
+
+    /**
+     * オブジェクトを消す。失敗したらやり直す
+     * @param {PageItem} item - オブジェクト
+     * @returns {void}
+     */
+    function removeItem(item) {
+        retryWhileBusy(function () { item.remove(); });
+    }
+
+    /**
+     * オブジェクトを移す。失敗したらやり直す
+     * @param {PageItem} item - オブジェクト
+     * @param {PageItem|Layer} destination - 移す先
+     * @param {ElementPlacement} placement - 位置
+     * @returns {void}
+     */
+    function moveItem(item, destination, placement) {
+        retryWhileBusy(function () { item.move(destination, placement); });
+    }
+
+    /**
+     * 処理を実行する。Illustrator は、正しい操作でもときどき失敗する（図形を続けて作ったり消したりすると起きる）ので、そのときはやり直す
      * @param {function(number): *} work - 処理（何回目かを受け取る。途中で止まっても、はじめからやり直せるもの）
      * @returns {*} 処理の戻り値
      */
@@ -6846,19 +6947,10 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             try {
                 return work(attempt);
             } catch (e) {
-                if (attempt >= MAX_ATTEMPTS || (e.number !== LAYER_BUSY_ERROR && String(e.message).indexOf("TNAC") < 0)) throw e;
+                if (attempt >= MAX_ATTEMPTS || (e.number !== LAYER_BUSY_ERROR && !BUSY_ERROR_PATTERN.test(String(e.message)))) throw e;
                 $.sleep(RETRY_WAIT_MS);
             }
         }
-    }
-
-    /**
-     * レイヤーの中身を消す
-     * @param {Layer} layer - レイヤー
-     * @returns {void}
-     */
-    function clearLayer(layer) {
-        while (layer.pageItems.length > 0) layer.pageItems[0].remove();
     }
 
     /**
@@ -6871,16 +6963,27 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         var previousLayer = targetDocument.activeLayer;
         var previousInteraction = app.userInteractionLevel;
         app.userInteractionLevel = UserInteractionLevel.DONTDISPLAYALERTS;
-        var workLayer = targetDocument.layers.add();
+        /* 失敗したレイヤーは、すぐに消すと次も失敗しやすいので、最後にまとめて消す / failed layers are removed at the end; removing them at once invites more failures */
+        var workLayers = [];
+
+        /**
+         * 新しい一時レイヤーを、いちばん手前に作る
+         * @returns {Layer} 一時レイヤー
+         */
+        function addWorkLayer() {
+            var workLayer = retryWhileBusy(function () { return targetDocument.layers.add(); });
+            workLayers.push(workLayer);
+            return workLayer;
+        }
+
         try {
-            return work(workLayer, function () {
-                var failedLayer = workLayer;
-                workLayer = targetDocument.layers.add();
-                failedLayer.remove();
-                return workLayer;
-            });
+            return work(addWorkLayer(), addWorkLayer);
         } finally {
-            retryWhileBusy(function () { workLayer.remove(); });
+            for (var i = workLayers.length - 1; i >= 0; i--) {
+                try {
+                    removeItem(workLayers[i]);
+                } catch (e) { /* 消せなくても、設定は元に戻す / restore the settings below even if a layer stays */ }
+            }
             targetDocument.activeLayer = previousLayer;
             app.userInteractionLevel = previousInteraction;
         }
@@ -6918,7 +7021,10 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         var progress = createProgressWindow();
         try {
             withWorkLayer(targetDocument, function (workLayer, renewWorkLayer) {
-                var patternColor = basicPattern ? null : bringPatternColor(source, settings.patternName, workLayer);
+                var patternColor = basicPattern ? null : retryWhileBusy(function (attempt) {
+                    if (attempt > 1) workLayer = renewWorkLayer();
+                    return bringPatternColor(source, settings.patternName, workLayer);
+                });
                 for (var i = 0; i < targetItems.length; i++) {
                     progress.update(getLabel("progress.making", { current: i + 1, total: targetItems.length }));
                     if (shapesByTarget && shapesByTarget[i].length === 0) {
@@ -6926,23 +7032,27 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
                         continue;
                     }
                     try {
-                        var art = retryWhileBusy(function (attempt) {
+                        wrappers.push(retryWhileBusy(function (attempt) {
                             /* 同じレイヤーのままだと失敗が続くことがあるので、新しいレイヤーでやり直す / a failing layer may keep failing, so start over on a new one */
                             if (attempt > 1) workLayer = renewWorkLayer();
-                            if (makesSwatch) return buildSwatchArt(workLayer, basicPattern, settings, targetShapes[i], basicColor, madeColors);
-                            if (basicPattern) return buildBasicArt(workLayer, basicPattern, settings, targetShapes[i], shapesByTarget ? shapesByTarget[i] : null, basicColor, masksWithOriginal);
-                            return buildPatternArt(workLayer, settings, targetShapes[i], patternColor);
-                        });
-                        if (fillsOriginal) {
-                            wrappers.push(applyPatternFill(targetItems[i], art, settings.replacesPattern));
-                            continue;
+                            var art;
+                            if (makesSwatch) {
+                                art = buildSwatchArt(workLayer, basicPattern, settings, targetShapes[i], basicColor, madeColors);
+                            } else if (basicPattern) {
+                                art = buildBasicArt(workLayer, basicPattern, settings, targetShapes[i], shapesByTarget ? shapesByTarget[i] : null, basicColor, masksWithOriginal);
+                            } else {
+                                art = buildPatternArt(workLayer, settings, targetShapes[i], patternColor);
+                            }
+                            if (fillsOriginal) return applyPatternFill(targetItems[i], art, settings.replacesPattern);
+                            return attachArt(targetItems[i], art, artName, settings.replacesPattern, masksWithOriginal);
+                        }));
+                        if (!fillsOriginal && basicPattern && settings.backgroundName) {
+                            retryWhileBusy(function () { applyBackground(targetItems[i], findBackgroundColor(colorChoices, settings.backgroundName)); });
                         }
-                        wrappers.push(attachArt(targetItems[i], art, artName, settings.replacesPattern, masksWithOriginal));
-                        if (basicPattern && settings.backgroundName) applyBackground(targetItems[i], findBackgroundColor(colorChoices, settings.backgroundName));
                     } catch (e) {
                         failedCount++;
                         if (!firstError) firstError = e.message;
-                        retryWhileBusy(function () { clearLayer(workLayer); });
+                        workLayer = renewWorkLayer();
                     }
                 }
             });
@@ -6987,12 +7097,15 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         var progress = createProgressWindow();
         progress.update(getLabel("progress.rendering"));
         try {
-            withWorkLayer(targetDocument, function (workLayer) {
-                var patternColor = bringPatternColor(source, settings.patternName, workLayer);
-                var backing = drawFilledRectangle(workLayer, [targetShape.center[0] - area.width / 2, targetShape.center[1] + area.height / 2,
-                    targetShape.center[0] + area.width / 2, targetShape.center[1] - area.height / 2], createNeutralColor(targetDocument, false));
-                drawPatternRectangle(workLayer, area, targetShape.center, patternColor, settings);
-                captureItem(targetDocument, backing, imagePath, resolution);
+            withWorkLayer(targetDocument, function (workLayer, renewWorkLayer) {
+                retryWhileBusy(function (attempt) {
+                    if (attempt > 1) workLayer = renewWorkLayer();
+                    var patternColor = bringPatternColor(source, settings.patternName, workLayer);
+                    var backing = drawFilledRectangle(workLayer, [targetShape.center[0] - area.width / 2, targetShape.center[1] + area.height / 2,
+                        targetShape.center[0] + area.width / 2, targetShape.center[1] - area.height / 2], createNeutralColor(targetDocument, false));
+                    drawPatternRectangle(workLayer, area, targetShape.center, patternColor, settings);
+                    captureItem(targetDocument, backing, imagePath, resolution);
+                });
             });
             source.rendered = {
                 key: getRenderKey(settings.patternName, settings.scale, settings.angle, settings.marginPt > 0),
@@ -7046,7 +7159,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         }
         var targetDocument = app.activeDocument;
         /* 文字を選択しているときの selection は配列でない / the selection is not an array while text is being edited */
-        var targetItems = targetDocument.selection instanceof Array ? collectTargetItems(targetDocument.selection) : [];
+        var targetItems = targetDocument.selection instanceof Array ? retryWhileBusy(function () { return collectTargetItems(targetDocument.selection); }) : [];
         if (targetItems.length === 0) {
             alert(getLabel("alert.noTarget"));
             return;
@@ -7068,8 +7181,8 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
      */
     function runWithTargets(targetDocument, targetItems) {
         var targetShapes = [];
-        for (var i = 0; i < targetItems.length; i++) targetShapes.push(readTargetShape(targetItems[i]));
-        var colorChoices = collectColorChoices(targetDocument);
+        for (var i = 0; i < targetItems.length; i++) targetShapes.push(retryWhileBusy(function () { return readTargetShape(targetItems[i]); }));
+        var colorChoices = retryWhileBusy(function () { return collectColorChoices(targetDocument); });
         var settingsStore = createSettingsStore(SCRIPT_NAME, "persistent");
         var savedSettings = settingsStore.load(createDefaultSettings());
         savedSettings.randomSeed = createRandomSeed();

@@ -8,6 +8,7 @@
 
 ### 修正
 
+- [選択したオブジェクトの中にパターンを敷き詰める](readme-ja/AiPatternFill.md) v1.2.1：「an Illustrator error occurred: 1346458189 ('MRAP')」「Target layer cannot be modified」のエラーでときどき失敗する問題と、［パターンを拡張］で縁に幅のないパスが残る問題を修正
 - [選択したオブジェクトの中にパターンを敷き詰める](readme-ja/AiPatternFill.md) v1.1.1：［パターンスウォッチにする］で作ったドットと市松模様で、PDF の表示に細い筋が見えることがある問題を修正
 
 ## 20261231
