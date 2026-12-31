@@ -16,7 +16,7 @@ Name=選択したオブジェクトの中にパターンを敷き詰める
 Name[en]=Fill the selected objects with a pattern
 Author=Masahiro Takano (@swwwitch)
 Target-App=Illustrator
-Version=1.3.0
+Version=1.3.1
 Release-Date=2026-12-31
 Tags=effect,効果
 X-com.swwwitch-Script-Name=AiPatternFill
@@ -77,7 +77,7 @@ var SCRIPT_META = readScriptMeta();
 /* SCRIPTMETA の写し。helpers/sync-scriptmeta.py が SCRIPTMETA から書く（手で直さない）
    A copy of SCRIPTMETA written by helpers/sync-scriptmeta.py; do not edit by hand */
 var SCRIPT_META_COPY = {
-    "Version": "1.3.0",
+    "Version": "1.3.1",
     "Name": "選択したオブジェクトの中にパターンを敷き詰める",
     "X-com.swwwitch-Script-Name": "AiPatternFill",
     "X-com.swwwitch-Updated": "2027-01-01",
@@ -259,6 +259,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     var FIELD_LABEL_WIDTH = 110;
     var COLOR_LIST_WIDTH = 127;
     var SOURCE_LIST_WIDTH = 188;
+    var MENU_RULE_INSET = 6;              /* メニューの罫線を、メニューの幅より短くする量（px）/ how much shorter a menu rule is than its menu */
     var PROGRESS_WIDTH = 320;
 
     // UIレイアウト（再利用パーツ） / UI layout (reusable)
@@ -4832,6 +4833,20 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     // =========================================
 
     /**
+     * プルダウンメニューに区切りの罫線を入れる。ScriptUI の "separator" は空白の行になるので、罫線の文字を並べた、選べない項目にする
+     * @param {DropDownList} dropdown - プルダウンメニュー
+     * @param {number} menuWidth - メニューの幅（px）
+     * @returns {void}
+     */
+    function addMenuRule(dropdown, menuWidth) {
+        var ruleCharacter = "\u2500";
+        var characterWidth = dropdown.graphics.measureString(ruleCharacter, dropdown.graphics.font)[0];
+        var ruleText = ruleCharacter;
+        for (var ruleWidth = characterWidth * 2; ruleWidth <= menuWidth - MENU_RULE_INSET; ruleWidth += characterWidth) ruleText += ruleCharacter;
+        dropdown.add("item", ruleText).enabled = false;
+    }
+
+    /**
      * パターンとオプションを選ぶダイアログを表示する。入力した値は settings に書き戻す
      * @param {Array<PatternSource>} patternSources - 参照元
      * @param {PatternSource} initialSource - 最初に選んでおく参照元（読み込み済みのもの）
@@ -4865,7 +4880,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         sourceDropdown.preferredSize.width = SOURCE_LIST_WIDTH;
         sourceDropdown.helpTip = getLabel("tooltip.source");
         for (var i = 0; i < patternSources.length; i++) {
-            if (patternSources[i].startsGroup) sourceDropdown.add("separator");
+            if (patternSources[i].startsGroup) addMenuRule(sourceDropdown, SOURCE_LIST_WIDTH);
             var sourceItem = sourceDropdown.add("item", patternSources[i].name);
             sourceItem.patternSource = patternSources[i];
             if (patternSources[i] === initialSource) sourceDropdown.selection = sourceItem;
@@ -4957,7 +4972,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         backgroundDropdown.helpTip = getLabel("tooltip.background");
         addBackgroundItem(getLabel("background.unchanged"), "", null);
         addBackgroundItem(getLabel("background.none"), NO_BACKGROUND, null);
-        if (colorChoices.length > 0) backgroundDropdown.add("separator");
+        if (colorChoices.length > 0) addMenuRule(backgroundDropdown, COLOR_LIST_WIDTH);
         for (var backgroundIndex = 0; backgroundIndex < colorChoices.length; backgroundIndex++) {
             addBackgroundItem(colorChoices[backgroundIndex].name, colorChoices[backgroundIndex].name, colorChoices[backgroundIndex]);
         }
