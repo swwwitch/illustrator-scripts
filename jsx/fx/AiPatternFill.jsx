@@ -16,11 +16,11 @@ Name=選択したオブジェクトの中にパターンを敷き詰める
 Name[en]=Fill the selected objects with a pattern
 Author=Masahiro Takano (@swwwitch)
 Target-App=Illustrator
-Version=1.1.0
+Version=1.1.1
 Release-Date=2026-12-31
 Tags=effect,効果
 X-com.swwwitch-Script-Name=AiPatternFill
-X-com.swwwitch-Updated=2026-12-31
+X-com.swwwitch-Updated=2027-01-01
 X-com.swwwitch-README-JA=https://github.com/swwwitch/illustrator-scripts/blob/master/readme-ja/AiPatternFill.md
 X-com.swwwitch-README-EN=https://github.com/swwwitch/illustrator-scripts/blob/master/readme-en/AiPatternFill.md
 X-com.swwwitch-Source-URL=https://github.com/swwwitch/illustrator-scripts/blob/master/jsx/fx/AiPatternFill.jsx
@@ -77,10 +77,10 @@ var SCRIPT_META = readScriptMeta();
 /* SCRIPTMETA の写し。helpers/sync-scriptmeta.py が SCRIPTMETA から書く（手で直さない）
    A copy of SCRIPTMETA written by helpers/sync-scriptmeta.py; do not edit by hand */
 var SCRIPT_META_COPY = {
-    "Version": "1.1.0",
+    "Version": "1.1.1",
     "Name": "選択したオブジェクトの中にパターンを敷き詰める",
     "X-com.swwwitch-Script-Name": "AiPatternFill",
-    "X-com.swwwitch-Updated": "2026-12-31",
+    "X-com.swwwitch-Updated": "2027-01-01",
     "X-com.swwwitch-README-JA": "https://github.com/swwwitch/illustrator-scripts/blob/master/readme-ja/AiPatternFill.md",
     "X-com.swwwitch-README-EN": "https://github.com/swwwitch/illustrator-scripts/blob/master/readme-en/AiPatternFill.md",
     "X-com.swwwitch-Source-URL": "https://github.com/swwwitch/illustrator-scripts/blob/master/jsx/fx/AiPatternFill.jsx"
@@ -6340,7 +6340,8 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     }
 
     /**
-     * ドットのタイルを計算する。1行（1列）おきにずらす並びでは、2行（2列）を1つ分にする
+     * ドットのタイルを計算する。1行（1列）おきにずらす並びでは、2行（2列）を1つ分にし、2つのドットを対角に置く。
+     * ドットがタイルの境目で切れると、PDF の表示で細い筋が見えることがあるため。間隔が狭くて収まらないときは、中央と四隅に置く
      * @param {Object} basicPattern - BASIC_PATTERNS の1つ（ランダムを除くドット）
      * @param {FillSettings} settings - 設定
      * @param {DotShape} targetShape - 対象の形
@@ -6359,16 +6360,21 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         var width = dotLayout.pitchX * (BRICK_DIRECTIONS[dotLayout.type] === "columns" ? 2 : 1);
         var height = stepY * (BRICK_DIRECTIONS[dotLayout.type] === "rows" ? 2 : 1);
         dotLayout.angle = 0;
+        /* 中央から対角へずらす量 / shift from the center toward the corner */
+        var hasTwoDots = !!BRICK_DIRECTIONS[dotLayout.type] && dotLayout.size <= width / 2 && dotLayout.size <= height / 2;
+        var shiftX = hasTwoDots ? width / 4 : 0;
+        var shiftY = hasTwoDots ? height / 4 : 0;
         var sizeText = formatTileLength(dotLayout.size) + "-" + formatTileLength(gapX);
         if (formatTileLength(gapX) !== formatTileLength(gapY)) sizeText += "-" + formatTileLength(gapY);
         return {
-            width: width, height: height, angle: angle, offset: [phase[0] * dotLayout.pitchX, -phase[1] * stepY],
-            shapes: computeLatticeDots(createRectangleShape(width, height), dotLayout, [0, 0]), sizeText: sizeText
+            width: width, height: height, angle: angle, offset: [phase[0] * dotLayout.pitchX + shiftX, -phase[1] * stepY + shiftY],
+            shapes: computeLatticeDots(createRectangleShape(width, height), dotLayout, [-shiftX / dotLayout.pitchX, shiftY / stepY]), sizeText: sizeText
         };
     }
 
     /**
-     * 市松模様・ギンガムチェックのタイルを計算する（2マス四方で1つ分、中央に濃いマス）
+     * 市松模様・ギンガムチェックのタイルを計算する（2マス四方で1つ分）。
+     * 市松模様は、マスがタイルの境目で切れないように、2つのマスを対角に置く。ギンガムチェックは中央に濃いマスを置く
      * @param {Object} basicPattern - BASIC_PATTERNS の1つ（市松模様かギンガムチェック）
      * @param {FillSettings} settings - 設定
      * @param {DotShape} targetShape - 対象の形
@@ -6381,7 +6387,10 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         var polygonFit = computePolygonFit(basicPattern, settings, targetShape);
         var scaleX = polygonFit ? polygonFit.scaleX : 1;
         var scaleY = polygonFit ? polygonFit.scaleY : 1;
-        var squares = connectGinghamSquares(computeSquares(side * 2, side * 2, 0, side, basicPattern.shape === "gingham"));
+        var isGingham = (basicPattern.shape === "gingham");
+        var squares = isGingham ? connectGinghamSquares(computeSquares(side * 2, side * 2, 0, side, true)) :
+            [[[-side, -side], [0, -side], [0, 0], [-side, 0]], [[0, 0], [side, 0], [side, side], [0, side]]];
+        var shift = isGingham ? 0 : side / 2; /* 起点のマスからタイルの中心まで / from the first square to the center of the tile */
         for (var i = 0; i < squares.length; i++) {
             for (var j = 0; j < squares[i].length; j++) squares[i][j] = [squares[i][j][0] * scaleX, squares[i][j][1] * scaleY];
         }
@@ -6389,7 +6398,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         if (sizeText !== formatTileLength(side * scaleY)) sizeText += "×" + formatTileLength(side * scaleY);
         return {
             width: side * 2 * scaleX, height: side * 2 * scaleY, angle: polygonFit ? 0 : settings.angle,
-            offset: polygonFit ? [polygonFit.shiftX * scaleX, polygonFit.shiftY * scaleY] : [0, 0], shapes: squares, sizeText: sizeText
+            offset: [((polygonFit ? polygonFit.shiftX : 0) + shift) * scaleX, ((polygonFit ? polygonFit.shiftY : 0) + shift) * scaleY], shapes: squares, sizeText: sizeText
         };
     }
 

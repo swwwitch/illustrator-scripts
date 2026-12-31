@@ -87,6 +87,7 @@ To change the pattern, select the resulting group and run the script again.
   - Library and document patterns: a path in the object's shape (moved inward by the Margin), filled with the pattern. The pattern is added to the document's swatches
 - With Fit to edges, the gap depends on the object's size, so one swatch is added for each size. Running the script again with the same pattern adds none. Swatches of replaced patterns remain.
 - When only the object is moved, a pattern fill may shift inside it. Turn on Transform Patterns when moving, or run the script again. Moving the ruler origin also shifts it.
+- On screen or in PDF viewers, a pattern swatch may show hairlines where its tiles meet, or look slightly shifted (lines, tightly spaced dots and the gingham). If that matters, turn off Make a Pattern Swatch.
 - Works on paths and compound paths. Text, images, lines, clipping paths, guides and locked or hidden objects are skipped. Create outlines before filling text.
 - When a group is selected, each path inside it is filled.
 - A sample shows an area of about 42 mm square at 100%. It does not reflect the scale and angle. Samples of lines, triangles and hexagons (size-to-gap ratio and color) and the checkerboard and gingham (color only) are schematic. Samples of dots reflect every setting except the offset and overflow.
@@ -105,5 +106,6 @@ To change the pattern, select the resulting group and run the script again.
 
 ### Update History
 
+- v1.1.1 (2027-01-01) Fixed hairlines that could appear in PDF viewers in dots and the checkerboard made into a pattern swatch
 - v1.1.0 (2026-12-31) Added Make a Pattern Swatch for evenly spaced dots, lines, the checkerboard and the gingham
 - v1.0.0 (2026-12-31) First release
