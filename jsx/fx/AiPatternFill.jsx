@@ -16,7 +16,7 @@ Name=選択したオブジェクトの中にパターンを敷き詰める
 Name[en]=Fill the selected objects with a pattern
 Author=Masahiro Takano (@swwwitch)
 Target-App=Illustrator
-Version=1.17.0
+Version=1.17.1
 Release-Date=2026-12-31
 Tags=effect,効果
 X-com.swwwitch-Script-Name=AiPatternFill
@@ -78,7 +78,7 @@ var SCRIPT_META = readScriptMeta();
 /* SCRIPTMETA の写し。helpers/sync-scriptmeta.py が SCRIPTMETA から書く（手で直さない）
    A copy of SCRIPTMETA written by helpers/sync-scriptmeta.py; do not edit by hand */
 var SCRIPT_META_COPY = {
-    "Version": "1.17.0",
+    "Version": "1.17.1",
     "Name": "選択したオブジェクトの中にパターンを敷き詰める",
     "X-com.swwwitch-Script-Name": "AiPatternFill",
     "X-com.swwwitch-Updated": "2027-01-02",
@@ -362,11 +362,11 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     var FIELD_LABEL_WIDTH = 102;
     var COLOR_LIST_WIDTH = 160;
     var PRESET_LIST_WIDTH = 24;            /* ［拡大・縮小率］［角度］の右のメニューの幅。閉じているときは∨だけを見せる / width of the menu beside the Scale and Angle fields; only the arrow shows while it is closed */
-    var SOURCE_LIST_WIDTH = 188;
+    var SOURCE_LIST_WIDTH = 204;
     var SETTINGS_SPACING = 9;             /* 右の列のパネル内の行の間隔 / row spacing inside the panels of the right column */
     var FIELD_CHARACTERS = 7;             /* 右の列の入力欄の文字数 / width of the fields in the right column, in characters */
-    var PATTERN_COUNT_INDENT = 12;        /* パターンの数の左に足すアキ（約1文字分）/ extra space before the pattern count, about one character */
-    var PATTERN_COUNT_WIDTH = 74;         /* ［参照元］の右に出すパターンの数の幅 / width of the pattern count beside the source list */
+    var PATTERN_COUNT_INDENT = 8;         /* パターンの数の左に足すアキ（半文字強）/ extra space before the pattern count, a little over half a character */
+    var PATTERN_COUNT_WIDTH = 65;         /* ［参照元］の右に出すパターンの数の幅 / width of the pattern count beside the source list */
     var MENU_RULE_INSET = 6;              /* メニューの罫線を、メニューの幅より短くする量（px）/ how much shorter a menu rule is than its menu */
     var PROGRESS_WIDTH = 320;
 
@@ -2238,7 +2238,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         source: {
             basic: { ja: "基本パターン", en: "Basic Patterns" },
             japanese: { ja: "和柄", en: "Japanese Patterns" },
-            symbols: { ja: "シンボル", en: "Symbols" },
+            symbols: { ja: "シンボル（ドキュメント内）", en: "Symbols (in Document)" },
             classic: { ja: "クラシック", en: "Classic" },
             openDocuments: { ja: "開いているドキュメント...", en: "Open Documents..." }
         },
@@ -6874,7 +6874,6 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             { kind: "basic", key: "basic", name: getLabel("source.basic"), startsGroup: false, patterns: basicKeys.concat(hiddenKeys), sampleCount: basicKeys.length },
             { kind: "basic", key: "japanese", name: getLabel("source.japanese"), startsGroup: false, patterns: japaneseKeys, sampleCount: japaneseKeys.length }
         ];
-        patternSources.push({ kind: "symbols", key: "symbols", name: getLabel("source.symbols"), startsGroup: false, patterns: null });
 
         var libraryFiles = findLibraryFiles();
         /* 直下のライブラリより深い階層にあるものがクラシック。直下にライブラリがない旧バージョンでは、どれも該当しない */
@@ -6896,7 +6895,9 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             if (isClassic) hasClassic = true;
             startsGroup = false;
         }
-        patternSources.push({ kind: "openDocuments", key: "openDocuments", name: getLabel("source.openDocuments"), startsGroup: true, patterns: null });
+        /* ドキュメントの中のものを、最後にまとめる / what comes from documents goes together at the end */
+        patternSources.push({ kind: "symbols", key: "symbols", name: getLabel("source.symbols"), startsGroup: true, patterns: null });
+        patternSources.push({ kind: "openDocuments", key: "openDocuments", name: getLabel("source.openDocuments"), startsGroup: false, patterns: null });
         return patternSources;
     }
 
@@ -7060,7 +7061,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         for (var i = 0; i < patternSources.length; i++) if (patternSources[i] !== source) newSources.push(patternSources[i]);
         for (var j = 0; j < listing.length; j++) {
             newSources.push({
-                kind: "document", key: "document:" + listing[j].name, name: listing[j].name, startsGroup: (j === 0),
+                kind: "document", key: "document:" + listing[j].name, name: listing[j].name, startsGroup: false,
                 patterns: listing[j].patterns, samples: listing[j].samples, previews: listing[j].previews, documentIndex: listing[j].index
             });
         }

@@ -18,8 +18,8 @@ You can keep the original objects and place the pattern directly in front of the
 - Five kinds of sources
   - Basic patterns: dots (grid, staggered, brick by row, brick by column, hexagon, random), diagonal lines (rising or falling), horizontal lines, vertical lines, wavy lines, zigzag, concentric circles, checkerboard, grid lines, grid lines with open corners, weave, herringbone, gingham, triangles, hexagons, honeycomb, diamonds, fish scales, confetti, detailed confetti and confetti with round caps, with size, gap, color and background
   - Japanese patterns: seigaiha, shippo, shippo (filled), asanoha, kikko, tsumiki, bishamon kikko, kagome, sayagata, raimon, ajiro, higaki, sankuzushi, hishi, irekobishi, waribishi, matsukawabishi, nami, tatewaku, fundo, fundo (filled), juji, kanoko, houndstooth, uroko, kazaguruma and yagasuri
-  - Symbols: pick one symbol of the current document and arrange it in a grid, staggered, brick by row, brick by column, hexagon or random layout
   - Libraries: the pattern libraries bundled with Illustrator, including the classic ones
+  - Symbols (in Document): pick one symbol of the current document and arrange it in a grid, staggered, brick by row, brick by column, hexagon or random layout
   - Pattern swatches of open documents
 - Only dots, symbols, checkerboard and gingham squares, triangles, hexagons, diamonds and fish scales that fit completely inside the object's shape are placed, so none are cut off at the edge (you can also keep those crossing the edge, cropped by the shape)
 - Fits the ends of the pattern to the edges of the object
@@ -65,7 +65,7 @@ To change the pattern, select the resulting group (or object) and run the script
 
 #### Dot Settings (when a dot pattern is selected)
 
-- Layout: Grid, Staggered, Brick by Row, Brick by Column, Hexagon or Random. It is linked with the selected sample, so you can choose in either place. Staggered, Brick by Row and Brick by Column have no sample and are available only here. The layout carries over when you switch the source to Symbols
+- Layout: Grid, Staggered, Brick by Row, Brick by Column, Hexagon or Random. It is linked with the selected sample, so you can choose in either place. Staggered, Brick by Row and Brick by Column have no sample and are available only here. The layout carries over when you switch the source to Symbols (in Document)
 - Gradient: changes the dot size gradually from 0% to 100% across the object (100% is the given diameter), toward the right, left, bottom or top. With a margin, it runs across the area inside it. The dots stay in place. Not used for symbols
 - Size jitter: varies the dot size. Dots shrink from the given diameter by up to this percentage (0-90%)
 - Density: share of the randomly placed dots to keep. Used only by Dots (Random)
@@ -123,7 +123,7 @@ Shown in the same place as Dot Settings.
 - Density: share of the polygons to keep. The rest are removed at random without changing the arrangement
 - Reshuffle: draws new sizes and a new choice of polygons to remove
 
-#### Symbol Settings and Layout Settings (when the source is Symbols)
+#### Symbol Settings and Layout Settings (when the source is Symbols (in Document))
 
 Basic Pattern Settings and Dot Settings change for symbols.
 
@@ -177,7 +177,7 @@ Basic Pattern Settings and Dot Settings change for symbols.
 - When the pattern is too fine to see as a whole, the preview enlarges the center. Exact positions (or the arrangement, for random) may then differ from the result.
 - Whether a symbol is cut by the edge is judged by the rectangle around it. Its size includes strokes and anything hidden by clipping masks inside the symbol.
 - The preview of symbols reflects the angle of the arrangement but does not rotate the symbols themselves.
-- Symbols lists only those of the current document. Occasionally Illustrator does not return the name of a symbol, and that symbol is left out of the list. Reopening the document brings it back.
+- Symbols (in Document) lists only those of the current document. Occasionally Illustrator does not return the name of a symbol, and that symbol is left out of the list. Reopening the document brings it back.
 - For patterns from libraries and documents, the preview scales an image made when the source was loaded. It ignores the angle, and the pattern may start at a different position. Click Update to render the preview exactly as the result (the dialog closes and reopens).
 - When shapes cut by the edge are removed, the rest are arranged around the object's center so that as many as possible fit (above 10,000 shapes, one is simply placed at the center).
 - The limit is about 50,000 dots, filled squares, triangles, hexagons, diamonds or fish scales per object (10,000 for random dots, confetti and symbols). Symbols take longer as their number grows; several thousand can take tens of seconds.
@@ -195,6 +195,7 @@ Basic Pattern Settings and Dot Settings change for symbols.
 
 ### Update History
 
+- v1.17.1 (2027-01-02) Renamed Symbols in the source menu to Symbols (in Document) and moved it above Open Documents
 - v1.17.0 (2027-01-02) Added a Japanese Patterns category to the source menu, with 27 patterns: seigaiha, shippo, shippo (filled), asanoha, kikko, tsumiki, bishamon kikko, kagome, sayagata, raimon, ajiro, higaki, sankuzushi, hishi, irekobishi, waribishi, matsukawabishi, nami, tatewaku, fundo, fundo (filled), juji, kanoko, houndstooth, uroko, kazaguruma and yagasuri. Seigaiha and Ajiro moved there from Shape in the basic patterns. Added a menu beside Scale that offers 25%, 50%, 100%, 150% and 200%
 - v1.16.0 (2027-01-02) Added Seigaiha (rows of overlapping triple circles, in Shape for the waves), Ajiro (interlocking strips) and Herringbone (diagonal lines that change direction in every column, both in Shape for the gingham), and Fish Scales (in Shape for the polygons). Option-clicking the sample also switches to them
 - v1.15.0 (2027-01-02) Added Concentric Circles to Shape for the waves (circles spreading from the center of the object). Option-clicking the sample also switches to it
