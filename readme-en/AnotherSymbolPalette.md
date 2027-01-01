@@ -21,6 +21,7 @@ A persistent palette that shows the document's symbols as samples. Pick a sample
 - Select every instance of the same symbols as the selected ones
 - Reset the size and angle of the selected symbols
 - Rename changes the names of all symbols or the selected ones at once
+- Delete every unused symbol
 - Make Symbol opens the dialog of the [script that turns the selected objects into symbols](https://github.com/swwwitch/illustrator-scripts/blob/master/readme-en/SymbolizeEach.md). New symbols are added to the samples by themselves
 - Make & Replace opens the dialog of the [script that makes a symbol and replaces every matching object](https://github.com/swwwitch/illustrator-scripts/blob/master/readme-en/SymbolizeAndReplace.md)
 - Break Link opens the dialog of the [script that turns symbols into regular objects](https://github.com/swwwitch/illustrator-scripts/blob/master/readme-en/AiBreakLink.md)
@@ -47,7 +48,7 @@ A persistent palette that shows the document's symbols as samples. Pick a sample
 
 - Standard: Place, Replace, Make Symbol, Break Link, Select Same, Reset
 - Special: Make & Replace, Rename
-- Rare but Handy: To Anchors, List
+- Rare but Handy: To Anchors, List, Delete Unused
 
 ### Rename Symbols options
 
@@ -60,7 +61,7 @@ A persistent palette that shows the document's symbols as samples. Pick a sample
 
 ### Options
 
-- View: the size of the samples. Thumbnails (default) shows 5 x 5 and Large Thumbnails 3 x 3. The palette keeps its size
+- View: the size of the samples. Thumbnails (default) shows 5 x 3 and Large Thumbnails 3 x 2. The palette keeps its size
 - Backdrop: the color behind the samples, useful for white symbols. It does not affect the placed symbols
 - Refresh: reads the symbols of the active document again
 
@@ -72,6 +73,7 @@ A persistent palette that shows the document's symbols as samples. Pick a sample
 - A clipping group is replaced as a whole, centered on its mask. A clipping path selected by itself is not replaced.
 - Reset places the symbol again, keeping its center, stacking order, name, opacity and blending mode. Effects and graphic styles applied directly to the symbol are removed. Symbols inside groups are included.
 - Select Same includes instances inside groups. Locked or hidden instances are not selected.
+- Delete Unused does not ask for confirmation. Symbols used inside other symbols, or by hidden or locked instances, are kept. Use Undo to bring symbols back.
 - To use Make & Replace with several objects selected, all of them must be groups. No symbol is made when nothing else matches.
 - List needs SymbolListBuilder.jsx, Make Symbol needs SymbolizeEach.jsx, Make & Replace needs SymbolizeAndReplace.jsx, and Break Link needs AiBreakLink.jsx, in the same folder as this script.
 - Hover over a sample to see the symbol's name.
@@ -88,6 +90,7 @@ To Anchors is based on the idea of [Dup At Selected Anchors](https://github.com/
 
 ### Update History
 
+- v1.5.0 (2027-01-01) Added Delete Unused, which deletes every unused symbol. Made the sample area shorter to reduce the height of the palette
 - v1.4.0 (2027-01-01) Added Make & Replace, which makes a symbol and replaces every matching object with it. Grouped the buttons into three panels: Standard, Special, and Rare but Handy
 - v1.3.0 (2027-01-01) Added Rename, which renames all symbols or the selected ones at once. Added Make Symbol, which opens the dialog of SymbolizeEach. New symbols are added to the samples by themselves
 - v1.2.0 (2027-01-01) Added Replace, which swaps the selected objects for the chosen symbol (Option-click to fit each object's size). Symbols are now placed at the center of the window instead of the artboard. Clicking a sample now only selects it; use Place or double-click to place it. Added List, which opens the dialog of SymbolListBuilder. Added To Anchors, which places the symbol on the selected anchor points, Reset, which restores the size and angle, and Select Same, which selects every instance of a symbol. Added Break Link, which opens the dialog of AiBreakLink. The palette now reloads by itself when you click it after the document or its symbols have changed

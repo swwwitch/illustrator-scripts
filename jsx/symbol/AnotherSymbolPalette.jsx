@@ -16,7 +16,7 @@ Name=シンボルを見本から選んで配置するパレット
 Name[en]=Place symbols by clicking samples in a palette
 Author=Masahiro Takano (@swwwitch)
 Target-App=Illustrator
-Version=1.4.0
+Version=1.5.0
 Release-Date=2027-01-01
 Tags=symbol,シンボル
 X-com.swwwitch-Script-Name=AnotherSymbolPalette
@@ -77,7 +77,7 @@ var SCRIPT_META = readScriptMeta();
 /* SCRIPTMETA の写し。helpers/sync-scriptmeta.py が SCRIPTMETA から書く（手で直さない）
    A copy of SCRIPTMETA written by helpers/sync-scriptmeta.py; do not edit by hand */
 var SCRIPT_META_COPY = {
-    "Version": "1.4.0",
+    "Version": "1.5.0",
     "Name": "シンボルを見本から選んで配置するパレット",
     "X-com.swwwitch-Script-Name": "AnotherSymbolPalette",
     "X-com.swwwitch-Updated": "2027-01-01",
@@ -129,17 +129,17 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     // =========================================
     // レイアウト / Layout
     // =========================================
-    /* 表示ごとの、見本1つの一辺（枠を含む）と、一度に見える列数・行数（多いときはスクロール）。どれも約280px四方にして、切り替えても大きさを変えない
-       Cell side and visible columns and rows per view; each is about 280 px square, so switching keeps the palette size */
+    /* 表示ごとの、見本1つの一辺（枠を含む）と、一度に見える列数・行数（多いときはスクロール）。どれも幅 約280px・高さ 190px 以内にして、切り替えても大きさを変えない
+       Cell side and visible columns and rows per view; each fits in about 280 x 190 px, so switching keeps the palette size */
     var SAMPLE_VIEWS = [
-        { key: "normal", cellSize: 56, columns: 5, rows: 5 },
-        { key: "large", cellSize: 93, columns: 3, rows: 3 }
+        { key: "normal", cellSize: 56, columns: 5, rows: 3 },
+        { key: "large", cellSize: 93, columns: 3, rows: 2 }
     ];
     var SAMPLE_CELL_INSET = 2;            /* 選択の枠と見本の間 / gap between the selection frame and the sample */
     var SYMBOL_SAMPLE_INSET = 4;          /* 見本の中で、シンボルのまわりに空けるアキ / space around a symbol inside its sample */
     var SAMPLE_CELL_SPACING = 0;          /* マスの間。見本どうしの間隔は、これに SAMPLE_CELL_INSET の2倍を足したもの / between cells; samples are also apart by twice the inset */
     var SAMPLE_SCROLLBAR_SPACING = 4;     /* 見本とスクロールバーの間 / between the samples and the scrollbar */
-    var SAMPLE_GRID_HEIGHT = 280;         /* 見本の欄の高さ / height of the sample area */
+    var SAMPLE_GRID_HEIGHT = 186;         /* 見本の欄の高さ / height of the sample area */
     var SAMPLE_SCROLLBAR_WIDTH = 16;
     var RENAME_LABEL_WIDTH = 60;          /* 一括変更のダイアログボックスの項目名の幅 / label width in the rename dialog */
     var RENAME_FIELD_CHARACTERS = 24;
@@ -1308,6 +1308,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             symbolize: { ja: "シンボルに登録...", en: "Make Symbol..." },
             symbolizeReplace: { ja: "シンボル化して置換...", en: "Make & Replace..." },
             breakLink: { ja: "シンボル解除...", en: "Break Link..." },
+            deleteUnused: { ja: "未使用項目を削除", en: "Delete Unused" },
             rename: { ja: "名前を変更...", en: "Rename..." },
             refresh: { ja: "更新", en: "Refresh" },
             cancel: { ja: "キャンセル", en: "Cancel" },
@@ -1334,6 +1335,10 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             rename: {
                 ja: "シンボル名を一括変更するダイアログボックスを開きます。すべてのシンボルか、選択したシンボルを対象にします",
                 en: "Opens the dialog that renames all symbols or the selected ones at once"
+            },
+            deleteUnused: {
+                ja: "ドキュメントで使っていないシンボルを、すべて削除します。ほかのシンボルの中で使っているものは残します",
+                en: "Deletes every symbol that is not used in the document. Symbols used inside other symbols are kept"
             },
             renameSelected: {
                 ja: "ドキュメントで選択しているシンボルが対象です。選択していないときは、見本で選んだシンボルを対象にします",
@@ -1375,6 +1380,8 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             resetDone: { ja: "リセット（{count}個）", en: "Reset {count}" },
             noAnchor: { ja: "アンカーポイントを選択してください", en: "Select anchor points" },
             noInstance: { ja: "シンボルを選択してください", en: "Select a symbol" },
+            unusedDeleted: { ja: "未使用項目を削除（{count}個）", en: "Deleted {count} unused" },
+            noUnused: { ja: "未使用のシンボルはありません", en: "No unused symbols" },
             renamed: { ja: "名前を変更（{count}個）", en: "Renamed {count}" },
             sameSelected: { ja: "共通のインスタンスを選択（{count}個）", en: "Selected {count} instances" },
             noMatch: { ja: "選択できるインスタンスがありません", en: "No instances to select" },
@@ -2166,9 +2173,13 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         addActionButton(specialRowGroup, "symbolizeReplace", function () { runCompanionScript(SYMBOLIZE_REPLACE_SCRIPT, "selection"); });
         addActionButton(specialRowGroup, "rename", renameSymbols);
 
-        var rareRowGroup = addActionRow(addActionPanel("rare"));
+        var rarePanel = addActionPanel("rare");
+        var rareRowGroup = addActionRow(rarePanel);
         var anchorsButton = addActionButton(rareRowGroup, "anchors", function () { usePickedSymbol("anchors"); });
         addActionButton(rareRowGroup, "symbolList", function () { runCompanionScript(SYMBOL_LIST_SCRIPT, ""); });
+        var unusedRowGroup = rarePanel.add("group");
+        setupRow(unusedRowGroup, ["fill", "top"], ACTION_SPACING);
+        addActionButton(unusedRowGroup, "deleteUnused", deleteUnusedSymbols);
 
         var viewRowGroup = symbolPalette.add("group");
         setupRow(viewRowGroup, ["fill", "top"], 6);
@@ -2432,6 +2443,25 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
                     if (isClosed) return;
                     if (status === "OK") showStatus("sameSelected", { count: resultFields[0] });
                     else showFailure(status, resultFields);
+                });
+        }
+
+        /**
+         * 使っていないシンボルをすべて削除する
+         * @returns {void}
+         */
+        function deleteUnusedSymbols() {
+            if (isLoading) return;
+            runInMainEngine(symbolPruneWorker, "/* @@symbol-prune-worker-end@@ */", [],
+                function (status, resultFields) {
+                    if (isClosed) return;
+                    if (status !== "OK") {
+                        showFailure(status, resultFields);
+                        return;
+                    }
+                    if (Number(resultFields[0]) > 0) showStatus("unusedDeleted", { count: resultFields[0] });
+                    else showStatus("noUnused");
+                    checkForChanges();
                 });
         }
 
@@ -3216,6 +3246,65 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         }
         return "OK|" + doneCount;
         /* @@symbol-rename-worker-end@@ */
+    }
+
+    // 使っていないシンボルを、シンボルパネルの「未使用項目を選択」と「削除」のアクションで消す / Deletes unused symbols with the Symbols panel commands, played as an action
+    function symbolPruneWorker() {
+        if (app.documents.length === 0) return "NODOC";
+        var targetDocument = app.activeDocument;
+        var symbolCount = targetDocument.symbols.length;
+        if (symbolCount === 0) return "NOSYMBOL";
+        var setName = "SwwwitchPruneSymbols";
+        var actionName = "Prune";
+        function toHex(text) {
+            var hexText = "";
+            for (var i = 0; i < text.length; i++) hexText += text.charCodeAt(i).toString(16);
+            return hexText;
+        }
+        function nameLines(fieldName, hexText) {
+            return ["/" + fieldName + " [ " + hexText.length / 2, hexText, "]"];
+        }
+        function eventLines(eventIndex, commandName, commandValue, hasDialog) {
+            var lines = ["/event-" + eventIndex + " {", "/useRulersIn1stQuadrant 1", "/internalName (ai_plugin_symbol_palette)"];
+            lines = lines.concat(nameLines("localizedName", "e382b7e383b3e3839ce383ab"), ["/isOpen 0", "/isOn 1", "/hasDialog " + (hasDialog ? 1 : 0)]);
+            if (hasDialog) lines.push("/showDialog 0");
+            return lines.concat(["/parameterCount 1", "/parameter-1 {", "/key 1835363957", "/showInPalette 1", "/type (enumerated)"],
+                nameLines("name", toHex(commandName)), ["/value " + commandValue, "}", "}"]);
+        }
+        var actionLines = ["/version 3"].concat(nameLines("name", toHex(setName)), ["/isOpen 1", "/actionCount 1", "/action-1 {"],
+            nameLines("name", toHex(actionName)), ["/keyIndex 0", "/colorIndex 0", "/isOpen 1", "/eventCount 2"],
+            eventLines(1, "Select All Unused", 12, false), eventLines(2, "Delete Symbol", 5, true), ["}"]);
+        function unloadPruneAction() {
+            try {
+                app.unloadAction(setName, "");
+            } catch (unloadError) {
+                /* not loaded */
+            }
+        }
+        var actionFile = new File(Folder.temp + "/" + setName + new Date().getTime() + ".aia");
+        try {
+            actionFile.encoding = "UTF-8";
+            if (!actionFile.open("w")) return "ERROR|" + encodeURIComponent("cannot write the action file");
+            actionFile.write(actionLines.join(String.fromCharCode(10)));
+            actionFile.close();
+            unloadPruneAction();
+            app.loadAction(actionFile);
+            /* removing a symbol can leave the symbols inside it unused, so repeat until nothing changes */
+            for (var pass = 0; pass < 20; pass++) {
+                var countBefore = targetDocument.symbols.length;
+                if (countBefore === 0) break;
+                app.doScript(actionName, setName);
+                if (targetDocument.symbols.length === countBefore) break;
+            }
+        } catch (pruneError) {
+            return "ERROR|" + encodeURIComponent(String(pruneError.message));
+        } finally {
+            unloadPruneAction();
+            actionFile.remove();
+        }
+        app.redraw();
+        return "OK|" + (symbolCount - targetDocument.symbols.length);
+        /* @@symbol-prune-worker-end@@ */
     }
 
     // シンボルを mode に応じて配置・置換・リセットし、できたシンボルを選択する / Places, swaps or resets instances depending on mode, and selects the result
