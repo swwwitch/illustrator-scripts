@@ -37,7 +37,7 @@ A persistent palette that shows the document's symbols as samples. Pick a sample
 3. Click Place, or double-click the sample, to place it at its original size at the center of the window (the center of the visible area). Option-click Place to use the center of the active artboard.
 4. To replace objects, select them in the document and click Replace. Option-click to scale the symbol to fit each object.
 5. To place symbols on anchor points, select the points and click To Anchors. When a whole path is selected, every anchor point is used.
-6. To undo the transformation of symbols, select them in the document and click Reset.
+6. To undo the transformation of symbols, select them in the document and click Reset. Option-click to return the opacity to 100% as well.
 7. To select every instance of a symbol, select one of them and click Select Same. With no symbol selected, the symbol chosen in the samples is used.
 8. To turn objects into symbols, select them in the document and click Make Symbol. To replace every matching object in the document as well, click Make & Replace.
 9. To turn symbols into regular objects, select them in the document and click Break Link.
@@ -46,7 +46,7 @@ A persistent palette that shows the document's symbols as samples. Pick a sample
 
 ### Button groups
 
-- Standard: Place, Replace, Make Symbol, Break Link, Select Same, Reset, Delete Unused
+- Standard: Place, Replace, Reset, Make Symbol, Break Link, Select Same, Delete Unused
 - Options: Make & Replace, Create List, Rename, To Anchors
 
 ### Rename Symbols options
@@ -70,7 +70,7 @@ A persistent palette that shows the document's symbols as samples. Pick a sample
 - Replace centers the symbol on each object and keeps the stacking order, inside groups too. The symbol keeps its original size and does not take over the size or angle of the replaced object.
 - Option-clicking Replace scales the symbol, keeping its proportions, to the largest size that fits the replaced object. The angle is not taken over.
 - A clipping group is replaced as a whole, centered on its mask. A clipping path selected by itself is not replaced.
-- Reset runs Reset Transformation of the Symbols panel. The registration point, opacity and name do not change. Symbols inside groups are included.
+- Reset runs Reset Transformation of the Symbols panel. The registration point, opacity and name do not change. Option-clicking also returns the opacity of the symbols to 100% (the opacity of a group itself does not change). Symbols inside groups are included.
 - Select Same includes instances inside groups. Locked or hidden instances are not selected.
 - Delete Unused lists the symbols with samples. Clear the ones to keep. Symbols used inside other symbols, or by hidden or locked instances, are not listed. A symbol used inside one you keep is not deleted even when checked. Use Undo to bring symbols back.
 - To use Make & Replace with several objects selected, all of them must be groups. No symbol is made when nothing else matches.
@@ -89,6 +89,7 @@ To Anchors is based on the idea of [Dup At Selected Anchors](https://github.com/
 
 ### Update History
 
+- v1.8.0 (2027-01-01) Option-clicking Reset now returns the opacity to 100% as well. Put Place, Replace and Reset in one row to reduce the height of the palette. Moved View, Backdrop and Refresh above Standard
 - v1.7.0 (2027-01-01) Option-clicking Place now places the symbol at the center of the active artboard
 - v1.6.1 (2027-01-01) Merged the Special and Rare but Handy panels into Options and moved Delete Unused to Standard. Renamed List to Create List
 - v1.6.0 (2027-01-01) Delete Unused now lists the symbols first, so you can keep some of them. Reset now uses Reset Transformation of the Symbols panel and is much faster

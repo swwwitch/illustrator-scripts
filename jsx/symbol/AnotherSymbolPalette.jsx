@@ -16,7 +16,7 @@ Name=シンボルを見本から選んで配置するパレット
 Name[en]=Place symbols by clicking samples in a palette
 Author=Masahiro Takano (@swwwitch)
 Target-App=Illustrator
-Version=1.7.0
+Version=1.8.0
 Release-Date=2027-01-01
 Tags=symbol,シンボル
 X-com.swwwitch-Script-Name=AnotherSymbolPalette
@@ -77,7 +77,7 @@ var SCRIPT_META = readScriptMeta();
 /* SCRIPTMETA の写し。helpers/sync-scriptmeta.py が SCRIPTMETA から書く（手で直さない）
    A copy of SCRIPTMETA written by helpers/sync-scriptmeta.py; do not edit by hand */
 var SCRIPT_META_COPY = {
-    "Version": "1.7.0",
+    "Version": "1.8.0",
     "Name": "シンボルを見本から選んで配置するパレット",
     "X-com.swwwitch-Script-Name": "AnotherSymbolPalette",
     "X-com.swwwitch-Updated": "2027-01-01",
@@ -151,6 +151,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     var RENAME_LIST_SIZE = [420, 220];    /* 変更後の名前の一覧の大きさ / size of the list of new names */
     var REFRESH_BUTTON_WIDTH = 80;
     var ACTION_PANEL_MARGINS = [12, 16, 12, 10]; /* ボタンのパネルの余白 [左,上,右,下] / margins of the button panels */
+    var STANDARD_PANEL_TOP_SPACE = 10;    /* ［標準機能］のパネルの上に足すアキ / extra space above the Standard panel */
     var ACTION_SPACING = 8;               /* ボタンどうしの間隔 / spacing between the buttons */
     var SAMPLE_BACKDROPS = [
         { key: "white", color: [1, 1, 1, 1] },
@@ -1339,8 +1340,8 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
                 en: "Selects every instance of the same symbols as the selected ones. With no symbol selected in the document, uses the symbol chosen in the samples"
             },
             reset: {
-                ja: "ドキュメントで選択しているシンボルの大きさや角度などを、もとに戻します。基準点の位置は変えません",
-                en: "Returns the symbols selected in the document to their original size and angle, keeping their registration points"
+                ja: "ドキュメントで選択しているシンボルの大きさや角度などを、もとに戻します。基準点の位置は変えません。Option＋クリックで、不透明度も100%に戻します",
+                en: "Returns the symbols selected in the document to their original size and angle, keeping their registration points. Option-click to return the opacity to 100% as well"
             },
             rename: {
                 ja: "シンボル名を一括変更するダイアログボックスを開きます。すべてのシンボルか、選択したシンボルを対象にします",
@@ -1388,6 +1389,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             scriptMissing: { ja: "{name}が見つかりません", en: "{name} was not found" },
             anchorsPlaced: { ja: "アンカーに配置（{count}個） : {name}", en: "To anchors {count}: {name}" },
             resetDone: { ja: "変形をリセット（{count}個）", en: "Reset {count}" },
+            resetOpacityDone: { ja: "変形と不透明度をリセット（{count}個）", en: "Reset {count} with opacity" },
             noAnchor: { ja: "アンカーポイントを選択してください", en: "Select anchor points" },
             noInstance: { ja: "シンボルを選択してください", en: "Select a symbol" },
             unusedDeleted: { ja: "未使用項目を削除（{count}個）", en: "Deleted {count} unused" },
@@ -2166,35 +2168,6 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         var statusText = symbolPalette.add("statictext", undefined, "", { truncate: "end" });
         statusText.alignment = ["fill", "top"];
 
-        /* 標準機能：Illustrator のシンボルパネルにもある操作 / Standard: also found in Illustrator's Symbols panel */
-        var standardPanel = addActionPanel("standard");
-        var placeRowGroup = addActionRow(standardPanel);
-        var placeButton = addActionButton(placeRowGroup, "place", function () {
-            usePickedSymbol(ScriptUI.environment.keyboardState.altKey ? "placeOnArtboard" : "place");
-        });
-        var replaceButton = addActionButton(placeRowGroup, "replace", function () {
-            usePickedSymbol(ScriptUI.environment.keyboardState.altKey ? "replaceToFit" : "replace");
-        });
-        var registerRowGroup = addActionRow(standardPanel);
-        addActionButton(registerRowGroup, "symbolize", function () { runCompanionScript(SYMBOLIZE_SCRIPT, "selection"); });
-        addActionButton(registerRowGroup, "breakLink", function () { runCompanionScript(BREAK_LINK_SCRIPT, "instance"); });
-        var instanceRowGroup = addActionRow(standardPanel);
-        addActionButton(instanceRowGroup, "selectSame", selectSameInstances);
-        addActionButton(instanceRowGroup, "reset", resetInstances);
-
-        var unusedRowGroup = standardPanel.add("group");
-        setupRow(unusedRowGroup, ["fill", "top"], ACTION_SPACING);
-        addActionButton(unusedRowGroup, "deleteUnused", deleteUnusedSymbols);
-
-        /* オプション：シンボルパネルにない操作 / Options: not found in the Symbols panel */
-        var optionPanel = addActionPanel("option");
-        var replaceRowGroup = addActionRow(optionPanel);
-        addActionButton(replaceRowGroup, "symbolizeReplace", function () { runCompanionScript(SYMBOLIZE_REPLACE_SCRIPT, "selection"); });
-        addActionButton(replaceRowGroup, "symbolList", function () { runCompanionScript(SYMBOL_LIST_SCRIPT, ""); });
-        var renameRowGroup = addActionRow(optionPanel);
-        addActionButton(renameRowGroup, "rename", renameSymbols);
-        var anchorsButton = addActionButton(renameRowGroup, "anchors", function () { usePickedSymbol("anchors"); });
-
         var viewRowGroup = symbolPalette.add("group");
         setupRow(viewRowGroup, ["fill", "top"], 6);
         viewRowGroup.add("statictext", undefined, labelText("fieldLabel.sampleView"));
@@ -2209,6 +2182,36 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         refreshButton.preferredSize.width = REFRESH_BUTTON_WIDTH;
         refreshButton.helpTip = getLabel("tooltip.refresh");
         refreshButton.onClick = loadSymbols;
+
+        /* 標準機能：Illustrator のシンボルパネルにもある操作 / Standard: also found in Illustrator's Symbols panel */
+        var standardPanelGroup = symbolPalette.add("group");
+        standardPanelGroup.orientation = "column";
+        standardPanelGroup.alignChildren = ["fill", "top"];
+        standardPanelGroup.margins = [0, STANDARD_PANEL_TOP_SPACE, 0, 0];
+        var standardPanel = addActionPanel(standardPanelGroup, "standard");
+        var placeRowGroup = addActionRow(standardPanel);
+        var placeButton = addActionButton(placeRowGroup, "place", function () {
+            usePickedSymbol(ScriptUI.environment.keyboardState.altKey ? "placeOnArtboard" : "place");
+        });
+        var replaceButton = addActionButton(placeRowGroup, "replace", function () {
+            usePickedSymbol(ScriptUI.environment.keyboardState.altKey ? "replaceToFit" : "replace");
+        });
+        addActionButton(placeRowGroup, "reset", function () { resetInstances(ScriptUI.environment.keyboardState.altKey); });
+        var registerRowGroup = addActionRow(standardPanel);
+        addActionButton(registerRowGroup, "symbolize", function () { runCompanionScript(SYMBOLIZE_SCRIPT, "selection"); });
+        addActionButton(registerRowGroup, "breakLink", function () { runCompanionScript(BREAK_LINK_SCRIPT, "instance"); });
+        var selectRowGroup = addActionRow(standardPanel);
+        addActionButton(selectRowGroup, "selectSame", selectSameInstances);
+        addActionButton(selectRowGroup, "deleteUnused", deleteUnusedSymbols);
+
+        /* オプション：シンボルパネルにない操作 / Options: not found in the Symbols panel */
+        var optionPanel = addActionPanel(symbolPalette, "option");
+        var replaceRowGroup = addActionRow(optionPanel);
+        addActionButton(replaceRowGroup, "symbolizeReplace", function () { runCompanionScript(SYMBOLIZE_REPLACE_SCRIPT, "selection"); });
+        addActionButton(replaceRowGroup, "symbolList", function () { runCompanionScript(SYMBOL_LIST_SCRIPT, ""); });
+        var renameRowGroup = addActionRow(optionPanel);
+        addActionButton(renameRowGroup, "rename", renameSymbols);
+        var anchorsButton = addActionButton(renameRowGroup, "anchors", function () { usePickedSymbol("anchors"); });
 
         /* パレットは Esc で閉じないので、閉じる処理を割り当てる / palettes do not close on Esc by themselves */
         addKeyShortcuts(symbolPalette, {
@@ -2234,11 +2237,12 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
 
         /**
          * ボタンをまとめるパネルを1つ作る
+         * @param {Window|Group} parent - 追加先
          * @param {string} panelKey - LABELS.panel のキー
          * @returns {Panel} パネル
          */
-        function addActionPanel(panelKey) {
-            var actionPanel = symbolPalette.add("panel", undefined, getLabel("panel." + panelKey));
+        function addActionPanel(parent, panelKey) {
+            var actionPanel = parent.add("panel", undefined, getLabel("panel." + panelKey));
             setupPanel(actionPanel, ACTION_SPACING);
             actionPanel.margins = ACTION_PANEL_MARGINS;
             return actionPanel;
@@ -2453,15 +2457,16 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
 
         /**
          * 選択しているシンボルの大きさや角度などを戻す
+         * @param {boolean} withOpacity - true なら、不透明度も100%に戻す
          * @returns {void}
          */
-        function resetInstances() {
+        function resetInstances(withOpacity) {
             if (isLoading) return;
             var actionSource = buildSymbolActionSource([{ name: "変形をリセット", value: 31 }]);
-            runInMainEngine(symbolResetWorker, "/* @@symbol-reset-worker-end@@ */", [actionSource, ACTION_SET_NAME, ACTION_NAME],
+            runInMainEngine(symbolResetWorker, "/* @@symbol-reset-worker-end@@ */", [actionSource, ACTION_SET_NAME, ACTION_NAME, withOpacity],
                 function (status, resultFields) {
                     if (isClosed) return;
-                    if (status === "OK") showStatus("resetDone", { count: resultFields[0] });
+                    if (status === "OK") showStatus(withOpacity ? "resetOpacityDone" : "resetDone", { count: resultFields[0] });
                     else showFailure(status, resultFields);
                 });
         }
@@ -3619,8 +3624,8 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         /* @@symbol-prune-worker-end@@ */
     }
 
-    // 選択したシンボルの変形を、シンボルパネルの「変形をリセット」のアクションで戻す / Resets the selected instances with the Symbols panel command, played as an action
-    function symbolResetWorker(actionSource, setName, actionName) {
+    // 選択したシンボルの変形を、シンボルパネルの「変形をリセット」のアクションで戻す。withOpacity なら、不透明度も100%にする / Resets the selected instances with the Symbols panel command, played as an action; withOpacity also sets the opacity to 100%
+    function symbolResetWorker(actionSource, setName, actionName, withOpacity) {
         if (app.documents.length === 0) return "NODOC";
         var targetDocument = app.activeDocument;
         function countInstances(items) {
@@ -3630,6 +3635,12 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
                 else if (items[i].typename === "GroupItem") instanceCount += countInstances(items[i].pageItems);
             }
             return instanceCount;
+        }
+        function resetOpacity(items) {
+            for (var i = 0; i < items.length; i++) {
+                if (items[i].typename === "GroupItem") resetOpacity(items[i].pageItems);
+                else if (items[i].typename === "SymbolItem" && !items[i].locked && items[i].opacity !== 100) items[i].opacity = 100;
+            }
         }
         function unloadAction() {
             try {
@@ -3649,6 +3660,8 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             actionFile.close();
             unloadAction();
             app.loadAction(actionFile);
+            /* before the action, while the references in the selection are still valid */
+            if (withOpacity) resetOpacity(selection);
             app.doScript(actionName, setName);
         } catch (resetError) {
             return "ERROR|" + encodeURIComponent(String(resetError.message));
