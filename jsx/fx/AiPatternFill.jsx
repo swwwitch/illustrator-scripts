@@ -16,7 +16,7 @@ Name=選択したオブジェクトの中にパターンを敷き詰める
 Name[en]=Fill the selected objects with a pattern
 Author=Masahiro Takano (@swwwitch)
 Target-App=Illustrator
-Version=1.5.0
+Version=1.5.1
 Release-Date=2026-12-31
 Tags=effect,効果
 X-com.swwwitch-Script-Name=AiPatternFill
@@ -78,7 +78,7 @@ var SCRIPT_META = readScriptMeta();
 /* SCRIPTMETA の写し。helpers/sync-scriptmeta.py が SCRIPTMETA から書く（手で直さない）
    A copy of SCRIPTMETA written by helpers/sync-scriptmeta.py; do not edit by hand */
 var SCRIPT_META_COPY = {
-    "Version": "1.5.0",
+    "Version": "1.5.1",
     "Name": "選択したオブジェクトの中にパターンを敷き詰める",
     "X-com.swwwitch-Script-Name": "AiPatternFill",
     "X-com.swwwitch-Updated": "2027-01-01",
@@ -1922,7 +1922,6 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             previewNone: { ja: "プレビューはありません", en: "No preview" },
             previewNoAngle: { ja: "プレビュー：角度は未反映", en: "Preview: angle not applied" },
             previewExact: { ja: "プレビュー：実行結果と同じ状態", en: "Preview: same as the result" },
-            previewWhole: { ja: "プレビュー：オブジェクト全体", en: "Preview: whole object" },
             previewCenter: { ja: "プレビュー：中央を拡大表示", en: "Preview: center, enlarged" }
         },
         tooltip: {
@@ -1988,7 +1987,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
                 en: "Converts the pattern to regular paths. Pathfinder Crop cuts off everything outside the object's shape, so there is no clipping mask and no paths overlap. You can edit each shape, but it is no longer a pattern fill or strokes"
             },
             applyTo: {
-                ja: "［元のオブジェクト］では、パターンの塗りは元のオブジェクトの塗りにし、図形を並べるパターン（［マージン］があるときは、すべてのパターン）は元のオブジェクトをクリッピングマスクにします。塗りをパターンにするとき、［背景色］は使えません。［複製（元を残す）］では、元のオブジェクトを残し、同じ形のパターンをすぐ前面に置きます。［パターンを拡張］がオンのときは、いつも複製です",
+                ja: "［元のオブジェクト］では、パターンの塗りは元のオブジェクトの塗りにし、図形を並べるパターン（［マージン］があるときは、すべてのパターン）は元のオブジェクトをクリッピングマスクにします。塗りをパターンにするとき、［背景色］は使えません。［複製］では、元のオブジェクトを残し、同じ形のパターンをすぐ前面に置きます。［パターンを拡張］がオンのときは、いつも複製です",
                 en: "Original: pattern fills replace the fill of the object itself; with separate shapes (or any pattern with a margin), the object becomes the clipping mask. Background is not available when the fill becomes a pattern. Copy: keeps the object and places the pattern in the same shape directly in front of it. Expand Pattern always uses a copy"
             },
             makesSwatch: {
@@ -2025,7 +2024,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         },
         applyTo: {
             original: { ja: "元のオブジェクト", en: "Original" },
-            copy: { ja: "複製（元を残す）", en: "Copy (keep original)" }
+            copy: { ja: "複製", en: "Copy" }
         },
         background: {
             unchanged: { ja: "変更しない", en: "Leave As Is" },
@@ -3475,7 +3474,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
      * @param {FillSettings} settings - 設定
      * @param {Array<number>} canvasSize - 描く範囲の [幅, 高さ]（px）
      * @returns {Object} プレビュー。scale 倍率、isCropped 中央だけか、dots ドット、bands 線や多角形の頂点（pt、中心が原点）、needsMask 形で切り抜く必要があるか、
-     *     statusKey 状態の文言のキー、canRender［更新］を使えるか
+     *     statusKey 状態の文言のキー（全体が見えていれば空）、canRender［更新］を使えるか
      */
     function computePreview(frameShape, basicPattern, settings, canvasSize) {
         var isDot = (basicPattern.shape === "dot");
@@ -3489,7 +3488,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         var scale = Math.max(fitScale, PREVIEW_MIN_PITCH / minPitch);
         var preview = {
             scale: scale, isCropped: scale > fitScale, dots: [], bands: [], needsMask: basicPattern.shape === "line" || keepsCutShapes(basicPattern, settings), margin: settings.marginPt,
-            statusKey: scale > fitScale ? "previewCenter" : "previewWhole", canRender: false
+            statusKey: scale > fitScale ? "previewCenter" : "", canRender: false
         };
         var viewWidth = Math.min(frameShape.width, canvasSize[0] / scale);
         var viewHeight = Math.min(frameShape.height, canvasSize[1] / scale);
@@ -3538,7 +3537,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         if (isCropped) scale = Math.max(scale, canvasSize[0] / imageSize[0], canvasSize[1] / imageSize[1]);
         return {
             scale: scale, isCropped: isCropped, dots: [], bands: [], needsMask: true, margin: margin, image: image, imageSize: imageSize,
-            statusKey: !image ? "previewNone" : (isCropped ? "previewCenter" : "previewWhole"), canRender: false
+            statusKey: !image ? "previewNone" : (isCropped ? "previewCenter" : ""), canRender: false
         };
     }
 
@@ -5009,6 +5008,13 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             fitRadios.push(fitRadio);
         }
         selectEdgeFit(settings.edgeFit);
+        /* ［両端のフィット］のラジオボタンと左をそろえる / line up with the radio buttons above */
+        var removeRowGroup = basicPanel.add("group");
+        setupRow(removeRowGroup, "left", 6);
+        removeRowGroup.margins = [FIELD_LABEL_WIDTH + 6, 0, 0, 0];
+        var fitCheckbox = removeRowGroup.add("checkbox", undefined, getLabel("checkbox.removesCutShapes"));
+        fitCheckbox.value = !settings.keepsOverflow;
+        fitCheckbox.helpTip = getLabel("tooltip.removesCutShapes");
         var colorRowGroup = basicPanel.add("group");
         setupRow(colorRowGroup, "left", 6);
         var colorLabel = colorRowGroup.add("statictext", undefined, labelText("fieldLabel.basicColor"));
@@ -5082,9 +5088,6 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         var finishPanel = settingsColumn.add("panel", undefined, getLabel("panel.finish"));
         setupPanel(finishPanel, SETTINGS_SPACING);
         finishPanel.alignment = ["fill", "fill"];
-        var fitCheckbox = finishPanel.add("checkbox", undefined, getLabel("checkbox.removesCutShapes"));
-        fitCheckbox.value = !settings.keepsOverflow;
-        fitCheckbox.helpTip = getLabel("tooltip.removesCutShapes");
         var expandCheckbox = finishPanel.add("checkbox", undefined, getLabel("checkbox.expandsPattern"));
         expandCheckbox.value = settings.expandsPattern;
         expandCheckbox.helpTip = getLabel("tooltip.expandsPattern");
@@ -5100,13 +5103,8 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         var applyLabel = applyRowGroup.add("statictext", undefined, labelText("fieldLabel.applyTo"));
         applyLabel.preferredSize.width = FIELD_LABEL_WIDTH;
         applyLabel.justify = "right";
-        var applyRadioGroup = applyRowGroup.add("group");
-        applyRadioGroup.orientation = "column";
-        applyRadioGroup.alignChildren = ["left", "top"];
-        applyRadioGroup.spacing = 6;
-        var originalRadio = applyRadioGroup.add("radiobutton", undefined, getLabel("applyTo.original"));
-        var copyRadio = applyRadioGroup.add("radiobutton", undefined, getLabel("applyTo.copy"));
-        applyRowGroup.alignChildren = ["left", "top"];
+        var originalRadio = applyRowGroup.add("radiobutton", undefined, getLabel("applyTo.original"));
+        var copyRadio = applyRowGroup.add("radiobutton", undefined, getLabel("applyTo.copy"));
         selectApplyTarget(settings.appliesToOriginal);
         originalRadio.helpTip = copyRadio.helpTip = getLabel("tooltip.applyTo");
 
@@ -5435,7 +5433,9 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             applyRowGroup.enabled = !isExpanded;
             /* 元のオブジェクトの塗りがパターンになるときは、背景色を付けるところがない / no room for a background when the fill itself becomes the pattern */
             backgroundRowGroup.enabled = !(isSwatch && originalRadio.value && readLength(marginInput, defaultSettings.marginPt) === 0);
-            swatchCheckbox.enabled = canSwatch;
+            /* ［パターンを拡張］と［パターンスウォッチにする］は、一方がオンなら、もう一方を使えなくする（両方オンならスウォッチを優先）
+               Expanding and making a swatch exclude each other; the swatch wins when both are on */
+            swatchCheckbox.enabled = canSwatch && !isExpanded;
             redrawSteppersIn(basicPanel);
             redrawSteppersIn(dotPanel);
         }
@@ -5577,7 +5577,8 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
          */
         function updatePreview() {
             preview = previewer.compute(previewSize);
-            previewText.text = getLabel("statusText." + preview.statusKey);
+            /* オブジェクト全体が見えているときは、知らせることがないので空にする / nothing to say when the whole object is shown */
+            previewText.text = preview.statusKey ? getLabel("statusText." + preview.statusKey) : "";
             renderButton.enabled = preview.canRender;
             redrawThumbnailCanvas(previewCanvas);
         }
