@@ -21,6 +21,7 @@ You can keep the original objects and place the pattern directly in front of the
   - Pattern swatches of open documents
 - Only dots, checkerboard and gingham squares, triangles, hexagons and octagons that fit completely inside the object's shape are placed, so none are cut off at the edge (you can also keep those crossing the edge, cropped by the shape)
 - Fits the ends of the pattern to the edges of the object
+- Shows how many patterns the chosen source contains
 - Click a sample to choose a pattern
 - Patterns are previewed in the dialog, inside the selected object's shape
 - Set the scale, angle and margin
@@ -119,6 +120,7 @@ To change the pattern, select the resulting group (or object) and run the script
 
 ### Update History
 
+- v1.4.0 (2027-01-01) Shows the number of patterns in the chosen source next to the Source menu. Made the right column of the dialog more compact and moved Reshuffle next to Size jitter
 - v1.3.3 (2027-01-01) Fixed extra blank space below the title of the Pattern panel. Widened the gap above the preview. The "center only" preview status now reads "center, enlarged"
 - v1.3.2 (2027-01-01) In the Source dropdown menu, the classic libraries now come after the other libraries, grouped under a Classic heading. Fixed the dialog sometimes reopening instead of closing when you click Cancel
 - v1.3.1 (2027-01-01) The dropdown menus now show a thin rule between groups instead of a blank row
