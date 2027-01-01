@@ -16,7 +16,7 @@ Name=シンボルを見本から選んで配置するパレット
 Name[en]=Place symbols by clicking samples in a palette
 Author=Masahiro Takano (@swwwitch)
 Target-App=Illustrator
-Version=1.1.0
+Version=1.2.0
 Release-Date=2027-01-01
 Tags=symbol,シンボル
 X-com.swwwitch-Script-Name=AnotherSymbolPalette
@@ -26,9 +26,9 @@ X-com.swwwitch-README-EN=https://github.com/swwwitch/illustrator-scripts/blob/ma
 X-com.swwwitch-Source-URL=https://github.com/swwwitch/illustrator-scripts/blob/master/jsx/symbol/AnotherSymbolPalette.jsx
 Description-BEGIN
 [ja]
-ドキュメントのシンボルを見本で一覧表示する常駐パレットです。見本をクリックすると、現在のアートボードの中央にシンボルを1つ配置します。
+ドキュメントのシンボルを見本で一覧表示する常駐パレットです。見本を選んで、ウィンドウの中央に配置したり、選択したオブジェクトと置き換えたりできます。
 [en]
-A persistent palette that shows the document's symbols as samples. Click a sample to place one instance at the center of the active artboard.
+A persistent palette that shows the document's symbols as samples. Pick a sample to place it at the center of the window or to replace the selected objects with it.
 Description-END
 SCRIPTMETA-END
 */
@@ -77,7 +77,7 @@ var SCRIPT_META = readScriptMeta();
 /* SCRIPTMETA の写し。helpers/sync-scriptmeta.py が SCRIPTMETA から書く（手で直さない）
    A copy of SCRIPTMETA written by helpers/sync-scriptmeta.py; do not edit by hand */
 var SCRIPT_META_COPY = {
-    "Version": "1.1.0",
+    "Version": "1.2.0",
     "Name": "シンボルを見本から選んで配置するパレット",
     "X-com.swwwitch-Script-Name": "AnotherSymbolPalette",
     "X-com.swwwitch-Updated": "2027-01-01",
@@ -118,6 +118,9 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     // =========================================
     var PALETTE_GLOBAL_KEY = "__anotherSymbolPaletteWindow"; /* CloseAllPalettes からも参照する / also read by CloseAllPalettes */
     var JOBS_GLOBAL_KEY = "__anotherSymbolPaletteJobs";      /* 送信中の BridgeTalk を、返事が来るまで残しておく / keeps messages alive until they are answered */
+    /* ［シンボル一覧...］で実行するスクリプト。$.fileName はあとで変わることがあるので、読み込み時に決める / run by Symbol List; resolved at load time */
+    var SYMBOL_LIST_SCRIPT = new File(new File($.fileName).parent.fsName + "/SymbolListBuilder.jsx");
+    var BREAK_LINK_SCRIPT = new File(new File($.fileName).parent.fsName + "/AiBreakLink.jsx");
     var SAMPLE_SIDE_PT = 120;             /* 見本を作るときの、シンボルの長いほうの辺（pt）/ longer side of a symbol when it is captured */
     var SAMPLE_RESOLUTION = 108;          /* 見本の解像度（120pt で 180px）/ sample resolution (180px for 120pt) */
 
@@ -136,7 +139,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     var SAMPLE_SCROLLBAR_SPACING = 4;     /* 見本とスクロールバーの間 / between the samples and the scrollbar */
     var SAMPLE_GRID_HEIGHT = 280;         /* 見本の欄の高さ / height of the sample area */
     var SAMPLE_SCROLLBAR_WIDTH = 16;
-    var REFRESH_BUTTON_WIDTH = 80;
+    var LIST_BUTTON_WIDTH = 80;           /* ［一覧...］［更新］の幅 / width of the List and Refresh buttons */
     var SAMPLE_BACKDROPS = [
         { key: "white", color: [1, 1, 1, 1] },
         { key: "gray", color: [0.5, 0.5, 0.5, 1] },
@@ -1196,19 +1199,61 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             black: { ja: "黒", en: "Black" }
         },
         button: {
+            symbolList: { ja: "一覧...", en: "List..." },
+            place: { ja: "配置", en: "Place" },
+            replace: { ja: "置換", en: "Replace" },
+            anchors: { ja: "アンカーに複製", en: "To Anchors" },
+            selectSame: { ja: "共通を選択", en: "Select Same" },
+            reset: { ja: "リセット", en: "Reset" },
+            breakLink: { ja: "シンボル解除...", en: "Break Link..." },
             refresh: { ja: "更新", en: "Refresh" }
         },
         tooltip: {
+            place: { ja: "選んだシンボルを、ウィンドウの中央に1つ配置します（見本のダブルクリックでも配置）", en: "Places the chosen symbol at the center of the window (or double-click a sample)" },
+            replace: {
+                ja: "選択したオブジェクトを、選んだシンボルに置き換えます。中心の位置をそろえ、シンボルはもとの大きさで配置します。Option＋クリックで、置き換える前のオブジェクトの大きさに合わせます（縦横比は維持）",
+                en: "Replaces the selected objects with the chosen symbol, centered on each object at the symbol's original size. Option-click to scale the symbol to fit each object, keeping its proportions"
+            },
+            anchors: {
+                ja: "選択しているアンカーポイントのそれぞれに、選んだシンボルを中心をそろえて配置します",
+                en: "Places the chosen symbol on each selected anchor point, centered on the point"
+            },
+            selectSame: {
+                ja: "選択しているシンボルと共通のインスタンスを、ドキュメント全体から選択します。シンボルを選択していないときは、見本で選んだシンボルのインスタンスを選択します",
+                en: "Selects every instance of the same symbols as the selected ones. With no symbol selected in the document, uses the symbol chosen in the samples"
+            },
+            reset: {
+                ja: "ドキュメントで選択しているシンボルの大きさや角度などを、もとに戻します。中心の位置は変えません",
+                en: "Returns the symbols selected in the document to their original size and angle, keeping their centers"
+            },
+            breakLink: {
+                ja: "ドキュメントで選択しているシンボルを解除して、通常のオブジェクトにするダイアログボックスを開きます（AiBreakLink.jsx を実行）",
+                en: "Opens the dialog that breaks the links of the symbols selected in the document (runs AiBreakLink.jsx)"
+            },
+            symbolList: {
+                ja: "シンボルの一覧のアートボードを作るダイアログボックスを開きます（SymbolListBuilder.jsx を実行）",
+                en: "Opens the dialog that makes an artboard listing the symbols (runs SymbolListBuilder.jsx)"
+            },
             sampleView: { ja: "見本の大きさを切り替えます", en: "Switches the size of the samples" },
             backdrop: { ja: "見本の背景の色です。配置するシンボルには影響しません", en: "The color behind the samples. It does not affect the placed symbols" },
             refresh: {
-                ja: "作業中のドキュメントのシンボルを読み込み直します。ドキュメントを切り替えたときや、シンボルを変更したときにクリックします",
-                en: "Reads the symbols of the active document again. Click after switching documents or changing symbols"
+                ja: "作業中のドキュメントのシンボルを読み込み直します。シンボルの絵柄だけを変えたときにクリックします（ドキュメントの切り替えや、シンボルの追加・削除・名前の変更は、パレットをクリックすると自動で読み込みます）",
+                en: "Reads the symbols of the active document again. Click after editing the artwork of a symbol (switching documents and adding, deleting or renaming symbols are picked up when you click the palette)"
             }
         },
         statusText: {
             loading: { ja: "シンボルを読み込んでいます...", en: "Loading symbols..." },
             symbolCount: { ja: "{count}個のシンボル", en: "{count} symbols" },
+            picked: { ja: "選択 : {name}", en: "Selected: {name}" },
+            replaced: { ja: "置換（{count}個） : {name}", en: "Replaced {count}: {name}" },
+            scriptMissing: { ja: "{name}が見つかりません", en: "{name} was not found" },
+            anchorsPlaced: { ja: "アンカーに複製（{count}個） : {name}", en: "To anchors {count}: {name}" },
+            resetDone: { ja: "リセット（{count}個）", en: "Reset {count}" },
+            noAnchor: { ja: "アンカーポイントを選択してください", en: "Select anchor points" },
+            noInstance: { ja: "シンボルを選択してください", en: "Select a symbol" },
+            sameSelected: { ja: "共通のインスタンスを選択（{count}個）", en: "Selected {count} instances" },
+            noMatch: { ja: "選択できるインスタンスがありません", en: "No instances to select" },
+            noSelection: { ja: "置き換えるオブジェクトを選択してください", en: "Select the objects to replace" },
             placed: { ja: "配置 : {name}", en: "Placed: {name}" },
             noDocument: { ja: "ドキュメントを開いて［更新］をクリック", en: "Open a document and click Refresh" },
             noSymbol: { ja: "このドキュメントには、シンボルがありません", en: "This document has no symbols" },
@@ -1961,34 +2006,69 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
      */
     function showSymbolPalette() {
         var symbolNames = [];
+        var pickedSymbolIndex = -1; /* 見本で選んだシンボルの番号 / index of the symbol picked in the samples */
         var documentKey = "";       /* 見本を読み込んだドキュメントの名前（エンコード済み）/ encoded name of the document the samples came from */
         var sampleFolder = null;    /* 今の見本の画像を置いたフォルダー / folder that holds the current sample images */
         var isLoading = false;
+        var isChecking = false;
         var isClosed = false;
+        var loadedState = null;     /* 読み込んだときのドキュメントとシンボル名（symbolCheckWorker の返した項目）/ document and symbol names at the last load */
 
         var symbolPalette = new Window("palette", getLabel("dialog.title"));
         $.global[PALETTE_GLOBAL_KEY] = symbolPalette;
         setupWindow(symbolPalette, 8);
 
-        var sampleGrid = addSampleGrid(symbolPalette, placeSymbol);
+        var sampleGrid = addSampleGrid(symbolPalette, pickSymbol, function () { usePickedSymbol("place"); });
 
         var statusText = symbolPalette.add("statictext", undefined, "", { truncate: "end" });
         statusText.alignment = ["fill", "top"];
+
+        var actionRowGroup = symbolPalette.add("group");
+        setupRow(actionRowGroup, ["fill", "top"], 8);
+        actionRowGroup.alignChildren = ["fill", "center"];
+        var placeButton = actionRowGroup.add("button", undefined, getLabel("button.place"));
+        placeButton.helpTip = getLabel("tooltip.place");
+        placeButton.onClick = function () { usePickedSymbol("place"); };
+        var replaceButton = actionRowGroup.add("button", undefined, getLabel("button.replace"));
+        replaceButton.helpTip = getLabel("tooltip.replace");
+        replaceButton.onClick = function () { usePickedSymbol(ScriptUI.environment.keyboardState.altKey ? "replaceToFit" : "replace"); };
+        var anchorsButton = actionRowGroup.add("button", undefined, getLabel("button.anchors"));
+        anchorsButton.helpTip = getLabel("tooltip.anchors");
+        anchorsButton.onClick = function () { usePickedSymbol("anchors"); };
+
+        var instanceRowGroup = symbolPalette.add("group");
+        setupRow(instanceRowGroup, ["fill", "top"], 8);
+        instanceRowGroup.alignChildren = ["fill", "center"];
+        var selectSameButton = instanceRowGroup.add("button", undefined, getLabel("button.selectSame"));
+        selectSameButton.helpTip = getLabel("tooltip.selectSame");
+        selectSameButton.onClick = selectSameInstances;
+        var resetButton = instanceRowGroup.add("button", undefined, getLabel("button.reset"));
+        resetButton.helpTip = getLabel("tooltip.reset");
+        resetButton.onClick = function () { runSymbolWork("reset", ""); };
+        var breakLinkButton = instanceRowGroup.add("button", undefined, getLabel("button.breakLink"));
+        breakLinkButton.helpTip = getLabel("tooltip.breakLink");
+        breakLinkButton.onClick = function () { runCompanionScript(BREAK_LINK_SCRIPT, true); };
 
         var viewRowGroup = symbolPalette.add("group");
         setupRow(viewRowGroup, ["fill", "top"], 6);
         viewRowGroup.add("statictext", undefined, labelText("fieldLabel.sampleView"));
         for (var viewIndex = 0; viewIndex < SAMPLE_VIEWS.length; viewIndex++) addViewRadio(SAMPLE_VIEWS[viewIndex]);
 
-        var controlRowGroup = symbolPalette.add("group");
-        setupRow(controlRowGroup, ["fill", "top"], 6);
-        var backdropRowGroup = controlRowGroup.add("group");
-        setupRow(backdropRowGroup, ["fill", "center"], 6);
+        var backdropRowGroup = symbolPalette.add("group");
+        setupRow(backdropRowGroup, ["fill", "top"], 6);
         backdropRowGroup.add("statictext", undefined, labelText("fieldLabel.backdrop"));
         for (var i = 0; i < SAMPLE_BACKDROPS.length; i++) addBackdropRadio(SAMPLE_BACKDROPS[i]);
-        var refreshButton = controlRowGroup.add("button", undefined, getLabel("button.refresh"));
+
+        var listRowGroup = symbolPalette.add("group");
+        setupRow(listRowGroup, ["fill", "top"], 8);
+        var symbolListButton = listRowGroup.add("button", undefined, getLabel("button.symbolList"));
+        symbolListButton.alignment = ["left", "center"];
+        symbolListButton.preferredSize.width = LIST_BUTTON_WIDTH;
+        symbolListButton.helpTip = getLabel("tooltip.symbolList");
+        symbolListButton.onClick = function () { runCompanionScript(SYMBOL_LIST_SCRIPT, false); };
+        var refreshButton = listRowGroup.add("button", undefined, getLabel("button.refresh"));
         refreshButton.alignment = ["right", "center"];
-        refreshButton.preferredSize.width = REFRESH_BUTTON_WIDTH;
+        refreshButton.preferredSize.width = LIST_BUTTON_WIDTH;
         refreshButton.helpTip = getLabel("tooltip.refresh");
         refreshButton.onClick = loadSymbols;
 
@@ -1999,6 +2079,8 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         symbolPalette.onShow = function () {
             if (settings.location.length === 2) symbolPalette.location = settings.location;
         };
+        /* ドキュメントやシンボルが変わっていたら、読み込み直す / reload when the document or its symbols have changed */
+        symbolPalette.onActivate = checkForChanges;
         /* ここで DOM に触ると Illustrator が落ちるので、ファイルと参照だけを片付ける / touching the DOM here crashes Illustrator */
         symbolPalette.onClose = function () {
             isClosed = true;
@@ -2081,7 +2163,41 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
                     sampleFolder = newFolder;
                     showLoadedSymbols(status, resultFields);
                     removeSampleFolder(previousFolder);
+                    loadedState = null;
+                    checkForChanges();
                 });
+        }
+
+        /**
+         * ドキュメントの切り替えや、シンボルの追加・削除・名前の変更を調べ、変わっていれば読み込み直す。読み込んだ直後は、今の状態を覚えるだけ
+         * @returns {void}
+         */
+        function checkForChanges() {
+            if (isLoading || isChecking || isClosed) return;
+            isChecking = true;
+            runInMainEngine(symbolCheckWorker, "/* @@symbol-check-worker-end@@ */", [],
+                function (status, resultFields) {
+                    isChecking = false;
+                    if (isLoading || isClosed || status !== "OK") return;
+                    if (loadedState && !isSameState(loadedState, resultFields)) loadSymbols();
+                    else loadedState = resultFields;
+                });
+        }
+
+        /**
+         * 2つの状態が同じかを返す。名前を読めなかったシンボル（空）は、同じとみなす
+         * @param {string[]} stateA - [ドキュメント名, シンボルの数, 名前を ; でつないだもの]
+         * @param {string[]} stateB - 比べる状態
+         * @returns {boolean} 同じなら true
+         */
+        function isSameState(stateA, stateB) {
+            if (stateA[0] !== stateB[0] || stateA[1] !== stateB[1]) return false;
+            var namesA = stateA[2].split(";");
+            var namesB = stateB[2].split(";");
+            for (var i = 0; i < namesA.length; i++) {
+                if (namesA[i] && namesB[i] && namesA[i] !== namesB[i]) return false;
+            }
+            return true;
         }
 
         /**
@@ -2091,6 +2207,10 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
          * @returns {void}
          */
         function showLoadedSymbols(status, resultFields) {
+            /* 同じドキュメントなら、選んでいたシンボルを選び直す / keep the picked symbol when the document is the same */
+            var previousName = pickedSymbolIndex >= 0 ? symbolNames[pickedSymbolIndex] : "";
+            var previousKey = documentKey;
+            var restoredIndex = -1;
             symbolNames = [];
             documentKey = "";
             if (status === "OK") {
@@ -2103,24 +2223,82 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
                 var sampleFile = new File(sampleFolder.fsName + "/s" + j + ".png");
                 sampleImages.push(sampleFile.exists ? ScriptUI.newImage(sampleFile) : null);
             }
-            sampleGrid.setSamples(symbolNames, sampleImages);
+            for (var k = 0; k < symbolNames.length && previousName && previousKey === documentKey; k++) {
+                if (symbolNames[k] === previousName) restoredIndex = k;
+            }
+            sampleGrid.setSamples(symbolNames, sampleImages, restoredIndex);
+            pickSymbol(restoredIndex);
             if (status === "OK") showStatus("symbolCount", { count: symbolNames.length });
             else showFailure(status, resultFields);
         }
 
         /**
-         * クリックしたシンボルを、メインエンジンで配置する
-         * @param {number} symbolIndex - シンボルの番号（symbolNames の中での位置）
+         * 見本で選んだシンボルを覚え、ボタンを使えるようにする
+         * @param {number} symbolIndex - シンボルの番号（symbolNames の中での位置）。選んでいなければ -1
          * @returns {void}
          */
-        function placeSymbol(symbolIndex) {
+        function pickSymbol(symbolIndex) {
+            pickedSymbolIndex = symbolIndex;
+            placeButton.enabled = replaceButton.enabled = anchorsButton.enabled = (symbolIndex >= 0);
+            if (symbolIndex >= 0) showStatus("picked", { name: symbolNames[symbolIndex] });
+        }
+
+        /**
+         * 見本で選んだシンボルを、ドキュメントに配置する
+         * @param {string} mode - "place"（ウィンドウの中央）・"replace"（選択したオブジェクトと置き換え）・"replaceToFit"（大きさも合わせて置き換え）・"anchors"（選択したアンカーポイント）
+         * @returns {void}
+         */
+        function usePickedSymbol(mode) {
+            if (pickedSymbolIndex >= 0) runSymbolWork(mode, symbolNames[pickedSymbolIndex]);
+        }
+
+        /**
+         * シンボルの配置・置換・リセットを、メインエンジンで行う
+         * @param {string} mode - usePickedSymbol の mode か、"reset"（選択したシンボルの変形を戻す）
+         * @param {string} symbolName - 使うシンボルの名前。"reset" では使わない
+         * @returns {void}
+         */
+        function runSymbolWork(mode, symbolName) {
             if (isLoading) return;
-            var symbolName = symbolNames[symbolIndex];
-            runInMainEngine(symbolPlaceWorker, "/* @@symbol-place-worker-end@@ */", [documentKey, encodeURIComponent(symbolName)],
+            var doneKeys = { place: "placed", replace: "replaced", replaceToFit: "replaced", anchors: "anchorsPlaced", reset: "resetDone" };
+            runInMainEngine(symbolPlaceWorker, "/* @@symbol-place-worker-end@@ */", [documentKey, encodeURIComponent(symbolName), mode],
                 function (status, resultFields) {
                     if (isClosed) return;
-                    if (status === "OK") showStatus("placed", { name: symbolName });
+                    if (status === "OK") showStatus(doneKeys[mode], { name: symbolName, count: resultFields[0] });
                     else showFailure(status, resultFields);
+                });
+        }
+
+        /**
+         * 選択しているシンボル（なければ見本で選んだシンボル）と共通のインスタンスを、すべて選択する
+         * @returns {void}
+         */
+        function selectSameInstances() {
+            if (isLoading) return;
+            var pickedName = pickedSymbolIndex >= 0 ? symbolNames[pickedSymbolIndex] : "";
+            runInMainEngine(symbolSelectWorker, "/* @@symbol-select-worker-end@@ */", [documentKey, encodeURIComponent(pickedName)],
+                function (status, resultFields) {
+                    if (isClosed) return;
+                    if (status === "OK") showStatus("sameSelected", { count: resultFields[0] });
+                    else showFailure(status, resultFields);
+                });
+        }
+
+        /**
+         * 同じフォルダーの別のスクリプトを、メインエンジンで実行する
+         * @param {File} scriptFile - 実行するスクリプト
+         * @param {boolean} needsInstance - シンボルを選択していないときは、実行せずに知らせるなら true
+         * @returns {void}
+         */
+        function runCompanionScript(scriptFile, needsInstance) {
+            if (isLoading) return;
+            if (!scriptFile.exists) {
+                showStatus("scriptMissing", { name: decodeURI(scriptFile.name) });
+                return;
+            }
+            runInMainEngine(scriptFileWorker, "/* @@script-file-worker-end@@ */", [scriptFile.fsName, needsInstance],
+                function (status, resultFields) {
+                    if (!isClosed && status !== "OK") showFailure(status, resultFields);
                 });
         }
 
@@ -2131,7 +2309,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
          * @returns {void}
          */
         function showFailure(status, resultFields) {
-            var statusKeys = { NODOC: "noDocument", NOSYMBOL: "noSymbol", OTHERDOC: "otherDocument", MISSING: "symbolMissing", LOCKED: "layerLocked" };
+            var statusKeys = { NODOC: "noDocument", NOSYMBOL: "noSymbol", OTHERDOC: "otherDocument", MISSING: "symbolMissing", LOCKED: "layerLocked", NOSELECTION: "noSelection", NOANCHOR: "noAnchor", NOINSTANCE: "noInstance", NOMATCH: "noMatch" };
             if (statusKeys.hasOwnProperty(status)) showStatus(statusKeys[status]);
             else showStatus("failed", { message: decodeURIComponent(resultFields[0] || "") });
         }
@@ -2157,9 +2335,10 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
      * シンボルの見本を格子状に並べる欄を追加する。見えている分のマスだけを表示ごとに作り、スクロールすると中身を差し替える
      * @param {Window} parent - 追加先
      * @param {function(number): void} onPick - 見本をクリックしたときに、シンボルの番号を渡して呼ぶ関数
+     * @param {function(): void} onDoubleClick - 選んだ見本をダブルクリックしたときに呼ぶ関数
      * @returns {{setSamples: Function, setView: Function, setBackdrop: Function}} 見本を入れ替える関数、表示を切り替える関数、背景の色を変える関数
      */
-    function addSampleGrid(parent, onPick) {
+    function addSampleGrid(parent, onPick, onDoubleClick) {
         var isDark = isDarkUI();
         var selectionColor = isDark ? [0.35, 0.62, 1, 1] : [0.08, 0.45, 0.9, 1];
         var frameColor = isDark ? [1, 1, 1, 0.25] : [0, 0, 0, 0.25];
@@ -2232,8 +2411,11 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             });
             sampleCell.addEventListener("mousedown", function (mouseEvent) {
                 var symbolIndex = getSymbolIndex();
-                /* ダブルクリックしても、配置するのは1つ / a double-click still places only one */
-                if (symbolIndex >= symbolNames.length || mouseEvent.detail === 2) return;
+                if (symbolIndex >= symbolNames.length) return;
+                if (mouseEvent.detail === 2 && symbolIndex === pickedIndex) {
+                    onDoubleClick();
+                    return;
+                }
                 var previousCell = currentGrid.cells[pickedIndex - firstRow * sampleView.columns];
                 pickedIndex = symbolIndex;
                 if (previousCell && previousCell !== sampleCell) redrawThumbnailCanvas(previousCell);
@@ -2279,11 +2461,11 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         };
 
         return {
-            setSamples: function (newNames, newImages) {
+            setSamples: function (newNames, newImages, newPickedIndex) {
                 symbolNames = newNames;
                 sampleImages = newImages;
-                pickedIndex = -1;
-                scrollToSymbol(0);
+                pickedIndex = newPickedIndex;
+                scrollToSymbol(Math.max(0, newPickedIndex));
             },
             setView: function (viewKey) {
                 /* 見えていた先頭のシンボルから続ける / keep showing from the symbol that was first */
@@ -2309,7 +2491,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
      * ワーカーをメインエンジンで実行し、結果を受け取る（常駐エンジンからはドキュメントに触れないため）
      * @param {Function} workerFunction - 実行する関数。「状態|項目|…」の文字列を返す
      * @param {string} endMarker - 関数の末尾に置いた目印のコメント
-     * @param {Array<string|number>} workerArguments - 渡す値
+     * @param {Array<string|number|boolean>} workerArguments - 渡す値
      * @param {function(string, string[]): void} onFinish - 状態と残りの項目を受け取る関数。送信の失敗では "ERROR"
      * @returns {void}
      */
@@ -2317,7 +2499,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         var argumentTexts = [];
         for (var i = 0; i < workerArguments.length; i++) {
             /* 引用符や日本語が転送で化けないよう、エンコードして渡す / encoded so that quotes and non-ASCII text survive the transfer */
-            argumentTexts.push(typeof workerArguments[i] === "number" ? String(workerArguments[i])
+            argumentTexts.push(typeof workerArguments[i] !== "string" ? String(workerArguments[i])
                 : 'decodeURIComponent("' + encodeURIComponent(workerArguments[i]) + '")');
         }
         var bridgeTalk = new BridgeTalk();
@@ -2495,51 +2677,241 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         /* @@symbol-list-worker-end@@ */
     }
 
-    // 現在のアートボードの中央にシンボルを1つ置いて選択する / Places one instance at the center of the active artboard and selects it
-    function symbolPlaceWorker(documentKey, encodedName) {
-        if (app.documents.length === 0) return "NODOC";
-        var targetDocument = app.activeDocument;
-        if (encodeURIComponent(targetDocument.name) !== documentKey) return "OTHERDOC";
-        var targetLayer = targetDocument.activeLayer;
-        for (var container = targetLayer; container && container.typename === "Layer"; container = container.parent) {
-            if (container.locked || !container.visible) return "LOCKED";
+    // 別のスクリプトを実行する / Runs another script file
+    function scriptFileWorker(scriptPath, needsInstance) {
+        function hasInstance(items) {
+            for (var i = 0; i < items.length; i++) {
+                if (items[i].typename === "SymbolItem") return true;
+                if (items[i].typename === "GroupItem" && hasInstance(items[i].pageItems)) return true;
+            }
+            return false;
         }
-        var symbolName = decodeURIComponent(encodedName);
-        var symbol = null;
-        for (var i = 0; i < targetDocument.symbols.length && !symbol; i++) {
+        if (needsInstance) {
+            if (app.documents.length === 0) return "NODOC";
+            var selection = app.activeDocument.selection;
+            if (!selection || selection.typename === "TextRange" || !hasInstance(selection)) return "NOINSTANCE";
+        }
+        try {
+            $.evalFile(new File(scriptPath));
+        } catch (e) {
+            return "ERROR|" + encodeURIComponent(String(e.message));
+        }
+        return "OK";
+        /* @@script-file-worker-end@@ */
+    }
+
+    // 作業中のドキュメントの名前と、シンボルの名前を返す（変わったかを調べるため）/ Returns the document name and symbol names, to detect changes
+    function symbolCheckWorker() {
+        if (app.documents.length === 0) return "OK||0|";
+        var targetDocument = app.activeDocument;
+        var encodedNames = [];
+        for (var i = 0; i < targetDocument.symbols.length; i++) {
             try {
-                if (targetDocument.symbols[i].name === symbolName) symbol = targetDocument.symbols[i];
+                encodedNames.push(encodeURIComponent(targetDocument.symbols[i].name));
             } catch (nameError) {
-                /* some names cannot be read until the document is reopened */
+                encodedNames.push("");
             }
         }
-        if (!symbol) return "MISSING";
-        var previousCoordinates = app.coordinateSystem;
-        var failureText = "";
-        try {
-            app.coordinateSystem = CoordinateSystem.DOCUMENTCOORDINATESYSTEM;
-            var artboardRect = targetDocument.artboards[targetDocument.artboards.getActiveArtboardIndex()].artboardRect;
+        return "OK|" + encodeURIComponent(targetDocument.name) + "|" + encodedNames.length + "|" + encodedNames.join(";");
+        /* @@symbol-check-worker-end@@ */
+    }
+
+    // 選択しているシンボル（なければ見本で選んだシンボル）と共通のインスタンスを、すべて選択する / Selects every instance of the selected symbols, or of the picked one
+    function symbolSelectWorker(documentKey, encodedName) {
+        if (app.documents.length === 0) return "NODOC";
+        var targetDocument = app.activeDocument;
+        var wantedNames = {};
+        var wantedCount = 0;
+        function getSymbolName(item) {
+            try {
+                return item.symbol.name;
+            } catch (nameError) {
+                return "";
+            }
+        }
+        function addWantedNames(items) {
+            for (var i = 0; i < items.length; i++) {
+                if (items[i].typename === "GroupItem") addWantedNames(items[i].pageItems);
+                else if (items[i].typename === "SymbolItem") {
+                    wantedNames["#" + getSymbolName(items[i])] = true;
+                    wantedCount++;
+                }
+            }
+        }
+        var selection = targetDocument.selection;
+        if (selection && selection.typename !== "TextRange") addWantedNames(selection);
+        if (wantedCount === 0) {
+            if (!encodedName) return "NOINSTANCE";
+            if (encodeURIComponent(targetDocument.name) !== documentKey) return "OTHERDOC";
+            wantedNames["#" + decodeURIComponent(encodedName)] = true;
+        }
+        var matches = [];
+        for (var j = 0; j < targetDocument.symbolItems.length; j++) {
+            var instance = targetDocument.symbolItems[j];
+            if (wantedNames["#" + getSymbolName(instance)] === true) matches.push(instance);
+        }
+        if (matches.length === 0) return "NOMATCH";
+        targetDocument.selection = null;
+        var selectedCount = 0;
+        for (var k = 0; k < matches.length; k++) {
+            try {
+                matches[k].selected = true;
+                if (matches[k].selected) selectedCount++;
+            } catch (selectError) {
+                /* locked or hidden items cannot be selected */
+            }
+        }
+        app.redraw();
+        return selectedCount > 0 ? "OK|" + selectedCount : "NOMATCH";
+        /* @@symbol-select-worker-end@@ */
+    }
+
+    // シンボルを mode に応じて配置・置換・リセットし、できたシンボルを選択する / Places, swaps or resets instances depending on mode, and selects the result
+    // place：ウィンドウの中央 / replace・replaceToFit：選択したオブジェクトと置き換え / anchors：選択したアンカーポイント / reset：選択したシンボルの変形を戻す
+    function symbolPlaceWorker(documentKey, encodedName, mode) {
+        if (app.documents.length === 0) return "NODOC";
+        var targetDocument = app.activeDocument;
+        var symbol = null;
+        if (mode !== "reset") {
+            if (encodeURIComponent(targetDocument.name) !== documentKey) return "OTHERDOC";
+            var symbolName = decodeURIComponent(encodedName);
+            for (var i = 0; i < targetDocument.symbols.length && !symbol; i++) {
+                try {
+                    if (targetDocument.symbols[i].name === symbolName) symbol = targetDocument.symbols[i];
+                } catch (nameError) {
+                    /* some names cannot be read until the document is reopened */
+                }
+            }
+            if (!symbol) return "MISSING";
+        }
+
+        function collectTargets() {
+            var targets = [];
+            var selection = targetDocument.selection;
+            if (!selection || selection.typename === "TextRange") return targets;
+            var seenIds = {};
+            for (var j = 0; j < selection.length; j++) {
+                var target = selection[j];
+                /* a subpath stands for its whole compound path */
+                while (target.parent && target.parent.typename === "CompoundPathItem") target = target.parent;
+                /* replacing a mask would release the clipping group */
+                if (target.clipping === true || seenIds[target.uuid]) continue;
+                seenIds[target.uuid] = true;
+                targets.push(target);
+            }
+            return targets;
+        }
+        function collectAnchors(items, anchors) {
+            for (var j = 0; j < items.length; j++) {
+                var item = items[j];
+                if (item.typename === "GroupItem") collectAnchors(item.pageItems, anchors);
+                else if (item.typename === "CompoundPathItem") collectAnchors(item.pathItems, anchors);
+                else if (item.typename === "PathItem" && !item.guides && !item.clipping) {
+                    for (var n = 0; n < item.pathPoints.length; n++) {
+                        if (item.pathPoints[n].selected === PathPointSelection.ANCHORPOINT) anchors.push(item.pathPoints[n].anchor);
+                    }
+                }
+            }
+            return anchors;
+        }
+        function collectInstances(items, found) {
+            for (var j = 0; j < items.length; j++) {
+                if (items[j].typename === "SymbolItem") found.push(items[j]);
+                else if (items[j].typename === "GroupItem") collectInstances(items[j].pageItems, found);
+            }
+            return found;
+        }
+        function copyAttributes(source, instance) {
+            instance.name = source.name;
+            instance.note = source.note;
+            instance.opacity = source.opacity;
+            instance.blendingMode = source.blendingMode;
+        }
+        function getCenter(bounds) {
+            return [(bounds[0] + bounds[2]) / 2, (bounds[1] + bounds[3]) / 2];
+        }
+        function getVisibleBounds(item) {
+            /* the bounds of a clipping group include the hidden parts, so use its mask, the frontmost item */
+            while (item.typename === "GroupItem" && item.clipped && item.pageItems.length > 0) item = item.pageItems[0];
+            return item.geometricBounds;
+        }
+        function fitInstance(instance, bounds) {
+            /* keep the proportions; a side without length (a straight line) is left out of the comparison */
+            var currentBounds = instance.geometricBounds;
+            var currentSize = [currentBounds[2] - currentBounds[0], currentBounds[1] - currentBounds[3]];
+            var fitSize = [bounds[2] - bounds[0], bounds[1] - bounds[3]];
+            var ratio = 0;
+            for (var side = 0; side < 2; side++) {
+                if (currentSize[side] < 0.001 || fitSize[side] < 0.001) continue;
+                var sideRatio = fitSize[side] / currentSize[side];
+                if (ratio === 0 || sideRatio < ratio) ratio = sideRatio;
+            }
+            if (ratio > 0) instance.resize(ratio * 100, ratio * 100, true, true, true, true, ratio * 100);
+        }
+        function addInstance(targetLayer, center, replacedItem, fitBounds) {
             var countBefore = targetLayer.pageItems.length;
             for (var attempt = 1; ; attempt++) {
                 try {
                     /* the returned reference can be invalid although the item exists, so fetch it again from the layer */
                     var instance = targetLayer.pageItems.length > countBefore ? targetLayer.pageItems[0] : targetLayer.symbolItems.add(symbol);
-                    var bounds = instance.geometricBounds;
-                    instance.translate((artboardRect[0] + artboardRect[2] - bounds[0] - bounds[2]) / 2, (artboardRect[1] + artboardRect[3] - bounds[1] - bounds[3]) / 2);
-                    targetDocument.selection = null;
-                    instance.selected = true;
-                    break;
+                    if (fitBounds) fitInstance(instance, fitBounds);
+                    var instanceCenter = getCenter(instance.geometricBounds);
+                    instance.translate(center[0] - instanceCenter[0], center[1] - instanceCenter[1]);
+                    if (replacedItem) instance.move(replacedItem, ElementPlacement.PLACEBEFORE);
+                    return instance;
                 } catch (e) {
                     if (attempt >= 20) throw e;
                     $.sleep(50);
                 }
             }
-            app.redraw();
+        }
+
+        var selectedItems = targetDocument.selection;
+        if (!selectedItems || selectedItems.typename === "TextRange") selectedItems = [];
+        var targets = [];
+        if (mode === "reset") {
+            targets = collectInstances(selectedItems, []);
+            if (targets.length === 0) return "NOINSTANCE";
+        } else if (mode === "replace" || mode === "replaceToFit") {
+            targets = collectTargets();
+            if (targets.length === 0) return "NOSELECTION";
+        } else {
+            for (var container = targetDocument.activeLayer; container && container.typename === "Layer"; container = container.parent) {
+                if (container.locked || !container.visible) return "LOCKED";
+            }
+        }
+        var previousCoordinates = app.coordinateSystem;
+        var instances = [];
+        var failureText = "";
+        try {
+            app.coordinateSystem = CoordinateSystem.DOCUMENTCOORDINATESYSTEM;
+            if (targets.length > 0) {
+                for (var k = 0; k < targets.length; k++) {
+                    var targetBounds = getVisibleBounds(targets[k]);
+                    if (mode === "reset") symbol = targets[k].symbol;
+                    var newInstance = addInstance(targets[k].layer, getCenter(targetBounds), targets[k], mode === "replaceToFit" ? targetBounds : null);
+                    if (mode === "reset") copyAttributes(targets[k], newInstance);
+                    instances.push(newInstance);
+                    targets[k].remove();
+                }
+            } else {
+                /* centerPoint and anchors follow app.coordinateSystem, set to document coordinates above */
+                var centers = mode === "anchors" ? collectAnchors(selectedItems, []) : [targetDocument.activeView.centerPoint];
+                for (var c = 0; c < centers.length; c++) instances.push(addInstance(targetDocument.activeLayer, centers[c], null, null));
+            }
         } catch (placeError) {
             failureText = String(placeError.message);
         }
+        try {
+            if (instances.length > 0) targetDocument.selection = null;
+            for (var m = 0; m < instances.length; m++) instances[m].selected = true;
+            app.redraw();
+        } catch (selectError) {
+            /* the selection is a convenience only */
+        }
         app.coordinateSystem = previousCoordinates;
-        return failureText ? "ERROR|" + encodeURIComponent(failureText) : "OK";
+        if (!failureText && instances.length === 0) return "NOANCHOR";
+        return failureText ? "ERROR|" + encodeURIComponent(failureText) : "OK|" + instances.length;
         /* @@symbol-place-worker-end@@ */
     }
 })();

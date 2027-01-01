@@ -10,20 +10,33 @@
 
 ### Overview
 
-A persistent palette that shows the document's symbols as samples. Click a sample to place one instance at the center of the active artboard.
+A persistent palette that shows the document's symbols as samples. Pick a sample to place it at the center of the window or to replace the selected objects with it.
 
 ### Features
 
 - Shows the symbols of the active document as samples (scrolls when there are many)
-- Click a sample to place one instance, which is then selected
+- Pick a sample and place one instance, which is then selected
+- Replace the selected objects, one or many, with the chosen symbol
+- Place the chosen symbol on each selected anchor point
+- Select every instance of the same symbols as the selected ones
+- Reset the size and angle of the selected symbols
+- Break Link opens the dialog of the [script that turns symbols into regular objects](https://github.com/swwwitch/illustrator-scripts/blob/master/readme-en/AiBreakLink.md)
+- Picks up document switches and added, deleted or renamed symbols when you click the palette
+- List opens the dialog of the [script that makes a Symbol List artboard](https://github.com/swwwitch/illustrator-scripts/blob/master/readme-en/SymbolListBuilder.md)
 - Two sample sizes, Thumbnails and Large Thumbnails
 - White, gray or black backdrop for the samples
 
 ### Usage
 
 1. Open a document that has symbols and run the script.
-2. Click a sample. The symbol is placed at its original size at the center of the active artboard.
-3. After switching documents, or adding or changing symbols, click Refresh.
+2. Click a sample to choose a symbol.
+3. Click Place, or double-click the sample, to place it at its original size at the center of the window (the center of the visible area).
+4. To replace objects, select them in the document and click Replace. Option-click to scale the symbol to fit each object.
+5. To place symbols on anchor points, select the points and click To Anchors. When a whole path is selected, every anchor point is used.
+6. To undo the transformation of symbols, select them in the document and click Reset.
+7. To select every instance of a symbol, select one of them and click Select Same. With no symbol selected, the symbol chosen in the samples is used.
+8. To turn symbols into regular objects, select them in the document and click Break Link.
+9. After switching documents, or adding, deleting or renaming symbols, click the palette and it reloads by itself. After editing only the artwork of a symbol, click Refresh.
 
 ### Options
 
@@ -33,7 +46,13 @@ A persistent palette that shows the document's symbols as samples. Click a sampl
 
 ### Notes
 
-- Symbols are placed on the active layer. Nothing is placed when the layer is locked or hidden.
+- Place and To Anchors use the active layer. Nothing is placed when the layer is locked or hidden.
+- Replace centers the symbol on each object and keeps the stacking order, inside groups too. The symbol keeps its original size and does not take over the size or angle of the replaced object.
+- Option-clicking Replace scales the symbol, keeping its proportions, to the largest size that fits the replaced object. The angle is not taken over.
+- A clipping group is replaced as a whole, centered on its mask. A clipping path selected by itself is not replaced.
+- Reset places the symbol again, keeping its center, stacking order, name, opacity and blending mode. Effects and graphic styles applied directly to the symbol are removed. Symbols inside groups are included.
+- Select Same includes instances inside groups. Locked or hidden instances are not selected.
+- List needs SymbolListBuilder.jsx, and Break Link needs AiBreakLink.jsx, in the same folder as this script.
 - Hover over a sample to see the symbol's name.
 - To make the samples, the script briefly opens a working document and closes it without saving. It also adds and removes a temporary layer in your document, which may appear in the undo history.
 - Samples are made for up to 300 symbols. The rest appear as blank cells.
@@ -42,7 +61,12 @@ A persistent palette that shows the document's symbols as samples. Click a sampl
 - Esc also closes the palette.
 - Tested with Illustrator 2027.
 
+### Credits
+
+To Anchors is based on the idea of [Dup At Selected Anchors](https://github.com/shspage) by Hiroyuki Sato.
+
 ### Update History
 
+- v1.2.0 (2027-01-01) Added Replace, which swaps the selected objects for the chosen symbol (Option-click to fit each object's size). Symbols are now placed at the center of the window instead of the artboard. Clicking a sample now only selects it; use Place or double-click to place it. Added List, which opens the dialog of SymbolListBuilder. Added To Anchors, which places the symbol on the selected anchor points, Reset, which restores the size and angle, and Select Same, which selects every instance of a symbol. Added Break Link, which opens the dialog of AiBreakLink. The palette now reloads by itself when you click it after the document or its symbols have changed
 - v1.1.0 (2027-01-01) Added Large Thumbnails to View. Moved the samples closer together. Shortened the Japanese status messages to fit
 - v1.0.0 (2027-01-01) First release
