@@ -16,7 +16,7 @@ Name=シンボルを見本から選んで配置するパレット
 Name[en]=Place symbols by clicking samples in a palette
 Author=Masahiro Takano (@swwwitch)
 Target-App=Illustrator
-Version=1.3.0
+Version=1.4.0
 Release-Date=2027-01-01
 Tags=symbol,シンボル
 X-com.swwwitch-Script-Name=AnotherSymbolPalette
@@ -77,7 +77,7 @@ var SCRIPT_META = readScriptMeta();
 /* SCRIPTMETA の写し。helpers/sync-scriptmeta.py が SCRIPTMETA から書く（手で直さない）
    A copy of SCRIPTMETA written by helpers/sync-scriptmeta.py; do not edit by hand */
 var SCRIPT_META_COPY = {
-    "Version": "1.3.0",
+    "Version": "1.4.0",
     "Name": "シンボルを見本から選んで配置するパレット",
     "X-com.swwwitch-Script-Name": "AnotherSymbolPalette",
     "X-com.swwwitch-Updated": "2027-01-01",
@@ -122,6 +122,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     var SYMBOL_LIST_SCRIPT = new File(new File($.fileName).parent.fsName + "/SymbolListBuilder.jsx");
     var BREAK_LINK_SCRIPT = new File(new File($.fileName).parent.fsName + "/AiBreakLink.jsx");
     var SYMBOLIZE_SCRIPT = new File(new File($.fileName).parent.fsName + "/SymbolizeEach.jsx");
+    var SYMBOLIZE_REPLACE_SCRIPT = new File(new File($.fileName).parent.fsName + "/SymbolizeAndReplace.jsx");
     var SAMPLE_SIDE_PT = 120;             /* 見本を作るときの、シンボルの長いほうの辺（pt）/ longer side of a symbol when it is captured */
     var SAMPLE_RESOLUTION = 108;          /* 見本の解像度（120pt で 180px）/ sample resolution (180px for 120pt) */
 
@@ -143,7 +144,9 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     var RENAME_LABEL_WIDTH = 60;          /* 一括変更のダイアログボックスの項目名の幅 / label width in the rename dialog */
     var RENAME_FIELD_CHARACTERS = 24;
     var RENAME_LIST_SIZE = [420, 220];    /* 変更後の名前の一覧の大きさ / size of the list of new names */
-    var LIST_BUTTON_WIDTH = 80;           /* ［一覧...］［更新］の幅 / width of the List and Refresh buttons */
+    var REFRESH_BUTTON_WIDTH = 80;
+    var ACTION_PANEL_MARGINS = [12, 16, 12, 10]; /* ボタンのパネルの余白 [左,上,右,下] / margins of the button panels */
+    var ACTION_SPACING = 8;               /* ボタンどうしの間隔 / spacing between the buttons */
     var SAMPLE_BACKDROPS = [
         { key: "white", color: [1, 1, 1, 1] },
         { key: "gray", color: [0.5, 0.5, 0.5, 1] },
@@ -1273,6 +1276,9 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             suffix: { ja: "接尾辞", en: "Suffix" }
         },
         panel: {
+            standard: { ja: "標準機能", en: "Standard" },
+            special: { ja: "スペシャル", en: "Special" },
+            rare: { ja: "レアだけど便利", en: "Rare but Handy" },
             renameTarget: { ja: "対象", en: "Apply To" },
             renameRule: { ja: "変更のしかた", en: "New Names" }
         },
@@ -1300,6 +1306,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             selectSame: { ja: "共通を選択", en: "Select Same" },
             reset: { ja: "リセット", en: "Reset" },
             symbolize: { ja: "シンボルに登録...", en: "Make Symbol..." },
+            symbolizeReplace: { ja: "シンボル化して置換...", en: "Make & Replace..." },
             breakLink: { ja: "シンボル解除...", en: "Break Link..." },
             rename: { ja: "名前を変更...", en: "Rename..." },
             refresh: { ja: "更新", en: "Refresh" },
@@ -1338,6 +1345,10 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             symbolize: {
                 ja: "ドキュメントで選択しているオブジェクトを、シンボルに登録するダイアログボックスを開きます（SymbolizeEach.jsx を実行）",
                 en: "Opens the dialog that turns the objects selected in the document into symbols (runs SymbolizeEach.jsx)"
+            },
+            symbolizeReplace: {
+                ja: "ドキュメントで選択しているオブジェクトをシンボルに登録し、一致するオブジェクトをまとめて置き換えるダイアログボックスを開きます（SymbolizeAndReplace.jsx を実行）",
+                en: "Opens the dialog that turns the selected object into a symbol and replaces every matching object with it (runs SymbolizeAndReplace.jsx)"
             },
             breakLink: {
                 ja: "ドキュメントで選択しているシンボルを解除して、通常のオブジェクトにするダイアログボックスを開きます（AiBreakLink.jsx を実行）",
@@ -2137,41 +2148,27 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         var statusText = symbolPalette.add("statictext", undefined, "", { truncate: "end" });
         statusText.alignment = ["fill", "top"];
 
-        var actionRowGroup = symbolPalette.add("group");
-        setupRow(actionRowGroup, ["fill", "top"], 8);
-        actionRowGroup.alignChildren = ["fill", "center"];
-        var placeButton = actionRowGroup.add("button", undefined, getLabel("button.place"));
-        placeButton.helpTip = getLabel("tooltip.place");
-        placeButton.onClick = function () { usePickedSymbol("place"); };
-        var replaceButton = actionRowGroup.add("button", undefined, getLabel("button.replace"));
-        replaceButton.helpTip = getLabel("tooltip.replace");
-        replaceButton.onClick = function () { usePickedSymbol(ScriptUI.environment.keyboardState.altKey ? "replaceToFit" : "replace"); };
-        var anchorsButton = actionRowGroup.add("button", undefined, getLabel("button.anchors"));
-        anchorsButton.helpTip = getLabel("tooltip.anchors");
-        anchorsButton.onClick = function () { usePickedSymbol("anchors"); };
+        /* 標準機能：Illustrator のシンボルパネルにもある操作 / Standard: also found in Illustrator's Symbols panel */
+        var standardPanel = addActionPanel("standard");
+        var placeRowGroup = addActionRow(standardPanel);
+        var placeButton = addActionButton(placeRowGroup, "place", function () { usePickedSymbol("place"); });
+        var replaceButton = addActionButton(placeRowGroup, "replace", function () {
+            usePickedSymbol(ScriptUI.environment.keyboardState.altKey ? "replaceToFit" : "replace");
+        });
+        var registerRowGroup = addActionRow(standardPanel);
+        addActionButton(registerRowGroup, "symbolize", function () { runCompanionScript(SYMBOLIZE_SCRIPT, "selection"); });
+        addActionButton(registerRowGroup, "breakLink", function () { runCompanionScript(BREAK_LINK_SCRIPT, "instance"); });
+        var instanceRowGroup = addActionRow(standardPanel);
+        addActionButton(instanceRowGroup, "selectSame", selectSameInstances);
+        addActionButton(instanceRowGroup, "reset", function () { runSymbolWork("reset", ""); });
 
-        var instanceRowGroup = symbolPalette.add("group");
-        setupRow(instanceRowGroup, ["fill", "top"], 8);
-        instanceRowGroup.alignChildren = ["fill", "center"];
-        var selectSameButton = instanceRowGroup.add("button", undefined, getLabel("button.selectSame"));
-        selectSameButton.helpTip = getLabel("tooltip.selectSame");
-        selectSameButton.onClick = selectSameInstances;
-        var resetButton = instanceRowGroup.add("button", undefined, getLabel("button.reset"));
-        resetButton.helpTip = getLabel("tooltip.reset");
-        resetButton.onClick = function () { runSymbolWork("reset", ""); };
-        var renameButton = instanceRowGroup.add("button", undefined, getLabel("button.rename"));
-        renameButton.helpTip = getLabel("tooltip.rename");
-        renameButton.onClick = renameSymbols;
+        var specialRowGroup = addActionRow(addActionPanel("special"));
+        addActionButton(specialRowGroup, "symbolizeReplace", function () { runCompanionScript(SYMBOLIZE_REPLACE_SCRIPT, "selection"); });
+        addActionButton(specialRowGroup, "rename", renameSymbols);
 
-        var registerRowGroup = symbolPalette.add("group");
-        setupRow(registerRowGroup, ["fill", "top"], 8);
-        registerRowGroup.alignChildren = ["fill", "center"];
-        var symbolizeButton = registerRowGroup.add("button", undefined, getLabel("button.symbolize"));
-        symbolizeButton.helpTip = getLabel("tooltip.symbolize");
-        symbolizeButton.onClick = function () { runCompanionScript(SYMBOLIZE_SCRIPT, "selection"); };
-        var breakLinkButton = registerRowGroup.add("button", undefined, getLabel("button.breakLink"));
-        breakLinkButton.helpTip = getLabel("tooltip.breakLink");
-        breakLinkButton.onClick = function () { runCompanionScript(BREAK_LINK_SCRIPT, "instance"); };
+        var rareRowGroup = addActionRow(addActionPanel("rare"));
+        var anchorsButton = addActionButton(rareRowGroup, "anchors", function () { usePickedSymbol("anchors"); });
+        addActionButton(rareRowGroup, "symbolList", function () { runCompanionScript(SYMBOL_LIST_SCRIPT, ""); });
 
         var viewRowGroup = symbolPalette.add("group");
         setupRow(viewRowGroup, ["fill", "top"], 6);
@@ -2182,17 +2179,9 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         setupRow(backdropRowGroup, ["fill", "top"], 6);
         backdropRowGroup.add("statictext", undefined, labelText("fieldLabel.backdrop"));
         for (var i = 0; i < SAMPLE_BACKDROPS.length; i++) addBackdropRadio(SAMPLE_BACKDROPS[i]);
-
-        var listRowGroup = symbolPalette.add("group");
-        setupRow(listRowGroup, ["fill", "top"], 8);
-        var symbolListButton = listRowGroup.add("button", undefined, getLabel("button.symbolList"));
-        symbolListButton.alignment = ["left", "center"];
-        symbolListButton.preferredSize.width = LIST_BUTTON_WIDTH;
-        symbolListButton.helpTip = getLabel("tooltip.symbolList");
-        symbolListButton.onClick = function () { runCompanionScript(SYMBOL_LIST_SCRIPT, ""); };
-        var refreshButton = listRowGroup.add("button", undefined, getLabel("button.refresh"));
+        var refreshButton = backdropRowGroup.add("button", undefined, getLabel("button.refresh"));
         refreshButton.alignment = ["right", "center"];
-        refreshButton.preferredSize.width = LIST_BUTTON_WIDTH;
+        refreshButton.preferredSize.width = REFRESH_BUTTON_WIDTH;
         refreshButton.helpTip = getLabel("tooltip.refresh");
         refreshButton.onClick = loadSymbols;
 
@@ -2217,6 +2206,44 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         addVersionFooter(symbolPalette);
         symbolPalette.show();
         loadSymbols();
+
+        /**
+         * ボタンをまとめるパネルを1つ作る
+         * @param {string} panelKey - LABELS.panel のキー
+         * @returns {Panel} パネル
+         */
+        function addActionPanel(panelKey) {
+            var actionPanel = symbolPalette.add("panel", undefined, getLabel("panel." + panelKey));
+            setupPanel(actionPanel, ACTION_SPACING);
+            actionPanel.margins = ACTION_PANEL_MARGINS;
+            return actionPanel;
+        }
+
+        /**
+         * ボタンを幅いっぱいに並べる行を1つ作る
+         * @param {Panel} actionPanel - 追加先のパネル
+         * @returns {Group} 行
+         */
+        function addActionRow(actionPanel) {
+            var rowGroup = actionPanel.add("group");
+            setupRow(rowGroup, ["fill", "top"], ACTION_SPACING);
+            rowGroup.alignChildren = ["fill", "center"];
+            return rowGroup;
+        }
+
+        /**
+         * ツールチップ付きのボタンを1つ作る
+         * @param {Group} rowGroup - 追加先の行
+         * @param {string} buttonKey - LABELS.button と LABELS.tooltip のキー
+         * @param {function(): void} onClick - クリックしたときに呼ぶ関数
+         * @returns {Button} ボタン
+         */
+        function addActionButton(rowGroup, buttonKey, onClick) {
+            var actionButton = rowGroup.add("button", undefined, getLabel("button." + buttonKey));
+            actionButton.helpTip = getLabel("tooltip." + buttonKey);
+            actionButton.onClick = onClick;
+            return actionButton;
+        }
 
         /**
          * 見本の大きさを選ぶラジオボタンを1つ作る
