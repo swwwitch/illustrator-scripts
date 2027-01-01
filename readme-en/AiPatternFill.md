@@ -16,7 +16,7 @@ You can keep the original objects and place the pattern directly in front of the
 ### Features
 
 - Four kinds of sources
-  - Basic patterns: dots (grid, staggered, brick by row, brick by column, hexagon, random), diagonal lines (rising or falling), horizontal lines, vertical lines, wavy lines, zigzag, checkerboard, grid lines, grid lines with open corners, weave, gingham, triangles, hexagons, honeycomb, diamonds, confetti and detailed confetti, with size, gap, color and background
+  - Basic patterns: dots (grid, staggered, brick by row, brick by column, hexagon, random), diagonal lines (rising or falling), horizontal lines, vertical lines, wavy lines, zigzag, concentric circles, checkerboard, grid lines, grid lines with open corners, weave, gingham, triangles, hexagons, honeycomb, diamonds, confetti, detailed confetti and confetti with round caps, with size, gap, color and background
   - Symbols: pick one symbol of the current document and arrange it in a grid, staggered, brick by row, brick by column, hexagon or random layout
   - Libraries: the pattern libraries bundled with Illustrator, including the classic ones
   - Pattern swatches of open documents
@@ -36,7 +36,7 @@ You can keep the original objects and place the pattern directly in front of the
 
 ### Usage
 
-1. Select the paths or compound paths to fill (several objects and groups are fine)
+1. Select the paths or compound paths to fill (several objects and groups are fine). To fill the current artboard, select nothing
 2. Run the script and choose a Source
 3. Click a pattern sample (double-clicking is the same as OK)
 4. Set the options and click OK
@@ -74,7 +74,7 @@ To change the pattern, select the resulting group (or object) and run the script
 
 Scatters short strips of equal length (5 times the width) at random angles, kept at least the gap apart and spaced as evenly as possible. Fit to edges and Angle are not used. Shown in the same place as Dot Settings.
 
-- Shape: Confetti or Confetti (Detailed). Detailed uses shorter strips (2.5 times the width) and places about 1.6 times as many in the same area, with the same width and gap. They share one sample, which changes to the chosen shape. Option-clicking the sample also switches it
+- Shape: Confetti, Confetti (Detailed) or Confetti (Round Caps). Detailed uses shorter strips (2.5 times the width) and places about 1.6 times as many in the same area, with the same width and gap. Round Caps rounds both ends of the strips, which are as long as those of Confetti, rounded ends included. They share one sample, which changes to the chosen shape. Option-clicking the sample also switches it
 - Size jitter: varies the length of the strips. They get shorter by up to this percentage (0-90%), never shorter than their width; the width stays the same
 - Density: share of the strips to keep
 - Reshuffle: draws a new scatter
@@ -86,11 +86,11 @@ Shown in the same place as Dot Settings.
 - Gradient: changes the line width gradually from 0% to 100% across the object (100% is the given width). Across the lines, each line gets its own width; along the lines, each one becomes a wedge. The lines are made as filled paths
 - Direction (diagonal lines only): rising or falling. They share one sample, which changes to the chosen direction. Option-clicking the sample also switches it
 
-#### Wave Settings (when wavy lines or zigzag are selected)
+#### Wave Settings (when wavy lines, zigzag or concentric circles are selected)
 
 Shown in the same place as Dot Settings.
 
-- Shape: wavy lines or zigzag. They share one sample, which changes to the chosen shape. Option-clicking the sample also switches it
+- Shape: wavy lines, zigzag or concentric circles. Concentric circles spread from the center of the object. Fit to edges adjusts their gap to the shorter side (the outside of a circle meets the edge with Whole, the middle of its line with Half). Angle and pattern swatches are not available for them. They share one sample, which changes to the chosen shape. Option-clicking the sample also switches it
 
 #### Grid Settings (when the grid lines are selected)
 
@@ -159,6 +159,7 @@ Basic Pattern Settings and Dot Settings change for symbols.
 - When only the object is moved, a pattern fill may shift inside it. Turn on Transform Patterns when moving, or run the script again. Moving the ruler origin also shifts it.
 - On screen or in PDF viewers, a pattern swatch may show hairlines where its tiles meet, or look slightly shifted (lines, tightly spaced dots and the gingham). If that matters, choose None.
 - Works on paths and compound paths. Text, images, lines, clipping paths, guides and locked or hidden objects are skipped. Create outlines before filling text.
+- With nothing selected, a rectangle the size of the current artboard (no fill or stroke) is made at the back of the current layer and filled. This does not work while the current layer is locked or hidden. To reach into the bleed, set a negative Margin.
 - When a group is selected, each path inside it is filled.
 - A sample shows an area of about 42 mm square at 100%. It does not reflect the scale and angle. Samples of lines, the weave, triangles, hexagons and diamonds (size-to-gap ratio and color) and the checkerboard and gingham (color only) are schematic. The confetti sample reflects only size jitter, density and color. Samples of dots reflect every setting except the margin and overflow. Samples of symbols show only the symbol and the background.
 - Library samples are made the first time you choose the library and kept in `~/Library/Application Support/AiPatternFill/samples`, so they appear at once from then on.
@@ -184,6 +185,9 @@ Basic Pattern Settings and Dot Settings change for symbols.
 
 ### Update History
 
+- v1.15.0 (2027-01-02) Added Concentric Circles to Shape for the waves (circles spreading from the center of the object). Option-clicking the sample also switches to it
+- v1.14.0 (2027-01-02) Added Confetti (Round Caps), whose strips have rounded ends. Choose it in Shape for the confetti, or by Option-clicking the sample
+- v1.13.0 (2027-01-02) With nothing selected, the current artboard is filled (a rectangle of the same size is made at the back of the current layer)
 - v1.12.0 (2027-01-02) Added Weave, a plain weave whose threads alternate over and under. Choose it in Shape for the gingham, or by Option-clicking the sample
 - v1.11.4 (2027-01-02) Renamed the dialog box to "Pattern Maker"
 - v1.11.3 (2027-01-02) Fixed the polygon sample not changing to Honeycomb when an earlier Shape choice was saved
