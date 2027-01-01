@@ -16,7 +16,7 @@ Name=シンボルを見本から選んで配置するパレット
 Name[en]=Place symbols by clicking samples in a palette
 Author=Masahiro Takano (@swwwitch)
 Target-App=Illustrator
-Version=1.9.0
+Version=1.9.1
 Release-Date=2027-01-01
 Tags=symbol,シンボル
 X-com.swwwitch-Script-Name=AnotherSymbolPalette
@@ -77,7 +77,7 @@ var SCRIPT_META = readScriptMeta();
 /* SCRIPTMETA の写し。helpers/sync-scriptmeta.py が SCRIPTMETA から書く（手で直さない）
    A copy of SCRIPTMETA written by helpers/sync-scriptmeta.py; do not edit by hand */
 var SCRIPT_META_COPY = {
-    "Version": "1.9.0",
+    "Version": "1.9.1",
     "Name": "シンボルを見本から選んで配置するパレット",
     "X-com.swwwitch-Script-Name": "AnotherSymbolPalette",
     "X-com.swwwitch-Updated": "2027-01-01",
@@ -149,8 +149,12 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     var RENAME_LABEL_WIDTH = 60;          /* 一括変更のダイアログボックスの項目名の幅 / label width in the rename dialog */
     var RENAME_FIELD_CHARACTERS = 24;
     var RENAME_LIST_SIZE = [420, 220];    /* 変更後の名前の一覧の大きさ / size of the list of new names */
-    var TEXT_LIST_SIZE = [520, 200];      /* シンボル内のテキストの一覧の大きさ / size of the list of texts in symbols */
-    var TEXT_LIST_COLUMN_WIDTHS = [120, 190, 190];
+    var TEXT_FIELD_WIDTH = 400;           /* シンボル内のテキストの入力欄の幅 / width of the text fields */
+    var TEXT_FIELD_LINE_WIDTH = 58;       /* テキストの入力欄の1行に入る文字数（半角で数える）/ characters per line of the text fields, in half-width units */
+    var TEXT_FIELD_LINE_HEIGHT = 17;      /* 複数行の入力欄の、1行分の高さ / height per line of a multiline field */
+    var TEXT_FIELD_MIN_LINES = 3;         /* 1行に収まらないときの、最小の行数 / least lines when the text does not fit in one */
+    var TEXT_FIELD_MAX_LINES = 8;         /* これより長いテキストはスクロール / longer text scrolls */
+    var TEXT_LABEL_MAX_LENGTH = 30;       /* ［対象］のメニューに出すテキストの文字数の上限 / longest text shown in the Target menu */
     var REFRESH_BUTTON_WIDTH = 80;
     var ACTION_PANEL_MARGINS = [12, 16, 12, 10]; /* ボタンのパネルの余白 [左,上,右,下] / margins of the button panels */
     var VIEW_ROW_TOP_SPACE = 10;          /* ［表示］の行の上に足すアキ / extra space above the View row */
@@ -1284,6 +1288,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         fieldLabel: {
             sampleView: { ja: "表示", en: "View" },
             backdrop: { ja: "背景", en: "Backdrop" },
+            textTarget: { ja: "対象", en: "Target" },
             find: { ja: "検索", en: "Find" },
             replaceWith: { ja: "置換", en: "Replace" },
             baseName: { ja: "名前", en: "Name" },
@@ -1309,11 +1314,8 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             newColumn: { ja: "変更後の名前", en: "New Name" }
         },
         textDialog: {
-            symbolColumn: { ja: "シンボル", en: "Symbol" },
-            currentColumn: { ja: "もとのテキスト", en: "Current Text" },
-            newColumn: { ja: "変更後のテキスト", en: "New Text" },
-            chosenNote: { ja: "一覧で選んだテキストだけを置き換えます。", en: "Only the text chosen in the list is replaced." },
-            instanceNote: { ja: "同じシンボルのインスタンスは、選択していないものも変わります。", en: "Every instance of the symbol changes, including the ones not selected." }
+            instanceNote: { ja: "同じシンボルのインスタンスは、選択していないものも変わります。", en: "Every instance of the symbol changes, including the ones not selected." },
+            targetItem: { ja: "{name} : {text}", en: "{name}: {text}" }
         },
         sampleView: {
             normal: { ja: "サムネール", en: "Thumbnails" },
@@ -1373,7 +1375,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
                 en: "The symbols selected in the document, or the one chosen in the samples when none is selected"
             },
             find: { ja: "もとの名前の中で、置き換える文字列です。大文字と小文字を区別します", en: "The text to replace in the current names (case-sensitive)" },
-            textFind: { ja: "一覧で選んだテキストの中で、置き換える文字列です。一覧で選ぶと、そのテキストが入ります。大文字と小文字を区別します", en: "The text to replace in the text chosen in the list, which is filled in here (case-sensitive)" },
+            textFind: { ja: "シンボル内のテキストの中で、置き換える文字列です。はじめは、そのテキストが入っています。大文字と小文字を区別します", en: "The part of the text to replace. The text in the symbol is filled in at first (case-sensitive)" },
             replaceText: {
                 ja: "ドキュメントで選択しているシンボルの中のテキストを、検索・置換するダイアログボックスを開きます。シンボルを選択していないときは、見本で選んだシンボルを対象にします",
                 en: "Opens the dialog that finds and replaces text in the symbols selected in the document, or in the symbol chosen in the samples when none is selected"
@@ -3004,16 +3006,22 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
      * @param {string} labelKey - LABELS.fieldLabel のキー
      * @param {string} tooltipKey - LABELS.tooltip のキー（なければツールヒントを付けない）
      * @param {function(): void} onChanging - 入力するたびに呼ぶ関数
+     * @param {number} [lineCount] - 入力欄の行数。2以上なら、改行を入れられる高い入力欄にする
      * @returns {EditText} 入力欄
      */
-    function addRuleField(rulePanel, labelKey, tooltipKey, onChanging) {
+    function addRuleField(rulePanel, labelKey, tooltipKey, onChanging, lineCount) {
+        var isMultiline = lineCount > 1;
         var fieldRowGroup = rulePanel.add("group");
         setupRow(fieldRowGroup, ["fill", "center"], 8);
         var fieldLabel = fieldRowGroup.add("statictext", undefined, labelText("fieldLabel." + labelKey));
         fieldLabel.preferredSize.width = RENAME_LABEL_WIDTH;
         fieldLabel.justify = "right";
-        var inputField = fieldRowGroup.add("edittext", undefined, "");
+        var inputField = fieldRowGroup.add("edittext", undefined, "", { multiline: isMultiline, scrolling: isMultiline, wantReturn: isMultiline });
         inputField.characters = RENAME_FIELD_CHARACTERS;
+        if (isMultiline) {
+            fieldRowGroup.alignChildren = ["left", "top"];
+            inputField.preferredSize.height = lineCount * TEXT_FIELD_LINE_HEIGHT + 8;
+        }
         inputField.alignment = ["fill", "center"];
         if (LABELS.tooltip.hasOwnProperty(tooltipKey)) inputField.helpTip = getLabel("tooltip." + tooltipKey);
         inputField.onChanging = onChanging;
@@ -3021,38 +3029,24 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     }
 
     /**
-     * シンボル内のテキストを検索・置換するダイアログボックスを出す。置き換えるのは、一覧で選んだ1つだけ
+     * シンボル内のテキストを検索・置換するダイアログボックスを出す。置き換えるのは1つだけで、複数あるときは［対象］で選ぶ
      * @param {Array<{symbolName: string, frameIndex: number, contents: string}>} textEntries - 選択したシンボルの中のテキスト
      * @returns {{entry: Object, find: string, replaceWith: string}|null} 選んだテキスト（textEntries の1つ）と、検索・置換する文字列。キャンセルなら null
      */
     function showTextDialog(textEntries) {
-        var isEdited = false; /* 一覧で選んだあとに入力したか。選んだだけで［OK］を押して、テキストを消さないため / typed since a row was chosen; prevents deleting text by just pressing OK */
-        var chosenIndex = 0; /* 一覧で選んだテキストの番号 / index of the text chosen in the list */
+        var chosenEntry = textEntries[0];
+        var lineCount = 1;
+        for (var i = 0; i < textEntries.length; i++) lineCount = Math.max(lineCount, countFieldLines(textEntries[i].contents));
         var textDialog = new Window("dialog", getLabel("dialog.replaceText"));
         setupWindow(textDialog);
 
         var rulePanel = textDialog.add("panel", undefined, getLabel("panel.textRule"));
         setupPanel(rulePanel, 8);
-        var findField = addRuleField(rulePanel, "find", "textFind", markEdited);
-        var replaceField = addRuleField(rulePanel, "replaceWith", "replaceWith", markEdited);
-
-        var textList = textDialog.add("listbox", undefined, [], {
-            numberOfColumns: 3,
-            showHeaders: true,
-            columnTitles: [getLabel("textDialog.symbolColumn"), getLabel("textDialog.currentColumn"), getLabel("textDialog.newColumn")],
-            columnWidths: TEXT_LIST_COLUMN_WIDTHS
-        });
-        textList.preferredSize = TEXT_LIST_SIZE;
-        for (var i = 0; i < textEntries.length; i++) {
-            textList.add("item", textEntries[i].symbolName).subItems[0].text = toListText(textEntries[i].contents);
-        }
-        textList.onChange = chooseText;
-        var noteGroup = textDialog.add("group");
-        noteGroup.orientation = "column";
-        noteGroup.alignChildren = ["left", "top"];
-        noteGroup.spacing = 4;
-        noteGroup.add("statictext", undefined, getLabel("textDialog.chosenNote"));
-        noteGroup.add("statictext", undefined, getLabel("textDialog.instanceNote"));
+        if (textEntries.length > 1) addTargetMenu();
+        var findField = addRuleField(rulePanel, "find", "textFind", updateOkButton, lineCount);
+        var replaceField = addRuleField(rulePanel, "replaceWith", "replaceWith", updateOkButton, lineCount);
+        findField.preferredSize.width = replaceField.preferredSize.width = TEXT_FIELD_WIDTH;
+        textDialog.add("statictext", undefined, getLabel("textDialog.instanceNote"));
 
         var buttonRow = addButtonRow(textDialog);
         var cancelButton = buttonRow.rightGroup.add("button", undefined, getLabel("button.cancel"), { name: "cancel" });
@@ -3060,60 +3054,79 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         textDialog.cancelElement = cancelButton;
         textDialog.defaultElement = okButton;
         alignRightOnlyButtonRow(buttonRow);
-        textList.selection = 0;
-        chooseText();
+        fillFindField();
         replaceField.active = true;
-        return textDialog.show() === 1 ? { entry: textEntries[chosenIndex], find: findField.text, replaceWith: replaceField.text } : null;
+        return textDialog.show() === 1 ? { entry: chosenEntry, find: toParagraphBreaks(findField.text), replaceWith: toParagraphBreaks(replaceField.text) } : null;
 
         /**
-         * 一覧で選んだテキストを［検索］に入れる。入力欄は1行なので、改行のあるテキストでは最初の行だけにする
+         * 置き換えるテキストを選ぶメニューの行を作る
          * @returns {void}
          */
-        function chooseText() {
-            /* 何もないところをクリックしても、選択を外さない / keep a row chosen when the empty area is clicked */
-            if (!textList.selection) {
-                textList.selection = chosenIndex;
-                return;
+        function addTargetMenu() {
+            var targetRowGroup = rulePanel.add("group");
+            setupRow(targetRowGroup, ["fill", "center"], 8);
+            var targetLabel = targetRowGroup.add("statictext", undefined, labelText("fieldLabel.textTarget"));
+            targetLabel.preferredSize.width = RENAME_LABEL_WIDTH;
+            targetLabel.justify = "right";
+            var targetMenu = targetRowGroup.add("dropdownlist", undefined, []);
+            targetMenu.alignment = ["fill", "center"];
+            for (var i = 0; i < textEntries.length; i++) {
+                var menuText = textEntries[i].contents.replace(/[\r\n\x03]+/g, " ");
+                if (menuText.length > TEXT_LABEL_MAX_LENGTH) menuText = menuText.substring(0, TEXT_LABEL_MAX_LENGTH) + "...";
+                targetMenu.add("item", getLabel("textDialog.targetItem", { name: textEntries[i].symbolName, text: menuText }));
             }
-            chosenIndex = textList.selection.index;
-            isEdited = false;
-            findField.text = textEntries[chosenIndex].contents.replace(/^[\r\n\x03]+/, "").split(/[\r\n\x03]/)[0];
-            updateTexts();
+            targetMenu.selection = 0;
+            targetMenu.onChange = function () {
+                if (!targetMenu.selection) return;
+                chosenEntry = textEntries[targetMenu.selection.index];
+                fillFindField();
+            };
         }
 
         /**
-         * 入力があったことを覚えて、一覧に反映する
+         * 対象のテキストを［検索］に入れる
          * @returns {void}
          */
-        function markEdited() {
-            isEdited = true;
-            updateTexts();
+        function fillFindField() {
+            findField.text = toParagraphBreaks(chosenEntry.contents).replace(/\r/g, "\n");
+            /* 何も入力せずに［OK］を押して、テキストを消さないため / so that pressing OK right away does not delete text */
+            okButton.enabled = false;
         }
 
         /**
-         * 変更後のテキストを、一覧と［OK］に反映する。空になる置き換えはしない
+         * 置き換えで変わるときだけ、［OK］を使えるようにする。テキストが空になる置き換えはしない
          * @returns {void}
          */
-        function updateTexts() {
-            var hasChange = false;
-            for (var j = 0; j < textEntries.length; j++) {
-                var currentText = textEntries[j].contents;
-                var newText = j === chosenIndex && isEdited && findField.text ? currentText.split(findField.text).join(replaceField.text) : currentText;
-                if (!newText) newText = currentText;
-                textList.items[j].subItems[1].text = toListText(newText);
-                if (newText !== currentText) hasChange = true;
-            }
-            okButton.enabled = hasChange;
+        function updateOkButton() {
+            var currentText = toParagraphBreaks(chosenEntry.contents);
+            var newText = findField.text ? currentText.split(toParagraphBreaks(findField.text)).join(toParagraphBreaks(replaceField.text)) : "";
+            okButton.enabled = newText !== "" && newText !== currentText;
         }
+    }
 
-        /**
-         * 一覧に出せるよう、改行を空白にする
-         * @param {string} text - もとのテキスト
-         * @returns {string} 1行にしたテキスト
-         */
-        function toListText(text) {
-            return text.replace(/[\r\n\x03]+/g, " ");
+    /**
+     * 改行の種類をそろえる。段落の改行・強制改行・入力欄の改行を、どれも \r にする（文字数は変えない）
+     * @param {string} text - もとのテキスト
+     * @returns {string} そろえたテキスト
+     */
+    function toParagraphBreaks(text) {
+        return text.replace(/\r\n/g, "\r").replace(/[\n\x03]/g, "\r");
+    }
+
+    /**
+     * テキストを入力欄に入れたときの行数を見積もる
+     * @param {string} text - テキスト
+     * @returns {number} 行数（1、または TEXT_FIELD_MIN_LINES から TEXT_FIELD_MAX_LINES まで）
+     */
+    function countFieldLines(text) {
+        var paragraphs = toParagraphBreaks(text).split("\r");
+        var lineCount = 0;
+        for (var i = 0; i < paragraphs.length; i++) {
+            var textWidth = 0;
+            for (var j = 0; j < paragraphs[i].length; j++) textWidth += paragraphs[i].charCodeAt(j) > 0xFF ? 2 : 1;
+            lineCount += Math.max(1, Math.ceil(textWidth / TEXT_FIELD_LINE_WIDTH));
         }
+        return lineCount === 1 ? 1 : Math.min(Math.max(lineCount, TEXT_FIELD_MIN_LINES), TEXT_FIELD_MAX_LINES);
     }
 
     /**
@@ -3722,14 +3735,22 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             while (workLayer.layers.length > 0) workLayer.layers[0].remove();
             while (workLayer.pageItems.length > 0) workLayer.pageItems[0].remove();
         }
+        function unifyBreaks(text) {
+            /* paragraph breaks and forced line breaks count as the same; the length does not change */
+            return text.split("\x03").join("\r").split("\n").join("\r");
+        }
         function replaceInFrame(frame) {
             /* from the right, so that the positions found stay valid; only the matched characters change, which keeps the formatting */
             var contents = frame.contents;
+            var searched = unifyBreaks(contents);
             var starts = [];
-            for (var at = contents.indexOf(findText); at >= 0; at = contents.indexOf(findText, at + findText.length)) starts.push(at);
+            for (var at = searched.indexOf(findText); at >= 0; at = searched.indexOf(findText, at + findText.length)) starts.push(at);
             for (var i = starts.length - 1; i >= 0; i--) {
+                /* keep forced line breaks when the matched part has no paragraph break */
+                var matched = contents.substr(starts[i], findText.length);
+                var usesForced = matched.indexOf("\x03") >= 0 && matched.indexOf("\r") < 0;
                 for (var j = starts[i] + findText.length - 1; j > starts[i]; j--) frame.characters[j].remove();
-                if (replaceText) frame.characters[starts[i]].contents = replaceText;
+                if (replaceText) frame.characters[starts[i]].contents = usesForced ? replaceText.split("\r").join("\x03") : replaceText;
                 else frame.characters[starts[i]].remove();
             }
         }
@@ -3897,7 +3918,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
                     for (var f = 0; f < frames.length; f++) {
                         if (frames[f].contents) entries.push(encodedName + "," + f + "," + encodeURIComponent(frames[f].contents));
                     }
-                } else if (frames[frameIndex] && frames[frameIndex].contents.indexOf(findText) >= 0) {
+                } else if (frames[frameIndex] && unifyBreaks(frames[frameIndex].contents).indexOf(findText) >= 0) {
                     rebuildSymbol(targetSymbols[t], contentGroup, frames[frameIndex]);
                     isReplaced = true;
                 }
