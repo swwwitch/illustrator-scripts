@@ -16,7 +16,7 @@ You can keep the original objects and place the pattern directly in front of the
 ### Features
 
 - Four kinds of sources
-  - Basic patterns: dots (grid, staggered, brick by row, brick by column, hexagon, random), diagonal lines (rising or falling), horizontal lines, vertical lines, wavy lines, zigzag, checkerboard, grid lines, grid lines with open corners, gingham, triangles, hexagons, honeycomb, diamonds and confetti, with size, gap, color and background
+  - Basic patterns: dots (grid, staggered, brick by row, brick by column, hexagon, random), diagonal lines (rising or falling), horizontal lines, vertical lines, wavy lines, zigzag, checkerboard, grid lines, grid lines with open corners, gingham, triangles, hexagons, honeycomb, diamonds, confetti and detailed confetti, with size, gap, color and background
   - Symbols: pick one symbol of the current document and arrange it in a grid, staggered, brick by row, brick by column, hexagon or random layout
   - Libraries: the pattern libraries bundled with Illustrator, including the classic ones
   - Pattern swatches of open documents
@@ -49,6 +49,7 @@ To change the pattern, select the resulting group (or object) and run the script
 
 - Diameter / Width / Square side / Side: dot diameter, width of a line or confetti strip, side of a checkerboard or gingham square or of a triangle, or width of a hexagon between opposite sides, or of a diamond between its left and right corners (the label follows the selected pattern). The slider below it also changes the value, up to 10 mm; type larger values in the field
 - Horizontal gap: blank space between neighboring dots, lines, triangles, hexagons or diamonds (with a diameter of 5 mm and a gap of 5 mm, the dots are 5 mm apart). They touch at 0, which gives a solid fill for lines and hexagons. Grid lines use it in both directions. Waves and zigzags also grow with the width and gap. Only dots also use the vertical gap. The checkerboard and gingham do not use it
+- The honeycomb draws a mesh of hexagons with lines: Width is the line width, and the gap is the space between facing lines. Size jitter, Density, Reshuffle and Remove Shapes Cut by the Edge do not apply to it
 - Same as width (diameter / side): keeps both gaps equal to the size of the shapes. The gap fields cannot be edited while it is on. Not used for the checkerboard and gingham
 - Vertical gap: blank space between dots above and below. With Link on, it equals the horizontal gap. In the hexagonal layout, equal values give the same gap in every direction
 - Fit to edges: adjusts the pattern slightly so that it ends evenly at all four edges (inside the margin, if any). Not available for slanted patterns (diagonal lines, or angles that are not multiples of 90°) or random dots
@@ -63,7 +64,7 @@ To change the pattern, select the resulting group (or object) and run the script
 
 #### Dot Settings (when a dot pattern is selected)
 
-- Layout: Grid, Staggered, Brick by Row, Brick by Column, Hexagon or Random. It is linked with the selected sample, so you can choose in either place. Staggered, Brick by Row and Brick by Column have no sample and are available only here. The layout carries over when you switch the source to Symbols
+- Layout: Grid, Staggered, Brick by Row, Brick by Column, Hexagon or Random. It is linked with the selected sample, so you can choose in either place. Staggered, Brick by Row, Brick by Column and Hexagon have no sample and are available only here. The layout carries over when you switch the source to Symbols
 - Gradient: changes the dot size gradually from 0% to 100% across the object (100% is the given diameter), toward the right, left, bottom or top. With a margin, it runs across the area inside it. The dots stay in place. Not used for symbols
 - Size jitter: varies the dot size. Dots shrink from the given diameter by up to this percentage (0-90%)
 - Density: share of the randomly placed dots to keep. Used only by Dots (Random)
@@ -71,8 +72,9 @@ To change the pattern, select the resulting group (or object) and run the script
 
 #### Confetti Settings (when the confetti is selected)
 
-Scatters short strips of equal length (5 times the width) at random angles, kept at least the gap apart. Fit to edges and Angle are not used. Shown in the same place as Dot Settings.
+Scatters short strips of equal length (5 times the width) at random angles, kept at least the gap apart and spaced as evenly as possible. Fit to edges and Angle are not used. Shown in the same place as Dot Settings.
 
+- Shape: Confetti or Confetti (Detailed). Detailed uses shorter strips (2.5 times the width) and places about 1.6 times as many in the same area, with the same width and gap. They share one sample, which changes to the chosen shape. Option-clicking the sample also switches it
 - Size jitter: varies the length of the strips. They get shorter by up to this percentage (0-90%), never shorter than their width; the width stays the same
 - Density: share of the strips to keep
 - Reshuffle: draws a new scatter
@@ -100,7 +102,7 @@ Shown in the same place as Dot Settings.
 
 Shown in the same place as Dot Settings.
 
-- Shape: triangles, hexagons, hexagons (honeycomb) or diamonds. Honeycomb draws a mesh of hexagons with lines: Width is the line width, and the gap is the space between facing lines. Size jitter, Density, Reshuffle and Remove Shapes Cut by the Edge do not apply to it. They share one sample, which changes to the chosen shape. Option-clicking the sample switches to the next shape
+- Shape: triangles, hexagons or diamonds. They share one sample, which changes to the chosen shape. Option-clicking the sample switches to the next shape
 - Size jitter: varies the size of the polygons. They shrink from the given size by up to this percentage (0-90%)
 - Density: share of the polygons to keep. The rest are removed at random without changing the arrangement
 - Reshuffle: draws new sizes and a new choice of polygons to remove
@@ -176,6 +178,7 @@ Basic Pattern Settings and Dot Settings change for symbols.
 
 ### Update History
 
+- v1.11.0 (2027-01-02) Confetti is now scattered more evenly. Added Confetti (Detailed), which uses shorter strips and more of them with the same width and gap; choose it in Shape or by Option-clicking the sample. The Dots (Hexagon) sample is replaced by Honeycomb, formerly Hexagons (Honeycomb) in the polygon Shape menu; choose Dots (Hexagon) in Layout
 - v1.10.0 (2027-01-02) Added Gradient for dots and for horizontal, vertical and diagonal lines, which changes the dot size or the line width from 0% to 100% across the object in one of four directions. Added Confetti to the basic patterns, which scatters short strips at random angles; Size jitter varies their length. Added Hexagons (Honeycomb) to the polygons, a mesh of hexagons drawn with lines. Removed Dots (Brick by Column) from the pattern samples; choose it in Layout. Pattern is now set to Expand by default. The menu beside Angle is now only as wide as its arrow and attached to the field. Half in Fit to edges now cuts the cells at the edges of grid lines in half. Removed Octagons from the polygons. Pattern fills now get a Transform effect (100%, patterns only), so they can be adjusted later
 - v1.9.0 (2027-01-02) Added a slider below Diameter (Width, Side) in the basic pattern settings. Removed Dots (Staggered) and Dots (Brick by Row) from the pattern samples; choose them in Layout. Added Grid Lines, Grid Lines (Open Corners), Wavy Lines, Zigzag and Diamonds to the basic patterns. Triangles, hexagons, octagons and diamonds now share one sample and are chosen in Shape. Rising and falling diagonal lines share one sample, chosen in Direction, while wavy lines and zigzag, and the two kinds of grid lines, each share one chosen in Shape. Option-clicking a shared sample also switches it. Removed Replace Existing Pattern: Original now replaces an earlier pattern, and Copy adds to it. Moved Apply to to Options, and its default is now Original. Size jitter, Density and Reshuffle now also work for polygons. Samples are now grouped by kind, one kind per row, and larger (3 rows of 4). Added a menu with 45°, 90° and 180° beside Angle
 - v1.8.2 (2027-01-01) Fixed symbol samples that sometimes showed parts of other symbols

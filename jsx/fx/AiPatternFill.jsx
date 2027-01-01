@@ -16,7 +16,7 @@ Name=選択したオブジェクトの中にパターンを敷き詰める
 Name[en]=Fill the selected objects with a pattern
 Author=Masahiro Takano (@swwwitch)
 Target-App=Illustrator
-Version=1.10.0
+Version=1.11.0
 Release-Date=2026-12-31
 Tags=effect,効果
 X-com.swwwitch-Script-Name=AiPatternFill
@@ -78,7 +78,7 @@ var SCRIPT_META = readScriptMeta();
 /* SCRIPTMETA の写し。helpers/sync-scriptmeta.py が SCRIPTMETA から書く（手で直さない）
    A copy of SCRIPTMETA written by helpers/sync-scriptmeta.py; do not edit by hand */
 var SCRIPT_META_COPY = {
-    "Version": "1.10.0",
+    "Version": "1.11.0",
     "Name": "選択したオブジェクトの中にパターンを敷き詰める",
     "X-com.swwwitch-Script-Name": "AiPatternFill",
     "X-com.swwwitch-Updated": "2027-01-02",
@@ -133,6 +133,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     var DEFAULT_LINE = "lineRising";      /* ［向き］の初期値（BASIC_PATTERNS の group が "line" の key）/ default direction of the diagonal line sample */
     var DEFAULT_WAVE = "wave";            /* 波線の［形］の初期値（BASIC_PATTERNS の group が "wave" の key）/ default shape of the wave sample */
     var DEFAULT_GRID = "gridLines";       /* 方眼の［形］の初期値（BASIC_PATTERNS の group が "grid" の key）/ default shape of the grid sample */
+    var DEFAULT_CONFETTI = "confetti";    /* コンフェッティの［形］の初期値（BASIC_PATTERNS の group が "confetti" の key）/ default kind of the confetti sample */
     var DEFAULT_POLYGON = "triangle";     /* ［形］の初期値（BASIC_PATTERNS の group が "polygon" の key）/ default shape of the polygon sample */
     var ANGLE_PRESETS = [45, 90, 180];    /* ［角度］の右のメニューに並べる値（°）/ angles offered beside the Angle field (degrees) */
     var DEFAULT_PREVIEW_BACKDROP = "white"; /* プレビューの背景の初期値（PREVIEW_BACKDROPS の key）/ default backdrop of the preview */
@@ -181,9 +182,11 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         { key: "dotStaggered", shape: "dot", layout: "grid", baseAngle: 45, hidesSample: true },
         { key: "dotBrick", shape: "dot", layout: "brick", baseAngle: 0, hidesSample: true },
         { key: "dotBrickVertical", shape: "dot", layout: "brickVertical", baseAngle: 0, hidesSample: true },
-        { key: "dotHexagon", shape: "dot", layout: "hexagon", baseAngle: 0 },
+        { key: "dotHexagon", shape: "dot", layout: "hexagon", baseAngle: 0, hidesSample: true },
+        { key: "honeycomb", shape: "honeycomb", baseAngle: 0 },
         { key: "dotRandom", shape: "dot", layout: "random", baseAngle: 0 },
-        { key: "confetti", shape: "confetti", layout: "random", baseAngle: 0 },
+        { key: "confetti", shape: "confetti", layout: "random", baseAngle: 0, group: "confetti" },
+        { key: "confettiDetailed", shape: "confetti", isDetailed: true, layout: "random", baseAngle: 0, group: "confetti", hidesSample: true },
         { key: "lineHorizontal", shape: "line", baseAngle: 0, startsRow: true },
         { key: "lineVertical", shape: "line", baseAngle: 90 },
         { key: "lineRising", shape: "line", baseAngle: 45, group: "line" },
@@ -196,7 +199,6 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         { key: "gingham", shape: "gingham", baseAngle: 0 },
         { key: "triangle", shape: "triangle", baseAngle: 0, group: "polygon" },
         { key: "hexagon", shape: "hexagon", baseAngle: 0, group: "polygon", hidesSample: true },
-        { key: "honeycomb", shape: "honeycomb", baseAngle: 0, group: "polygon", hidesSample: true },
         { key: "diamond", shape: "diamond", baseAngle: 0, group: "polygon", hidesSample: true }
     ];
 
@@ -291,7 +293,13 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     var MIN_GRADIENT_DIAMETER = 0.02;     /* グラデーションでこれより小さくなるドットは作らない（pt）/ dots shrunk below this by the gradient are dropped (pt) */
     var CONFETTI_LENGTH_RATIO = 5;        /* コンフェッティの長さ（太さに対する比率）。［大きさのゆらぎ］で、ここから短くする / confetti length relative to its width; the size jitter shortens it */
     var CONFETTI_SPREAD_RATIO = 1.25;     /* コンフェッティの散らばり方。大きいほどまばら / how sparsely the confetti is scattered */
+    var DETAILED_CONFETTI_LENGTH_RATIO = 2.5; /* コンフェッティ（詳細）の長さ（太さに対する比率）/ length of the detailed confetti relative to its width */
+    var DETAILED_CONFETTI_SPREAD_RATIO = 1.05; /* コンフェッティ（詳細）の散らばり方 / how sparsely the detailed confetti is scattered */
     var CONFETTI_MAX_TRIES = 8;           /* コンフェッティ1つの位置と角度を試す回数。だめなら置かない / tries per piece before it is left out */
+    var CONFETTI_EVEN_PASSES = 3;         /* コンフェッティのアキをならす回数 / passes that even out the space between the confetti */
+    var CONFETTI_PUSH_RATIO = 0.12;       /* ならすときに離す強さ / how strongly they are pushed apart */
+    var CONFETTI_MAX_PUSH = 0.3;          /* 1回に離す幅の上限（マスの一辺に対する割合）/ the most a piece moves in one pass, relative to the cell */
+    var CONFETTI_SCATTER = 0.7;           /* コンフェッティを最初に置くときの、ばらつきの幅（マスの一辺に対する割合）/ how much the first placement varies, relative to the cell */
     var OPEN_GRID_CLEARANCE_RATIO = 0.09; /* 方眼（交点なし）で、線の端を、交わる線の縁から離す距離（マスの内側の幅に対する割合）/ distance from a line end to the crossing line, relative to the cell */
     var WAVE_HANDLE_RATIO = 0.3642;       /* 波線の山と谷のハンドルの長さ（波の半分に対する割合）。サインカーブに近くなる値 / handle length of a wave relative to half a wave; close to a sine curve */
     var SLOW_REDRAW_MS = 80;              /* 描き直しにこれより長くかかるときは、スライダーを離すまで描き直さない（ミリ秒）/ when a redraw takes longer, wait until the slider is released (ms) */
@@ -1960,6 +1968,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             line: { ja: "向き", en: "Direction" },
             wave: { ja: "形", en: "Shape" },
             grid: { ja: "形", en: "Shape" },
+            confetti: { ja: "形", en: "Shape" },
             basicGap: { ja: "間隔（横）", en: "Horizontal gap" },
             basicGapY: { ja: "間隔（縦）", en: "Vertical gap" },
             sizeJitter: { ja: "大きさのゆらぎ", en: "Size jitter" },
@@ -2023,10 +2032,11 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
                 ja: "角度やパターンの位置も実行結果と同じプレビューを作ります。ダイアログボックスをいったん閉じて、開き直します",
                 en: "Renders the preview exactly as the result, including the angle. The dialog closes and reopens"
             },
-            polygon: { ja: "並べる図形。見本の三角形・六角形・ダイヤを切り替えます。［六角形（ハニカム）］は、線で六角形の網目を作ります", en: "The shape to place. Switches the sample between triangles, hexagons and diamonds. Honeycomb draws a mesh of hexagons with lines" },
+            polygon: { ja: "並べる図形。見本の三角形・六角形・ダイヤを切り替えます", en: "The shape to place. Switches the sample between triangles, hexagons and diamonds." },
             lineDirection: { ja: "斜線の向き。見本の線も切り替わります", en: "The direction of the diagonal lines. The sample changes, too" },
             wave: { ja: "線の形。見本の波線・ジグザグを切り替えます", en: "The shape of the lines. Switches the sample between wavy lines and zigzag" },
             grid: { ja: "方眼の形。［交点なし］は、線を交わる手前で切ります（間隔が 0 のときは切りません）", en: "The shape of the grid. Open Corners stops the lines short of each crossing (not when the gap is 0)" },
+            confetti: { ja: "コンフェッティの種類。［詳細］は、同じ太さ・間隔のまま、帯を短くして数を増やします", en: "The kind of confetti. Detailed uses shorter strips and more of them, with the same width and gap" },
             switchVariant: { ja: "{name}\noption＋クリックで切り替え", en: "{name}\nOption-click to switch" },
             anglePreset: { ja: "よく使う角度を選んで、左の欄に入れます", en: "Puts a common angle in the field" },
             symbolLayout: { ja: "ドットとシンボルの並べ方。ドットでは、選んでいる見本と連動します", en: "How the dots or symbols are arranged. For dots, it is linked with the selected sample" },
@@ -2158,8 +2168,9 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             gingham: { ja: "ギンガムチェック", en: "Gingham" },
             triangle: { ja: "三角形", en: "Triangles" },
             hexagon: { ja: "六角形", en: "Hexagons" },
-            honeycomb: { ja: "六角形（ハニカム）", en: "Hexagons (Honeycomb)" },
+            honeycomb: { ja: "ハニカム", en: "Honeycomb" },
             confetti: { ja: "コンフェッティ", en: "Confetti" },
+            confettiDetailed: { ja: "コンフェッティ（詳細）", en: "Confetti (Detailed)" },
             diamond: { ja: "ダイヤ", en: "Diamonds" }
         },
         button: {
@@ -3119,6 +3130,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
      * @property {string} lineKey - ［向き］で選んでいる斜線（BASIC_PATTERNS の group が "line" の key）
      * @property {string} waveKey - 波線の［形］で選んでいるもの（BASIC_PATTERNS の group が "wave" の key）
      * @property {string} gridKey - 方眼の［形］で選んでいるもの（BASIC_PATTERNS の group が "grid" の key）
+     * @property {string} confettiKey - コンフェッティの［形］で選んでいるもの（BASIC_PATTERNS の group が "confetti" の key）
      * @property {string} polygonKey - ［形］で選んでいる図形（BASIC_PATTERNS の group が "polygon" の key）
      * @property {string} symbolLayout - シンボルの並べ方（BASIC_PATTERNS のドットの key）。基本パターンのドットを選ぶと、その並べ方になる
      * @property {string} backgroundName - 基本パターンの背景色（スウォッチ名）。空なら変更しない、NO_BACKGROUND なら塗りなし
@@ -3146,7 +3158,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         }
 
         return {
-            sourceKey: "basic", patternName: "", lineKey: DEFAULT_LINE, waveKey: DEFAULT_WAVE, gridKey: DEFAULT_GRID, polygonKey: DEFAULT_POLYGON, scale: DEFAULT_SCALE, angle: DEFAULT_ANGLE,
+            sourceKey: "basic", patternName: "", lineKey: DEFAULT_LINE, waveKey: DEFAULT_WAVE, gridKey: DEFAULT_GRID, confettiKey: DEFAULT_CONFETTI, polygonKey: DEFAULT_POLYGON, scale: DEFAULT_SCALE, angle: DEFAULT_ANGLE,
             basicSizePt: toDefaultLength(DEFAULT_BASIC_SIZE_MM), basicGapPt: toDefaultLength(DEFAULT_BASIC_GAP_MM),
             basicGapYPt: toDefaultLength(DEFAULT_BASIC_GAP_MM), marginPt: toDefaultLength(DEFAULT_MARGIN_MM),
             matchesGap: DEFAULT_MATCHES_GAP, linksPitch: DEFAULT_LINKS_PITCH, sizeJitter: DEFAULT_SIZE_JITTER, sizeGradient: DEFAULT_SIZE_GRADIENT, density: DEFAULT_DENSITY,
@@ -3719,7 +3731,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             }
             if (basicPattern.shape === "confetti") {
                 var confettiArea = preview.isCropped ? { width: viewWidth, height: viewHeight } : (preview.needsMask ? createOverflowArea(frameShape, settings) : filledSize);
-                preview.bands = varyPolygons(computeConfetti(confettiArea, settings, 0, preview.needsMask ? null : frameShape), basicPattern, settings, 0);
+                preview.bands = varyPolygons(computeConfetti(confettiArea, settings, 0, preview.needsMask ? null : frameShape, basicPattern.isDetailed === true), basicPattern, settings, 0);
                 return preview;
             }
             var polygonFit = computePolygonFit(basicPattern, settings, frameShape);
@@ -4671,10 +4683,12 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
      * コンフェッティを1つずつ置くマスの一辺を求める
      * @param {number} size - 太さ
      * @param {number} gap - 間隔
+     * @param {boolean} isDetailed - コンフェッティ（詳細）なら true
      * @returns {number} 一辺
      */
-    function getConfettiCellSide(size, gap) {
-        return Math.sqrt((size * CONFETTI_LENGTH_RATIO + gap) * (size + gap)) * CONFETTI_SPREAD_RATIO;
+    function getConfettiCellSide(size, gap, isDetailed) {
+        var lengthRatio = isDetailed ? DETAILED_CONFETTI_LENGTH_RATIO : CONFETTI_LENGTH_RATIO;
+        return Math.sqrt((size * lengthRatio + gap) * (size + gap)) * (isDetailed ? DETAILED_CONFETTI_SPREAD_RATIO : CONFETTI_SPREAD_RATIO);
     }
 
     /**
@@ -4698,19 +4712,22 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
 
     /**
      * コンフェッティ（角度の異なる短い帯）を散らす。範囲をマスに分け、マスごとに1つ、ほかの帯と間隔以上離れる位置を探す。
+     * そのあと、まわりの帯や縁と近すぎるものを少しずつ離して、アキをならす（evenOut()）。
      * ［大きさのゆらぎ］は、置いた位置のまま長さだけを短くする（太さより短くはしない）。
      * 乱数はマスの位置から決めるので、範囲が変わっても、ほぼ同じ並びになる
      * @param {{width: number, height: number}} area - 散らす範囲（中心が原点）
      * @param {Object} settings - FillSettings のうち、太さ・間隔・余白・sizeJitter・randomSeed
      * @param {number} itemIndex - 何番目のオブジェクトか
      * @param {DotShape|null} fittingShape - この形に丸ごと収まるものだけを置く。null なら縁にかかるものも置く
+     * @param {boolean} isDetailed - コンフェッティ（詳細）なら true。帯を短くして、同じ範囲に置く数を増やす
      * @returns {Array<Array<Array<number>>>} 帯ごとの四隅の [x, y]（varyPolygons() 用の latticeRow・latticeColumn 付き）
      */
-    function computeConfetti(area, settings, itemIndex, fittingShape) {
+    function computeConfetti(area, settings, itemIndex, fittingShape, isDetailed) {
         var size = settings.basicSizePt;
         var gap = settings.basicGapPt;
-        var cellSide = getConfettiCellSide(size, gap);
-        var length = size * CONFETTI_LENGTH_RATIO;
+        var cellSide = getConfettiCellSide(size, gap, isDetailed);
+        var lengthRatio = isDetailed ? DETAILED_CONFETTI_LENGTH_RATIO : CONFETTI_LENGTH_RATIO;
+        var length = size * lengthRatio;
         var clearance = size + gap;
         var seedOffset = deriveSeed(settings.randomSeed, itemIndex * 3) % 10007;
         var columnCount = Math.ceil((area.width / 2 + length / 2) / cellSide + 0.5);
@@ -4721,9 +4738,12 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         var polygons = [];
         for (var row = -rowCount; row <= rowCount; row++) {
             stripRows.push([]);
-            for (var column = -columnCount; column <= columnCount; column++) {
-                var strip = placeStrip(row, column);
-                stripRows[row + rowCount].push(strip);
+            for (var column = -columnCount; column <= columnCount; column++) stripRows[row + rowCount].push(placeStrip(row, column, 0));
+        }
+        for (var pass = 1; pass <= CONFETTI_EVEN_PASSES; pass++) evenOut(pass);
+        for (row = -rowCount; row <= rowCount; row++) {
+            for (column = -columnCount; column <= columnCount; column++) {
+                var strip = stripRows[row + rowCount][column + columnCount];
                 if (!strip) continue;
                 if (Math.abs(strip.x) - length / 2 > area.width / 2 || Math.abs(strip.y) - length / 2 > area.height / 2) continue;
                 polygons.push(toPolygon(strip, row, column));
@@ -4737,30 +4757,95 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             return hash - Math.floor(hash);
         }
 
-        function placeStrip(row, column) {
+        function createStrip(x, y, radians) {
+            var halfX = Math.cos(radians) * length / 2;
+            var halfY = Math.sin(radians) * length / 2;
+            return { x: x, y: y, x1: x - halfX, y1: y - halfY, x2: x + halfX, y2: y + halfY, radians: radians };
+        }
+
+        /* pass は、ならす前なら 0。ならす途中で空いているマスに置くときは、回ごとに別の位置を試す / pass 0 is the first placement; later passes try other spots for the empty cells */
+        function placeStrip(row, column, pass) {
             var neighbors = null;
+            var rowShift = isOdd(row) ? 0.5 : 0; /* 1行おきに半マスずらす / every other row is shifted by half a cell */
+            var spread = pass === 0 ? CONFETTI_SCATTER : 1.2;
             for (var i = 0; i < CONFETTI_MAX_TRIES; i++) {
-                var kind = 3 + i * 3;
-                var x = (column + (getRandomAt(row, column, kind) - 0.5) * 0.9) * cellSide;
-                var y = (row + (getRandomAt(row, column, kind + 1) - 0.5) * 0.9) * cellSide;
-                var radians = getRandomAt(row, column, kind + 2) * Math.PI;
-                var halfX = Math.cos(radians) * length / 2;
-                var halfY = Math.sin(radians) * length / 2;
-                var strip = { x: x, y: y, x1: x - halfX, y1: y - halfY, x2: x + halfX, y2: y + halfY };
+                var kind = 3 + (pass * CONFETTI_MAX_TRIES + i) * 3;
+                var x = (column + rowShift + (getRandomAt(row, column, kind) - 0.5) * spread) * cellSide;
+                var y = (row + (getRandomAt(row, column, kind + 1) - 0.5) * spread) * cellSide;
+                /* 中心が範囲の外なら、収まらない / it cannot fit when its center is outside */
+                if (fittingShape && (Math.abs(x) > area.width / 2 || Math.abs(y) > area.height / 2)) continue;
+                var strip = createStrip(x, y, getRandomAt(row, column, kind + 2) * Math.PI);
                 if (!neighbors) neighbors = findNeighbors(row, column);
                 if (isClear(strip, neighbors) && (!fittingShape || isStripFitting(strip))) return strip;
             }
             return null;
         }
 
-        /* 先に置いた、近くの帯 / strips already placed nearby */
+        /* 帯を1つずつ、まわりの帯や縁から離れる向きに動かす。空いているマスには、置けるようになっていれば置く。
+           数が多いと時間がかかるので、離れる向きは中心どうしの距離だけで決める
+           Pushes each strip away from nearby strips and edges, and fills empty cells that have room by now.
+           Only the centers are compared, because this runs many times */
+        function evenOut(pass) {
+            for (var row = -rowCount; row <= rowCount; row++) {
+                var stripRow = stripRows[row + rowCount];
+                for (var column = -columnCount; column <= columnCount; column++) {
+                    var strip = stripRow[column + columnCount];
+                    if (!strip) {
+                        stripRow[column + columnCount] = placeStrip(row, column, pass);
+                        continue;
+                    }
+                    var neighbors = findNeighbors(row, column);
+                    var push = measurePush(strip, neighbors);
+                    var movedStrip = createStrip(strip.x + push.x, strip.y + push.y, strip.radians);
+                    if (isClear(movedStrip, neighbors) && (!fittingShape || isStripFitting(movedStrip))) stripRow[column + columnCount] = movedStrip;
+                }
+            }
+        }
+
+        /* 近いものほど強く押される。1回に動く幅は、マスの一辺の CONFETTI_MAX_PUSH まで / closer things push harder, up to CONFETTI_MAX_PUSH of a cell at a time */
+        function measurePush(strip, neighbors) {
+            var pushX = 0;
+            var pushY = 0;
+            var unit = cellSide * cellSide;
+            var dx;
+            var dy;
+            var squaredDistance;
+            var i;
+            for (i = 0; i < neighbors.length; i++) {
+                dx = strip.x - neighbors[i].x;
+                dy = strip.y - neighbors[i].y;
+                squaredDistance = (dx * dx + dy * dy) / unit;
+                if (squaredDistance > 3 || squaredDistance === 0) continue;
+                var strength = 1 / (squaredDistance * squaredDistance);
+                pushX += dx * strength;
+                pushY += dy * strength;
+            }
+            for (i = 0; i < edges.length; i++) {
+                /* 縁は、2倍の距離にある帯と同じ強さで押す / an edge pushes like a strip twice as far away */
+                var edge = edges[i];
+                var ratio = ((strip.x - edge.x1) * (edge.x2 - edge.x1) + (strip.y - edge.y1) * (edge.y2 - edge.y1)) / (edge.halfLength * edge.halfLength * 4);
+                if (!(ratio >= 0 && ratio <= 1)) continue;
+                dx = (strip.x - edge.x1 - ratio * (edge.x2 - edge.x1)) * 2;
+                dy = (strip.y - edge.y1 - ratio * (edge.y2 - edge.y1)) * 2;
+                squaredDistance = (dx * dx + dy * dy) / unit;
+                if (squaredDistance > 3 || squaredDistance === 0) continue;
+                pushX += dx / (squaredDistance * squaredDistance);
+                pushY += dy / (squaredDistance * squaredDistance);
+            }
+            var limit = CONFETTI_MAX_PUSH * cellSide;
+            var scale = Math.min(CONFETTI_PUSH_RATIO, limit / Math.max(Math.sqrt(pushX * pushX + pushY * pushY), limit / 1000));
+            return { x: pushX * scale, y: pushY * scale };
+        }
+
+        /* 置いてある、近くの帯（自分は除く）/ strips placed nearby, except the one in this cell */
         function findNeighbors(row, column) {
             var neighbors = [];
             var firstColumn = Math.max(0, column + columnCount - reach);
-            for (var i = Math.max(0, row + rowCount - reach); i <= row + rowCount; i++) {
+            var lastRow = Math.min(stripRows.length - 1, row + rowCount + reach);
+            for (var i = Math.max(0, row + rowCount - reach); i <= lastRow; i++) {
                 var stripRow = stripRows[i];
                 var lastColumn = Math.min(stripRow.length - 1, column + columnCount + reach);
-                for (var j = firstColumn; j <= lastColumn; j++) if (stripRow[j]) neighbors.push(stripRow[j]);
+                for (var j = firstColumn; j <= lastColumn; j++) if (stripRow[j] && !(i === row + rowCount && j === column + columnCount)) neighbors.push(stripRow[j]);
             }
             return neighbors;
         }
@@ -4820,7 +4905,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         function toPolygon(strip, row, column) {
             var sideX = -(strip.y2 - strip.y1) / length * size / 2;
             var sideY = (strip.x2 - strip.x1) / length * size / 2;
-            var ratio = Math.max(1 - settings.sizeJitter / 100 * getRandomAt(row, column, 2), 1 / CONFETTI_LENGTH_RATIO);
+            var ratio = Math.max(1 - settings.sizeJitter / 100 * getRandomAt(row, column, 2), 1 / lengthRatio);
             var endX = (strip.x2 - strip.x) * ratio;
             var endY = (strip.y2 - strip.y) * ratio;
             var polygon = [
@@ -5400,11 +5485,11 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             return sampleBands;
         }
 
-        /* 1つずつ置くマスを、見本の4分の1にそろえる / the cell for each strip becomes a quarter of the sample */
+        /* 1つずつ置くマスを、見本の4分の1にそろえる。［詳細］も同じ倍率にして、数の違いを見せる / the cell for each strip becomes a quarter of the sample; the detailed one uses the same scale, to show that it has more strips */
         function computeConfettiSample() {
-            var sampleScale = pitch / getConfettiCellSide(shapeSize, pitch - shapeSize);
+            var sampleScale = pitch / getConfettiCellSide(shapeSize, pitch - shapeSize, false);
             var confettiSettings = { basicSizePt: shapeSize * sampleScale, basicGapPt: (pitch - shapeSize) * sampleScale, marginPt: 0, sizeJitter: basicStyle.settings.sizeJitter, randomSeed: basicStyle.settings.randomSeed };
-            return varyPolygons(computeConfetti({ width: side, height: side }, confettiSettings, 0, null), basicPattern, basicStyle.settings, 0);
+            return varyPolygons(computeConfetti({ width: side, height: side }, confettiSettings, 0, null, basicPattern.isDetailed === true), basicPattern, basicStyle.settings, 0);
         }
         if (basicPattern.baseAngle % 90 === 0) {
             var segmentLength = getOpenSegmentLength(shapeSize, pitch);
@@ -6035,6 +6120,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             line: addVariantMenu("line", "lineDirection.", getLabel("tooltip.lineDirection"), settings.lineKey),
             wave: addVariantMenu("wave", "basicPattern.", getLabel("tooltip.wave"), settings.waveKey),
             grid: addVariantMenu("grid", "basicPattern.", getLabel("tooltip.grid"), settings.gridKey),
+            confetti: addVariantMenu("confetti", "basicPattern.", getLabel("tooltip.confetti"), settings.confettiKey),
             polygon: addVariantMenu("polygon", "basicPattern.", getLabel("tooltip.polygon"), settings.polygonKey)
         };
         var gradientRowGroup = dotPanel.add("group");
@@ -6392,6 +6478,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             settings.lineKey = getVariantKey("line");
             settings.waveKey = getVariantKey("wave");
             settings.gridKey = getVariantKey("grid");
+            settings.confettiKey = getVariantKey("confetti");
             settings.polygonKey = getVariantKey("polygon");
             settings.basicSizePt = readLength(sizeInput, defaultSettings.basicSizePt);
             settings.basicGapPt = readLength(gapInput, defaultSettings.basicGapPt);
@@ -6653,12 +6740,11 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             var dotPanelKey = "dots";
             if (isSymbol) dotPanelKey = "symbolLayout";
             else if (groupName) dotPanelKey = groupName;
-            else if (isConfetti) dotPanelKey = "confetti";
             else if (isStraightLine) dotPanelKey = "straightLine";
             dotPanel.text = getLabel("panel." + dotPanelKey);
             layoutLabel.text = labelText(groupName ? "fieldLabel." + groupName : "fieldLabel.symbolLayout");
             layoutDropdown.visible = !groupName;
-            layoutRowGroup.enabled = !isConfetti && !(isStraightLine && !groupName);
+            layoutRowGroup.enabled = !isStraightLine || groupName !== "";
             for (var menuGroup in variantDropdowns) variantDropdowns[menuGroup].visible = (menuGroup === groupName);
             if (isBasicDotSelected()) selectSymbolLayout(basicPattern.key);
             colorRowGroup.enabled = !isSymbol;
@@ -6667,8 +6753,8 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             setSteppedFieldEnabled(gapInput, !isBasic || (usesGap && !matchCheckbox.value));
             matchCheckbox.enabled = !isBasic || usesGap;
             if (usesGap) matchCheckbox.text = getLabel("checkbox." + shapeName + "MatchesGap");
-            dotPanel.enabled = isDot || isConfetti || isStraightLine || groupName !== "";
-            var isPolygon = (groupName === "polygon" && !isLine) || isConfetti; /* ゆらぎと密度の扱いは、コンフェッティも同じ / confetti takes size jitter and density in the same way */
+            dotPanel.enabled = isDot || isStraightLine || groupName !== "";
+            var isPolygon = groupName === "polygon" || isConfetti; /* ゆらぎと密度の扱いは、コンフェッティも同じ / confetti takes size jitter and density in the same way */
             var sizeJitter = readNumber(jitterInput.text, DEFAULT_SIZE_JITTER);
             gradientRowGroup.enabled = (isDot && !isSymbol) || isStraightLine;
             setSteppedFieldEnabled(jitterInput, isDot || isPolygon);
@@ -8202,7 +8288,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         /* 多角形1つあたりの面積（色の付かないマスも含む。市松模様は2マスに1つ、ギンガムチェックは4マスに3つ色が付く）
            Area per polygon, blank squares included: 1 in 2 is filled for the checkerboard, 3 in 4 for the gingham */
         var areaPerPolygon = isSquare ? size * size * (basicPattern.shape === "gingham" ? 4 / 3 : 2) : pitch * pitch * getRowRatio(basicPattern);
-        if (basicPattern.shape === "confetti") areaPerPolygon = Math.pow(getConfettiCellSide(size, settings.basicGapPt), 2);
+        if (basicPattern.shape === "confetti") areaPerPolygon = Math.pow(getConfettiCellSide(size, settings.basicGapPt, basicPattern.isDetailed === true), 2);
         var tooManyKey = isDot && !basicPattern.isSymbol ? "alert.tooManyDots" : (isSquare ? "alert.tooManySquares" : "alert.tooManyShapes");
         var keepsCut = keepsCutShapes(basicPattern, settings);
         var areas = [];
@@ -8220,7 +8306,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         for (var j = 0; j < areas.length; j++) {
             if (basicPattern.shape === "confetti") {
                 var confettiArea = keepsCut ? areas[j] : getFilledSize(targetShapes[j], settings.marginPt);
-                shapesByTarget.push(varyPolygons(computeConfetti(confettiArea, settings, j, keepsCut ? null : targetShapes[j]), basicPattern, settings, j));
+                shapesByTarget.push(varyPolygons(computeConfetti(confettiArea, settings, j, keepsCut ? null : targetShapes[j], basicPattern.isDetailed === true), basicPattern, settings, j));
             } else if (isDot) shapesByTarget.push(applySizeGradient(computeDots(areas[j], layouts[j]), basicPattern, settings, targetShapes[j]));
             else {
                 var polygons = keepsCut ? coverAreaWithPolygons(basicPattern, settings, areas[j], layouts[j]) : computeFittingPolygons(basicPattern, settings, areas[j], layouts[j]);
