@@ -14,14 +14,17 @@ A persistent palette that shows the document's symbols as samples. Pick a sample
 
 ### Features
 
-- Shows the symbols of the active document as samples (scrolls when there are many)
+- Shows the symbols of the active document as samples (scrolls when there are many), which can be filtered by name
+- Shows how many times the chosen symbol is used in the document
 - Pick a sample and place one instance, which is then selected
 - Replace the selected objects, one or many, with the chosen symbol
+- Switch every instance of the selected symbols to another symbol, keeping their transformations
 - Place the chosen symbol on each selected anchor point
 - Select every instance of the same symbols as the selected ones
 - Reset the size and angle of the selected symbols
 - Rename changes the names of all symbols or the selected ones at once
 - Find & Replace Text changes the text inside the selected symbols, keeping its formatting
+- List the symbols with the same artwork and merge them, switching their instances too
 - List the unused symbols and delete them
 - Make Symbol opens the dialog of the [script that turns the selected objects into symbols](https://github.com/swwwitch/illustrator-scripts/blob/master/readme-en/SymbolizeEach.md). New symbols are added to the samples by themselves
 - Make & Replace opens the dialog of the [script that makes a symbol and replaces every matching object](https://github.com/swwwitch/illustrator-scripts/blob/master/readme-en/SymbolizeAndReplace.md)
@@ -34,22 +37,23 @@ A persistent palette that shows the document's symbols as samples. Pick a sample
 ### Usage
 
 1. Open a document that has symbols and run the script.
-2. Click a sample to choose a symbol.
+2. Click a sample to choose a symbol. The number of its instances appears below the samples. When there are many symbols, type part of a name in Filter.
 3. Click Place, or double-click the sample, to place it at its original size at the center of the window (the center of the visible area). Option-click Place to use the center of the active artboard.
-4. To replace objects, select them in the document and click Replace. Option-click to scale the symbol to fit each object.
+4. To replace objects, select them in the document and click Replace. Option-click to scale the symbol to fit each object. Shift-click to switch every instance of the selected symbols in the document, keeping their transformations.
 5. To place symbols on anchor points, select the points and click To Anchors. When a whole path is selected, every anchor point is used.
 6. To undo the transformation of symbols, select them in the document and click Reset. Option-click to return the opacity to 100% as well.
 7. To select every instance of a symbol, select one of them and click Select Same. With no symbol selected, the symbol chosen in the samples is used.
 8. To turn objects into symbols, select them in the document and click Make Symbol. To replace every matching object in the document as well, click Make & Replace.
 9. To turn symbols into regular objects, select them in the document and click Break Link.
 10. To rename symbols, click Rename, then set the target and the rule. The list shows the new names.
-11. To replace text inside symbols, select them in the document and click Find & Replace Text. The text in the symbol is already filled in Find. Only one text is replaced at a time; when there are several, choose one in Target. With no symbol selected, the symbol chosen in the samples is used.
-12. After switching documents, or adding, deleting or renaming symbols, click the palette and it reloads by itself. After editing only the artwork of a symbol, click Refresh.
+11. To replace text inside symbols, select them in the document and click Find & Replace Text. The text in the symbol is already filled in both Find and Replace, so edit the part to change in Replace. Only one text is replaced at a time; when there are several, choose one in Target. With no symbol selected, the symbol chosen in the samples is used.
+12. To combine symbols with the same artwork, click Merge Duplicates. Each symbol on the left is merged into the one on the right, so compare the samples and check the ones to merge.
+13. After switching documents, or adding, deleting or renaming symbols, click the palette and it reloads by itself. After editing only the artwork of a symbol, click Refresh.
 
 ### Button groups
 
 - Standard: Place, Replace, Reset, Make Symbol, Break Link, Select Same, Delete Unused
-- Options: Make & Replace, Create List, Rename, To Anchors, Find & Replace Text
+- Options: Make & Replace, Create List, Rename, To Anchors, Find & Replace Text, Merge Duplicates
 
 ### Rename Symbols options
 
@@ -62,6 +66,7 @@ A persistent palette that shows the document's symbols as samples. Pick a sample
 
 ### Display settings
 
+- Filter: optional. Shows only the symbols whose names contain the text (not case-sensitive). The chosen symbol is deselected when it is filtered out, and the field is cleared when you switch documents
 - View: the size of the samples. Thumbnails (default) shows 5 x 3 and Large Thumbnails 3 x 2. The palette keeps its size
 - Backdrop: the color behind the samples, useful for white symbols. It does not affect the placed symbols
 - Refresh: reads the symbols of the active document again
@@ -71,12 +76,17 @@ A persistent palette that shows the document's symbols as samples. Pick a sample
 - Place and To Anchors use the active layer. Nothing is placed when the layer is locked or hidden.
 - Replace centers the symbol on each object and keeps the stacking order, inside groups too. The symbol keeps its original size and does not take over the size or angle of the replaced object.
 - Option-clicking Replace scales the symbol, keeping its proportions, to the largest size that fits the replaced object. The angle is not taken over.
+- Shift-clicking Replace keeps the size, angle and opacity of each instance and aligns the centers. Locked or hidden instances, and instances inside other symbols, do not change.
+- The number of instances includes locked and hidden ones, but not those inside other symbols.
 - A clipping group is replaced as a whole, centered on its mask. A clipping path selected by itself is not replaced.
 - Reset runs Reset Transformation of the Symbols panel. The registration point, opacity and name do not change. Option-clicking also returns the opacity of the symbols to 100% (the opacity of a group itself does not change). Symbols inside groups are included.
 - Select Same includes instances inside groups. Locked or hidden instances are not selected.
 - Delete Unused lists the symbols with samples. Clear the ones to keep. Symbols used inside other symbols, or by hidden or locked instances, are not listed. A symbol used inside one you keep is not deleted even when checked. Use Undo to bring symbols back.
 - Find & Replace Text changes every instance of the symbols, including the ones not selected. It is case-sensitive. For long text or text with line breaks, the fields are taller and accept line breaks. Paragraph breaks and forced line breaks are told apart; a forced line break is shown as @#. The Paragraph Break and Forced Line Break buttons insert them at the cursor (Shift+Enter also inserts a forced line break). A replacement that would leave the text empty is not allowed. Text in symbols nested inside the symbol is not changed, and neither are copies of the symbol nested inside other symbols.
 - Find & Replace Text rebuilds the symbols. The position and transformation of the instances and the registration point are kept, but other symbol options such as 9-slice scaling return to their defaults, and the symbol moves to the end of the Symbols panel. In rare cases Illustrator leaves an extra "New Symbol" behind.
+- Merge Duplicates looks for symbols whose size, path shapes, fills, strokes and text are the same. Symbols that differ only in size, or share only a similar name, are not listed. The one with the shorter name is kept (the earlier one when the lengths are equal). Locked and hidden instances are switched too, keeping their positions and transformations.
+- Scripts cannot read effects, or fills and strokes stacked in the Appearance panel, so Merge Duplicates also compares the samples. Pairs whose samples are not exactly the same start unchecked (the samples can differ slightly even for the same artwork). Symbols with embedded images and the like are listed only when their samples match. Differences in symbol options such as 9-slice scaling are not checked.
+- When a symbol to be merged is also used inside another symbol, only its instances are switched and the symbol itself is kept.
 - To use Make & Replace with several objects selected, all of them must be groups. No symbol is made when nothing else matches.
 - Create List needs SymbolListBuilder.jsx, Make Symbol needs SymbolizeEach.jsx, Make & Replace needs SymbolizeAndReplace.jsx, and Break Link needs AiBreakLink.jsx, in the same folder as this script.
 - Hover over a sample to see the symbol's name.
@@ -93,6 +103,7 @@ To Anchors is based on the idea of [Dup At Selected Anchors](https://github.com/
 
 ### Update History
 
+- v1.10.0 (2027-01-01) Added Merge Duplicates, which combines symbols with the same artwork. Shift-clicking Replace now switches every instance of the selected symbols, keeping their transformations. Added Filter and the number of instances of the chosen symbol. Replace in the Find & Replace Text dialog now starts with the same text as Find. Moved the scrollbar of the Delete Unused list to the right edge
 - v1.9.2 (2027-01-01) Fixed clicks on Find & Replace Text, Delete Unused and other buttons sometimes being ignored. Paragraph breaks and forced line breaks are now told apart; a forced line break is shown as @#. Added the Paragraph Break and Forced Line Break buttons. Place is now the default button
 - v1.9.1 (2027-01-01) Removed the list from the Find & Replace Text dialog. When there are several texts, choose one in Target. The fields grow for long text and text with line breaks, and accept line breaks
 - v1.9.0 (2027-01-01) Added Find & Replace Text, which changes the text inside the selected symbols and keeps its formatting
