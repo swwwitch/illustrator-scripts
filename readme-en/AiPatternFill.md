@@ -71,6 +71,9 @@ To change the pattern, select the resulting group (or object) and run the script
 - Scale: scales only the pattern (1-1000%). Not used for the basic patterns
 - Angle: rotates only the pattern. For diagonal lines it is added to their 45 degrees. Not used by Dots (Random)
 - Margin: space between the object's edge and the pattern. The pattern fills the shape moved inward by this width, following ellipses and rounded corners too. For dots, it is combined with Offset
+
+#### Finishing
+
 - Remove Shapes Cut by the Edge: when on (default), only the dots, checkerboard and gingham squares, triangles, hexagons or octagons that fit completely inside the object's shape (inside the margin, if any) are placed. When off, those crossing the edge are kept and cropped by the shape, and Offset for dots is not used. Not used for lines or library and document patterns
 - Expand Pattern: converts the pattern to regular paths. You can edit each shape, but it is no longer a pattern fill or strokes
   - Pathfinder Crop cuts off everything outside the object's shape, so there is no clipping mask, and the paths of the gingham do not overlap
@@ -120,6 +123,7 @@ To change the pattern, select the resulting group (or object) and run the script
 
 ### Update History
 
+- v1.4.1 (2027-01-01) Widened the space between the Source menu and the pattern count. Widened the Color and Background menus. Moved the options from Remove Shapes Cut by the Edge down into a new Finishing panel
 - v1.4.0 (2027-01-01) Shows the number of patterns in the chosen source next to the Source menu. Made the right column of the dialog more compact and moved Reshuffle next to Size jitter
 - v1.3.3 (2027-01-01) Fixed extra blank space below the title of the Pattern panel. Widened the gap above the preview. The "center only" preview status now reads "center, enlarged"
 - v1.3.2 (2027-01-01) In the Source dropdown menu, the classic libraries now come after the other libraries, grouped under a Classic heading. Fixed the dialog sometimes reopening instead of closing when you click Cancel

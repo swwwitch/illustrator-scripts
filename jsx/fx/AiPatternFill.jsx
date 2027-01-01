@@ -16,7 +16,7 @@ Name=選択したオブジェクトの中にパターンを敷き詰める
 Name[en]=Fill the selected objects with a pattern
 Author=Masahiro Takano (@swwwitch)
 Target-App=Illustrator
-Version=1.4.0
+Version=1.4.1
 Release-Date=2026-12-31
 Tags=effect,効果
 X-com.swwwitch-Script-Name=AiPatternFill
@@ -78,7 +78,7 @@ var SCRIPT_META = readScriptMeta();
 /* SCRIPTMETA の写し。helpers/sync-scriptmeta.py が SCRIPTMETA から書く（手で直さない）
    A copy of SCRIPTMETA written by helpers/sync-scriptmeta.py; do not edit by hand */
 var SCRIPT_META_COPY = {
-    "Version": "1.4.0",
+    "Version": "1.4.1",
     "Name": "選択したオブジェクトの中にパターンを敷き詰める",
     "X-com.swwwitch-Script-Name": "AiPatternFill",
     "X-com.swwwitch-Updated": "2027-01-01",
@@ -260,11 +260,12 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     var PREVIEW_INSET = 8;                /* プレビューの枠とオブジェクトの間 / gap between the preview frame and the object */
     var PREVIEW_MIN_PITCH = 8;            /* 間隔がこれより細かくなるときは、全体でなく中央を拡大する（px）/ below this pitch, show an enlarged center instead of the whole (px) */
     var FIELD_LABEL_WIDTH = 102;
-    var COLOR_LIST_WIDTH = 127;
+    var COLOR_LIST_WIDTH = 160;
     var SOURCE_LIST_WIDTH = 188;
     var SETTINGS_SPACING = 6;             /* 右の列のパネル内の行の間隔 / row spacing inside the panels of the right column */
     var FIELD_CHARACTERS = 7;             /* 右の列の入力欄の文字数 / width of the fields in the right column, in characters */
-    var PATTERN_COUNT_WIDTH = 80;         /* ［参照元］の右に出すパターンの数の幅 / width of the pattern count beside the source list */
+    var PATTERN_COUNT_INDENT = 12;        /* パターンの数の左に足すアキ（約1文字分）/ extra space before the pattern count, about one character */
+    var PATTERN_COUNT_WIDTH = 74;         /* ［参照元］の右に出すパターンの数の幅 / width of the pattern count beside the source list */
     var MENU_RULE_INSET = 6;              /* メニューの罫線を、メニューの幅より短くする量（px）/ how much shorter a menu rule is than its menu */
     var PROGRESS_WIDTH = 320;
 
@@ -1889,7 +1890,8 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             pattern: { ja: "パターン", en: "Pattern" },
             basic: { ja: "基本パターンの設定", en: "Basic Pattern Settings" },
             dots: { ja: "ドットの設定", en: "Dot Settings" },
-            options: { ja: "オプション", en: "Options" }
+            options: { ja: "オプション", en: "Options" },
+            finish: { ja: "仕上げ", en: "Finishing" }
         },
         fieldLabel: {
             source: { ja: "参照元", en: "Source" },
@@ -1916,7 +1918,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             patternName: { ja: "パターン", en: "Pattern" }
         },
         statusText: {
-            patternCount: { ja: "{count}個", en: "{count} patterns" },
+            patternCount: { ja: "{count}個", en: "{count} items" },
             previewNone: { ja: "プレビューはありません", en: "No preview" },
             previewNoAngle: { ja: "プレビュー：角度は未反映", en: "Preview: angle not applied" },
             previewExact: { ja: "プレビュー：実行結果と同じ状態", en: "Preview: same as the result" },
@@ -4892,7 +4894,9 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         var sourceDropdown = sourceRowGroup.add("dropdownlist", undefined, []);
         sourceDropdown.preferredSize.width = SOURCE_LIST_WIDTH;
         sourceDropdown.helpTip = getLabel("tooltip.source");
-        var patternCountText = sourceRowGroup.add("statictext", undefined, "");
+        var patternCountGroup = sourceRowGroup.add("group");
+        patternCountGroup.margins = [PATTERN_COUNT_INDENT, 0, 0, 0];
+        var patternCountText = patternCountGroup.add("statictext", undefined, "");
         patternCountText.preferredSize.width = PATTERN_COUNT_WIDTH;
         for (var i = 0; i < patternSources.length; i++) {
             if (patternSources[i].startsGroup) addMenuRule(sourceDropdown, SOURCE_LIST_WIDTH);
@@ -4920,7 +4924,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         settingsColumn.orientation = "column";
         settingsColumn.alignChildren = ["fill", "top"];
         settingsColumn.spacing = WINDOW_SPACING;
-        /* 左の列のほうが高いときは、［オプション］パネルを伸ばして下端をそろえる / stretch the options panel to line up the bottoms */
+        /* 左の列のほうが高いときは、［仕上げ］パネルを伸ばして下端をそろえる / stretch the finishing panel to line up the bottoms */
         settingsColumn.alignment = ["left", "fill"];
         var basicPanel = settingsColumn.add("panel", undefined, getLabel("panel.basic"));
         setupPanel(basicPanel, SETTINGS_SPACING);
@@ -5024,7 +5028,6 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
 
         var optionsPanel = settingsColumn.add("panel", undefined, getLabel("panel.options"));
         setupPanel(optionsPanel, SETTINGS_SPACING);
-        optionsPanel.alignment = ["fill", "fill"];
         var scaleInput = addSteppedField(optionsPanel, {
             label: labelText("fieldLabel.scale"), labelWidth: FIELD_LABEL_WIDTH,
             text: settings.scale + "%", characters: FIELD_CHARACTERS, step: 1, min: 1, max: 1000, unit: "%",
@@ -5041,20 +5044,24 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             onStep: refreshDots
         });
         marginInput.helpTip = getLabel("tooltip.margin");
-        var fitCheckbox = optionsPanel.add("checkbox", undefined, getLabel("checkbox.removesCutShapes"));
+
+        var finishPanel = settingsColumn.add("panel", undefined, getLabel("panel.finish"));
+        setupPanel(finishPanel, SETTINGS_SPACING);
+        finishPanel.alignment = ["fill", "fill"];
+        var fitCheckbox = finishPanel.add("checkbox", undefined, getLabel("checkbox.removesCutShapes"));
         fitCheckbox.value = !settings.keepsOverflow;
         fitCheckbox.helpTip = getLabel("tooltip.removesCutShapes");
-        var expandCheckbox = optionsPanel.add("checkbox", undefined, getLabel("checkbox.expandsPattern"));
+        var expandCheckbox = finishPanel.add("checkbox", undefined, getLabel("checkbox.expandsPattern"));
         expandCheckbox.value = settings.expandsPattern;
         expandCheckbox.helpTip = getLabel("tooltip.expandsPattern");
-        var swatchCheckbox = optionsPanel.add("checkbox", undefined, getLabel("checkbox.makesSwatch"));
+        var swatchCheckbox = finishPanel.add("checkbox", undefined, getLabel("checkbox.makesSwatch"));
         swatchCheckbox.value = settings.makesSwatch;
         swatchCheckbox.helpTip = getLabel("tooltip.makesSwatch");
-        var replaceCheckbox = optionsPanel.add("checkbox", undefined, getLabel("checkbox.replacesPattern"));
+        var replaceCheckbox = finishPanel.add("checkbox", undefined, getLabel("checkbox.replacesPattern"));
         replaceCheckbox.value = settings.replacesPattern;
         replaceCheckbox.helpTip = getLabel("tooltip.replacesPattern");
 
-        var applyRowGroup = optionsPanel.add("group");
+        var applyRowGroup = finishPanel.add("group");
         setupRow(applyRowGroup, ["left", "top"], 6);
         var applyLabel = applyRowGroup.add("statictext", undefined, labelText("fieldLabel.applyTo"));
         applyLabel.preferredSize.width = FIELD_LABEL_WIDTH;
