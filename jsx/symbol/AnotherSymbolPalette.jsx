@@ -3707,18 +3707,34 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             }
             return targets;
         }
-        function collectAnchors(items, anchors) {
-            for (var j = 0; j < items.length; j++) {
-                var item = items[j];
-                if (item.typename === "GroupItem") collectAnchors(item.pageItems, anchors);
-                else if (item.typename === "CompoundPathItem") collectAnchors(item.pathItems, anchors);
-                else if (item.typename === "PathItem" && !item.guides && !item.clipping) {
-                    for (var n = 0; n < item.pathPoints.length; n++) {
-                        if (item.pathPoints[n].selected === PathPointSelection.ANCHORPOINT) anchors.push(item.pathPoints[n].anchor);
+        function getSelectedAnchorPositions(items) {
+            /* walk the containers with a to-do list; the next item is always at the end */
+            var positions = [];
+            var waiting = [];
+            function putInLine(list) {
+                for (var j = list.length - 1; j >= 0; j--) waiting.push(list[j]);
+            }
+            putInLine(items);
+            while (waiting.length > 0) {
+                var current = waiting.pop();
+                switch (current.typename) {
+                case "GroupItem":
+                    putInLine(current.pageItems);
+                    break;
+                case "CompoundPathItem":
+                    putInLine(current.pathItems);
+                    break;
+                case "PathItem":
+                    if (current.guides || current.clipping) break;
+                    /* selectedPathPoints also holds points of which only a handle is active */
+                    var activePoints = current.selectedPathPoints;
+                    for (var n = 0; n < activePoints.length; n++) {
+                        if (activePoints[n].selected === PathPointSelection.ANCHORPOINT) positions.push(activePoints[n].anchor);
                     }
+                    break;
                 }
             }
-            return anchors;
+            return positions;
         }
         function getCenter(bounds) {
             return [(bounds[0] + bounds[2]) / 2, (bounds[1] + bounds[3]) / 2];
@@ -3784,7 +3800,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             } else {
                 /* centerPoint, artboardRect and anchors follow app.coordinateSystem, set to document coordinates above */
                 var centers;
-                if (mode === "anchors") centers = collectAnchors(selectedItems, []);
+                if (mode === "anchors") centers = getSelectedAnchorPositions(selectedItems);
                 else if (mode === "placeOnArtboard") centers = [getCenter(targetDocument.artboards[targetDocument.artboards.getActiveArtboardIndex()].artboardRect)];
                 else centers = [targetDocument.activeView.centerPoint];
                 for (var c = 0; c < centers.length; c++) instances.push(addInstance(targetDocument.activeLayer, centers[c], null, null));
