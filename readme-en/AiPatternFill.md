@@ -16,11 +16,11 @@ You can keep the original objects and place the pattern directly in front of the
 ### Features
 
 - Four kinds of sources
-  - Basic patterns: dots (grid, staggered, brick by row, brick by column, hexagon, random), diagonal lines (rising or falling), horizontal lines, vertical lines, wavy lines, zigzag, concentric circles, checkerboard, grid lines, grid lines with open corners, weave, gingham, triangles, hexagons, honeycomb, diamonds, confetti, detailed confetti and confetti with round caps, with size, gap, color and background
+  - Basic patterns: dots (grid, staggered, brick by row, brick by column, hexagon, random), diagonal lines (rising or falling), horizontal lines, vertical lines, wavy lines, zigzag, concentric circles, seigaiha, checkerboard, grid lines, grid lines with open corners, weave, ajiro, herringbone, gingham, triangles, hexagons, honeycomb, diamonds, fish scales, confetti, detailed confetti and confetti with round caps, with size, gap, color and background
   - Symbols: pick one symbol of the current document and arrange it in a grid, staggered, brick by row, brick by column, hexagon or random layout
   - Libraries: the pattern libraries bundled with Illustrator, including the classic ones
   - Pattern swatches of open documents
-- Only dots, symbols, checkerboard and gingham squares, triangles, hexagons and diamonds that fit completely inside the object's shape are placed, so none are cut off at the edge (you can also keep those crossing the edge, cropped by the shape)
+- Only dots, symbols, checkerboard and gingham squares, triangles, hexagons, diamonds and fish scales that fit completely inside the object's shape are placed, so none are cut off at the edge (you can also keep those crossing the edge, cropped by the shape)
 - Fits the ends of the pattern to the edges of the object
 - Shows how many patterns the chosen source contains
 - Click a sample to choose a pattern
@@ -28,7 +28,7 @@ You can keep the original objects and place the pattern directly in front of the
 - Set the scale, angle and margin (a negative margin extends the pattern beyond the object)
 - Optionally expand the pattern to regular paths, with nothing outside the shape and no overlaps
 - Apply the pattern to the original object or to a copy
-- Optionally make evenly spaced dots, lines, waves, zigzags, grid lines, the weave, the honeycomb, the checkerboard and the gingham into a pattern swatch
+- Optionally make evenly spaced dots, lines, waves, zigzags, grid lines, the weave, ajiro, herringbone, seigaiha, the honeycomb, the checkerboard and the gingham into a pattern swatch
 - Fill several objects at once
 - Running the script again replaces the previous pattern (with Apply to set to Copy, it adds another in front of it)
 - Lengths follow Illustrator's ruler units
@@ -47,18 +47,18 @@ To change the pattern, select the resulting group (or object) and run the script
 
 #### Basic Pattern Settings (when the source is Basic Patterns)
 
-- Diameter / Width / Square side / Side: dot diameter, width of a line, thread or confetti strip, side of a checkerboard or gingham square or of a triangle, or width of a hexagon between opposite sides, or of a diamond between its left and right corners (the label follows the selected pattern). The slider below it also changes the value, up to 10 mm; type larger values in the field
-- Horizontal gap: blank space between neighboring dots, lines, triangles, hexagons or diamonds (with a diameter of 5 mm and a gap of 5 mm, the dots are 5 mm apart). They touch at 0, which gives a solid fill for lines and hexagons. Grid lines and the weave use it in both directions. Waves and zigzags also grow with the width and gap. Only dots also use the vertical gap. The checkerboard and gingham do not use it
+- Diameter / Width / Square side / Side: dot diameter, width of a line, thread or confetti strip, side of a checkerboard or gingham square or of a triangle, or width of a hexagon between opposite sides, or of a diamond between its left and right corners, or of a fish scale (the label follows the selected pattern). The slider below it also changes the value, up to 10 mm; type larger values in the field
+- Horizontal gap: blank space between neighboring dots, lines, triangles, hexagons, diamonds or fish scales (with a diameter of 5 mm and a gap of 5 mm, the dots are 5 mm apart). They touch at 0, which gives a solid fill for lines and hexagons. Grid lines and the weave use it in both directions. Waves and zigzags also grow with the width and gap. Only dots also use the vertical gap. The checkerboard and gingham do not use it
 - The honeycomb draws a mesh of hexagons with lines: Width is the line width, and the gap is the space between facing lines. Size jitter, Density, Reshuffle and Remove Shapes Cut by the Edge do not apply to it
 - Same as width (diameter / side): keeps both gaps equal to the size of the shapes. The gap fields cannot be edited while it is on. Not used for the checkerboard and gingham
 - Vertical gap: blank space between dots above and below. With Link on, it equals the horizontal gap. In the hexagonal layout, equal values give the same gap in every direction
 - Fit to edges: adjusts the pattern slightly so that it ends evenly at all four edges (inside the margin, if any). Not available for slanted patterns (diagonal lines, or angles that are not multiples of 90°) or random dots
-  - Half: lines, dots, squares, triangles, hexagons or diamonds are cut in half at the edges (their centers fall on the edges). For grid lines, the cells at the edges are cut in half
+  - Half: lines, dots, squares, triangles, hexagons, diamonds or fish scales are cut in half at the edges (their centers fall on the edges). For grid lines, the cells at the edges are cut in half
   - Whole (default): they touch the edges without being cut. For the gingham, the edges fall in the middle of the blank squares, so every side looks the same. For waves and zigzags, the top and bottom edges fall midway between two lines
-  - Lines, dots, triangles, hexagons and diamonds keep their shape and size; only the gap changes (for lines with Same as width on, the width changes too, so that both stay equal). Waves and zigzags keep their width, while the wave size and gap change so that the left and right edges meet a crest or trough. Grid lines and the honeycomb keep their width, and their cells stay as square or as regular as possible
-  - The checkerboard and gingham, and triangles, hexagons and diamonds with no gap, leave no space to adjust, so their count and size change to keep their proportions as close as possible to the original
+  - Lines, dots, triangles, hexagons, diamonds and fish scales keep their shape and size; only the gap changes (for lines with Same as width on, the width changes too, so that both stay equal). Waves and zigzags keep their width, while the wave size and gap change so that the left and right edges meet a crest or trough. Grid lines and the honeycomb keep their width, and their cells stay as square or as regular as possible
+  - The checkerboard and gingham, and triangles, hexagons, diamonds and fish scales with no gap, leave no space to adjust, so their count and size change to keep their proportions as close as possible to the original. Seigaiha, ajiro and herringbone are adjusted in the same way
   - Half, and any fit of the gingham, ignores Remove Shapes Cut by the Edge
-- Remove Shapes Cut by the Edge: when on (default), only the dots, checkerboard and gingham squares, triangles, hexagons or diamonds that fit completely inside the object's shape (inside the margin, if any) are placed. When off, those crossing the edge are kept and cropped by the shape. Not used for lines or library and document patterns
+- Remove Shapes Cut by the Edge: when on (default), only the dots, checkerboard and gingham squares, triangles, hexagons, diamonds or fish scales that fit completely inside the object's shape (inside the margin, if any) are placed. When off, those crossing the edge are kept and cropped by the shape. Not used for lines or library and document patterns
 - Color: a solid swatch of the document. The default is black. Global and spot colors stay linked to their swatches. The light squares of the gingham are 50% of this color. In the weave, the holes between the threads get this color and the threads lighter tones of it (the background is hidden). Grouped swatches are listed under the name of their group
 - Background: sets the fill of the objects to the chosen swatch. It covers the whole object, including the margin. Leave As Is (default) keeps the current fill, and None removes it
 
@@ -86,11 +86,11 @@ Shown in the same place as Dot Settings.
 - Gradient: changes the line width gradually from 0% to 100% across the object (100% is the given width). Across the lines, each line gets its own width; along the lines, each one becomes a wedge. The lines are made as filled paths
 - Direction (diagonal lines only): rising or falling. They share one sample, which changes to the chosen direction. Option-clicking the sample also switches it
 
-#### Wave Settings (when wavy lines, zigzag or concentric circles are selected)
+#### Wave Settings (when wavy lines, zigzag, concentric circles or seigaiha are selected)
 
 Shown in the same place as Dot Settings.
 
-- Shape: wavy lines, zigzag or concentric circles. Concentric circles spread from the center of the object. Fit to edges adjusts their gap to the shorter side (the outside of a circle meets the edge with Whole, the middle of its line with Half). Angle and pattern swatches are not available for them. They share one sample, which changes to the chosen shape. Option-clicking the sample also switches it
+- Shape: wavy lines, zigzag, concentric circles or seigaiha. Concentric circles spread from the center of the object. Fit to edges adjusts their gap to the shorter side (the outside of a circle meets the edge with Whole, the middle of its line with Half). Angle and pattern swatches are not available for them. Seigaiha places rows of triple circles, each partly hidden by those in front; Width is the line width and the gap the space between lines (a circle is 6 times their sum across). They share one sample, which changes to the chosen shape. Option-clicking the sample also switches it
 
 #### Grid Settings (when the grid lines are selected)
 
@@ -98,17 +98,17 @@ Shown in the same place as Dot Settings.
 
 - Shape: Grid Lines or Grid Lines (Open Corners). Open Corners stops the lines short of each crossing (not when the gap is 0). They share one sample, which changes to the chosen shape. Option-clicking the sample also switches it
 
-#### Gingham Settings (when the gingham or the weave is selected)
+#### Gingham Settings (when the gingham, weave, ajiro or herringbone is selected)
 
 Shown in the same place as Dot Settings.
 
-- Shape: gingham or weave. Weave is a plain weave whose threads alternate over and under; Width is the width of a thread, and Horizontal gap the space between threads. They share one sample, which changes to the chosen shape. Option-clicking the sample also switches it
+- Shape: gingham, weave, ajiro or herringbone. Weave is a plain weave whose threads alternate over and under; Width is the width of a thread, and Horizontal gap the space between threads. Ajiro interlocks horizontal and vertical strips, each shifted by one step (a strip is about 3 times the width plus the gap). Herringbone splits 45-degree lines into columns that alternate in direction. They share one sample, which changes to the chosen shape. Option-clicking the sample also switches it
 
 #### Polygon Settings (when a polygon is selected)
 
 Shown in the same place as Dot Settings.
 
-- Shape: honeycomb, triangles, hexagons or diamonds. They share one sample, which changes to the chosen shape. Option-clicking the sample switches to the next shape
+- Shape: honeycomb, triangles, hexagons, diamonds or fish scales. They share one sample, which changes to the chosen shape. Option-clicking the sample switches to the next shape
 - Size jitter: varies the size of the polygons. They shrink from the given size by up to this percentage (0-90%)
 - Density: share of the polygons to keep. The rest are removed at random without changing the arrangement
 - Reshuffle: draws new sizes and a new choice of polygons to remove
@@ -134,7 +134,7 @@ Basic Pattern Settings and Dot Settings change for symbols.
     - Pathfinder Crop cuts off everything outside the object's shape, so there is no clipping mask, and the paths of the gingham do not overlap
     - For symbols, breaks the links and leaves the objects inside. Those crossing the edge get a clipping mask instead of Crop, which would remove strokes
   - Swatch: instead of placing separate shapes, adds one repeat to the swatches as a pattern and fills a path in the object's shape with it
-    - Available for dots (except random, and with no size jitter or gradient), lines (with no gradient), waves, zigzags, grid lines, the weave, the honeycomb, the checkerboard and the gingham
+    - Available for dots (except random, and with no size jitter or gradient), lines (with no gradient), waves, zigzags, grid lines, the weave, ajiro, herringbone, seigaiha, the honeycomb, the checkerboard and the gingham
     - While another pattern is selected, the choice switches to None
     - Fit to edges, Angle and Margin work the same as with separate shapes
     - Shapes crossing the edge are cut there. Remove Shapes Cut by the Edge is not used
@@ -161,7 +161,7 @@ Basic Pattern Settings and Dot Settings change for symbols.
 - Works on paths and compound paths. Text, images, lines, clipping paths, guides and locked or hidden objects are skipped. Create outlines before filling text.
 - With nothing selected, a rectangle the size of the current artboard (no fill or stroke) is made at the back of the current layer and filled. This does not work while the current layer is locked or hidden. To reach into the bleed, set a negative Margin.
 - When a group is selected, each path inside it is filled.
-- A sample shows an area of about 42 mm square at 100%. It does not reflect the scale and angle. Samples of lines, the weave, triangles, hexagons and diamonds (size-to-gap ratio and color) and the checkerboard and gingham (color only) are schematic. The confetti sample reflects only size jitter, density and color. Samples of dots reflect every setting except the margin and overflow. Samples of symbols show only the symbol and the background.
+- A sample shows an area of about 42 mm square at 100%. It does not reflect the scale and angle. Samples of lines, the weave, ajiro, herringbone, seigaiha, triangles, hexagons, diamonds and fish scales (size-to-gap ratio and color) and the checkerboard and gingham (color only) are schematic. The confetti sample reflects only size jitter, density and color. Samples of dots reflect every setting except the margin and overflow. Samples of symbols show only the symbol and the background.
 - Library samples are made the first time you choose the library and kept in `~/Library/Application Support/AiPatternFill/samples`, so they appear at once from then on.
 - With several objects selected, the preview shows the shape of the first one.
 - When the pattern is too fine to see as a whole, the preview enlarges the center. Exact positions (or the arrangement, for random) may then differ from the result.
@@ -170,7 +170,7 @@ Basic Pattern Settings and Dot Settings change for symbols.
 - Symbols lists only those of the current document. Occasionally Illustrator does not return the name of a symbol, and that symbol is left out of the list. Reopening the document brings it back.
 - For patterns from libraries and documents, the preview scales an image made when the source was loaded. It ignores the angle, and the pattern may start at a different position. Click Update to render the preview exactly as the result (the dialog closes and reopens).
 - When shapes cut by the edge are removed, the rest are arranged around the object's center so that as many as possible fit (above 10,000 shapes, one is simply placed at the center).
-- The limit is about 50,000 dots, filled squares, triangles, hexagons or diamonds per object (10,000 for random dots, confetti and symbols). Symbols take longer as their number grows; several thousand can take tens of seconds.
+- The limit is about 50,000 dots, filled squares, triangles, hexagons, diamonds or fish scales per object (10,000 for random dots, confetti and symbols). Symbols take longer as their number grows; several thousand can take tens of seconds.
 - Changing the object's shape or size afterwards does not change the pattern. Run the script again.
 - With Expand, the gradient areas of patterns with gradients become 300 ppi images. Images cannot be cropped, so a clipping mask is used in that case.
 - With Apply to set to Original, the object's own appearance (multiple fills or strokes, effects) may be lost.
@@ -185,6 +185,7 @@ Basic Pattern Settings and Dot Settings change for symbols.
 
 ### Update History
 
+- v1.16.0 (2027-01-02) Added Seigaiha (rows of overlapping triple circles, in Shape for the waves), Ajiro (interlocking strips) and Herringbone (diagonal lines that change direction in every column, both in Shape for the gingham), and Fish Scales (in Shape for the polygons). Option-clicking the sample also switches to them
 - v1.15.0 (2027-01-02) Added Concentric Circles to Shape for the waves (circles spreading from the center of the object). Option-clicking the sample also switches to it
 - v1.14.0 (2027-01-02) Added Confetti (Round Caps), whose strips have rounded ends. Choose it in Shape for the confetti, or by Option-clicking the sample
 - v1.13.0 (2027-01-02) With nothing selected, the current artboard is filled (a rectangle of the same size is made at the back of the current layer)

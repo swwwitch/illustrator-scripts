@@ -16,7 +16,7 @@ Name=選択したオブジェクトの中にパターンを敷き詰める
 Name[en]=Fill the selected objects with a pattern
 Author=Masahiro Takano (@swwwitch)
 Target-App=Illustrator
-Version=1.15.0
+Version=1.16.0
 Release-Date=2026-12-31
 Tags=effect,効果
 X-com.swwwitch-Script-Name=AiPatternFill
@@ -27,9 +27,9 @@ X-com.swwwitch-Article-URL=https://note.com/dtp_tranist/n/nf6dbfad58aa1
 X-com.swwwitch-Source-URL=https://github.com/swwwitch/illustrator-scripts/blob/master/jsx/fx/AiPatternFill.jsx
 Description-BEGIN
 [ja]
-ドット・線・波線・ジグザグ・同心円・方眼・織り目・市松模様・ギンガムチェック・三角形・六角形・ダイヤ・コンフェッティの基本パターン、ドキュメントのシンボル、Illustrator 付属のパターンライブラリ、開いているドキュメントのパターンスウォッチからパターンを選び、選択したオブジェクトの形の中に敷き詰めます。元のオブジェクトは残し、パターンとグループにします。何も選択していないときは、現在のアートボードを対象にします。
+ドット・線・波線・ジグザグ・同心円・青海波・方眼・織り目・網代・ヘリンボーン・市松模様・ギンガムチェック・三角形・六角形・ダイヤ・うろこ・コンフェッティの基本パターン、ドキュメントのシンボル、Illustrator 付属のパターンライブラリ、開いているドキュメントのパターンスウォッチからパターンを選び、選択したオブジェクトの形の中に敷き詰めます。元のオブジェクトは残し、パターンとグループにします。何も選択していないときは、現在のアートボードを対象にします。
 [en]
-Pick a pattern from the basic dots, lines, waves, zigzags, concentric circles, grid lines, weave, checkerboard, gingham, triangles, hexagons, diamonds and confetti, the document's symbols, Illustrator's bundled pattern libraries, or the swatches of open documents, and fill the shape of the selected objects with it. The original objects are kept and grouped with the pattern. With nothing selected, the current artboard is filled.
+Pick a pattern from the basic dots, lines, waves, zigzags, concentric circles, seigaiha, grid lines, weave, ajiro, herringbone, checkerboard, gingham, triangles, hexagons, diamonds, fish scales and confetti, the document's symbols, Illustrator's bundled pattern libraries, or the swatches of open documents, and fill the shape of the selected objects with it. The original objects are kept and grouped with the pattern. With nothing selected, the current artboard is filled.
 Description-END
 SCRIPTMETA-END
 */
@@ -78,7 +78,7 @@ var SCRIPT_META = readScriptMeta();
 /* SCRIPTMETA の写し。helpers/sync-scriptmeta.py が SCRIPTMETA から書く（手で直さない）
    A copy of SCRIPTMETA written by helpers/sync-scriptmeta.py; do not edit by hand */
 var SCRIPT_META_COPY = {
-    "Version": "1.15.0",
+    "Version": "1.16.0",
     "Name": "選択したオブジェクトの中にパターンを敷き詰める",
     "X-com.swwwitch-Script-Name": "AiPatternFill",
     "X-com.swwwitch-Updated": "2027-01-02",
@@ -170,6 +170,11 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     var WEAVE_THREAD_TONE = 0.12;         /* 織り目の、上に出る糸の濃さ / tone of the threads on top in the weave */
     var WEAVE_SHADE_TONE = 0.4;           /* 織り目の、下にもぐる糸の濃さ / tone of the threads going under */
     var WEAVE_MIN_SHADE_RATIO = 0.15;     /* 下にもぐる部分の長さの下限（太さに対する割合）/ shortest length of the part going under, relative to the width */
+    var SEIGAIHA_RING_COUNT = 3;          /* 青海波の、円1つあたりの線の数 / lines in each circle of the seigaiha */
+    var AJIRO_LENGTH_RATIO = 3;           /* 網代の帯の長さ（太さ＋間隔に対する倍率）/ length of an ajiro strip, in widths plus gaps */
+    var HERRINGBONE_COLUMN_RATIO = 2;     /* ヘリンボーンの列の幅（線の縦の間隔に対する倍率）/ column width of the herringbone, relative to the vertical pitch of its lines */
+    var SCALE_ARC_STEPS = 6;              /* うろこの円弧1つを折れ線に分ける数 / line segments per arc of a fish scale */
+    var MOTIF_CURVE_STEPS = 8;            /* 青海波の曲線1区間を折れ線に分ける数（画面に描くとき）/ line segments per curve of the seigaiha on screen */
     var MAX_SYMBOL_COUNT = 10000;         /* シンボルの数の上限（オブジェクト1つあたり）/ upper limit of symbols per object */
     var MAX_CENTERING_DOT_COUNT = 10000;  /* 中央の置き方を試して選ぶ、ドットの数の上限 / up to this many dots, the best centering is searched for */
     var MAX_SIZE_JITTER = 90;             /* 大きさのゆらぎの上限（％）/ upper limit of the size jitter (%) */
@@ -199,15 +204,19 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         { key: "wave", shape: "wave", baseAngle: 0, group: "wave" },
         { key: "zigzag", shape: "zigzag", baseAngle: 0, group: "wave", hidesSample: true },
         { key: "concentric", shape: "concentric", baseAngle: 0, group: "wave", hidesSample: true },
+        { key: "seigaiha", shape: "seigaiha", baseAngle: 0, group: "wave", hidesSample: true },
         { key: "gridLines", shape: "gridLines", baseAngle: 0, group: "grid", startsRow: true },
         { key: "gridLinesOpen", shape: "gridLines", isOpen: true, baseAngle: 0, group: "grid", hidesSample: true },
         { key: "checker", shape: "checker", baseAngle: 0 },
         { key: "gingham", shape: "gingham", baseAngle: 0, group: "gingham" },
         { key: "weave", shape: "weave", baseAngle: 0, group: "gingham", hidesSample: true },
+        { key: "ajiro", shape: "ajiro", baseAngle: 0, group: "gingham", hidesSample: true },
+        { key: "herringbone", shape: "herringbone", baseAngle: 0, group: "gingham", hidesSample: true },
         { key: "honeycomb", shape: "honeycomb", baseAngle: 0, group: "polygon" },
         { key: "triangle", shape: "triangle", baseAngle: 0, group: "polygon", hidesSample: true },
         { key: "hexagon", shape: "hexagon", baseAngle: 0, group: "polygon", hidesSample: true },
-        { key: "diamond", shape: "diamond", baseAngle: 0, group: "polygon", hidesSample: true }
+        { key: "diamond", shape: "diamond", baseAngle: 0, group: "polygon", hidesSample: true },
+        { key: "scale", shape: "scale", baseAngle: 0, group: "polygon", hidesSample: true }
     ];
 
     // =========================================
@@ -1969,14 +1978,18 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             waveSize: { ja: "太さ", en: "Width" },
             zigzagSize: { ja: "太さ", en: "Width" },
             concentricSize: { ja: "太さ", en: "Width" },
+            seigaihaSize: { ja: "太さ", en: "Width" },
             gridLinesSize: { ja: "太さ", en: "Width" },
             weaveSize: { ja: "太さ", en: "Width" },
+            ajiroSize: { ja: "太さ", en: "Width" },
+            herringboneSize: { ja: "太さ", en: "Width" },
             checkerSize: { ja: "マスの一辺", en: "Square side" },
             ginghamSize: { ja: "マスの一辺", en: "Square side" },
             triangleSize: { ja: "一辺", en: "Side" },
             honeycombSize: { ja: "太さ", en: "Width" },
             hexagonSize: { ja: "幅", en: "Width" },
             diamondSize: { ja: "幅", en: "Width" },
+            scaleSize: { ja: "幅", en: "Width" },
             confettiSize: { ja: "太さ", en: "Width" },
             polygon: { ja: "形", en: "Shape" },
             line: { ja: "向き", en: "Direction" },
@@ -2040,18 +2053,18 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             },
             density: { ja: "ランダムに並べたドットと、多角形のうち、残す割合。多角形は、並びを保ったままランダムに間引きます", en: "Share of the randomly placed dots, or of the polygons, to keep. Polygons are removed at random without changing their arrangement" },
             removesCutShapes: {
-                ja: "ドット、市松模様・ギンガムチェックのマス、三角形、六角形、ダイヤのうち、オブジェクトの形（［マージン］があるときは、その内側）に丸ごと収まるものだけを並べます。オフのときは、縁にかかるものも残し、形で切り抜きます",
-                en: "Places only the dots, squares, triangles, hexagons or diamonds that fit completely inside the object's shape (inside the margin, if any). When off, those crossing the edge are kept and cropped"
+                ja: "ドット、市松模様・ギンガムチェックのマス、三角形、六角形、ダイヤ、うろこのうち、オブジェクトの形（［マージン］があるときは、その内側）に丸ごと収まるものだけを並べます。オフのときは、縁にかかるものも残し、形で切り抜きます",
+                en: "Places only the dots, squares, triangles, hexagons, diamonds or fish scales that fit completely inside the object's shape (inside the margin, if any). When off, those crossing the edge are kept and cropped"
             },
             renderPreview: {
                 ja: "角度やパターンの位置も実行結果と同じプレビューを作ります。ダイアログボックスをいったん閉じて、開き直します",
                 en: "Renders the preview exactly as the result, including the angle. The dialog closes and reopens"
             },
-            polygon: { ja: "並べる図形。見本のハニカム・三角形・六角形・ダイヤを切り替えます。［ハニカム］は、線で六角形の網目を作ります", en: "The shape to place. Switches the sample between the honeycomb, triangles, hexagons and diamonds. Honeycomb draws a mesh of hexagons with lines" },
+            polygon: { ja: "並べる図形。見本のハニカム・三角形・六角形・ダイヤ・うろこを切り替えます。［ハニカム］は、線で六角形の網目を作ります", en: "The shape to place. Switches the sample between the honeycomb, triangles, hexagons, diamonds and fish scales. Honeycomb draws a mesh of hexagons with lines" },
             lineDirection: { ja: "斜線の向き。見本の線も切り替わります", en: "The direction of the diagonal lines. The sample changes, too" },
-            wave: { ja: "線の形。見本の波線・ジグザグ・同心円を切り替えます。［同心円］は、オブジェクトの中心から広がる円です", en: "The shape of the lines. Switches the sample between wavy lines, zigzag and concentric circles, which spread from the center of the object" },
+            wave: { ja: "線の形。見本の波線・ジグザグ・同心円・青海波を切り替えます。［同心円］は、オブジェクトの中心から広がる円です。［青海波］は、三重の円を重ねて並べます", en: "The shape of the lines. Switches the sample between wavy lines, zigzag, concentric circles, which spread from the center of the object, and seigaiha, rows of overlapping triple circles" },
             grid: { ja: "方眼の形。［交点なし］は、線を交わる手前で切ります（間隔が 0 のときは切りません）", en: "The shape of the grid. Open Corners stops the lines short of each crossing (not when the gap is 0)" },
-            gingham: { ja: "見本のギンガムチェック・織り目を切り替えます。［織り目］は、縦糸と横糸が交互に上になる平織りです", en: "Switches the sample between the gingham and the weave, a plain weave whose threads alternate over and under" },
+            gingham: { ja: "見本のギンガムチェック・織り目・網代・ヘリンボーンを切り替えます。［織り目］は、縦糸と横糸が交互に上になる平織りです。［網代］は縦横の帯を1本ずつずらして組み、［ヘリンボーン］は斜線の向きを列ごとに変えます", en: "Switches the sample between the gingham, the weave (a plain weave whose threads alternate over and under), ajiro (horizontal and vertical strips, each shifted by one step) and herringbone (diagonal lines that change direction in every column)" },
             confetti: { ja: "コンフェッティの種類。［詳細］は、同じ太さ・間隔のまま、帯を短くして数を増やします。［丸型線端］は、帯の両端を丸くします（長さは同じ）", en: "The kind of confetti. Detailed uses shorter strips and more of them, with the same width and gap. Round Caps rounds both ends of the strips, which keep their length" },
             switchVariant: { ja: "{name}\noption＋クリックで切り替え", en: "{name}\nOption-click to switch" },
             anglePreset: { ja: "よく使う角度を選んで、左の欄に入れます", en: "Puts a common angle in the field" },
@@ -2085,8 +2098,8 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
                 en: "Original replaces a pattern made earlier with this script; Copy keeps it and adds the new one in front.\nOriginal: pattern fills replace the fill of the object itself; with separate shapes (or any pattern with a margin), the object becomes the clipping mask. Background is not available when the fill becomes a pattern. Copy: keeps the object and places the pattern in the same shape directly in front of it. Expand and negative margins always use a copy"
             },
             makesSwatch: {
-                ja: "図形を並べる代わりに、くり返しの1つ分をパターンスウォッチに登録し、オブジェクトの形のパスをそのパターンで塗ります。塗りには［変形］の効果（100%、パターンだけを変形）を付けるので、あとから［アピアランス］パネルで大きさや角度を変えられます。縁にかかる図形は、縁で切れます。ドット（ランダムを除く。［大きさのゆらぎ］は0%、［グラデーション］は［なし］）、線（［グラデーション］は［なし］）、波線、ジグザグ、方眼、織り目、ハニカム、市松模様、ギンガムチェックで使えます",
-                en: "Instead of placing separate shapes, adds one repeat to the swatches as a pattern and fills a path in the object's shape with it. A Transform effect (100%, patterns only) is added, so you can change the size and angle later in the Appearance panel. Shapes crossing the edge are cut there. For dots (except random, and with no size jitter or gradient), lines (with no gradient), waves, zigzags, grid lines, the weave, the honeycomb, the checkerboard and the gingham"
+                ja: "図形を並べる代わりに、くり返しの1つ分をパターンスウォッチに登録し、オブジェクトの形のパスをそのパターンで塗ります。塗りには［変形］の効果（100%、パターンだけを変形）を付けるので、あとから［アピアランス］パネルで大きさや角度を変えられます。縁にかかる図形は、縁で切れます。ドット（ランダムを除く。［大きさのゆらぎ］は0%、［グラデーション］は［なし］）、線（［グラデーション］は［なし］）、波線、ジグザグ、方眼、織り目、網代、ヘリンボーン、青海波、ハニカム、市松模様、ギンガムチェックで使えます",
+                en: "Instead of placing separate shapes, adds one repeat to the swatches as a pattern and fills a path in the object's shape with it. A Transform effect (100%, patterns only) is added, so you can change the size and angle later in the Appearance panel. Shapes crossing the edge are cut there. For dots (except random, and with no size jitter or gradient), lines (with no gradient), waves, zigzags, grid lines, the weave, ajiro, herringbone, seigaiha, the honeycomb, the checkerboard and the gingham"
             },
             stepUp: {
                 ja: "値を増やす（shift＋クリックで10の倍数へ、option＋クリックで0.1ずつ）",
@@ -2106,12 +2119,16 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             waveMatchesGap: { ja: "太さと同じ", en: "Same as width" },
             zigzagMatchesGap: { ja: "太さと同じ", en: "Same as width" },
             concentricMatchesGap: { ja: "太さと同じ", en: "Same as width" },
+            seigaihaMatchesGap: { ja: "太さと同じ", en: "Same as width" },
             gridLinesMatchesGap: { ja: "太さと同じ", en: "Same as width" },
             weaveMatchesGap: { ja: "太さと同じ", en: "Same as width" },
+            ajiroMatchesGap: { ja: "太さと同じ", en: "Same as width" },
+            herringboneMatchesGap: { ja: "太さと同じ", en: "Same as width" },
             triangleMatchesGap: { ja: "一辺と同じ", en: "Same as side" },
             honeycombMatchesGap: { ja: "太さと同じ", en: "Same as width" },
             hexagonMatchesGap: { ja: "幅と同じ", en: "Same as width" },
             diamondMatchesGap: { ja: "幅と同じ", en: "Same as width" },
+            scaleMatchesGap: { ja: "幅と同じ", en: "Same as width" },
             confettiMatchesGap: { ja: "太さと同じ", en: "Same as width" },
             linksPitch: { ja: "連動", en: "Link" },
             removesCutShapes: { ja: "縁で欠ける図形を除く", en: "Remove Shapes Cut by the Edge" }
@@ -2181,18 +2198,22 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             wave: { ja: "波線", en: "Wavy Lines" },
             zigzag: { ja: "ジグザグ", en: "Zigzag" },
             concentric: { ja: "同心円", en: "Concentric Circles" },
+            seigaiha: { ja: "青海波", en: "Seigaiha Waves" },
             checker: { ja: "市松模様", en: "Checkerboard" },
             gridLines: { ja: "方眼", en: "Grid Lines" },
             gridLinesOpen: { ja: "方眼（交点なし）", en: "Grid Lines (Open Corners)" },
             gingham: { ja: "ギンガムチェック", en: "Gingham" },
             weave: { ja: "織り目", en: "Weave" },
+            ajiro: { ja: "網代", en: "Ajiro (Interlocking Strips)" },
+            herringbone: { ja: "ヘリンボーン", en: "Herringbone" },
             triangle: { ja: "三角形", en: "Triangles" },
             hexagon: { ja: "六角形", en: "Hexagons" },
             honeycomb: { ja: "ハニカム", en: "Honeycomb" },
             confetti: { ja: "コンフェッティ", en: "Confetti" },
             confettiDetailed: { ja: "コンフェッティ（詳細）", en: "Confetti (Detailed)" },
             confettiRound: { ja: "コンフェッティ（丸型線端）", en: "Confetti (Round Caps)" },
-            diamond: { ja: "ダイヤ", en: "Diamonds" }
+            diamond: { ja: "ダイヤ", en: "Diamonds" },
+            scale: { ja: "うろこ", en: "Fish Scales" }
         },
         button: {
             renderPreview: { ja: "更新", en: "Update" },
@@ -3778,6 +3799,10 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
                 preview.bands = computeWeaveShapes(viewWidth, viewHeight, lineLayouts);
                 return preview;
             }
+            if (isMotifPattern(basicPattern)) {
+                preview.bands = coverAreaWithMotif(viewWidth, viewHeight, lineLayouts[0], false);
+                return preview;
+            }
             if (lineLayouts) {
                 for (var lineIndex = 0; lineIndex < lineLayouts.length; lineIndex++) {
                     var lineLayout = lineLayouts[lineIndex];
@@ -3858,7 +3883,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     }
 
     /**
-     * パターンスウォッチにできる柄か（均等にくり返すドット・線・波線・ジグザグ・方眼・織り目・市松模様・ギンガムチェック）
+     * パターンスウォッチにできる柄か（均等にくり返すドット・線・波線・ジグザグ・方眼・織り目・網代・ヘリンボーン・青海波・市松模様・ギンガムチェック）
      * @param {Object} basicPattern - BASIC_PATTERNS の1つ
      * @param {number} sizeJitter - 大きさのゆらぎ（％）
      * @param {string} sizeGradient - 大きさのグラデーション（SIZE_GRADIENTS の key）
@@ -3944,12 +3969,12 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     }
 
     /**
-     * 線を並べるパターン（線・波線・ジグザグ・同心円・方眼・織り目・ハニカム）か
+     * 線を並べるパターン（線・波線・ジグザグ・同心円・青海波・方眼・織り目・網代・ヘリンボーン・ハニカム）か
      * @param {Object} basicPattern - BASIC_PATTERNS の1つ
      * @returns {boolean} 線を並べるなら true
      */
     function isLinePattern(basicPattern) {
-        return basicPattern.shape === "line" || basicPattern.shape === "gridLines" || basicPattern.shape === "weave" || basicPattern.shape === "honeycomb" || basicPattern.shape === "concentric" || isWavePattern(basicPattern);
+        return basicPattern.shape === "line" || basicPattern.shape === "gridLines" || basicPattern.shape === "weave" || basicPattern.shape === "honeycomb" || basicPattern.shape === "concentric" || isWavePattern(basicPattern) || isMotifPattern(basicPattern);
     }
 
     /**
@@ -4135,6 +4160,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         if (basicPattern.shape === "honeycomb") return computeHoneycombLayouts(basicPattern, settings, frameSize);
         if (isWavePattern(basicPattern)) return [computeWaveLayout(basicPattern, settings, frameSize)];
         if (basicPattern.shape === "concentric") return [computeRingLayout(settings, frameSize)];
+        if (isMotifPattern(basicPattern)) return [computeMotifLayout(basicPattern, settings, frameSize)];
         var lineLayout = computeLineLayout(basicPattern, settings, frameSize);
         lineLayout.angle = basicPattern.baseAngle + settings.angle;
         lineLayout.slope = getGradientSlope(settings, frameSize);
@@ -4497,6 +4523,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
      */
     function getRowRatio(basicPattern) {
         if (basicPattern.shape === "diamond") return DIAMOND_HEIGHT_RATIO / 2;
+        if (basicPattern.shape === "scale") return 0.5;
         return isSquarePattern(basicPattern) ? 1 : HEXAGON_ROW_RATIO;
     }
 
@@ -4699,6 +4726,295 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     }
 
     /**
+     * くり返しの1つ分を敷き詰めるパターン（青海波・網代・ヘリンボーン）か
+     * @param {Object} basicPattern - BASIC_PATTERNS の1つ
+     * @returns {boolean} どれかなら true
+     */
+    function isMotifPattern(basicPattern) {
+        return basicPattern.shape === "seigaiha" || basicPattern.shape === "ajiro" || basicPattern.shape === "herringbone";
+    }
+
+    /**
+     * 青海波・網代・ヘリンボーンの、くり返しの1つ分を作る（太さ・間隔は指定のまま。両端のフィットの前）
+     * @param {Object} basicPattern - BASIC_PATTERNS の1つ（isMotifPattern() のもの）
+     * @param {number} size - 線の太さ
+     * @param {number} pitch - 隣の線までの距離（太さ＋間隔）
+     * @returns {{width: number, height: number, stepX: number, stepY: number, shapes: Array<Array<Array<number>>>}} くり返しの幅と高さ、両端をそろえるときの刻み、図形の頂点
+     */
+    function createMotif(basicPattern, size, pitch) {
+        if (basicPattern.shape === "seigaiha") return createSeigaihaMotif();
+        return basicPattern.shape === "ajiro" ? createAjiroMotif() : createHerringboneMotif();
+
+        /* 円を半径の半分ずつ下にずらして重ねる。手前の円に隠れる部分は、はじめから描かない / circles overlap by rows half a radius apart; the parts hidden by the circles in front are never drawn */
+        function createSeigaihaMotif() {
+            var radius = pitch * SEIGAIHA_RING_COUNT;
+            var shapes = [];
+            for (var i = 0; i < SEIGAIHA_RING_COUNT; i++) {
+                var outerRadius = radius - i * pitch;
+                shapes.push(makeArcBand(0, 0, outerRadius, outerRadius - size, radius), makeArcBand(radius, -radius / 2, outerRadius, outerRadius - size, radius));
+            }
+            return { width: radius * 2, height: radius, stepX: radius, stepY: radius / 2, shapes: shapes };
+        }
+
+        /* 手前の円に隠れずに残る、輪の上側の部分 / the upper part of a ring left by the circles in front */
+        function makeArcBand(centerX, centerY, outerRadius, innerRadius, radius) {
+            var outerStart = findArcStart(outerRadius, radius);
+            var points = makeArc(centerX, centerY, outerRadius, outerStart, Math.PI - outerStart);
+            if (innerRadius > EDGE_TOLERANCE) {
+                var innerStart = findArcStart(innerRadius, radius);
+                points = points.concat(makeArc(centerX, centerY, innerRadius, Math.PI - innerStart, innerStart));
+            } else points.push([centerX, centerY]);
+            points.isCurved = true;
+            return points;
+        }
+
+        /* 円弧が、手前の円の線の中央に届く角度。線の下まで伸ばして、境目に筋が見えないようにする / the angle where an arc reaches the middle of the front circle's line; it runs under that line, so no seam shows */
+        function findArcStart(arcRadius, radius) {
+            var coverRadius = radius - size / 2;
+            var start = -Math.PI / 2;
+            var sideRatio = (arcRadius * arcRadius + radius * radius * 1.25 - coverRadius * coverRadius) / (arcRadius * radius * Math.sqrt(5));
+            if (sideRatio < 1) start = Math.max(start, Math.acos(Math.max(sideRatio, -1)) - Math.atan(0.5));
+            var belowRatio = (arcRadius * arcRadius + radius * radius - coverRadius * coverRadius) / (arcRadius * radius * 2);
+            if (belowRatio < 1) start = Math.max(start, -Math.asin(belowRatio));
+            return start;
+        }
+
+        function makeArc(centerX, centerY, arcRadius, start, end) {
+            var segmentCount = Math.max(1, Math.ceil(Math.abs(end - start) / (Math.PI / 2) - EDGE_TOLERANCE));
+            var step = (end - start) / segmentCount;
+            var handle = Math.tan(step / 4) * 4 / 3 * arcRadius;
+            var points = [];
+            for (var i = 0; i <= segmentCount; i++) {
+                var radians = start + step * i;
+                var cosValue = Math.cos(radians);
+                var sinValue = Math.sin(radians);
+                var point = [centerX + cosValue * arcRadius, centerY + sinValue * arcRadius];
+                if (i > 0) point.left = [point[0] + sinValue * handle, point[1] - cosValue * handle];
+                if (i < segmentCount) point.right = [point[0] - sinValue * handle, point[1] + cosValue * handle];
+                points.push(point);
+            }
+            return points;
+        }
+
+        /* 縦横の帯を、1本ごとに1マスずつずらして組む / strips in both directions, each one shifted by a cell */
+        function createAjiroMotif() {
+            var period = AJIRO_LENGTH_RATIO * 2;
+            var halfLength = (AJIRO_LENGTH_RATIO * pitch - (pitch - size)) / 2;
+            var shapes = [];
+            for (var i = 0; i < period; i++) {
+                shapes.push(makeStrip((i + AJIRO_LENGTH_RATIO / 2) * pitch, (i + 0.5) * pitch, halfLength, size / 2));
+                shapes.push(makeStrip((i + 0.5) * pitch, (i + 1 - AJIRO_LENGTH_RATIO * 1.5) * pitch, size / 2, halfLength));
+            }
+            return { width: period * pitch, height: period * pitch, stepX: pitch, stepY: pitch, shapes: shapes };
+        }
+
+        function makeStrip(x, y, halfX, halfY) {
+            return [[x - halfX, y - halfY], [x + halfX, y - halfY], [x + halfX, y + halfY], [x - halfX, y + halfY]];
+        }
+
+        /* 45°の斜線を列に分け、1列ごとに向きを変えて、縦に半分ずらす / 45-degree lines in columns that alternate in direction and are offset by half */
+        function createHerringboneMotif() {
+            var rise = pitch * Math.SQRT2;
+            var halfHeight = size * Math.SQRT1_2;
+            var columnWidth = rise * HERRINGBONE_COLUMN_RATIO;
+            return {
+                width: columnWidth * 2, height: rise, stepX: columnWidth, stepY: rise,
+                shapes: [
+                    [[0, -halfHeight], [columnWidth, columnWidth - halfHeight], [columnWidth, columnWidth + halfHeight], [0, halfHeight]],
+                    [[columnWidth, columnWidth + rise / 2 - halfHeight], [columnWidth * 2, rise / 2 - halfHeight], [columnWidth * 2, rise / 2 + halfHeight], [columnWidth, columnWidth + rise / 2 + halfHeight]]
+                ]
+            };
+        }
+    }
+
+    /**
+     * 青海波・網代・ヘリンボーンの並べ方を決める。両端をそろえるときは、縦横の比率がなるべく変わらないように、数と大きさを調整する
+     * @param {Object} basicPattern - BASIC_PATTERNS の1つ（isMotifPattern() のもの）
+     * @param {Object} settings - FillSettings のうち、太さ・間隔・角度・余白・edgeFit
+     * @param {{width: number, height: number}} frameSize - オブジェクトの大きさ（pt）
+     * @returns {Object} 並べ方。motif は伸び縮みさせた後の createMotif() の結果、shift は起点のずれの [x, y]（回転させる前）
+     */
+    function computeMotifLayout(basicPattern, settings, frameSize) {
+        var size = settings.basicSizePt;
+        var pitch = getPitchX(settings);
+        var motif = createMotif(basicPattern, size, pitch);
+        var layout = { angle: basicPattern.baseAngle + settings.angle, size: size, pitch: pitch, phase: 0, motif: motif, shift: [0, 0] };
+        if (settings.edgeFit === "none" || !canFitEdges(basicPattern, settings.angle)) return layout;
+        var inset = settings.marginPt;
+        var isTurned = settings.angle % 180 !== 0;
+        var lengthX = (isTurned ? frameSize.height : frameSize.width) - inset * 2;
+        var lengthY = (isTurned ? frameSize.width : frameSize.height) - inset * 2;
+        if (lengthX <= 0 || lengthY <= 0) return layout;
+        var counts = findEvenCounts({ length: lengthX, step: motif.stepX, extra: 0, minCount: 1 }, { length: lengthY, step: motif.stepY, extra: 0, minCount: 1 });
+        var scaleX = lengthX / (counts[0] * motif.stepX);
+        var scaleY = lengthY / (counts[1] * motif.stepY);
+        /* ［ぴったり］では帯や列の境目、［半分］ではその中央が縁に来る。青海波は、どちらでも円の中央か境目が来る
+           "full" puts the boundaries of the strips or columns at the edges, "half" their middles; the seigaiha has its circles' middles or boundaries there either way */
+        var isBoundary = settings.edgeFit === "full" || basicPattern.shape === "seigaiha";
+        layout.shift = [isOdd(counts[0]) === isBoundary ? motif.stepX * scaleX / 2 : 0, isOdd(counts[1]) === isBoundary ? motif.stepY * scaleY / 2 : 0];
+        for (var i = 0; i < motif.shapes.length; i++) motif.shapes[i] = mapPoints(motif.shapes[i], function (point) { return [point[0] * scaleX, point[1] * scaleY]; });
+        motif.width *= scaleX;
+        motif.height *= scaleY;
+        return layout;
+    }
+
+    /**
+     * 図形の頂点とハンドルを、まとめて移す
+     * @param {Array<Array<number>>} points - 頂点の [x, y]。曲線では、ハンドルの位置 left・right が付く
+     * @param {Function} convert - [x, y] を受け取り、移した先の [x, y] を返す関数
+     * @returns {Array<Array<number>>} 新しい頂点
+     */
+    function mapPoints(points, convert) {
+        var mapped = [];
+        for (var i = 0; i < points.length; i++) {
+            var point = convert(points[i]);
+            if (points[i].left) point.left = convert(points[i].left);
+            if (points[i].right) point.right = convert(points[i].right);
+            mapped.push(point);
+        }
+        if (points.isCurved) mapped.isCurved = true;
+        return mapped;
+    }
+
+    /**
+     * 曲線の図形を、折れ線にする
+     * @param {Array<Array<number>>} points - 頂点の [x, y]。left・right がハンドル
+     * @param {number} stepCount - 曲線1区間を分ける数
+     * @returns {Array<Array<number>>} 折れ線の頂点
+     */
+    function flattenCurves(points, stepCount) {
+        if (!points.isCurved) return points;
+        var flattened = [];
+        for (var i = 0; i < points.length; i++) {
+            var start = points[i];
+            var end = points[(i + 1) % points.length];
+            flattened.push([start[0], start[1]]);
+            if (!start.right && !end.left) continue;
+            var startHandle = start.right || start;
+            var endHandle = end.left || end;
+            for (var j = 1; j < stepCount; j++) {
+                var t = j / stepCount;
+                var s = 1 - t;
+                var a = s * s * s, b = 3 * s * s * t, c = 3 * s * t * t, d = t * t * t;
+                flattened.push([start[0] * a + startHandle[0] * b + endHandle[0] * c + end[0] * d, start[1] * a + startHandle[1] * b + endHandle[1] * c + end[1] * d]);
+            }
+        }
+        return flattened;
+    }
+
+    /**
+     * 範囲を覆う青海波・網代・ヘリンボーンの図形を求める
+     * @param {number} width - 範囲の幅
+     * @param {number} height - 範囲の高さ
+     * @param {Object} layout - computeMotifLayout() の結果
+     * @param {boolean} asCurves - 曲線のままにするなら true。画面に描くときは false で、折れ線にする
+     * @returns {Array<Array<Array<number>>>} 図形ごとの頂点の [x, y]（中心が原点、Y は上が正）
+     */
+    function coverAreaWithMotif(width, height, layout, asCurves) {
+        var motif = layout.motif;
+        var cosValue = Math.cos(layout.angle * Math.PI / 180);
+        var sinValue = Math.sin(layout.angle * Math.PI / 180);
+        var reachX = (width * Math.abs(cosValue) + height * Math.abs(sinValue)) / 2;
+        var reachY = (width * Math.abs(sinValue) + height * Math.abs(cosValue)) / 2;
+        var covered = [];
+
+        function turn(point) { return [point[0] * cosValue - point[1] * sinValue, point[0] * sinValue + point[1] * cosValue]; }
+
+        for (var i = 0; i < motif.shapes.length; i++) {
+            /* 大きさは折れ線で測り、範囲にかからないものを除く / measured on the flattened outline, to skip those outside the area */
+            var flatPoints = flattenCurves(motif.shapes[i], MOTIF_CURVE_STEPS);
+            var local = getPointsBounds([flatPoints]);
+            var turnedFlat = mapPoints(flatPoints, turn);
+            var turned = getPointsBounds([turnedFlat]);
+            var source = asCurves ? mapPoints(motif.shapes[i], turn) : turnedFlat;
+            var firstColumn = Math.ceil((-reachX - layout.shift[0] - local.right) / motif.width);
+            var lastColumn = Math.floor((reachX - layout.shift[0] - local.left) / motif.width);
+            var firstRow = Math.ceil((-reachY - layout.shift[1] - local.bottom) / motif.height);
+            var lastRow = Math.floor((reachY - layout.shift[1] - local.top) / motif.height);
+            for (var row = firstRow; row <= lastRow; row++) {
+                for (var column = firstColumn; column <= lastColumn; column++) {
+                    var offset = turn([column * motif.width + layout.shift[0], row * motif.height + layout.shift[1]]);
+                    if (offset[0] + turned.right <= -width / 2 + EDGE_TOLERANCE || offset[0] + turned.left >= width / 2 - EDGE_TOLERANCE) continue;
+                    if (offset[1] + turned.bottom <= -height / 2 + EDGE_TOLERANCE || offset[1] + turned.top >= height / 2 - EDGE_TOLERANCE) continue;
+                    covered.push(movePoints(source, offset));
+                }
+            }
+        }
+        return covered;
+
+        function movePoints(points, offset) {
+            return mapPoints(points, function (point) { return [point[0] + offset[0], point[1] + offset[1]]; });
+        }
+    }
+
+    /**
+     * 範囲を覆う青海波・網代・ヘリンボーンの図形の、およその数を求める
+     * @param {{width: number, height: number}} area - 範囲
+     * @param {Object} layout - computeMotifLayout() の結果
+     * @returns {number} 数
+     */
+    function estimateMotifCount(area, layout) {
+        return Math.ceil(area.width * area.height / (layout.motif.width * layout.motif.height) * layout.motif.shapes.length);
+    }
+
+    /**
+     * うろこの輪郭を、曲線の図形にする。ほかのパターンはそのまま返す
+     * @param {Array<Array<Array<number>>>} polygons - うろこごとの頂点（computeTiles() の結果。4つの角の間を SCALE_ARC_STEPS ずつに分けたもの）
+     * @param {Object} basicPattern - BASIC_PATTERNS の1つ
+     * @returns {Array<Array<Array<number>>>} 4つの点の曲線
+     */
+    function curveScales(polygons, basicPattern) {
+        if (basicPattern.shape !== "scale") return polygons;
+        var curves = [];
+        for (var i = 0; i < polygons.length; i++) curves.push(curveScale(polygons[i]));
+        return curves;
+
+        function curveScale(polygon) {
+            /* 右・上・左・下の点。中心から右と上への向きで、位置を表す / the right, top, left and bottom points, placed along the directions from the center to the right and the top */
+            var right = polygon[0];
+            var top = polygon[SCALE_ARC_STEPS];
+            var left = polygon[SCALE_ARC_STEPS * 2];
+            var centerX = (right[0] + left[0]) / 2;
+            var centerY = (right[1] + left[1]) / 2;
+            var k = CIRCLE_HANDLE_RATIO;
+            function pointAt(along, up) {
+                return [centerX + (right[0] - centerX) * along + (top[0] - centerX) * up, centerY + (right[1] - centerY) * along + (top[1] - centerY) * up];
+            }
+            var points = [pointAt(1, 0), pointAt(0, 1), pointAt(-1, 0), pointAt(0, -1)];
+            points[0].left = pointAt(1 - k, 0);
+            points[0].right = pointAt(1, k);
+            points[1].left = pointAt(k, 1);
+            points[1].right = pointAt(-k, 1);
+            points[2].left = pointAt(-1, k);
+            points[2].right = pointAt(k - 1, 0);
+            points[3].left = points[3].right = pointAt(0, k - 1);
+            points.isCurved = true;
+            return points;
+        }
+    }
+
+    /**
+     * うろこの輪郭を折れ線で求める。上は半円、下は隣のうろこの円に沿ってくぼみ、すき間なく並ぶ
+     * @param {number} size - 幅（高さも同じ）
+     * @returns {Array<Array<number>>} 頂点の [x, y]（右から反時計回り）
+     */
+    function computeScalePoints(size) {
+        var radius = size / 2;
+        var points = [];
+        for (var i = 0; i < SCALE_ARC_STEPS * 4; i++) {
+            var quarter = Math.floor(i / SCALE_ARC_STEPS);
+            var radians = (i % SCALE_ARC_STEPS) / SCALE_ARC_STEPS * Math.PI / 2;
+            var cosValue = Math.cos(radians) * radius;
+            var sinValue = Math.sin(radians) * radius;
+            if (quarter === 0) points.push([cosValue, sinValue]);
+            else if (quarter === 1) points.push([-sinValue, cosValue]);
+            else if (quarter === 2) points.push([sinValue - radius, cosValue - radius]);
+            else points.push([radius - cosValue, sinValue - radius]);
+        }
+        return points;
+    }
+
+    /**
      * 範囲を覆う市松模様かギンガムチェックの、色の付くマスの四隅を求める（中央の濃いマスは中心にそろえる）。
      * ギンガムチェックは、縦横の帯が重なるマスを濃く、片方だけのマスを薄く（isLight）、どちらもないマスを空ける
      * @param {number} width - 範囲の幅
@@ -4740,9 +5056,9 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     }
 
     /**
-     * 範囲を覆う三角形（上向きの正三角形）、六角形（左右が縦の辺の正六角形）、ダイヤの頂点を求める。
+     * 範囲を覆う三角形（上向きの正三角形）、六角形（左右が縦の辺の正六角形）、ダイヤ、うろこの頂点を求める。
      * 1行ごとに半分ずらして並べる。中央の1つは中心にそろえる
-     * @param {string} shapeName - "triangle"・"hexagon"・"diamond"
+     * @param {string} shapeName - "triangle"・"hexagon"・"diamond"・"scale"
      * @param {number} width - 範囲の幅
      * @param {number} height - 範囲の高さ
      * @param {number} angle - 角度（°）
@@ -4760,6 +5076,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         var points = isTriangle ? [[-size / 2, -halfHeight], [size / 2, -halfHeight], [0, halfHeight]] :
             [[size / 2, -halfHeight / 2], [size / 2, halfHeight / 2], [0, halfHeight], [-size / 2, halfHeight / 2], [-size / 2, -halfHeight / 2], [0, -halfHeight]];
         if (shapeName === "diamond") points = [[size / 2, 0], [0, size * DIAMOND_HEIGHT_RATIO / 2], [-size / 2, 0], [0, -size * DIAMOND_HEIGHT_RATIO / 2]];
+        if (shapeName === "scale") points = computeScalePoints(size);
         var turnedPoints = [];
         var reachX = 0;
         var reachY = 0;
@@ -4785,6 +5102,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
                 for (var j = 0; j < turnedPoints.length; j++) tile.push([centerX + turnedPoints[j][0], centerY + turnedPoints[j][1]]);
                 tile.latticeRow = row;
                 tile.latticeColumn = column;
+                if (shapeName === "scale") tile.isScale = true;
                 tiles.push(tile);
             }
         }
@@ -5269,12 +5587,14 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         var firstCenter = findCenter(polygons[0]);
         var localPoints = [];
         for (var i = 0; i < pointCount; i++) localPoints.push([polygons[0][i][0] - firstCenter[0], polygons[0][i][1] - firstCenter[1]]);
+        /* うろこの下のくぼみは、下の角までを直線で結んで調べる / the hollows at the bottom of a fish scale are tested as straight lines to its lowest point */
+        var outline = polygons[0].isScale ? localPoints.slice(0, SCALE_ARC_STEPS * 2 + 1).concat([localPoints[SCALE_ARC_STEPS * 3]]) : localPoints;
         var outerRadius = 0;
         var innerRadius = Infinity;
         var sides = [];
-        for (var n = 0; n < pointCount; n++) {
-            var point = localPoints[n];
-            var nextPoint = localPoints[(n + 1) % pointCount];
+        for (var n = 0; n < outline.length; n++) {
+            var point = outline[n];
+            var nextPoint = outline[(n + 1) % outline.length];
             var sideLength = Math.sqrt(Math.pow(nextPoint[0] - point[0], 2) + Math.pow(nextPoint[1] - point[1], 2));
             var side = { x: (nextPoint[1] - point[1]) / sideLength, y: (point[0] - nextPoint[0]) / sideLength }; /* 辺に垂直な向き / perpendicular to the side */
             side.distance = point[0] * side.x + point[1] * side.y;
@@ -5373,9 +5693,9 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             if (margin <= EDGE_TOLERANCE) return false;
             /* 交わらない2つの線分は、どちらかの端で最も近づく / two segments that do not cross are closest at one of their ends */
             var limitSquare = (margin - EDGE_TOLERANCE) * (margin - EDGE_TOLERANCE);
-            for (var i = 0; i < pointCount; i++) {
-                var point = localPoints[i];
-                var nextPoint = localPoints[(i + 1) % pointCount];
+            for (var i = 0; i < outline.length; i++) {
+                var point = outline[i];
+                var nextPoint = outline[(i + 1) % outline.length];
                 if (measureSquaredDistance(point[0], point[1], x1, y1, x2, y2) < limitSquare) return true;
                 if (measureSquaredDistance(x1, y1, point[0], point[1], nextPoint[0], nextPoint[1]) < limitSquare) return true;
                 if (measureSquaredDistance(x2, y2, point[0], point[1], nextPoint[0], nextPoint[1]) < limitSquare) return true;
@@ -5691,7 +6011,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             return;
         }
         var sampleSlope = basicPattern.shape === "line" ? getGradientSlope({ sizeGradient: basicStyle.settings.sizeGradient, marginPt: 0 }, { width: side, height: side }) : null;
-        if (!isLinePattern(basicPattern) || isWavePattern(basicPattern) || basicPattern.shape === "honeycomb" || basicPattern.shape === "weave" || basicPattern.shape === "concentric" || sampleSlope) {
+        if (!isLinePattern(basicPattern) || isWavePattern(basicPattern) || basicPattern.shape === "honeycomb" || basicPattern.shape === "weave" || basicPattern.shape === "concentric" || isMotifPattern(basicPattern) || sampleSlope) {
             var isGingham = (basicPattern.shape === "gingham");
             /* ジグザグも、隣の線までの縦の距離を見本の4分の1にそろえる / keeps the vertical pitch of the zigzag at a quarter of the sample, too */
             var waveScale = basicPattern.shape === "zigzag" ? Math.SQRT1_2 : 1;
@@ -5714,6 +6034,8 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
                     tiles = flattenRings(computeRings(side, side, { size: shapeSize, pitch: pitch }), 1);
                 } else if (basicPattern.shape === "weave") {
                     tiles = computeWeaveShapes(side, side, [{ angle: 0, size: shapeSize, pitch: pitch, phase: 0.5 }, { angle: 90, size: shapeSize, pitch: pitch, phase: 0.5 }]);
+                } else if (isMotifPattern(basicPattern)) {
+                    tiles = computeMotifSample();
                 } else if (isWavePattern(basicPattern)) {
                     tiles = computeWaveBands(side, side, createWaveLayout(basicPattern, shapeSize * waveScale, pitch * waveScale, 0));
                 } else {
@@ -5734,6 +6056,13 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
                 canvasGraphics.fillPath(getToneBrush(cached.polygons[i].tone));
             }
             return;
+        }
+
+        /* くり返しが見えるように、線の間隔をほかの見本より狭くする / the lines are closer than in the other samples, so that the repeat can be seen */
+        function computeMotifSample() {
+            var motifPitch = side / (basicPattern.shape === "seigaiha" ? 9 : 6);
+            var motif = createMotif(basicPattern, shapeSize / pitch * motifPitch, motifPitch);
+            return coverAreaWithMotif(side, side, { angle: 0, motif: motif, shift: [0, 0] }, false);
         }
 
         /* 六角形を、横に3つ並べる / three hexagons across the sample */
@@ -7918,19 +8247,47 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
      */
     function getShapesBounds(shapes) {
         var corners = [];
+        var curvedShapes = [];
         for (var i = 0; i < shapes.length; i++) {
             var shape = shapes[i];
             /* 端の丸い帯の範囲は、両端の円で決まる / the bounds of a rounded strip are those of its two end circles */
             var circles = shape.radius ? [shape] : shape.ends;
             if (!circles) {
                 corners.push(shape);
+                if (shape.isCurved) curvedShapes.push(shape);
                 continue;
             }
             for (var j = 0; j < circles.length; j++) {
                 corners.push([[circles[j].x - circles[j].radius, circles[j].y - circles[j].radius], [circles[j].x + circles[j].radius, circles[j].y + circles[j].radius]]);
             }
         }
-        return getPointsBounds(corners);
+        var bounds = getPointsBounds(corners);
+        /* 曲線は、ハンドルが範囲の外に出るものだけを細かく調べる / only curves whose handles reach outside need a closer look */
+        for (var k = 0; k < curvedShapes.length; k++) {
+            if (isInsideBounds(listHandles(curvedShapes[k]))) continue;
+            var flatBounds = getPointsBounds([flattenCurves(curvedShapes[k], 64)]);
+            bounds.left = Math.min(bounds.left, flatBounds.left);
+            bounds.right = Math.max(bounds.right, flatBounds.right);
+            bounds.top = Math.min(bounds.top, flatBounds.top);
+            bounds.bottom = Math.max(bounds.bottom, flatBounds.bottom);
+        }
+        return bounds;
+
+        function listHandles(points) {
+            var handles = [];
+            for (var m = 0; m < points.length; m++) {
+                if (points[m].left) handles.push(points[m].left);
+                if (points[m].right) handles.push(points[m].right);
+            }
+            return handles;
+        }
+
+        function isInsideBounds(points) {
+            for (var m = 0; m < points.length; m++) {
+                if (points[m][0] < bounds.left || points[m][0] > bounds.right || points[m][1] < bounds.top || points[m][1] > bounds.bottom) return false;
+            }
+            return true;
+        }
     }
 
     /**
@@ -7984,7 +8341,8 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             var parts = [describePoint(points[0]), "m"];
             for (var i = 0; i < points.length; i++) {
                 var nextPoint = points[(i + 1) % points.length];
-                parts.push(describePoint(points[i].right), describePoint(nextPoint.left), describePoint(nextPoint), "c");
+                if (points[i].right && nextPoint.left) parts.push(describePoint(points[i].right), describePoint(nextPoint.left), describePoint(nextPoint), "c");
+                else if (i < points.length - 1) parts.push(describePoint(nextPoint), "l");
             }
             return parts.join(" ") + " h f";
         }
@@ -7998,7 +8356,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             /* 輪は、外側と内側の円を重ねて、間だけを塗る / a ring is two circles with only the space between them filled */
             if (shapes[j].innerRadius) operators.push(describeCircle(shapes[j]) + " " + describeCircle({ x: shapes[j].x, y: shapes[j].y, radius: shapes[j].innerRadius }) + " f*");
             else if (shapes[j].radius) operators.push(describeCircle(shapes[j]) + " f");
-            else operators.push(shapes[j].ends ? describeCurves(shapes[j]) : describePolygon(shapes[j]));
+            else operators.push(shapes[j].ends || shapes[j].isCurved ? describeCurves(shapes[j]) : describePolygon(shapes[j]));
         }
         var content = operators.join("\n");
         var pageSize = format(bounds.right - bounds.left + padding * 2) + " " + format(bounds.bottom - bounds.top + padding * 2);
@@ -8034,9 +8392,8 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         for (var i = 0; i < points.length; i++) anchors.push([points[i][0], points[i][1]]);
         path.setEntirePath(anchors);
         for (var j = 0; j < points.length; j++) {
-            if (!points[j].left) continue;
-            path.pathPoints[j].leftDirection = points[j].left;
-            path.pathPoints[j].rightDirection = points[j].right;
+            if (points[j].left) path.pathPoints[j].leftDirection = points[j].left;
+            if (points[j].right) path.pathPoints[j].rightDirection = points[j].right;
         }
     }
 
@@ -8641,7 +8998,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             } else if (isDot) shapesByTarget.push(applySizeGradient(computeDots(areas[j], layouts[j]), basicPattern, settings, targetShapes[j]));
             else {
                 var polygons = keepsCut ? coverAreaWithPolygons(basicPattern, settings, areas[j], layouts[j]) : computeFittingPolygons(basicPattern, settings, areas[j], layouts[j]);
-                shapesByTarget.push(varyPolygons(connectGinghamSquares(polygons), basicPattern, settings, j));
+                shapesByTarget.push(curveScales(varyPolygons(connectGinghamSquares(polygons), basicPattern, settings, j), basicPattern));
             }
         }
         return shapesByTarget;
@@ -8667,7 +9024,11 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             var overflowArea = createOverflowArea(targetShape, settings);
             if (basicPattern.shape === "weave") drawWeave(workLayer, overflowArea, targetShape.center, lineLayouts, color);
             for (var lineIndex = 0; basicPattern.shape !== "weave" && lineIndex < lineLayouts.length; lineIndex++) {
-                if (lineLayouts[lineIndex].slope) drawGradientLines(workLayer, computeGradientLineBands(overflowArea.width, overflowArea.height, lineLayouts[lineIndex]), targetShape.center, color);
+                if (lineLayouts[lineIndex].motif) {
+                    var motifCount = estimateMotifCount(overflowArea, lineLayouts[lineIndex]);
+                    if (motifCount > MAX_DOT_COUNT) throw new Error(getLabel("alert.tooManyShapes", { count: motifCount, limit: MAX_DOT_COUNT }));
+                    importShapes(workLayer, coverAreaWithMotif(overflowArea.width, overflowArea.height, lineLayouts[lineIndex], true), targetShape.center, color);
+                } else if (lineLayouts[lineIndex].slope) drawGradientLines(workLayer, computeGradientLineBands(overflowArea.width, overflowArea.height, lineLayouts[lineIndex]), targetShape.center, color);
                 else if (lineLayouts[lineIndex].segment && expands) {
                     var segmentBands = computeSegmentBands(overflowArea.width, overflowArea.height, lineLayouts[lineIndex]);
                     if (segmentBands.length > MAX_DOT_COUNT) throw new Error(getLabel("alert.tooManyShapes", { count: segmentBands.length, limit: MAX_DOT_COUNT }));
@@ -8864,6 +9225,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         if (basicPattern.shape === "gridLines") return computeGridLineTile(basicPattern, settings, targetShape);
         if (basicPattern.shape === "weave") return computeWeaveTile(basicPattern, settings, targetShape);
         if (basicPattern.shape === "honeycomb") return computeHoneycombTile(basicPattern, settings, targetShape);
+        if (isMotifPattern(basicPattern)) return computeMotifTile(basicPattern, settings, targetShape);
         if (isWavePattern(basicPattern)) return computeWaveTile(basicPattern, settings, targetShape);
         if (basicPattern.shape === "dot") return computeDotTile(basicPattern, settings, targetShape);
         return computeSquareTile(basicPattern, settings, targetShape);
@@ -8953,6 +9315,26 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             width: pitchX * 2, height: pitchY * 2, angle: layouts[0].angle, offset: [layouts[1].phase * pitchX, layouts[0].phase * pitchY],
             shapes: computeWeaveShapes(pitchX * 2, pitchY * 2, [{ angle: 0, size: size, pitch: pitchY, phase: 0 }, { angle: 90, size: size, pitch: pitchX, phase: 0 }]),
             sizeText: formatTileLength(size) + "-" + gapTextX + (gapTextX !== gapTextY ? "-" + gapTextY : "")
+        };
+    }
+
+    /**
+     * 青海波・網代・ヘリンボーンのタイルを計算する。タイルの境目にかかる図形は、両側のタイルに置く
+     * @param {Object} basicPattern - BASIC_PATTERNS の1つ（isMotifPattern() のもの）
+     * @param {FillSettings} settings - 設定
+     * @param {{width: number, height: number}} frameSize - オブジェクトの大きさ（pt）
+     * @returns {SwatchTile} タイル
+     */
+    function computeMotifTile(basicPattern, settings, frameSize) {
+        var layout = computeMotifLayout(basicPattern, settings, frameSize);
+        var angle = layout.angle;
+        var offset = layout.shift;
+        layout.angle = 0;
+        layout.shift = [0, 0];
+        return {
+            width: layout.motif.width, height: layout.motif.height, angle: angle, offset: offset,
+            shapes: coverAreaWithMotif(layout.motif.width, layout.motif.height, layout, true),
+            sizeText: formatTileLength(layout.size) + "-" + formatTileLength(layout.pitch - layout.size)
         };
     }
 
