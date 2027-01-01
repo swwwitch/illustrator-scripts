@@ -20,6 +20,8 @@ A persistent palette that shows the document's symbols as samples. Pick a sample
 - Place the chosen symbol on each selected anchor point
 - Select every instance of the same symbols as the selected ones
 - Reset the size and angle of the selected symbols
+- Rename changes the names of all symbols or the selected ones at once
+- Make Symbol opens the dialog of the [script that turns the selected objects into symbols](https://github.com/swwwitch/illustrator-scripts/blob/master/readme-en/SymbolizeEach.md). New symbols are added to the samples by themselves
 - Break Link opens the dialog of the [script that turns symbols into regular objects](https://github.com/swwwitch/illustrator-scripts/blob/master/readme-en/AiBreakLink.md)
 - Picks up document switches and added, deleted or renamed symbols when you click the palette
 - List opens the dialog of the [script that makes a Symbol List artboard](https://github.com/swwwitch/illustrator-scripts/blob/master/readme-en/SymbolListBuilder.md)
@@ -35,8 +37,19 @@ A persistent palette that shows the document's symbols as samples. Pick a sample
 5. To place symbols on anchor points, select the points and click To Anchors. When a whole path is selected, every anchor point is used.
 6. To undo the transformation of symbols, select them in the document and click Reset.
 7. To select every instance of a symbol, select one of them and click Select Same. With no symbol selected, the symbol chosen in the samples is used.
-8. To turn symbols into regular objects, select them in the document and click Break Link.
-9. After switching documents, or adding, deleting or renaming symbols, click the palette and it reloads by itself. After editing only the artwork of a symbol, click Refresh.
+8. To turn objects into symbols, select them in the document and click Make Symbol.
+9. To turn symbols into regular objects, select them in the document and click Break Link.
+10. To rename symbols, click Rename, then set the target and the rule. The list shows the new names.
+11. After switching documents, or adding, deleting or renaming symbols, click the palette and it reloads by itself. After editing only the artwork of a symbol, click Refresh.
+
+### Rename Symbols options
+
+- Apply To: All or Selected Symbols. Selected Symbols means the symbols selected in the document, or the one chosen in the samples when none is selected
+- Find and Replace: replaces text in the current names (case-sensitive)
+- Name: optional. Used instead of the current names; Find and Replace are then ignored
+- Prefix and Suffix: text added before and after the name
+- Add numbers at the end: adds 01, 02... in the order of the symbols
+- _2, _3... is added when a name is already used by another symbol
 
 ### Options
 
@@ -52,7 +65,7 @@ A persistent palette that shows the document's symbols as samples. Pick a sample
 - A clipping group is replaced as a whole, centered on its mask. A clipping path selected by itself is not replaced.
 - Reset places the symbol again, keeping its center, stacking order, name, opacity and blending mode. Effects and graphic styles applied directly to the symbol are removed. Symbols inside groups are included.
 - Select Same includes instances inside groups. Locked or hidden instances are not selected.
-- List needs SymbolListBuilder.jsx, and Break Link needs AiBreakLink.jsx, in the same folder as this script.
+- List needs SymbolListBuilder.jsx, Make Symbol needs SymbolizeEach.jsx, and Break Link needs AiBreakLink.jsx, in the same folder as this script.
 - Hover over a sample to see the symbol's name.
 - To make the samples, the script briefly opens a working document and closes it without saving. It also adds and removes a temporary layer in your document, which may appear in the undo history.
 - Samples are made for up to 300 symbols. The rest appear as blank cells.
@@ -67,6 +80,7 @@ To Anchors is based on the idea of [Dup At Selected Anchors](https://github.com/
 
 ### Update History
 
+- v1.3.0 (2027-01-01) Added Rename, which renames all symbols or the selected ones at once. Added Make Symbol, which opens the dialog of SymbolizeEach. New symbols are added to the samples by themselves
 - v1.2.0 (2027-01-01) Added Replace, which swaps the selected objects for the chosen symbol (Option-click to fit each object's size). Symbols are now placed at the center of the window instead of the artboard. Clicking a sample now only selects it; use Place or double-click to place it. Added List, which opens the dialog of SymbolListBuilder. Added To Anchors, which places the symbol on the selected anchor points, Reset, which restores the size and angle, and Select Same, which selects every instance of a symbol. Added Break Link, which opens the dialog of AiBreakLink. The palette now reloads by itself when you click it after the document or its symbols have changed
 - v1.1.0 (2027-01-01) Added Large Thumbnails to View. Moved the samples closer together. Shortened the Japanese status messages to fit
 - v1.0.0 (2027-01-01) First release

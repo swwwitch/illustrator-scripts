@@ -16,7 +16,7 @@ Name=シンボルを見本から選んで配置するパレット
 Name[en]=Place symbols by clicking samples in a palette
 Author=Masahiro Takano (@swwwitch)
 Target-App=Illustrator
-Version=1.2.0
+Version=1.3.0
 Release-Date=2027-01-01
 Tags=symbol,シンボル
 X-com.swwwitch-Script-Name=AnotherSymbolPalette
@@ -77,7 +77,7 @@ var SCRIPT_META = readScriptMeta();
 /* SCRIPTMETA の写し。helpers/sync-scriptmeta.py が SCRIPTMETA から書く（手で直さない）
    A copy of SCRIPTMETA written by helpers/sync-scriptmeta.py; do not edit by hand */
 var SCRIPT_META_COPY = {
-    "Version": "1.2.0",
+    "Version": "1.3.0",
     "Name": "シンボルを見本から選んで配置するパレット",
     "X-com.swwwitch-Script-Name": "AnotherSymbolPalette",
     "X-com.swwwitch-Updated": "2027-01-01",
@@ -121,6 +121,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     /* ［シンボル一覧...］で実行するスクリプト。$.fileName はあとで変わることがあるので、読み込み時に決める / run by Symbol List; resolved at load time */
     var SYMBOL_LIST_SCRIPT = new File(new File($.fileName).parent.fsName + "/SymbolListBuilder.jsx");
     var BREAK_LINK_SCRIPT = new File(new File($.fileName).parent.fsName + "/AiBreakLink.jsx");
+    var SYMBOLIZE_SCRIPT = new File(new File($.fileName).parent.fsName + "/SymbolizeEach.jsx");
     var SAMPLE_SIDE_PT = 120;             /* 見本を作るときの、シンボルの長いほうの辺（pt）/ longer side of a symbol when it is captured */
     var SAMPLE_RESOLUTION = 108;          /* 見本の解像度（120pt で 180px）/ sample resolution (180px for 120pt) */
 
@@ -139,6 +140,9 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     var SAMPLE_SCROLLBAR_SPACING = 4;     /* 見本とスクロールバーの間 / between the samples and the scrollbar */
     var SAMPLE_GRID_HEIGHT = 280;         /* 見本の欄の高さ / height of the sample area */
     var SAMPLE_SCROLLBAR_WIDTH = 16;
+    var RENAME_LABEL_WIDTH = 60;          /* 一括変更のダイアログボックスの項目名の幅 / label width in the rename dialog */
+    var RENAME_FIELD_CHARACTERS = 24;
+    var RENAME_LIST_SIZE = [420, 220];    /* 変更後の名前の一覧の大きさ / size of the list of new names */
     var LIST_BUTTON_WIDTH = 80;           /* ［一覧...］［更新］の幅 / width of the List and Refresh buttons */
     var SAMPLE_BACKDROPS = [
         { key: "white", color: [1, 1, 1, 1] },
@@ -243,6 +247,79 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     }
 
     // UI の明暗（再利用パーツ）ここまで / End of the reusable UI theme
+
+    // ボタン行（再利用パーツ） / Button row (reusable)
+
+    var BUTTON_ROW_TOP_MARGIN = 5; /* ボタン行の上の余白 / top margin of the button row */
+    var BUTTON_ROW_BOTTOM_MARGIN = 14; /* ボタン行の下の余白。ダイアログの下余白と合わせて約30px（Illustrator 標準のダイアログに合わせる） / bottom margin; with the dialog margin about 30px, like Illustrator's own dialogs */
+    var BUTTON_ROW_SPACING = 10;   /* ボタンどうしの間隔 / spacing between buttons */
+    var BUTTON_ROW_CENTER_MAX_WIDTH = 240; /* 右のボタンだけの行を中央に置く、ダイアログの内側の最大幅（px、左右の余白を除く）。広いダイアログは右揃え / max inner dialog width (px, margins excluded) that centers a right-only row; wider dialogs keep it right-aligned */
+
+    /**
+     * ダイアログ下部のボタン行を作る。
+     * 通常は「左のグループ・伸びるスペーサー・右のグループ」、centered なら行そのものを左右中央に置く
+     * @param {Window|Group|Panel} parent - 行を足す先（ふつうはダイアログ）
+     * @param {Object} [rowOptions] - { centered: true } で左右中央に並べる
+     * @returns {{rowGroup: Group, leftGroup: Group|null, rightGroup: Group|null}} 行と左右のグループ（centered のときは左右が null）
+     */
+    function addButtonRow(parent, rowOptions) {
+        var isCentered = !!(rowOptions && rowOptions.centered);
+        var btnRowGroup = parent.add("group");
+        btnRowGroup.orientation = "row";
+        btnRowGroup.margins = [0, BUTTON_ROW_TOP_MARGIN, 0, BUTTON_ROW_BOTTOM_MARGIN];
+        btnRowGroup.spacing = BUTTON_ROW_SPACING;
+
+        if (isCentered) {
+            btnRowGroup.alignment = ["center", "bottom"];
+            btnRowGroup.alignChildren = ["center", "center"];
+            return { rowGroup: btnRowGroup, leftGroup: null, rightGroup: null };
+        }
+
+        btnRowGroup.alignment = ["fill", "bottom"];
+
+        var btnLeftGroup = btnRowGroup.add("group");
+        btnLeftGroup.alignChildren = ["left", "center"];
+        btnLeftGroup.spacing = BUTTON_ROW_SPACING;
+
+        /* 余りの幅を吸って、右のグループを右端に寄せる / Absorbs the extra width so the right group sits at the right edge */
+        var spacer = btnRowGroup.add("group");
+        spacer.alignment = ["fill", "fill"];
+        spacer.minimumSize.width = 0;
+
+        var btnRightGroup = btnRowGroup.add("group");
+        btnRightGroup.alignChildren = ["right", "center"];
+        btnRightGroup.spacing = BUTTON_ROW_SPACING;
+
+        return { rowGroup: btnRowGroup, leftGroup: btnLeftGroup, rightGroup: btnRightGroup };
+    }
+
+    /**
+     * 左のグループにボタンが無い（右のボタンだけの）行を、ダイアログの幅に合わせて揃える。
+     * 内側の幅（左右の余白を除く）が BUTTON_ROW_CENTER_MAX_WIDTH 以下なら左右中央、それより広ければ右揃えのまま。
+     * 幅はレイアウトが決まるまで分からないので、ダイアログを表示した時点（show イベント）で判定する。
+     * ボタンをすべて足したあと、show() の前に呼ぶ。centered で作った行や、左にボタンがある行はそのまま
+     * @param {{rowGroup: Group, leftGroup: Group|null, rightGroup: Group|null}} buttonRow - addButtonRow() の戻り値
+     * @returns {void}
+     */
+    function alignRightOnlyButtonRow(buttonRow) {
+        if (!buttonRow.leftGroup || buttonRow.leftGroup.children.length > 0) return;
+        var dialogWindow = buttonRow.rowGroup.window;
+        dialogWindow.addEventListener("show", function () {
+            if (!buttonRow.leftGroup) return;
+            var btnRowGroup = buttonRow.rowGroup;
+            /* 行の幅＝ダイアログの内側の幅（左右の余白を除く）/ The row spans the dialog's inner width (margins excluded) */
+            if (!btnRowGroup.size || btnRowGroup.size.width > BUTTON_ROW_CENTER_MAX_WIDTH) return;
+            /* 左のグループとスペーサーを外し、右のグループだけを中央に置く / Drop the left group and the spacer so only the right group remains, centered */
+            btnRowGroup.remove(buttonRow.leftGroup);
+            btnRowGroup.remove(btnRowGroup.children[0]); /* 左のグループを外すと先頭はスペーサー / the spacer is first once the left group is gone */
+            btnRowGroup.alignment = ["center", "bottom"];
+            btnRowGroup.alignChildren = ["center", "center"];
+            buttonRow.leftGroup = null;
+            dialogWindow.layout.layout(true);
+        });
+    }
+
+    // ボタン行（再利用パーツ）ここまで / End of the reusable button row
 
     // バージョン表示（再利用パーツ） / Version footer (reusable)
 
@@ -1183,11 +1260,28 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
 
     var LABELS = {
         dialog: {
-            title: { ja: "シンボル", en: "Symbols" }
+            title: { ja: "シンボル", en: "Symbols" },
+            rename: { ja: "シンボル名を一括変更", en: "Rename Symbols" }
         },
         fieldLabel: {
             sampleView: { ja: "表示", en: "View" },
-            backdrop: { ja: "背景", en: "Backdrop" }
+            backdrop: { ja: "背景", en: "Backdrop" },
+            find: { ja: "検索", en: "Find" },
+            replaceWith: { ja: "置換", en: "Replace" },
+            baseName: { ja: "名前", en: "Name" },
+            prefix: { ja: "接頭辞", en: "Prefix" },
+            suffix: { ja: "接尾辞", en: "Suffix" }
+        },
+        panel: {
+            renameTarget: { ja: "対象", en: "Apply To" },
+            renameRule: { ja: "変更のしかた", en: "New Names" }
+        },
+        renameDialog: {
+            all: { ja: "すべて（{count}個）", en: "All ({count})" },
+            selected: { ja: "選択したシンボル（{count}個）", en: "Selected Symbols ({count})" },
+            serial: { ja: "末尾に連番を付ける（01、02…）", en: "Add numbers at the end (01, 02...)" },
+            currentColumn: { ja: "もとの名前", en: "Current Name" },
+            newColumn: { ja: "変更後の名前", en: "New Name" }
         },
         sampleView: {
             normal: { ja: "サムネール", en: "Thumbnails" },
@@ -1205,8 +1299,12 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             anchors: { ja: "アンカーに複製", en: "To Anchors" },
             selectSame: { ja: "共通を選択", en: "Select Same" },
             reset: { ja: "リセット", en: "Reset" },
+            symbolize: { ja: "シンボルに登録...", en: "Make Symbol..." },
             breakLink: { ja: "シンボル解除...", en: "Break Link..." },
-            refresh: { ja: "更新", en: "Refresh" }
+            rename: { ja: "名前を変更...", en: "Rename..." },
+            refresh: { ja: "更新", en: "Refresh" },
+            cancel: { ja: "キャンセル", en: "Cancel" },
+            ok: { ja: "OK", en: "OK" }
         },
         tooltip: {
             place: { ja: "選んだシンボルを、ウィンドウの中央に1つ配置します（見本のダブルクリックでも配置）", en: "Places the chosen symbol at the center of the window (or double-click a sample)" },
@@ -1225,6 +1323,21 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             reset: {
                 ja: "ドキュメントで選択しているシンボルの大きさや角度などを、もとに戻します。中心の位置は変えません",
                 en: "Returns the symbols selected in the document to their original size and angle, keeping their centers"
+            },
+            rename: {
+                ja: "シンボル名を一括変更するダイアログボックスを開きます。すべてのシンボルか、選択したシンボルを対象にします",
+                en: "Opens the dialog that renames all symbols or the selected ones at once"
+            },
+            renameSelected: {
+                ja: "ドキュメントで選択しているシンボルが対象です。選択していないときは、見本で選んだシンボルを対象にします",
+                en: "The symbols selected in the document, or the one chosen in the samples when none is selected"
+            },
+            find: { ja: "もとの名前の中で、置き換える文字列です。大文字と小文字を区別します", en: "The text to replace in the current names (case-sensitive)" },
+            replaceWith: { ja: "検索した文字列の代わりに入れる文字列です。空欄なら、検索した文字列を削除します", en: "The text put in its place. Leave blank to delete the found text" },
+            baseName: { ja: "空欄可／入力すると、もとの名前の代わりに使います", en: "Optional. Used instead of the current names" },
+            symbolize: {
+                ja: "ドキュメントで選択しているオブジェクトを、シンボルに登録するダイアログボックスを開きます（SymbolizeEach.jsx を実行）",
+                en: "Opens the dialog that turns the objects selected in the document into symbols (runs SymbolizeEach.jsx)"
             },
             breakLink: {
                 ja: "ドキュメントで選択しているシンボルを解除して、通常のオブジェクトにするダイアログボックスを開きます（AiBreakLink.jsx を実行）",
@@ -1251,9 +1364,10 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             resetDone: { ja: "リセット（{count}個）", en: "Reset {count}" },
             noAnchor: { ja: "アンカーポイントを選択してください", en: "Select anchor points" },
             noInstance: { ja: "シンボルを選択してください", en: "Select a symbol" },
+            renamed: { ja: "名前を変更（{count}個）", en: "Renamed {count}" },
             sameSelected: { ja: "共通のインスタンスを選択（{count}個）", en: "Selected {count} instances" },
             noMatch: { ja: "選択できるインスタンスがありません", en: "No instances to select" },
-            noSelection: { ja: "置き換えるオブジェクトを選択してください", en: "Select the objects to replace" },
+            noSelection: { ja: "オブジェクトを選択してください", en: "Select objects" },
             placed: { ja: "配置 : {name}", en: "Placed: {name}" },
             noDocument: { ja: "ドキュメントを開いて［更新］をクリック", en: "Open a document and click Refresh" },
             noSymbol: { ja: "このドキュメントには、シンボルがありません", en: "This document has no symbols" },
@@ -2045,9 +2159,19 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         var resetButton = instanceRowGroup.add("button", undefined, getLabel("button.reset"));
         resetButton.helpTip = getLabel("tooltip.reset");
         resetButton.onClick = function () { runSymbolWork("reset", ""); };
-        var breakLinkButton = instanceRowGroup.add("button", undefined, getLabel("button.breakLink"));
+        var renameButton = instanceRowGroup.add("button", undefined, getLabel("button.rename"));
+        renameButton.helpTip = getLabel("tooltip.rename");
+        renameButton.onClick = renameSymbols;
+
+        var registerRowGroup = symbolPalette.add("group");
+        setupRow(registerRowGroup, ["fill", "top"], 8);
+        registerRowGroup.alignChildren = ["fill", "center"];
+        var symbolizeButton = registerRowGroup.add("button", undefined, getLabel("button.symbolize"));
+        symbolizeButton.helpTip = getLabel("tooltip.symbolize");
+        symbolizeButton.onClick = function () { runCompanionScript(SYMBOLIZE_SCRIPT, "selection"); };
+        var breakLinkButton = registerRowGroup.add("button", undefined, getLabel("button.breakLink"));
         breakLinkButton.helpTip = getLabel("tooltip.breakLink");
-        breakLinkButton.onClick = function () { runCompanionScript(BREAK_LINK_SCRIPT, true); };
+        breakLinkButton.onClick = function () { runCompanionScript(BREAK_LINK_SCRIPT, "instance"); };
 
         var viewRowGroup = symbolPalette.add("group");
         setupRow(viewRowGroup, ["fill", "top"], 6);
@@ -2065,7 +2189,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         symbolListButton.alignment = ["left", "center"];
         symbolListButton.preferredSize.width = LIST_BUTTON_WIDTH;
         symbolListButton.helpTip = getLabel("tooltip.symbolList");
-        symbolListButton.onClick = function () { runCompanionScript(SYMBOL_LIST_SCRIPT, false); };
+        symbolListButton.onClick = function () { runCompanionScript(SYMBOL_LIST_SCRIPT, ""); };
         var refreshButton = listRowGroup.add("button", undefined, getLabel("button.refresh"));
         refreshButton.alignment = ["right", "center"];
         refreshButton.preferredSize.width = LIST_BUTTON_WIDTH;
@@ -2285,20 +2409,85 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         }
 
         /**
-         * 同じフォルダーの別のスクリプトを、メインエンジンで実行する
-         * @param {File} scriptFile - 実行するスクリプト
-         * @param {boolean} needsInstance - シンボルを選択していないときは、実行せずに知らせるなら true
+         * 作業中のドキュメントのシンボル名を調べてダイアログボックスを開き、決めた名前に変更する
          * @returns {void}
          */
-        function runCompanionScript(scriptFile, needsInstance) {
+        function renameSymbols() {
+            if (isLoading) return;
+            runInMainEngine(symbolNamesWorker, "/* @@symbol-names-worker-end@@ */", [],
+                function (status, resultFields) {
+                    if (isClosed) return;
+                    if (status !== "OK") {
+                        showFailure(status, resultFields);
+                        return;
+                    }
+                    var currentNames = resultFields[1].split(";");
+                    var selectedIndexes = [];
+                    var pickedName = pickedSymbolIndex >= 0 && resultFields[0] === documentKey ? symbolNames[pickedSymbolIndex] : "";
+                    for (var i = 0; i < currentNames.length; i++) {
+                        currentNames[i] = decodeURIComponent(currentNames[i]);
+                        if (resultFields[2].charAt(i) === "1") selectedIndexes.push(i);
+                    }
+                    for (var j = 0; j < currentNames.length && resultFields[2].indexOf("1") < 0; j++) {
+                        if (pickedName && currentNames[j] === pickedName) selectedIndexes.push(j);
+                    }
+                    var newNames = showRenameDialog(currentNames, selectedIndexes);
+                    if (newNames) applyNewNames(resultFields[0], currentNames, newNames);
+                });
+        }
+
+        /**
+         * 変わった名前だけを、メインエンジンで書き換える
+         * @param {string} targetKey - 対象のドキュメントの名前（エンコード済み）
+         * @param {string[]} currentNames - もとの名前
+         * @param {string[]} newNames - 変更後の名前（currentNames と同じ順）
+         * @returns {void}
+         */
+        function applyNewNames(targetKey, currentNames, newNames) {
+            var encodedCurrent = [];
+            var encodedNew = [];
+            for (var i = 0; i < currentNames.length; i++) {
+                if (currentNames[i] === newNames[i]) continue;
+                encodedCurrent.push(encodeURIComponent(currentNames[i]));
+                encodedNew.push(encodeURIComponent(newNames[i]));
+            }
+            runInMainEngine(symbolRenameWorker, "/* @@symbol-rename-worker-end@@ */", [targetKey, encodedCurrent.join(";"), encodedNew.join(";")],
+                function (status, resultFields) {
+                    if (isClosed) return;
+                    if (status !== "OK") {
+                        showFailure(status, resultFields);
+                        return;
+                    }
+                    /* 読み込み直しのあとも、選んでいた見本を選び直せるようにする / so the picked sample survives the reload */
+                    if (pickedSymbolIndex >= 0 && targetKey === documentKey) {
+                        for (var j = 0; j < currentNames.length; j++) {
+                            if (currentNames[j] !== symbolNames[pickedSymbolIndex]) continue;
+                            symbolNames[pickedSymbolIndex] = newNames[j];
+                            break;
+                        }
+                    }
+                    showStatus("renamed", { count: resultFields[0] });
+                    checkForChanges();
+                });
+        }
+
+        /**
+         * 同じフォルダーの別のスクリプトを、メインエンジンで実行する。終わったら、シンボルが変わっていないかを調べる
+         * @param {File} scriptFile - 実行するスクリプト
+         * @param {string} requiredSelection - 実行に必要な選択。"selection"（オブジェクト）・"instance"（シンボル）・""（なし）。足りなければ実行せずに知らせる
+         * @returns {void}
+         */
+        function runCompanionScript(scriptFile, requiredSelection) {
             if (isLoading) return;
             if (!scriptFile.exists) {
                 showStatus("scriptMissing", { name: decodeURI(scriptFile.name) });
                 return;
             }
-            runInMainEngine(scriptFileWorker, "/* @@script-file-worker-end@@ */", [scriptFile.fsName, needsInstance],
+            runInMainEngine(scriptFileWorker, "/* @@script-file-worker-end@@ */", [scriptFile.fsName, requiredSelection],
                 function (status, resultFields) {
-                    if (!isClosed && status !== "OK") showFailure(status, resultFields);
+                    if (isClosed) return;
+                    if (status === "OK") checkForChanges();
+                    else showFailure(status, resultFields);
                 });
         }
 
@@ -2312,6 +2501,157 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             var statusKeys = { NODOC: "noDocument", NOSYMBOL: "noSymbol", OTHERDOC: "otherDocument", MISSING: "symbolMissing", LOCKED: "layerLocked", NOSELECTION: "noSelection", NOANCHOR: "noAnchor", NOINSTANCE: "noInstance", NOMATCH: "noMatch" };
             if (statusKeys.hasOwnProperty(status)) showStatus(statusKeys[status]);
             else showStatus("failed", { message: decodeURIComponent(resultFields[0] || "") });
+        }
+    }
+
+    // =========================================
+    // シンボル名の一括変更 / Renaming symbols
+    // =========================================
+
+    /**
+     * 変更後の名前を決める。ほかのシンボルと重なる名前には「_2」「_3」…を付ける。空になる名前と、読めなかった名前（空）は変えない
+     * @param {string[]} currentNames - すべてのシンボルの今の名前
+     * @param {number[]} targetIndexes - 対象の番号（currentNames の中での位置）
+     * @param {{find: string, replaceWith: string, baseName: string, prefix: string, suffix: string, hasSerial: boolean}} renameRule - 変更のしかた
+     * @returns {string[]} 変更後の名前（currentNames と同じ順。対象でないものは今の名前）
+     */
+    function buildNewNames(currentNames, targetIndexes, renameRule) {
+        var newNames = currentNames.slice(0);
+        var usedNames = {};
+        var isTarget = {};
+        for (var i = 0; i < targetIndexes.length; i++) isTarget[targetIndexes[i]] = true;
+        for (var j = 0; j < currentNames.length; j++) if (!isTarget[j]) usedNames["#" + currentNames[j]] = true;
+        var digitCount = Math.max(2, String(targetIndexes.length).length);
+        for (var k = 0; k < targetIndexes.length; k++) {
+            var currentName = currentNames[targetIndexes[k]];
+            if (!currentName) continue;
+            var coreName = renameRule.baseName || (renameRule.find ? currentName.split(renameRule.find).join(renameRule.replaceWith) : currentName);
+            var serialText = String(k + 1);
+            while (serialText.length < digitCount) serialText = "0" + serialText;
+            var wantedName = renameRule.prefix + coreName + renameRule.suffix + (renameRule.hasSerial ? serialText : "");
+            if (!wantedName) wantedName = currentName;
+            var uniqueName = wantedName;
+            for (var copyNumber = 2; usedNames["#" + uniqueName]; copyNumber++) uniqueName = wantedName + "_" + copyNumber;
+            usedNames["#" + uniqueName] = true;
+            newNames[targetIndexes[k]] = uniqueName;
+        }
+        return newNames;
+    }
+
+    /**
+     * シンボル名を一括変更するダイアログボックスを出す
+     * @param {string[]} currentNames - すべてのシンボルの今の名前
+     * @param {number[]} selectedIndexes - 選択したシンボルの番号。なければ［選択したシンボル］は選べない
+     * @returns {string[]|null} 変更後の名前（currentNames と同じ順）。キャンセルなら null
+     */
+    function showRenameDialog(currentNames, selectedIndexes) {
+        var allIndexes = [];
+        for (var i = 0; i < currentNames.length; i++) if (currentNames[i]) allIndexes.push(i);
+        var newNames = currentNames;
+
+        var renameDialog = new Window("dialog", getLabel("dialog.rename"));
+        setupWindow(renameDialog);
+
+        var targetPanel = renameDialog.add("panel", undefined, getLabel("panel.renameTarget"));
+        setupPanel(targetPanel);
+        var targetRowGroup = targetPanel.add("group");
+        setupRow(targetRowGroup);
+        var allRadio = targetRowGroup.add("radiobutton", undefined, getLabel("renameDialog.all", { count: allIndexes.length }));
+        var selectedRadio = targetRowGroup.add("radiobutton", undefined, getLabel("renameDialog.selected", { count: selectedIndexes.length }));
+        selectedRadio.helpTip = getLabel("tooltip.renameSelected");
+        selectedRadio.enabled = selectedIndexes.length > 0;
+        selectedRadio.value = selectedRadio.enabled;
+        allRadio.value = !selectedRadio.value;
+        allRadio.onClick = selectedRadio.onClick = fillList;
+
+        var rulePanel = renameDialog.add("panel", undefined, getLabel("panel.renameRule"));
+        setupPanel(rulePanel, 8);
+        var findField = addRuleField("find");
+        var replaceField = addRuleField("replaceWith");
+        var baseNameField = addRuleField("baseName");
+        var prefixField = addRuleField("prefix");
+        var suffixField = addRuleField("suffix");
+        var serialCheckbox = rulePanel.add("checkbox", undefined, getLabel("renameDialog.serial"));
+        serialCheckbox.onClick = updateNames;
+
+        var nameList = renameDialog.add("listbox", undefined, [], {
+            numberOfColumns: 2,
+            showHeaders: true,
+            columnTitles: [getLabel("renameDialog.currentColumn"), getLabel("renameDialog.newColumn")],
+            columnWidths: [RENAME_LIST_SIZE[0] / 2 - 10, RENAME_LIST_SIZE[0] / 2 - 10]
+        });
+        nameList.preferredSize = RENAME_LIST_SIZE;
+
+        var buttonRow = addButtonRow(renameDialog);
+        var cancelButton = buttonRow.rightGroup.add("button", undefined, getLabel("button.cancel"), { name: "cancel" });
+        var okButton = buttonRow.rightGroup.add("button", undefined, getLabel("button.ok"), { name: "ok" });
+        renameDialog.cancelElement = cancelButton;
+        renameDialog.defaultElement = okButton;
+        alignRightOnlyButtonRow(buttonRow);
+        fillList();
+        findField.active = true;
+        return renameDialog.show() === 1 ? newNames : null;
+
+        /**
+         * 項目名と入力欄の行を1つ作る
+         * @param {string} fieldKey - LABELS.fieldLabel のキー
+         * @returns {EditText} 入力欄
+         */
+        function addRuleField(fieldKey) {
+            var fieldRowGroup = rulePanel.add("group");
+            setupRow(fieldRowGroup, ["fill", "center"], 8);
+            var fieldLabel = fieldRowGroup.add("statictext", undefined, labelText("fieldLabel." + fieldKey));
+            fieldLabel.preferredSize.width = RENAME_LABEL_WIDTH;
+            fieldLabel.justify = "right";
+            var inputField = fieldRowGroup.add("edittext", undefined, "");
+            inputField.characters = RENAME_FIELD_CHARACTERS;
+            inputField.alignment = ["fill", "center"];
+            if (LABELS.tooltip.hasOwnProperty(fieldKey)) inputField.helpTip = getLabel("tooltip." + fieldKey);
+            inputField.onChanging = updateNames;
+            return inputField;
+        }
+
+        /**
+         * 対象のシンボルを一覧に並べ直す
+         * @returns {void}
+         */
+        function fillList() {
+            var targetIndexes = getTargetIndexes();
+            nameList.removeAll();
+            for (var j = 0; j < targetIndexes.length; j++) nameList.add("item", currentNames[targetIndexes[j]]);
+            updateNames();
+        }
+
+        /**
+         * 変更後の名前を求めて、一覧と［OK］に反映する。［名前］を入れている間は、検索・置換を使えなくする
+         * @returns {void}
+         */
+        function updateNames() {
+            var targetIndexes = getTargetIndexes();
+            findField.parent.enabled = replaceField.parent.enabled = !baseNameField.text;
+            newNames = buildNewNames(currentNames, targetIndexes, {
+                find: findField.text,
+                replaceWith: replaceField.text,
+                baseName: baseNameField.text,
+                prefix: prefixField.text,
+                suffix: suffixField.text,
+                hasSerial: serialCheckbox.value
+            });
+            var hasChange = false;
+            for (var j = 0; j < targetIndexes.length; j++) {
+                var newName = newNames[targetIndexes[j]];
+                nameList.items[j].subItems[0].text = newName;
+                if (newName !== currentNames[targetIndexes[j]]) hasChange = true;
+            }
+            okButton.enabled = hasChange;
+        }
+
+        /**
+         * 今の対象の番号を返す
+         * @returns {number[]} 対象の番号
+         */
+        function getTargetIndexes() {
+            return allRadio.value ? allIndexes : selectedIndexes;
         }
     }
 
@@ -2678,7 +3018,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     }
 
     // 別のスクリプトを実行する / Runs another script file
-    function scriptFileWorker(scriptPath, needsInstance) {
+    function scriptFileWorker(scriptPath, requiredSelection) {
         function hasInstance(items) {
             for (var i = 0; i < items.length; i++) {
                 if (items[i].typename === "SymbolItem") return true;
@@ -2686,10 +3026,12 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             }
             return false;
         }
-        if (needsInstance) {
+        if (requiredSelection) {
             if (app.documents.length === 0) return "NODOC";
             var selection = app.activeDocument.selection;
-            if (!selection || selection.typename === "TextRange" || !hasInstance(selection)) return "NOINSTANCE";
+            if (!selection || selection.typename === "TextRange") selection = [];
+            if (requiredSelection === "selection" && selection.length === 0) return "NOSELECTION";
+            if (requiredSelection === "instance" && !hasInstance(selection)) return "NOINSTANCE";
         }
         try {
             $.evalFile(new File(scriptPath));
@@ -2764,6 +3106,89 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         app.redraw();
         return selectedCount > 0 ? "OK|" + selectedCount : "NOMATCH";
         /* @@symbol-select-worker-end@@ */
+    }
+
+    // シンボルの名前と、選択しているインスタンスのシンボルかどうか（1・0 の並び）を返す / Returns the symbol names and which of them are selected, as 1s and 0s
+    function symbolNamesWorker() {
+        if (app.documents.length === 0) return "NODOC";
+        var targetDocument = app.activeDocument;
+        if (targetDocument.symbols.length === 0) return "NOSYMBOL";
+        var selectedNames = {};
+        function collectNames(items) {
+            for (var i = 0; i < items.length; i++) {
+                if (items[i].typename === "GroupItem") collectNames(items[i].pageItems);
+                else if (items[i].typename === "SymbolItem") {
+                    try {
+                        selectedNames["#" + items[i].symbol.name] = true;
+                    } catch (selectedError) {
+                        /* some names cannot be read until the document is reopened */
+                    }
+                }
+            }
+        }
+        var selection = targetDocument.selection;
+        if (selection && selection.typename !== "TextRange") collectNames(selection);
+        var encodedNames = [];
+        var flags = "";
+        for (var j = 0; j < targetDocument.symbols.length; j++) {
+            var symbolName = "";
+            try {
+                symbolName = targetDocument.symbols[j].name;
+            } catch (nameError) {
+                /* left blank, so it is not renamed */
+            }
+            encodedNames.push(encodeURIComponent(symbolName));
+            flags += symbolName && selectedNames["#" + symbolName] === true ? "1" : "0";
+        }
+        return "OK|" + encodeURIComponent(targetDocument.name) + "|" + encodedNames.join(";") + "|" + flags;
+        /* @@symbol-names-worker-end@@ */
+    }
+
+    // シンボルの名前を書き換える。入れ替えでぶつからないよう、いったん仮の名前にする / Renames symbols by way of temporary names, so swapped names do not clash
+    function symbolRenameWorker(documentKey, encodedCurrent, encodedNew) {
+        if (app.documents.length === 0) return "NODOC";
+        var targetDocument = app.activeDocument;
+        if (encodeURIComponent(targetDocument.name) !== documentKey) return "OTHERDOC";
+        var currentNames = encodedCurrent.split(";");
+        var newNames = encodedNew.split(";");
+        var wantedNames = {};
+        for (var i = 0; i < currentNames.length; i++) wantedNames["#" + decodeURIComponent(currentNames[i])] = decodeURIComponent(newNames[i]);
+        var existingNames = {};
+        var renames = [];
+        for (var j = 0; j < targetDocument.symbols.length; j++) {
+            try {
+                var symbol = targetDocument.symbols[j];
+                var nameKey = "#" + symbol.name;
+                existingNames[nameKey] = true;
+                if (wantedNames.hasOwnProperty(nameKey)) renames.push({ symbol: symbol, currentName: symbol.name, newName: wantedNames[nameKey] });
+            } catch (nameError) {
+                /* some names cannot be read until the document is reopened */
+            }
+        }
+        if (renames.length < currentNames.length) return "MISSING";
+        var doneCount = 0;
+        try {
+            for (var k = 0; k < renames.length; k++) {
+                renames[k].isTemporary = existingNames["#" + renames[k].newName] === true;
+                if (renames[k].isTemporary) renames[k].symbol.name = "__rename_" + new Date().getTime() + "_" + k;
+            }
+            for (var m = 0; m < renames.length; m++) {
+                renames[m].symbol.name = renames[m].newName;
+                renames[m].isTemporary = false;
+                doneCount++;
+            }
+        } catch (renameError) {
+            for (var n = 0; n < renames.length; n++) {
+                try {
+                    if (renames[n].isTemporary) renames[n].symbol.name = renames[n].currentName;
+                } catch (restoreError) {
+                    /* leave the temporary name */
+                }
+            }
+            return "ERROR|" + encodeURIComponent(String(renameError.message));
+        }
+        return "OK|" + doneCount;
+        /* @@symbol-rename-worker-end@@ */
     }
 
     // シンボルを mode に応じて配置・置換・リセットし、できたシンボルを選択する / Places, swaps or resets instances depending on mode, and selects the result
