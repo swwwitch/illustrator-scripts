@@ -21,12 +21,12 @@ A persistent palette that shows the document's symbols as samples. Pick a sample
 - Select every instance of the same symbols as the selected ones
 - Reset the size and angle of the selected symbols
 - Rename changes the names of all symbols or the selected ones at once
-- Delete every unused symbol
+- List the unused symbols and delete them
 - Make Symbol opens the dialog of the [script that turns the selected objects into symbols](https://github.com/swwwitch/illustrator-scripts/blob/master/readme-en/SymbolizeEach.md). New symbols are added to the samples by themselves
 - Make & Replace opens the dialog of the [script that makes a symbol and replaces every matching object](https://github.com/swwwitch/illustrator-scripts/blob/master/readme-en/SymbolizeAndReplace.md)
 - Break Link opens the dialog of the [script that turns symbols into regular objects](https://github.com/swwwitch/illustrator-scripts/blob/master/readme-en/AiBreakLink.md)
 - Picks up document switches and added, deleted or renamed symbols when you click the palette
-- List opens the dialog of the [script that makes a Symbol List artboard](https://github.com/swwwitch/illustrator-scripts/blob/master/readme-en/SymbolListBuilder.md)
+- Create List opens the dialog of the [script that makes a Symbol List artboard](https://github.com/swwwitch/illustrator-scripts/blob/master/readme-en/SymbolListBuilder.md)
 - Two sample sizes, Thumbnails and Large Thumbnails
 - White, gray or black backdrop for the samples
 
@@ -34,7 +34,7 @@ A persistent palette that shows the document's symbols as samples. Pick a sample
 
 1. Open a document that has symbols and run the script.
 2. Click a sample to choose a symbol.
-3. Click Place, or double-click the sample, to place it at its original size at the center of the window (the center of the visible area).
+3. Click Place, or double-click the sample, to place it at its original size at the center of the window (the center of the visible area). Option-click Place to use the center of the active artboard.
 4. To replace objects, select them in the document and click Replace. Option-click to scale the symbol to fit each object.
 5. To place symbols on anchor points, select the points and click To Anchors. When a whole path is selected, every anchor point is used.
 6. To undo the transformation of symbols, select them in the document and click Reset.
@@ -46,9 +46,8 @@ A persistent palette that shows the document's symbols as samples. Pick a sample
 
 ### Button groups
 
-- Standard: Place, Replace, Make Symbol, Break Link, Select Same, Reset
-- Special: Make & Replace, Rename
-- Rare but Handy: To Anchors, List, Delete Unused
+- Standard: Place, Replace, Make Symbol, Break Link, Select Same, Reset, Delete Unused
+- Options: Make & Replace, Create List, Rename, To Anchors
 
 ### Rename Symbols options
 
@@ -59,7 +58,7 @@ A persistent palette that shows the document's symbols as samples. Pick a sample
 - Add numbers at the end: adds 01, 02... in the order of the symbols
 - _2, _3... is added when a name is already used by another symbol
 
-### Options
+### Display settings
 
 - View: the size of the samples. Thumbnails (default) shows 5 x 3 and Large Thumbnails 3 x 2. The palette keeps its size
 - Backdrop: the color behind the samples, useful for white symbols. It does not affect the placed symbols
@@ -71,11 +70,11 @@ A persistent palette that shows the document's symbols as samples. Pick a sample
 - Replace centers the symbol on each object and keeps the stacking order, inside groups too. The symbol keeps its original size and does not take over the size or angle of the replaced object.
 - Option-clicking Replace scales the symbol, keeping its proportions, to the largest size that fits the replaced object. The angle is not taken over.
 - A clipping group is replaced as a whole, centered on its mask. A clipping path selected by itself is not replaced.
-- Reset places the symbol again, keeping its center, stacking order, name, opacity and blending mode. Effects and graphic styles applied directly to the symbol are removed. Symbols inside groups are included.
+- Reset runs Reset Transformation of the Symbols panel. The registration point, opacity and name do not change. Symbols inside groups are included.
 - Select Same includes instances inside groups. Locked or hidden instances are not selected.
-- Delete Unused does not ask for confirmation. Symbols used inside other symbols, or by hidden or locked instances, are kept. Use Undo to bring symbols back.
+- Delete Unused lists the symbols with samples. Clear the ones to keep. Symbols used inside other symbols, or by hidden or locked instances, are not listed. A symbol used inside one you keep is not deleted even when checked. Use Undo to bring symbols back.
 - To use Make & Replace with several objects selected, all of them must be groups. No symbol is made when nothing else matches.
-- List needs SymbolListBuilder.jsx, Make Symbol needs SymbolizeEach.jsx, Make & Replace needs SymbolizeAndReplace.jsx, and Break Link needs AiBreakLink.jsx, in the same folder as this script.
+- Create List needs SymbolListBuilder.jsx, Make Symbol needs SymbolizeEach.jsx, Make & Replace needs SymbolizeAndReplace.jsx, and Break Link needs AiBreakLink.jsx, in the same folder as this script.
 - Hover over a sample to see the symbol's name.
 - To make the samples, the script briefly opens a working document and closes it without saving. It also adds and removes a temporary layer in your document, which may appear in the undo history.
 - Samples are made for up to 300 symbols. The rest appear as blank cells.
@@ -90,6 +89,9 @@ To Anchors is based on the idea of [Dup At Selected Anchors](https://github.com/
 
 ### Update History
 
+- v1.7.0 (2027-01-01) Option-clicking Place now places the symbol at the center of the active artboard
+- v1.6.1 (2027-01-01) Merged the Special and Rare but Handy panels into Options and moved Delete Unused to Standard. Renamed List to Create List
+- v1.6.0 (2027-01-01) Delete Unused now lists the symbols first, so you can keep some of them. Reset now uses Reset Transformation of the Symbols panel and is much faster
 - v1.5.0 (2027-01-01) Added Delete Unused, which deletes every unused symbol. Made the sample area shorter to reduce the height of the palette
 - v1.4.0 (2027-01-01) Added Make & Replace, which makes a symbol and replaces every matching object with it. Grouped the buttons into three panels: Standard, Special, and Rare but Handy
 - v1.3.0 (2027-01-01) Added Rename, which renames all symbols or the selected ones at once. Added Make Symbol, which opens the dialog of SymbolizeEach. New symbols are added to the samples by themselves
