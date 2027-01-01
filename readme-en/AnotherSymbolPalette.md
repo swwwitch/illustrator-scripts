@@ -75,7 +75,7 @@ A persistent palette that shows the document's symbols as samples. Pick a sample
 - Reset runs Reset Transformation of the Symbols panel. The registration point, opacity and name do not change. Option-clicking also returns the opacity of the symbols to 100% (the opacity of a group itself does not change). Symbols inside groups are included.
 - Select Same includes instances inside groups. Locked or hidden instances are not selected.
 - Delete Unused lists the symbols with samples. Clear the ones to keep. Symbols used inside other symbols, or by hidden or locked instances, are not listed. A symbol used inside one you keep is not deleted even when checked. Use Undo to bring symbols back.
-- Find & Replace Text changes every instance of the symbols, including the ones not selected. It is case-sensitive. For long text or text with line breaks, the fields are taller and accept line breaks. Paragraph breaks and forced line breaks are treated as the same. A replacement that would leave the text empty is not allowed. Text in symbols nested inside the symbol is not changed, and neither are copies of the symbol nested inside other symbols.
+- Find & Replace Text changes every instance of the symbols, including the ones not selected. It is case-sensitive. For long text or text with line breaks, the fields are taller and accept line breaks. Paragraph breaks and forced line breaks are told apart; a forced line break is shown as @#. The Paragraph Break and Forced Line Break buttons insert them at the cursor (Shift+Enter also inserts a forced line break). A replacement that would leave the text empty is not allowed. Text in symbols nested inside the symbol is not changed, and neither are copies of the symbol nested inside other symbols.
 - Find & Replace Text rebuilds the symbols. The position and transformation of the instances and the registration point are kept, but other symbol options such as 9-slice scaling return to their defaults, and the symbol moves to the end of the Symbols panel. In rare cases Illustrator leaves an extra "New Symbol" behind.
 - To use Make & Replace with several objects selected, all of them must be groups. No symbol is made when nothing else matches.
 - Create List needs SymbolListBuilder.jsx, Make Symbol needs SymbolizeEach.jsx, Make & Replace needs SymbolizeAndReplace.jsx, and Break Link needs AiBreakLink.jsx, in the same folder as this script.
@@ -93,6 +93,7 @@ To Anchors is based on the idea of [Dup At Selected Anchors](https://github.com/
 
 ### Update History
 
+- v1.9.2 (2027-01-01) Fixed clicks on Find & Replace Text, Delete Unused and other buttons sometimes being ignored. Paragraph breaks and forced line breaks are now told apart; a forced line break is shown as @#. Added the Paragraph Break and Forced Line Break buttons. Place is now the default button
 - v1.9.1 (2027-01-01) Removed the list from the Find & Replace Text dialog. When there are several texts, choose one in Target. The fields grow for long text and text with line breaks, and accept line breaks
 - v1.9.0 (2027-01-01) Added Find & Replace Text, which changes the text inside the selected symbols and keeps its formatting
 - v1.8.0 (2027-01-01) Option-clicking Reset now returns the opacity to 100% as well. Put Place, Replace and Reset in one row to reduce the height of the palette. Moved View, Backdrop and Refresh above Standard
