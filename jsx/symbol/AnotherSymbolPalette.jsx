@@ -16,7 +16,7 @@ Name=シンボルを見本から選んで配置するパレット
 Name[en]=Place symbols by clicking samples in a palette
 Author=Masahiro Takano (@swwwitch)
 Target-App=Illustrator
-Version=1.8.0
+Version=1.9.0
 Release-Date=2027-01-01
 Tags=symbol,シンボル
 X-com.swwwitch-Script-Name=AnotherSymbolPalette
@@ -77,7 +77,7 @@ var SCRIPT_META = readScriptMeta();
 /* SCRIPTMETA の写し。helpers/sync-scriptmeta.py が SCRIPTMETA から書く（手で直さない）
    A copy of SCRIPTMETA written by helpers/sync-scriptmeta.py; do not edit by hand */
 var SCRIPT_META_COPY = {
-    "Version": "1.8.0",
+    "Version": "1.9.0",
     "Name": "シンボルを見本から選んで配置するパレット",
     "X-com.swwwitch-Script-Name": "AnotherSymbolPalette",
     "X-com.swwwitch-Updated": "2027-01-01",
@@ -149,8 +149,11 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     var RENAME_LABEL_WIDTH = 60;          /* 一括変更のダイアログボックスの項目名の幅 / label width in the rename dialog */
     var RENAME_FIELD_CHARACTERS = 24;
     var RENAME_LIST_SIZE = [420, 220];    /* 変更後の名前の一覧の大きさ / size of the list of new names */
+    var TEXT_LIST_SIZE = [520, 200];      /* シンボル内のテキストの一覧の大きさ / size of the list of texts in symbols */
+    var TEXT_LIST_COLUMN_WIDTHS = [120, 190, 190];
     var REFRESH_BUTTON_WIDTH = 80;
     var ACTION_PANEL_MARGINS = [12, 16, 12, 10]; /* ボタンのパネルの余白 [左,上,右,下] / margins of the button panels */
+    var VIEW_ROW_TOP_SPACE = 10;          /* ［表示］の行の上に足すアキ / extra space above the View row */
     var STANDARD_PANEL_TOP_SPACE = 10;    /* ［標準機能］のパネルの上に足すアキ / extra space above the Standard panel */
     var ACTION_SPACING = 8;               /* ボタンどうしの間隔 / spacing between the buttons */
     var SAMPLE_BACKDROPS = [
@@ -1268,10 +1271,15 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     // ローカライズ（再利用パーツ）ここまで / End of the reusable localization
 
     var LABELS = {
+        symbol: {
+            /* ほかのシンボルの中で使われていて消せない、もとのシンボルの名前に付ける / added to an old symbol kept because another symbol uses it */
+            keptSuffix: { ja: "（旧）", en: " (old)" }
+        },
         dialog: {
             title: { ja: "シンボル", en: "Symbols" },
             rename: { ja: "シンボル名を一括変更", en: "Rename Symbols" },
-            unused: { ja: "未使用項目を削除", en: "Delete Unused Symbols" }
+            unused: { ja: "未使用項目を削除", en: "Delete Unused Symbols" },
+            replaceText: { ja: "シンボル内のテキストの検索置換", en: "Find and Replace Text in Symbols" }
         },
         fieldLabel: {
             sampleView: { ja: "表示", en: "View" },
@@ -1286,7 +1294,8 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             standard: { ja: "標準機能", en: "Standard" },
             option: { ja: "オプション", en: "Options" },
             renameTarget: { ja: "対象", en: "Apply To" },
-            renameRule: { ja: "変更のしかた", en: "New Names" }
+            renameRule: { ja: "変更のしかた", en: "New Names" },
+            textRule: { ja: "検索置換", en: "Find and Replace" }
         },
         unusedDialog: {
             message: { ja: "次のシンボルを削除します。残すものは、チェックを外してください。", en: "These symbols will be deleted. Clear the ones to keep." },
@@ -1298,6 +1307,13 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             serial: { ja: "末尾に連番を付ける（01、02…）", en: "Add numbers at the end (01, 02...)" },
             currentColumn: { ja: "もとの名前", en: "Current Name" },
             newColumn: { ja: "変更後の名前", en: "New Name" }
+        },
+        textDialog: {
+            symbolColumn: { ja: "シンボル", en: "Symbol" },
+            currentColumn: { ja: "もとのテキスト", en: "Current Text" },
+            newColumn: { ja: "変更後のテキスト", en: "New Text" },
+            chosenNote: { ja: "一覧で選んだテキストだけを置き換えます。", en: "Only the text chosen in the list is replaced." },
+            instanceNote: { ja: "同じシンボルのインスタンスは、選択していないものも変わります。", en: "Every instance of the symbol changes, including the ones not selected." }
         },
         sampleView: {
             normal: { ja: "サムネール", en: "Thumbnails" },
@@ -1321,6 +1337,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             deleteUnused: { ja: "未使用項目を削除...", en: "Delete Unused..." },
             deleteChecked: { ja: "削除", en: "Delete" },
             rename: { ja: "名前を一括変更...", en: "Rename..." },
+            replaceText: { ja: "テキストの検索置換...", en: "Find & Replace Text..." },
             refresh: { ja: "更新", en: "Refresh" },
             cancel: { ja: "キャンセル", en: "Cancel" },
             ok: { ja: "OK", en: "OK" }
@@ -1356,6 +1373,11 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
                 en: "The symbols selected in the document, or the one chosen in the samples when none is selected"
             },
             find: { ja: "もとの名前の中で、置き換える文字列です。大文字と小文字を区別します", en: "The text to replace in the current names (case-sensitive)" },
+            textFind: { ja: "一覧で選んだテキストの中で、置き換える文字列です。一覧で選ぶと、そのテキストが入ります。大文字と小文字を区別します", en: "The text to replace in the text chosen in the list, which is filled in here (case-sensitive)" },
+            replaceText: {
+                ja: "ドキュメントで選択しているシンボルの中のテキストを、検索・置換するダイアログボックスを開きます。シンボルを選択していないときは、見本で選んだシンボルを対象にします",
+                en: "Opens the dialog that finds and replaces text in the symbols selected in the document, or in the symbol chosen in the samples when none is selected"
+            },
             replaceWith: { ja: "検索した文字列の代わりに入れる文字列です。空欄なら、検索した文字列を削除します", en: "The text put in its place. Leave blank to delete the found text" },
             baseName: { ja: "空欄可／入力すると、もとの名前の代わりに使います", en: "Optional. Used instead of the current names" },
             symbolize: {
@@ -1394,6 +1416,8 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             noInstance: { ja: "シンボルを選択してください", en: "Select a symbol" },
             unusedDeleted: { ja: "未使用項目を削除（{count}個）", en: "Deleted {count} unused" },
             noUnused: { ja: "未使用のシンボルはありません", en: "No unused symbols" },
+            textReplaced: { ja: "テキストを置換 : {name}", en: "Replaced text: {name}" },
+            noText: { ja: "シンボルの中に、テキストがありません", en: "No text in the symbols" },
             renamed: { ja: "名前を変更（{count}個）", en: "Renamed {count}" },
             sameSelected: { ja: "共通のインスタンスを選択（{count}個）", en: "Selected {count} instances" },
             noMatch: { ja: "選択できるインスタンスがありません", en: "No instances to select" },
@@ -2157,6 +2181,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         var isLoading = false;
         var isChecking = false;
         var isClosed = false;
+        var statusAfterLoad = null; /* 読み込みのあとに、シンボルの数の代わりに出す文言 { key, values } / shown instead of the symbol count after the next load */
         var loadedState = null;     /* 読み込んだときのドキュメントとシンボル名（symbolCheckWorker の返した項目）/ document and symbol names at the last load */
 
         var symbolPalette = new Window("palette", getLabel("dialog.title"));
@@ -2170,6 +2195,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
 
         var viewRowGroup = symbolPalette.add("group");
         setupRow(viewRowGroup, ["fill", "top"], 6);
+        viewRowGroup.margins = [0, VIEW_ROW_TOP_SPACE, 0, 0];
         viewRowGroup.add("statictext", undefined, labelText("fieldLabel.sampleView"));
         for (var viewIndex = 0; viewIndex < SAMPLE_VIEWS.length; viewIndex++) addViewRadio(SAMPLE_VIEWS[viewIndex]);
 
@@ -2212,6 +2238,10 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         var renameRowGroup = addActionRow(optionPanel);
         addActionButton(renameRowGroup, "rename", renameSymbols);
         var anchorsButton = addActionButton(renameRowGroup, "anchors", function () { usePickedSymbol("anchors"); });
+        /* 1つだけなので、幅いっぱいに広げない / a single button, kept at its own width */
+        var textRowGroup = optionPanel.add("group");
+        setupRow(textRowGroup, ["fill", "top"], ACTION_SPACING);
+        addActionButton(textRowGroup, "replaceText", replaceSymbolTexts);
 
         /* パレットは Esc で閉じないので、閉じる処理を割り当てる / palettes do not close on Esc by themselves */
         addKeyShortcuts(symbolPalette, {
@@ -2408,8 +2438,10 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             }
             sampleGrid.setSamples(symbolNames, symbolImages, restoredIndex);
             pickSymbol(restoredIndex);
-            if (status === "OK") showStatus("symbolCount", { count: symbolNames.length });
+            if (status === "OK" && statusAfterLoad) showStatus(statusAfterLoad.key, statusAfterLoad.values);
+            else if (status === "OK") showStatus("symbolCount", { count: symbolNames.length });
             else showFailure(status, resultFields);
+            statusAfterLoad = null;
         }
 
         /**
@@ -2594,6 +2626,57 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         }
 
         /**
+         * 選択しているシンボル（なければ見本で選んだシンボル）の中のテキストを調べ、ダイアログボックスで決めた文字列に置き換える
+         * @returns {void}
+         */
+        function replaceSymbolTexts() {
+            if (isLoading || isChecking) return;
+            isChecking = true; /* 作業用のレイヤーを作るので、その間は変更を調べない / a work layer is added, so hold off change checks */
+            var pickedName = pickedSymbolIndex >= 0 ? symbolNames[pickedSymbolIndex] : "";
+            runInMainEngine(symbolTextWorker, "/* @@symbol-text-worker-end@@ */", ["list", documentKey, encodeURIComponent(pickedName), 0, "", "", ""],
+                function (status, resultFields) {
+                    isChecking = false;
+                    if (isClosed) return;
+                    if (status !== "OK") {
+                        showFailure(status, resultFields);
+                        return;
+                    }
+                    var encodedEntries = resultFields[1].split(";");
+                    var textEntries = [];
+                    for (var i = 0; i < encodedEntries.length; i++) {
+                        var entryFields = encodedEntries[i].split(",");
+                        textEntries.push({ symbolName: decodeURIComponent(entryFields[0]), frameIndex: Number(entryFields[1]), contents: decodeURIComponent(entryFields[2]) });
+                    }
+                    isChecking = true;
+                    var textRule = showTextDialog(textEntries);
+                    isChecking = false;
+                    if (textRule) applyTextRule(resultFields[0], textRule);
+                });
+        }
+
+        /**
+         * シンボル内のテキストの1つを、メインエンジンで置き換える。シンボルを作り直すので、終わったら読み込み直す
+         * @param {string} targetKey - 対象のドキュメントの名前（エンコード済み）
+         * @param {{entry: Object, find: string, replaceWith: string}} textRule - showTextDialog() の結果
+         * @returns {void}
+         */
+        function applyTextRule(targetKey, textRule) {
+            isChecking = true;
+            runInMainEngine(symbolTextWorker, "/* @@symbol-text-worker-end@@ */",
+                ["replace", targetKey, encodeURIComponent(textRule.entry.symbolName), textRule.entry.frameIndex, textRule.find, textRule.replaceWith, getLabel("symbol.keptSuffix")],
+                function (status, resultFields) {
+                    isChecking = false;
+                    if (isClosed) return;
+                    if (status !== "OK") {
+                        showFailure(status, resultFields);
+                        return;
+                    }
+                    statusAfterLoad = { key: "textReplaced", values: { name: textRule.entry.symbolName } };
+                    loadSymbols();
+                });
+        }
+
+        /**
          * 同じフォルダーの別のスクリプトを、メインエンジンで実行する。終わったら、シンボルが変わっていないかを調べる
          * @param {File} scriptFile - 実行するスクリプト
          * @param {string} requiredSelection - 実行に必要な選択。"selection"（オブジェクト）・"instance"（シンボル）・""（なし）。足りなければ実行せずに知らせる
@@ -2620,7 +2703,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
          * @returns {void}
          */
         function showFailure(status, resultFields) {
-            var statusKeys = { NODOC: "noDocument", NOSYMBOL: "noSymbol", OTHERDOC: "otherDocument", MISSING: "symbolMissing", LOCKED: "layerLocked", NOSELECTION: "noSelection", NOANCHOR: "noAnchor", NOINSTANCE: "noInstance", NOMATCH: "noMatch" };
+            var statusKeys = { NODOC: "noDocument", NOSYMBOL: "noSymbol", OTHERDOC: "otherDocument", MISSING: "symbolMissing", LOCKED: "layerLocked", NOSELECTION: "noSelection", NOANCHOR: "noAnchor", NOINSTANCE: "noInstance", NOMATCH: "noMatch", NOTEXT: "noText" };
             if (statusKeys.hasOwnProperty(status)) showStatus(statusKeys[status]);
             else showStatus("failed", { message: decodeURIComponent(resultFields[0] || "") });
         }
@@ -2845,11 +2928,11 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
 
         var rulePanel = renameDialog.add("panel", undefined, getLabel("panel.renameRule"));
         setupPanel(rulePanel, 8);
-        var findField = addRuleField("find");
-        var replaceField = addRuleField("replaceWith");
-        var baseNameField = addRuleField("baseName");
-        var prefixField = addRuleField("prefix");
-        var suffixField = addRuleField("suffix");
+        var findField = addRuleField(rulePanel, "find", "find", updateNames);
+        var replaceField = addRuleField(rulePanel, "replaceWith", "replaceWith", updateNames);
+        var baseNameField = addRuleField(rulePanel, "baseName", "baseName", updateNames);
+        var prefixField = addRuleField(rulePanel, "prefix", "prefix", updateNames);
+        var suffixField = addRuleField(rulePanel, "suffix", "suffix", updateNames);
         var serialCheckbox = rulePanel.add("checkbox", undefined, getLabel("renameDialog.serial"));
         serialCheckbox.onClick = updateNames;
 
@@ -2870,25 +2953,6 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         fillList();
         findField.active = true;
         return renameDialog.show() === 1 ? newNames : null;
-
-        /**
-         * 項目名と入力欄の行を1つ作る
-         * @param {string} fieldKey - LABELS.fieldLabel のキー
-         * @returns {EditText} 入力欄
-         */
-        function addRuleField(fieldKey) {
-            var fieldRowGroup = rulePanel.add("group");
-            setupRow(fieldRowGroup, ["fill", "center"], 8);
-            var fieldLabel = fieldRowGroup.add("statictext", undefined, labelText("fieldLabel." + fieldKey));
-            fieldLabel.preferredSize.width = RENAME_LABEL_WIDTH;
-            fieldLabel.justify = "right";
-            var inputField = fieldRowGroup.add("edittext", undefined, "");
-            inputField.characters = RENAME_FIELD_CHARACTERS;
-            inputField.alignment = ["fill", "center"];
-            if (LABELS.tooltip.hasOwnProperty(fieldKey)) inputField.helpTip = getLabel("tooltip." + fieldKey);
-            inputField.onChanging = updateNames;
-            return inputField;
-        }
 
         /**
          * 対象のシンボルを一覧に並べ直す
@@ -2931,6 +2995,124 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
          */
         function getTargetIndexes() {
             return allRadio.value ? allIndexes : selectedIndexes;
+        }
+    }
+
+    /**
+     * 項目名と入力欄の行を1つ作る
+     * @param {Panel} rulePanel - 追加先のパネル
+     * @param {string} labelKey - LABELS.fieldLabel のキー
+     * @param {string} tooltipKey - LABELS.tooltip のキー（なければツールヒントを付けない）
+     * @param {function(): void} onChanging - 入力するたびに呼ぶ関数
+     * @returns {EditText} 入力欄
+     */
+    function addRuleField(rulePanel, labelKey, tooltipKey, onChanging) {
+        var fieldRowGroup = rulePanel.add("group");
+        setupRow(fieldRowGroup, ["fill", "center"], 8);
+        var fieldLabel = fieldRowGroup.add("statictext", undefined, labelText("fieldLabel." + labelKey));
+        fieldLabel.preferredSize.width = RENAME_LABEL_WIDTH;
+        fieldLabel.justify = "right";
+        var inputField = fieldRowGroup.add("edittext", undefined, "");
+        inputField.characters = RENAME_FIELD_CHARACTERS;
+        inputField.alignment = ["fill", "center"];
+        if (LABELS.tooltip.hasOwnProperty(tooltipKey)) inputField.helpTip = getLabel("tooltip." + tooltipKey);
+        inputField.onChanging = onChanging;
+        return inputField;
+    }
+
+    /**
+     * シンボル内のテキストを検索・置換するダイアログボックスを出す。置き換えるのは、一覧で選んだ1つだけ
+     * @param {Array<{symbolName: string, frameIndex: number, contents: string}>} textEntries - 選択したシンボルの中のテキスト
+     * @returns {{entry: Object, find: string, replaceWith: string}|null} 選んだテキスト（textEntries の1つ）と、検索・置換する文字列。キャンセルなら null
+     */
+    function showTextDialog(textEntries) {
+        var isEdited = false; /* 一覧で選んだあとに入力したか。選んだだけで［OK］を押して、テキストを消さないため / typed since a row was chosen; prevents deleting text by just pressing OK */
+        var chosenIndex = 0; /* 一覧で選んだテキストの番号 / index of the text chosen in the list */
+        var textDialog = new Window("dialog", getLabel("dialog.replaceText"));
+        setupWindow(textDialog);
+
+        var rulePanel = textDialog.add("panel", undefined, getLabel("panel.textRule"));
+        setupPanel(rulePanel, 8);
+        var findField = addRuleField(rulePanel, "find", "textFind", markEdited);
+        var replaceField = addRuleField(rulePanel, "replaceWith", "replaceWith", markEdited);
+
+        var textList = textDialog.add("listbox", undefined, [], {
+            numberOfColumns: 3,
+            showHeaders: true,
+            columnTitles: [getLabel("textDialog.symbolColumn"), getLabel("textDialog.currentColumn"), getLabel("textDialog.newColumn")],
+            columnWidths: TEXT_LIST_COLUMN_WIDTHS
+        });
+        textList.preferredSize = TEXT_LIST_SIZE;
+        for (var i = 0; i < textEntries.length; i++) {
+            textList.add("item", textEntries[i].symbolName).subItems[0].text = toListText(textEntries[i].contents);
+        }
+        textList.onChange = chooseText;
+        var noteGroup = textDialog.add("group");
+        noteGroup.orientation = "column";
+        noteGroup.alignChildren = ["left", "top"];
+        noteGroup.spacing = 4;
+        noteGroup.add("statictext", undefined, getLabel("textDialog.chosenNote"));
+        noteGroup.add("statictext", undefined, getLabel("textDialog.instanceNote"));
+
+        var buttonRow = addButtonRow(textDialog);
+        var cancelButton = buttonRow.rightGroup.add("button", undefined, getLabel("button.cancel"), { name: "cancel" });
+        var okButton = buttonRow.rightGroup.add("button", undefined, getLabel("button.ok"), { name: "ok" });
+        textDialog.cancelElement = cancelButton;
+        textDialog.defaultElement = okButton;
+        alignRightOnlyButtonRow(buttonRow);
+        textList.selection = 0;
+        chooseText();
+        replaceField.active = true;
+        return textDialog.show() === 1 ? { entry: textEntries[chosenIndex], find: findField.text, replaceWith: replaceField.text } : null;
+
+        /**
+         * 一覧で選んだテキストを［検索］に入れる。入力欄は1行なので、改行のあるテキストでは最初の行だけにする
+         * @returns {void}
+         */
+        function chooseText() {
+            /* 何もないところをクリックしても、選択を外さない / keep a row chosen when the empty area is clicked */
+            if (!textList.selection) {
+                textList.selection = chosenIndex;
+                return;
+            }
+            chosenIndex = textList.selection.index;
+            isEdited = false;
+            findField.text = textEntries[chosenIndex].contents.replace(/^[\r\n\x03]+/, "").split(/[\r\n\x03]/)[0];
+            updateTexts();
+        }
+
+        /**
+         * 入力があったことを覚えて、一覧に反映する
+         * @returns {void}
+         */
+        function markEdited() {
+            isEdited = true;
+            updateTexts();
+        }
+
+        /**
+         * 変更後のテキストを、一覧と［OK］に反映する。空になる置き換えはしない
+         * @returns {void}
+         */
+        function updateTexts() {
+            var hasChange = false;
+            for (var j = 0; j < textEntries.length; j++) {
+                var currentText = textEntries[j].contents;
+                var newText = j === chosenIndex && isEdited && findField.text ? currentText.split(findField.text).join(replaceField.text) : currentText;
+                if (!newText) newText = currentText;
+                textList.items[j].subItems[1].text = toListText(newText);
+                if (newText !== currentText) hasChange = true;
+            }
+            okButton.enabled = hasChange;
+        }
+
+        /**
+         * 一覧に出せるよう、改行を空白にする
+         * @param {string} text - もとのテキスト
+         * @returns {string} 1行にしたテキスト
+         */
+        function toListText(text) {
+            return text.replace(/[\r\n\x03]+/g, " ");
         }
     }
 
@@ -3468,6 +3650,281 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         }
         return "OK|" + doneCount;
         /* @@symbol-rename-worker-end@@ */
+    }
+
+    // シンボル内のテキストを調べる（mode が "list"）、または置き換える（"replace"）。定義は直接書き換えられないので、新しいシンボルを作ってインスタンスを差し替える
+    // Lists ("list") or replaces ("replace") the text in symbols. A definition cannot be edited, so a new symbol is made and every instance is switched to it
+    // encodedSymbolName：list では、シンボルを選択していないときに使う名前。replace では、対象の名前。frameIndex は、replace で置き換えるテキストの番号
+    function symbolTextWorker(mode, documentKey, encodedSymbolName, frameIndex, findText, replaceText, keptSuffix) {
+        if (app.documents.length === 0) return "NODOC";
+        var targetDocument = app.activeDocument;
+        var currentKey = encodeURIComponent(targetDocument.name);
+        if (mode === "replace" && currentKey !== documentKey) return "OTHERDOC";
+        var wantedNames = {};
+        var hasWanted = false;
+        function want(symbolName) {
+            wantedNames["#" + symbolName] = true;
+            hasWanted = true;
+        }
+        function wantSelected(items) {
+            for (var i = 0; i < items.length; i++) {
+                if (items[i].typename === "GroupItem") wantSelected(items[i].pageItems);
+                else if (items[i].typename === "SymbolItem") want(items[i].symbol.name);
+            }
+        }
+        function collectFrames(items, frames) {
+            for (var i = 0; i < items.length; i++) {
+                if (items[i].typename === "GroupItem") collectFrames(items[i].pageItems, frames);
+                else if (items[i].typename === "TextFrame") frames.push(items[i]);
+            }
+            return frames;
+        }
+        function unlock(item, records) {
+            for (var node = item; node && node.typename !== "Document"; node = node.parent) {
+                if (node.locked) {
+                    node.locked = false;
+                    records.push([node, "locked", true]);
+                }
+                var visibilityKey = node.typename === "Layer" ? "visible" : "hidden";
+                var editableValue = visibilityKey === "visible";
+                if (node[visibilityKey] !== editableValue) {
+                    node[visibilityKey] = editableValue;
+                    records.push([node, visibilityKey, !editableValue]);
+                }
+            }
+        }
+        function relock(records) {
+            for (var i = records.length - 1; i >= 0; i--) records[i][0][records[i][1]] = records[i][2];
+        }
+        function expandSymbol(symbol) {
+            targetDocument.activeLayer = workLayer;
+            targetDocument.selection = null;
+            workLayer.symbolItems.add(symbol);
+            /* the returned reference can be invalid, so fetch it from the layer */
+            workLayer.pageItems[0].selected = true;
+            workLayer.pageItems[0].breakLink();
+            if (workLayer.layers.length === 0 && workLayer.pageItems.length === 1 && workLayer.pageItems[0].typename === "GroupItem") return workLayer.pageItems[0];
+            /* breakLink can also yield loose items or a sublayer, so gather everything in one group */
+            var contentGroup = workLayer.groupItems.add();
+            for (var i = workLayer.pageItems.length - 1; i >= 0; i--) {
+                if (workLayer.pageItems[i] !== contentGroup) workLayer.pageItems[i].move(contentGroup, ElementPlacement.PLACEATBEGINNING);
+            }
+            while (workLayer.layers.length > 0) {
+                var subLayer = workLayer.layers[workLayer.layers.length - 1];
+                while (subLayer.pageItems.length > 0) subLayer.pageItems[subLayer.pageItems.length - 1].move(contentGroup, ElementPlacement.PLACEATBEGINNING);
+                subLayer.remove();
+            }
+            /* keep the artwork from gaining a group level every time */
+            var isWrapped = contentGroup.pageItems.length === 1 && contentGroup.pageItems[0].typename === "GroupItem";
+            return isWrapped ? contentGroup.pageItems[0] : contentGroup;
+        }
+        function clearWorkLayer() {
+            while (workLayer.layers.length > 0) workLayer.layers[0].remove();
+            while (workLayer.pageItems.length > 0) workLayer.pageItems[0].remove();
+        }
+        function replaceInFrame(frame) {
+            /* from the right, so that the positions found stay valid; only the matched characters change, which keeps the formatting */
+            var contents = frame.contents;
+            var starts = [];
+            for (var at = contents.indexOf(findText); at >= 0; at = contents.indexOf(findText, at + findText.length)) starts.push(at);
+            for (var i = starts.length - 1; i >= 0; i--) {
+                for (var j = starts[i] + findText.length - 1; j > starts[i]; j--) frame.characters[j].remove();
+                if (replaceText) frame.characters[starts[i]].contents = replaceText;
+                else frame.characters[starts[i]].remove();
+            }
+        }
+        function findRegistrationPoint(symbol, centeredSymbol) {
+            /* the point cannot be read, so derive it from the shift against the same artwork registered at its center */
+            var points = SymbolRegistrationPoint;
+            var table = [
+                [points.SYMBOLTOPLEFTPOINT, points.SYMBOLTOPMIDDLEPOINT, points.SYMBOLTOPRIGHTPOINT],
+                [points.SYMBOLMIDDLELEFTPOINT, points.SYMBOLCENTERPOINT, points.SYMBOLMIDDLERIGHTPOINT],
+                [points.SYMBOLBOTTOMLEFTPOINT, points.SYMBOLBOTTOMMIDDLEPOINT, points.SYMBOLBOTTOMRIGHTPOINT]
+            ];
+            var probeCount = workLayer.pageItems.length;
+            targetDocument.activeLayer = workLayer;
+            workLayer.symbolItems.add(symbol);
+            if (workLayer.pageItems.length !== probeCount + 1) throw new Error("cannot place the symbol");
+            var probe = workLayer.pageItems[0];
+            var before = probe.geometricBounds;
+            probe.symbol = centeredSymbol;
+            var after = probe.geometricBounds;
+            probe.remove();
+            var halfWidth = (before[2] - before[0]) / 2;
+            var halfHeight = (before[1] - before[3]) / 2;
+            var shiftX = after[0] - before[0];
+            var shiftY = after[1] - before[1];
+            var columnStep = halfWidth > 0 ? Math.round(shiftX / halfWidth) : 0;
+            var rowStep = halfHeight > 0 ? Math.round(shiftY / halfHeight) : 0;
+            if (Math.abs(columnStep) > 1 || Math.abs(rowStep) > 1) return null;
+            if (Math.abs(shiftX - columnStep * halfWidth) > 0.1 || Math.abs(shiftY - rowStep * halfHeight) > 0.1) return null;
+            return table[1 - rowStep][1 + columnStep];
+        }
+        function switchInstances(oldSymbol, newSymbol, centeredSymbol) {
+            /* centeredSymbol is given when the old registration point is unknown; the shift it causes is moved back */
+            var switched = [];
+            try {
+                for (var i = 0; i < targetDocument.symbolItems.length; i++) {
+                    var instance = targetDocument.symbolItems[i];
+                    if (instance.symbol !== oldSymbol) continue;
+                    var records = [];
+                    try {
+                        unlock(instance, records);
+                        var before = instance.geometricBounds;
+                        switched.push([instance, instance.position]);
+                        if (centeredSymbol) {
+                            instance.symbol = centeredSymbol;
+                            var after = instance.geometricBounds;
+                            instance.translate(before[0] - after[0], before[1] - after[1]);
+                        }
+                        instance.symbol = newSymbol;
+                    } finally {
+                        relock(records);
+                    }
+                }
+            } catch (switchError) {
+                for (var j = 0; j < switched.length; j++) {
+                    var undoRecords = [];
+                    try {
+                        unlock(switched[j][0], undoRecords);
+                        switched[j][0].symbol = oldSymbol;
+                        switched[j][0].position = switched[j][1];
+                    } catch (undoError) {
+                        /* it could not be edited, so it was not switched */
+                    } finally {
+                        relock(undoRecords);
+                    }
+                }
+                throw switchError;
+            }
+        }
+        function removeQuietly(symbol) {
+            try {
+                symbol.remove();
+            } catch (removeError) {
+                /* still used inside another symbol, or out of reach of scripts; leave it */
+            }
+        }
+        function makeSymbol(artwork, registrationPoint) {
+            /* now and then a new symbol cannot be read or changed by scripts at all, while another one made right after it can */
+            for (var attempt = 1; ; attempt++) {
+                var madeSymbol = targetDocument.symbols.add(artwork, registrationPoint);
+                try {
+                    madeSymbol.name = madeSymbol.name;
+                    return madeSymbol;
+                } catch (makeError) {
+                    removeQuietly(madeSymbol);
+                    if (attempt >= 5) throw makeError;
+                }
+            }
+        }
+        function renameToKept(symbol, symbolName) {
+            for (var number = 1; ; number++) {
+                try {
+                    symbol.name = symbolName + keptSuffix + (number > 1 ? number : "");
+                    return;
+                } catch (renameError) {
+                    /* the name may be taken */
+                    if (number >= 5) throw renameError;
+                }
+            }
+        }
+        function rebuildSymbol(oldSymbol, contentGroup, frame) {
+            var symbolName = oldSymbol.name;
+            var newSymbol = null;
+            var centeredSymbol = makeSymbol(contentGroup, SymbolRegistrationPoint.SYMBOLCENTERPOINT);
+            try {
+                var registrationPoint = findRegistrationPoint(oldSymbol, centeredSymbol);
+                var records = [];
+                unlock(frame, records);
+                replaceInFrame(frame);
+                relock(records);
+                newSymbol = makeSymbol(contentGroup, registrationPoint || SymbolRegistrationPoint.SYMBOLCENTERPOINT);
+                /* settle the names first, so that a failure leaves the instances untouched */
+                renameToKept(oldSymbol, symbolName);
+                newSymbol.name = symbolName;
+                switchInstances(oldSymbol, newSymbol, registrationPoint ? null : centeredSymbol);
+            } catch (rebuildError) {
+                if (newSymbol) removeQuietly(newSymbol);
+                try {
+                    oldSymbol.name = symbolName;
+                } catch (restoreError) {
+                    /* keep the other name */
+                }
+                throw rebuildError;
+            } finally {
+                removeQuietly(centeredSymbol);
+            }
+            removeQuietly(oldSymbol);
+        }
+
+        var selection = targetDocument.selection;
+        if (!selection || selection.typename === "TextRange") selection = [];
+        if (mode === "replace") {
+            want(decodeURIComponent(encodedSymbolName));
+        } else {
+            try {
+                wantSelected(selection);
+            } catch (nameError) {
+                return "ERROR|" + encodeURIComponent(String(nameError.message));
+            }
+            if (!hasWanted && encodedSymbolName && currentKey === documentKey) want(decodeURIComponent(encodedSymbolName));
+        }
+        if (!hasWanted) return "NOINSTANCE";
+        var targetSymbols = [];
+        for (var s = 0; s < targetDocument.symbols.length; s++) {
+            try {
+                if (wantedNames["#" + targetDocument.symbols[s].name] === true) targetSymbols.push(targetDocument.symbols[s]);
+            } catch (readError) {
+                /* some names cannot be read until the document is reopened */
+            }
+        }
+        if (targetSymbols.length === 0) return "MISSING";
+
+        var savedSelection = [];
+        for (var k = 0; k < selection.length; k++) savedSelection.push(selection[k]);
+        var savedLayer = targetDocument.activeLayer;
+        var workLayer = targetDocument.layers.add();
+        var entries = [];
+        var isReplaced = false;
+        var failureText = "";
+        for (var t = 0; t < targetSymbols.length; t++) {
+            try {
+                var encodedName = encodeURIComponent(targetSymbols[t].name);
+                var contentGroup = expandSymbol(targetSymbols[t]);
+                var frames = collectFrames([contentGroup], []);
+                if (mode === "list") {
+                    for (var f = 0; f < frames.length; f++) {
+                        if (frames[f].contents) entries.push(encodedName + "," + f + "," + encodeURIComponent(frames[f].contents));
+                    }
+                } else if (frames[frameIndex] && frames[frameIndex].contents.indexOf(findText) >= 0) {
+                    rebuildSymbol(targetSymbols[t], contentGroup, frames[frameIndex]);
+                    isReplaced = true;
+                }
+            } catch (textError) {
+                failureText = String(textError.message);
+            }
+            try {
+                clearWorkLayer();
+            } catch (clearError) {
+                /* removed together with the layer */
+            }
+        }
+        workLayer.remove();
+        targetDocument.activeLayer = savedLayer;
+        targetDocument.selection = null;
+        for (var r = 0; r < savedSelection.length; r++) {
+            try {
+                savedSelection[r].selected = true;
+            } catch (selectError) {
+                /* the selection is a convenience only */
+            }
+        }
+        app.redraw();
+        if (entries.length > 0) return "OK|" + currentKey + "|" + entries.join(";");
+        if (isReplaced) return "OK";
+        return failureText ? "ERROR|" + encodeURIComponent(failureText) : "NOTEXT";
+        /* @@symbol-text-worker-end@@ */
     }
 
     // 使っていないシンボルの名前を返す。使っているシンボルを作業用のドキュメントに写し、その中で使っているシンボルも調べる / Lists unused symbols; used ones are copied to a throwaway document to find the symbols nested in them

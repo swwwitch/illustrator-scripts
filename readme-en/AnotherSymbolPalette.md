@@ -21,6 +21,7 @@ A persistent palette that shows the document's symbols as samples. Pick a sample
 - Select every instance of the same symbols as the selected ones
 - Reset the size and angle of the selected symbols
 - Rename changes the names of all symbols or the selected ones at once
+- Find & Replace Text changes the text inside the selected symbols, keeping its formatting
 - List the unused symbols and delete them
 - Make Symbol opens the dialog of the [script that turns the selected objects into symbols](https://github.com/swwwitch/illustrator-scripts/blob/master/readme-en/SymbolizeEach.md). New symbols are added to the samples by themselves
 - Make & Replace opens the dialog of the [script that makes a symbol and replaces every matching object](https://github.com/swwwitch/illustrator-scripts/blob/master/readme-en/SymbolizeAndReplace.md)
@@ -42,12 +43,13 @@ A persistent palette that shows the document's symbols as samples. Pick a sample
 8. To turn objects into symbols, select them in the document and click Make Symbol. To replace every matching object in the document as well, click Make & Replace.
 9. To turn symbols into regular objects, select them in the document and click Break Link.
 10. To rename symbols, click Rename, then set the target and the rule. The list shows the new names.
-11. After switching documents, or adding, deleting or renaming symbols, click the palette and it reloads by itself. After editing only the artwork of a symbol, click Refresh.
+11. To replace text inside symbols, select them in the document and click Find & Replace Text. Choose a text in the list to fill it in Find; only that text is replaced. The list shows the new text. With no symbol selected, the symbol chosen in the samples is used.
+12. After switching documents, or adding, deleting or renaming symbols, click the palette and it reloads by itself. After editing only the artwork of a symbol, click Refresh.
 
 ### Button groups
 
 - Standard: Place, Replace, Reset, Make Symbol, Break Link, Select Same, Delete Unused
-- Options: Make & Replace, Create List, Rename, To Anchors
+- Options: Make & Replace, Create List, Rename, To Anchors, Find & Replace Text
 
 ### Rename Symbols options
 
@@ -73,6 +75,8 @@ A persistent palette that shows the document's symbols as samples. Pick a sample
 - Reset runs Reset Transformation of the Symbols panel. The registration point, opacity and name do not change. Option-clicking also returns the opacity of the symbols to 100% (the opacity of a group itself does not change). Symbols inside groups are included.
 - Select Same includes instances inside groups. Locked or hidden instances are not selected.
 - Delete Unused lists the symbols with samples. Clear the ones to keep. Symbols used inside other symbols, or by hidden or locked instances, are not listed. A symbol used inside one you keep is not deleted even when checked. Use Undo to bring symbols back.
+- Find & Replace Text changes every instance of the symbols, including the ones not selected. It is case-sensitive. For a text with line breaks, only its first line is filled in Find. A replacement that would leave the text empty is not allowed. Text in symbols nested inside the symbol is not changed, and neither are copies of the symbol nested inside other symbols.
+- Find & Replace Text rebuilds the symbols. The position and transformation of the instances and the registration point are kept, but other symbol options such as 9-slice scaling return to their defaults, and the symbol moves to the end of the Symbols panel. In rare cases Illustrator leaves an extra "New Symbol" behind.
 - To use Make & Replace with several objects selected, all of them must be groups. No symbol is made when nothing else matches.
 - Create List needs SymbolListBuilder.jsx, Make Symbol needs SymbolizeEach.jsx, Make & Replace needs SymbolizeAndReplace.jsx, and Break Link needs AiBreakLink.jsx, in the same folder as this script.
 - Hover over a sample to see the symbol's name.
@@ -89,6 +93,7 @@ To Anchors is based on the idea of [Dup At Selected Anchors](https://github.com/
 
 ### Update History
 
+- v1.9.0 (2027-01-01) Added Find & Replace Text, which changes the text inside the selected symbols and keeps its formatting
 - v1.8.0 (2027-01-01) Option-clicking Reset now returns the opacity to 100% as well. Put Place, Replace and Reset in one row to reduce the height of the palette. Moved View, Backdrop and Refresh above Standard
 - v1.7.0 (2027-01-01) Option-clicking Place now places the symbol at the center of the active artboard
 - v1.6.1 (2027-01-01) Merged the Special and Rare but Handy panels into Options and moved Delete Unused to Standard. Renamed List to Create List
