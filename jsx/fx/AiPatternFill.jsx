@@ -16,7 +16,7 @@ Name=選択したオブジェクトの中にパターンを敷き詰める
 Name[en]=Fill the selected objects with a pattern
 Author=Masahiro Takano (@swwwitch)
 Target-App=Illustrator
-Version=1.5.1
+Version=1.6.0
 Release-Date=2026-12-31
 Tags=effect,効果
 X-com.swwwitch-Script-Name=AiPatternFill
@@ -27,9 +27,9 @@ X-com.swwwitch-Article-URL=https://note.com/dtp_tranist/n/nf6dbfad58aa1
 X-com.swwwitch-Source-URL=https://github.com/swwwitch/illustrator-scripts/blob/master/jsx/fx/AiPatternFill.jsx
 Description-BEGIN
 [ja]
-ドット・線・市松模様・ギンガムチェック・三角形・六角形・八角形の基本パターン、Illustrator 付属のパターンライブラリ、開いているドキュメントのパターンスウォッチからパターンを選び、選択したオブジェクトの形の中に敷き詰めます。元のオブジェクトは残し、パターンとグループにします。
+ドット・線・市松模様・ギンガムチェック・三角形・六角形・八角形の基本パターン、ドキュメントのシンボル、Illustrator 付属のパターンライブラリ、開いているドキュメントのパターンスウォッチからパターンを選び、選択したオブジェクトの形の中に敷き詰めます。元のオブジェクトは残し、パターンとグループにします。
 [en]
-Pick a pattern from the basic dots, lines, checkerboard, gingham, triangles, hexagons and octagons, Illustrator's bundled pattern libraries, or the swatches of open documents, and fill the shape of the selected objects with it. The original objects are kept and grouped with the pattern.
+Pick a pattern from the basic dots, lines, checkerboard, gingham, triangles, hexagons and octagons, the document's symbols, Illustrator's bundled pattern libraries, or the swatches of open documents, and fill the shape of the selected objects with it. The original objects are kept and grouped with the pattern.
 Description-END
 SCRIPTMETA-END
 */
@@ -78,7 +78,7 @@ var SCRIPT_META = readScriptMeta();
 /* SCRIPTMETA の写し。helpers/sync-scriptmeta.py が SCRIPTMETA から書く（手で直さない）
    A copy of SCRIPTMETA written by helpers/sync-scriptmeta.py; do not edit by hand */
 var SCRIPT_META_COPY = {
-    "Version": "1.5.1",
+    "Version": "1.6.0",
     "Name": "選択したオブジェクトの中にパターンを敷き詰める",
     "X-com.swwwitch-Script-Name": "AiPatternFill",
     "X-com.swwwitch-Updated": "2027-01-01",
@@ -119,7 +119,6 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     var DEFAULT_LINKS_PITCH = true;       /* 横と縦の間隔の［連動］の初期値 / horizontal and vertical pitch are linked by default */
     var DEFAULT_SIZE_JITTER = 0;          /* ドットの大きさのゆらぎの初期値（％）/ default size jitter of the dots (%) */
     var DEFAULT_DENSITY = 100;            /* ランダムのドットの密度の初期値（％）/ default density of random dots (%) */
-    var DEFAULT_OFFSET_MM = 0;            /* ドットを収める形のオフセットの初期値（mm）/ default offset of the shape that holds the dots (mm) */
     var DEFAULT_KEEPS_OVERFLOW = false;   /* 縁で欠ける図形も残すか（［縁で欠ける図形を除く］の逆）の初期値 / opposite of Remove Shapes Cut by the Edge, which is on by default */
     var DEFAULT_EXPANDS_PATTERN = false;  /* ［パターンを拡張］の初期値 / Expand Pattern is off by default */
     var DEFAULT_APPLIES_TO_ORIGINAL = false; /* ［適用先］の初期値。false なら元のオブジェクトを残して複製に適用 / the pattern goes to a copy, and the original stays */
@@ -129,6 +128,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     var EDGE_FITS = ["none", "half", "full"]; /* 両端の扱い：なし、半分、ぴったり / no fit, half a shape at each edge, a whole shape at each edge */
     var DEFAULT_BACKGROUND_NAME = "";     /* 背景色の初期値（空なら変更しない）/ default background; empty leaves the fill alone */
     var NO_BACKGROUND = "<none>";         /* 背景色の［なし］を表す値 / stands for a background of None */
+    var DEFAULT_SYMBOL_LAYOUT = "dotGrid"; /* シンボルの並べ方の初期値（BASIC_PATTERNS のドットの key）/ default arrangement of symbols, a dot key of BASIC_PATTERNS */
     var DEFAULT_MARGIN_MM = 0;            /* マージン（縁から内側に空けるアキ）の初期値（mm）/ default margin inside the object's edge (mm) */
     var BLEED_MM = 3;                     /* マージンがないときに、オブジェクトより大きく作る幅（mm）/ extra artwork around the object when there is no margin (mm) */
 
@@ -156,6 +156,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     var MAX_DOT_COUNT = 50000;            /* ドットの数の上限（オブジェクト1つあたり）/ upper limit of dots per object */
     var MAX_RANDOM_DOT_COUNT = 10000;     /* ランダムのドットの数の上限。1つにつき何度も位置を試すので少なめ / lower for random, which tries many positions */
     var LIGHT_TONE_RATIO = 0.5;           /* ギンガムチェックの薄いマスの濃さ / tone of the light squares of the gingham */
+    var MAX_SYMBOL_COUNT = 10000;         /* シンボルの数の上限（オブジェクト1つあたり）/ upper limit of symbols per object */
     var MAX_CENTERING_DOT_COUNT = 10000;  /* 中央の置き方を試して選ぶ、ドットの数の上限 / up to this many dots, the best centering is searched for */
     var MAX_SIZE_JITTER = 90;             /* 大きさのゆらぎの上限（％）/ upper limit of the size jitter (%) */
     var DOT_SAMPLE_PITCH_COUNT = 5;       /* ドットの見本の一辺に入れる間隔の数 / pitches along one side of a dot sample */
@@ -251,6 +252,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     // =========================================
     var SAMPLE_CELL_SIZE = 60;            /* 見本1つの一辺（枠を含む）/ side of a sample cell, frame included */
     var SAMPLE_CELL_INSET = 4;            /* 選択の枠と見本の間 / gap between the selection frame and the sample */
+    var SYMBOL_SAMPLE_INSET = 4;          /* 見本の中で、シンボルのまわりに空けるアキ / space around a symbol inside its sample */
     var SAMPLE_CELL_SPACING = 4;
     var SAMPLE_COLUMNS = 5;
     var SAMPLE_ROWS = 3;                  /* 一度に見える行数。多いときはスクロール / visible rows; scrolls when there are more */
@@ -1890,6 +1892,8 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             pattern: { ja: "パターン", en: "Pattern" },
             basic: { ja: "基本パターンの設定", en: "Basic Pattern Settings" },
             dots: { ja: "ドットの設定", en: "Dot Settings" },
+            symbol: { ja: "シンボルの設定", en: "Symbol Settings" },
+            symbolLayout: { ja: "並べ方の設定", en: "Layout Settings" },
             options: { ja: "オプション", en: "Options" },
             finish: { ja: "仕上げ", en: "Finishing" }
         },
@@ -1897,6 +1901,8 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             source: { ja: "参照元", en: "Source" },
             basicSize: { ja: "直径・太さ", en: "Size" },
             dotSize: { ja: "直径", en: "Diameter" },
+            symbolSize: { ja: "大きさ", en: "Size" },
+            symbolLayout: { ja: "並べ方", en: "Layout" },
             lineSize: { ja: "太さ", en: "Width" },
             checkerSize: { ja: "マスの一辺", en: "Square side" },
             ginghamSize: { ja: "マスの一辺", en: "Square side" },
@@ -1907,7 +1913,6 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             basicGapY: { ja: "間隔（縦）", en: "Vertical gap" },
             sizeJitter: { ja: "大きさのゆらぎ", en: "Size jitter" },
             density: { ja: "密度", en: "Density" },
-            offset: { ja: "オフセット", en: "Offset" },
             basicColor: { ja: "カラー", en: "Color" },
             background: { ja: "背景色", en: "Background" },
             edgeFit: { ja: "両端のフィット", en: "Fit to edges" },
@@ -1920,18 +1925,19 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         statusText: {
             patternCount: { ja: "{count}個", en: "{count} items" },
             previewNone: { ja: "プレビューはありません", en: "No preview" },
+            previewNoTurn: { ja: "プレビュー：シンボルの向きは未反映", en: "Preview: symbols not rotated" },
             previewNoAngle: { ja: "プレビュー：角度は未反映", en: "Preview: angle not applied" },
             previewExact: { ja: "プレビュー：実行結果と同じ状態", en: "Preview: same as the result" },
             previewCenter: { ja: "プレビュー：中央を拡大表示", en: "Preview: center, enlarged" }
         },
         tooltip: {
             source: {
-                ja: "基本パターン、Illustrator 付属のパターンライブラリ、開いているドキュメントのパターンスウォッチから選びます",
-                en: "Basic patterns, Illustrator's bundled pattern libraries, or the pattern swatches of open documents"
+                ja: "基本パターン、このドキュメントのシンボル、Illustrator 付属のパターンライブラリ、開いているドキュメントのパターンスウォッチから選びます",
+                en: "Basic patterns, the symbols of this document, Illustrator's bundled pattern libraries, or the pattern swatches of open documents"
             },
             basicSize: {
-                ja: "ドットの直径、線の太さ、市松模様・ギンガムチェックのマスや三角形の一辺、または六角形・八角形の幅（向かい合う辺の間）",
-                en: "Dot diameter, line width, side of a checkerboard or gingham square or of a triangle, or width of a hexagon or octagon (between opposite sides)"
+                ja: "ドットの直径、線の太さ、市松模様・ギンガムチェックのマスや三角形の一辺、六角形・八角形の幅（向かい合う辺の間）、またはシンボルの長いほうの辺",
+                en: "Dot diameter, line width, side of a checkerboard or gingham square or of a triangle, width of a hexagon or octagon (between opposite sides), or longer side of a symbol"
             },
             basicGap: {
                 ja: "隣り合うドット・線・三角形・六角形・八角形の間の、余白の距離。0 にすると接します。ドット以外では、この値だけを使います",
@@ -1955,10 +1961,6 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
                 en: "Varies the dot size. Dots shrink from the given diameter by up to this percentage"
             },
             density: { ja: "ランダムに並べたドットのうち、残す割合", en: "Share of the randomly placed dots to keep" },
-            offset: {
-                ja: "オブジェクトの形をこの量だけオフセットした内側に、ドットを収めます。負の値で内側に縮め、正の値でははみ出しを許します",
-                en: "Fits the dots inside the object's shape offset by this amount. Negative values shrink it; positive values allow overflow"
-            },
             removesCutShapes: {
                 ja: "ドット、市松模様・ギンガムチェックのマス、三角形、六角形、八角形のうち、オブジェクトの形（［マージン］があるときは、その内側）に丸ごと収まるものだけを並べます。オフのときは、縁にかかるものも残し、形で切り抜きます",
                 en: "Places only the dots, squares, triangles, hexagons or octagons that fit completely inside the object's shape (inside the margin, if any). When off, those crossing the edge are kept and cropped"
@@ -1967,6 +1969,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
                 ja: "角度やパターンの位置も実行結果と同じプレビューを作ります。ダイアログボックスをいったん閉じて、開き直します",
                 en: "Renders the preview exactly as the result, including the angle. The dialog closes and reopens"
             },
+            symbolLayout: { ja: "シンボルの並べ方。どれも、ドットの同じ名前の並べ方と同じです", en: "How the symbols are arranged, the same as the dot patterns of the same names" },
             reset: { ja: "［参照元］とパターンの選択を除く、すべての設定を初期値に戻します", en: "Returns every setting to its default, except the source and the selected pattern" },
             reshuffle: { ja: "ランダムな並びと大きさのゆらぎを引き直します", en: "Draws a new random arrangement and size jitter" },
             basicColor: { ja: "ドキュメントのスウォッチから選びます。グローバルカラーと特色は、スウォッチとのつながりを保ちます。ギンガムチェックの薄いマスは、このカラーの50%です", en: "Swatches of the document. Global and spot colors stay linked to their swatches. The light squares of the gingham are 50% of this color" },
@@ -1979,16 +1982,16 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
                 en: "Sets the fill of the objects. It covers the whole object, including the margin. Leave As Is keeps the current fill"
             },
             margin: {
-                ja: "オブジェクトの縁から内側に空けるアキ。パターンは、縁に沿ってこの幅だけ縮めた形の中に入ります",
-                en: "Space between the object's edge and the pattern. The pattern fills the shape moved inward by this width"
+                ja: "オブジェクトの縁から内側に空けるアキ。パターンは、縁に沿ってこの幅だけ縮めた形の中に入ります。負の値にすると、縁からこの幅だけ外側まで、はみ出して入ります（いつも複製になります）",
+                en: "Space between the object's edge and the pattern. The pattern fills the shape moved inward by this width. A negative value moves it outward, so the pattern extends beyond the edge (always as a copy)"
             },
             expandsPattern: {
                 ja: "パターンを、通常のパスに変換します。オブジェクトの形からはみ出した分は［パスファインダー］の［切り抜き］で切り取るので、クリッピングマスクは付かず、パスも重なりません。図形を1つずつ編集できますが、パターンの塗りや線の設定には戻せません",
                 en: "Converts the pattern to regular paths. Pathfinder Crop cuts off everything outside the object's shape, so there is no clipping mask and no paths overlap. You can edit each shape, but it is no longer a pattern fill or strokes"
             },
             applyTo: {
-                ja: "［元のオブジェクト］では、パターンの塗りは元のオブジェクトの塗りにし、図形を並べるパターン（［マージン］があるときは、すべてのパターン）は元のオブジェクトをクリッピングマスクにします。塗りをパターンにするとき、［背景色］は使えません。［複製］では、元のオブジェクトを残し、同じ形のパターンをすぐ前面に置きます。［パターンを拡張］がオンのときは、いつも複製です",
-                en: "Original: pattern fills replace the fill of the object itself; with separate shapes (or any pattern with a margin), the object becomes the clipping mask. Background is not available when the fill becomes a pattern. Copy: keeps the object and places the pattern in the same shape directly in front of it. Expand Pattern always uses a copy"
+                ja: "［元のオブジェクト］では、パターンの塗りは元のオブジェクトの塗りにし、図形を並べるパターン（［マージン］があるときは、すべてのパターン）は元のオブジェクトをクリッピングマスクにします。塗りをパターンにするとき、［背景色］は使えません。［複製］では、元のオブジェクトを残し、同じ形のパターンをすぐ前面に置きます。［パターンを拡張］がオンのときと、［マージン］が負の値のときは、いつも複製です",
+                en: "Original: pattern fills replace the fill of the object itself; with separate shapes (or any pattern with a margin), the object becomes the clipping mask. Background is not available when the fill becomes a pattern. Copy: keeps the object and places the pattern in the same shape directly in front of it. Expand Pattern and negative margins always use a copy"
             },
             makesSwatch: {
                 ja: "図形を並べる代わりに、くり返しの1つ分をパターンスウォッチに登録し、オブジェクトの形のパスをそのパターンで塗ります。縁にかかる図形は、縁で切れます。ドット（ランダムを除く。［大きさのゆらぎ］は0%）、線、市松模様、ギンガムチェックで使えます",
@@ -2010,6 +2013,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             makesSwatch: { ja: "パターンスウォッチにする", en: "Make a Pattern Swatch" },
             replacesPattern: { ja: "作成済みのパターンを置き換える", en: "Replace Existing Pattern" },
             dotMatchesGap: { ja: "直径と同じ", en: "Same as diameter" },
+            symbolMatchesGap: { ja: "大きさと同じ", en: "Same as size" },
             lineMatchesGap: { ja: "太さと同じ", en: "Same as width" },
             triangleMatchesGap: { ja: "一辺と同じ", en: "Same as side" },
             hexagonMatchesGap: { ja: "幅と同じ", en: "Same as width" },
@@ -2032,8 +2036,17 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         },
         source: {
             basic: { ja: "基本パターン", en: "Basic Patterns" },
+            symbols: { ja: "シンボル", en: "Symbols" },
             classic: { ja: "クラシック", en: "Classic" },
             openDocuments: { ja: "開いているドキュメント...", en: "Open Documents..." }
+        },
+        symbolLayout: {
+            dotGrid: { ja: "グリッド", en: "Grid" },
+            dotStaggered: { ja: "千鳥", en: "Staggered" },
+            dotBrick: { ja: "レンガ状・横", en: "Brick by Row" },
+            dotBrickVertical: { ja: "レンガ状・縦", en: "Brick by Column" },
+            dotHexagon: { ja: "六角形", en: "Hexagon" },
+            dotRandom: { ja: "ランダム", en: "Random" }
         },
         fallbackName: {
             black: { ja: "黒", en: "Black" }
@@ -2077,6 +2090,8 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
                 ja: "開いているドキュメントに、パターンスウォッチがありません。",
                 en: "No open document has pattern swatches."
             },
+            noSymbol: { ja: "このドキュメントには、シンボルがありません。", en: "This document has no symbols." },
+            symbolMissing: { ja: "選んだシンボルが見つかりません。", en: "The chosen symbol was not found." },
             emptyLibrary: { ja: "このライブラリには、パターンがありません。", en: "This library has no patterns." },
             readFailed: { ja: "パターンを読み込めませんでした。\n{message}", en: "The patterns could not be read.\n{message}" },
             renderFailed: { ja: "プレビューを作れませんでした。\n{message}", en: "The preview could not be rendered.\n{message}" },
@@ -2994,7 +3009,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
      * @property {string} patternName - パターン名（基本パターンのときは BASIC_PATTERNS の key）
      * @property {number} scale - 拡大・縮小率（％）
      * @property {number} angle - 角度（°）
-     * @property {number} marginPt - マージン（オブジェクトの縁から内側に空けるアキ）
+     * @property {number} marginPt - マージン（オブジェクトの縁から内側に空けるアキ。負の値なら外側へ広げる）
      * @property {number} basicSizePt - 基本パターンの直径・太さ
      * @property {number} basicGapPt - 基本パターンの間隔（図形どうしの余白）。ドットでは横の間隔
      * @property {number} basicGapYPt - ドットの縦の間隔（図形どうしの余白）
@@ -3002,12 +3017,12 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
      * @property {boolean} linksPitch - 縦の間隔を横と同じにするなら true
      * @property {number} sizeJitter - ドットの大きさのゆらぎ（％）
      * @property {number} density - ランダムのドットの密度（％）
-     * @property {number} offsetPt - ドットを収める形のオフセット
      * @property {boolean} keepsOverflow - 縁で欠ける図形も残すなら true
      * @property {boolean} replacesPattern - このスクリプトで前に作った柄を置き換えるなら true。false なら前面に重ねる
      * @property {number} randomSeed - 乱数の種（保存した値は使わない。実行するたびに変える）
      * @property {string} colorName - 基本パターンのカラー（スウォッチ名）。空なら黒
      * @property {string} edgeFit - 両端の扱い（EDGE_FITS の1つ）
+     * @property {string} symbolLayout - シンボルの並べ方（BASIC_PATTERNS のドットの key）
      * @property {string} backgroundName - 基本パターンの背景色（スウォッチ名）。空なら変更しない、NO_BACKGROUND なら塗りなし
      * @property {boolean} expandsPattern - 通常のパスに変換するなら true
      * @property {boolean} appliesToOriginal - 元のオブジェクトに適用するなら true。false なら、元を残して複製に適用する
@@ -3034,10 +3049,10 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         return {
             sourceKey: "basic", patternName: "", scale: DEFAULT_SCALE, angle: DEFAULT_ANGLE,
             basicSizePt: toDefaultLength(DEFAULT_BASIC_SIZE_MM), basicGapPt: toDefaultLength(DEFAULT_BASIC_GAP_MM),
-            basicGapYPt: toDefaultLength(DEFAULT_BASIC_GAP_MM), offsetPt: toDefaultLength(DEFAULT_OFFSET_MM), marginPt: toDefaultLength(DEFAULT_MARGIN_MM),
+            basicGapYPt: toDefaultLength(DEFAULT_BASIC_GAP_MM), marginPt: toDefaultLength(DEFAULT_MARGIN_MM),
             matchesGap: DEFAULT_MATCHES_GAP, linksPitch: DEFAULT_LINKS_PITCH, sizeJitter: DEFAULT_SIZE_JITTER, density: DEFAULT_DENSITY,
             keepsOverflow: DEFAULT_KEEPS_OVERFLOW, replacesPattern: DEFAULT_REPLACES_PATTERN, expandsPattern: DEFAULT_EXPANDS_PATTERN, makesSwatch: DEFAULT_MAKES_SWATCH, appliesToOriginal: DEFAULT_APPLIES_TO_ORIGINAL,
-            colorName: "", edgeFit: DEFAULT_EDGE_FIT, backgroundName: DEFAULT_BACKGROUND_NAME, randomSeed: createRandomSeed()
+            colorName: "", edgeFit: DEFAULT_EDGE_FIT, backgroundName: DEFAULT_BACKGROUND_NAME, symbolLayout: DEFAULT_SYMBOL_LAYOUT, randomSeed: createRandomSeed()
         };
     }
 
@@ -3108,6 +3123,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
      * @property {number} seed - 乱数の種
      * @property {number} offset - 形を広げる量（負の値で内側に縮める）
      * @property {boolean} keepsOverflow - 縁で欠ける図形も残すなら true
+     * @property {{width: number, height: number, angle: number}|null} [box] - シンボルを囲む長方形の、直径に対する幅と高さの割合と、角度（°）。ドットでは null
      */
 
     /**
@@ -3253,7 +3269,9 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
      * @returns {boolean} 残すなら true（はみ出すドットも残すときは、少しでも形にかかれば true）
      */
     function isDotFitting(shape, x, y, radius, dotLayout) {
-        var reach = dotLayout.keepsOverflow ? radius : dotLayout.offset - radius + EDGE_TOLERANCE;
+        var box = dotLayout.box;
+        /* シンボルの角は、円の外に出る / the corners of a symbol reach beyond the circle */
+        var reach = dotLayout.keepsOverflow ? radius * (box ? Math.sqrt(box.width * box.width + box.height * box.height) : 1) : dotLayout.offset - radius + EDGE_TOLERANCE;
         /* 外接矩形だけでわかるものを先に除く / drop what the bounds alone can rule out */
         if (Math.abs(x) > shape.width / 2 + reach || Math.abs(y) > shape.height / 2 + reach) return false;
         var nearestSquare = Infinity;
@@ -3273,7 +3291,49 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             var square = gapX * gapX + gapY * gapY;
             if (square < nearestSquare) nearestSquare = square;
         }
-        return (isInside ? Math.sqrt(nearestSquare) : -Math.sqrt(nearestSquare)) + reach > 0;
+        var isFitting = (isInside ? Math.sqrt(nearestSquare) : -Math.sqrt(nearestSquare)) + reach > 0;
+        return isFitting && box && !dotLayout.keepsOverflow ? areCornersFitting(shape, x, y, radius, dotLayout) : isFitting;
+    }
+
+    /**
+     * シンボルを囲む長方形の四隅が、形に収まるか判定する
+     * @param {DotShape} shape - 形
+     * @param {number} x - 中心の X 座標
+     * @param {number} y - 中心の Y 座標
+     * @param {number} radius - 長いほうの辺の半分
+     * @param {DotLayout} dotLayout - 並べ方（offset と box を使う）
+     * @returns {boolean} 収まれば true
+     */
+    function areCornersFitting(shape, x, y, radius, dotLayout) {
+        var radians = dotLayout.box.angle * Math.PI / 180;
+        var cosValue = Math.cos(radians);
+        var sinValue = Math.sin(radians);
+        var pointLayout = { offset: dotLayout.offset, keepsOverflow: false };
+        for (var i = 0; i < 4; i++) {
+            var cornerX = (i % 2 === 0 ? -1 : 1) * radius * dotLayout.box.width;
+            var cornerY = (i < 2 ? -1 : 1) * radius * dotLayout.box.height;
+            if (!isDotFitting(shape, x + cornerX * cosValue - cornerY * sinValue, y + cornerX * sinValue + cornerY * cosValue, 0, pointLayout)) return false;
+        }
+        return true;
+    }
+
+    /**
+     * 負のマージンで、縁から外側へ広げる幅を求める
+     * @param {number} margin - マージン（pt）
+     * @returns {number} 広げる幅（pt）。マージンが0以上なら0
+     */
+    function getOverhang(margin) {
+        return Math.max(0, -margin);
+    }
+
+    /**
+     * 負のマージンで広がる分も含めた、オブジェクトの大きさを求める
+     * @param {{width: number, height: number}} frameSize - オブジェクトの大きさ（pt）
+     * @param {number} margin - マージン（pt）
+     * @returns {{width: number, height: number}} 大きさ（pt）
+     */
+    function getFilledSize(frameSize, margin) {
+        return { width: frameSize.width + getOverhang(margin) * 2, height: frameSize.height + getOverhang(margin) * 2 };
     }
 
     /**
@@ -3439,7 +3499,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     // =========================================
 
     /**
-     * ドットの見本を描く。実際と同じ計算で、間隔 DOT_SAMPLE_PITCH_COUNT 個分の正方形に並べる（オフセットは反映しない）
+     * ドットの見本を描く。実際と同じ計算で、間隔 DOT_SAMPLE_PITCH_COUNT 個分の正方形に並べる（マージンは反映しない）
      * @param {ScriptUIGraphics} canvasGraphics - 描画先
      * @param {number} offset - 見本の左上の位置（px）
      * @param {number} side - 見本の一辺（px）
@@ -3484,14 +3544,15 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         var lineLayout = basicPattern.shape === "line" ? computeLineLayout(basicPattern, settings, frameShape) : null;
         if (lineLayout) pitchX = lineLayout.pitch;
         var minPitch = isDot ? Math.min(pitchX, getPitchY(settings)) : pitchX;
-        var fitScale = Math.min((canvasSize[0] - PREVIEW_INSET * 2) / frameShape.width, (canvasSize[1] - PREVIEW_INSET * 2) / frameShape.height);
+        var filledSize = getFilledSize(frameShape, settings.marginPt);
+        var fitScale = Math.min((canvasSize[0] - PREVIEW_INSET * 2) / filledSize.width, (canvasSize[1] - PREVIEW_INSET * 2) / filledSize.height);
         var scale = Math.max(fitScale, PREVIEW_MIN_PITCH / minPitch);
         var preview = {
             scale: scale, isCropped: scale > fitScale, dots: [], bands: [], needsMask: basicPattern.shape === "line" || keepsCutShapes(basicPattern, settings), margin: settings.marginPt,
             statusKey: scale > fitScale ? "previewCenter" : "", canRender: false
         };
-        var viewWidth = Math.min(frameShape.width, canvasSize[0] / scale);
-        var viewHeight = Math.min(frameShape.height, canvasSize[1] / scale);
+        var viewWidth = Math.min(filledSize.width, canvasSize[0] / scale);
+        var viewHeight = Math.min(filledSize.height, canvasSize[1] / scale);
         if (!isDot) {
             if (basicPattern.shape === "line") {
                 preview.bands = computeLineBands(viewWidth, viewHeight, basicPattern.baseAngle + settings.angle, lineLayout.size, pitchX, lineLayout.phase);
@@ -3532,8 +3593,9 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
      * @returns {Object} computePreview() と同じ形に、image と imageSize を足したもの
      */
     function computeImagePreview(frameShape, image, imageSize, margin, canvasSize) {
-        var scale = Math.min((canvasSize[0] - PREVIEW_INSET * 2) / frameShape.width, (canvasSize[1] - PREVIEW_INSET * 2) / frameShape.height);
-        var isCropped = frameShape.width > imageSize[0] + 0.01 || frameShape.height > imageSize[1] + 0.01;
+        var filledSize = getFilledSize(frameShape, margin);
+        var scale = Math.min((canvasSize[0] - PREVIEW_INSET * 2) / filledSize.width, (canvasSize[1] - PREVIEW_INSET * 2) / filledSize.height);
+        var isCropped = filledSize.width > imageSize[0] + 0.01 || filledSize.height > imageSize[1] + 0.01;
         if (isCropped) scale = Math.max(scale, canvasSize[0] / imageSize[0], canvasSize[1] / imageSize[1]);
         return {
             scale: scale, isCropped: isCropped, dots: [], bands: [], needsMask: true, margin: margin, image: image, imageSize: imageSize,
@@ -3559,6 +3621,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
      * @returns {boolean} できれば true
      */
     function canMakeSwatch(basicPattern, sizeJitter) {
+        if (basicPattern.isSymbol) return false;
         if (basicPattern.shape === "dot") return basicPattern.layout !== "random" && sizeJitter === 0;
         return basicPattern.shape === "line" || isSquarePattern(basicPattern);
     }
@@ -4057,13 +4120,14 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         var size = settings.basicSizePt;
         var pitch = getPitchX(settings);
         var margin = settings.marginPt;
-        if (polygonFit) return keepFittingPolygons(coverAreaWithPolygons(basicPattern, settings, shape, polygonFit), shape, margin, 0, 0, {});
+        var filledSize = getFilledSize(shape, margin);
+        if (polygonFit) return keepFittingPolygons(coverAreaWithPolygons(basicPattern, settings, filledSize, polygonFit), shape, margin, 0, 0, {});
         var isSquare = isSquarePattern(basicPattern);
         var stepX = isSquare ? size : pitch;
         var stepY = (isSquare ? size : pitch) * getRowRatio(basicPattern);
         /* 起点をずらしても端が足りるように、1つ分ずつ広く並べる / one extra step on each side, so shifting the origin leaves no gap */
         var extra = Math.max(stepX, stepY) * 2;
-        var polygons = computePolygons(basicPattern, shape.width + extra, shape.height + extra, angle, size, pitch, pitch * getRowRatio(basicPattern));
+        var polygons = computePolygons(basicPattern, filledSize.width + extra, filledSize.height + extra, angle, size, pitch, pitch * getRowRatio(basicPattern));
         if (polygons.length > MAX_CENTERING_DOT_COUNT) return keepFittingPolygons(polygons, shape, margin, 0, 0, {});
         var centerPhases = [[0, 0], [0.5, 0], [0, 0.5], [0.5, 0.5]];
         /* マスの柄では、中央に来るマスの種類も変えて試す / square patterns also try the other kinds of squares at the center */
@@ -4127,7 +4191,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         /* 形を粗いマスに分け、マスごとに近くの辺を控える。輪郭から遠い多角形は、辺を調べずに決まる
            The shape is split into coarse cells that remember their nearby edges, so polygons far from the outline need no edge tests */
         var cellSide = Math.max(shape.width, shape.height) / FIT_CELL_COUNT;
-        var cellReach = cellSide * Math.SQRT1_2 + outerRadius + margin;
+        var cellReach = cellSide * Math.SQRT1_2 + outerRadius + Math.abs(margin);
 
         /**
          * 点のあるマスを返す（初めてのマスなら作る）
@@ -4160,6 +4224,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         function isPolygonFitting(centerX, centerY) {
             var cell = findCell(centerX, centerY);
             if (cell.edges.length === 0) return cell.isInside;
+            if (margin < 0) return isPolygonNearShape(cell.edges, centerX, centerY);
             var closeEdges = [];
             var clearSquare = (outerRadius + margin) * (outerRadius + margin);
             var blockedSquare = Math.pow(innerRadius + margin - EDGE_TOLERANCE, 2);
@@ -4172,6 +4237,27 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             if (!isPointInside(shape, centerX, centerY)) return false;
             for (var j = 0; j < closeEdges.length; j++) {
                 if (isTouchingEdge(closeEdges[j], centerX, centerY)) return false;
+            }
+            return true;
+        }
+
+        /**
+         * 多角形の頂点がすべて、形の内側か、縁から負のマージンの幅までの外側にあるか判定する
+         * @param {Array<Object>} nearEdges - 近くの辺
+         * @param {number} centerX - 多角形の中心の X 座標
+         * @param {number} centerY - 多角形の中心の Y 座標
+         * @returns {boolean} あれば true
+         */
+        function isPolygonNearShape(nearEdges, centerX, centerY) {
+            var reachSquare = (EDGE_TOLERANCE - margin) * (EDGE_TOLERANCE - margin);
+            for (var i = 0; i < pointCount; i++) {
+                var x = centerX + localPoints[i][0];
+                var y = centerY + localPoints[i][1];
+                var isNear = false;
+                for (var j = 0; j < nearEdges.length && !isNear; j++) {
+                    isNear = measureSquaredDistance(x, y, nearEdges[j].x1, nearEdges[j].y1, nearEdges[j].x2, nearEdges[j].y2) < reachSquare;
+                }
+                if (!isNear && !isPointInside(shape, x, y)) return false;
             }
             return true;
         }
@@ -4300,6 +4386,9 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         var patternBrush = canvasGraphics.newBrush(canvasGraphics.BrushType.SOLID_COLOR, color);
         var lightBrush = canvasGraphics.newBrush(canvasGraphics.BrushType.SOLID_COLOR, lightenColor(color));
         fillThumbnailRect(canvasGraphics, 0, 0, canvasWidth, canvasHeight, backgroundColor);
+        /* 負のマージンでは柄が形の外にも出るので、背景色の範囲を先に決める / with a negative margin the art leaves the shape, so settle the background first */
+        var goesOutside = preview.margin < 0;
+        if (hasBackground && goesOutside) paintOutsideShape();
         if (preview.image) {
             var imageWidth = preview.imageSize[0] * scale;
             var imageHeight = preview.imageSize[1] * scale;
@@ -4315,6 +4404,10 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         }
         for (var k = 0; k < preview.dots.length; k++) {
             var radius = preview.dots[k].radius * scale;
+            if (preview.symbolImage) {
+                canvasGraphics.drawImage(preview.symbolImage, toCanvasX(preview.dots[k].x) - radius, toCanvasY(preview.dots[k].y) - radius, radius * 2, radius * 2);
+                continue;
+            }
             canvasGraphics.newPath();
             canvasGraphics.ellipsePath(toCanvasX(preview.dots[k].x) - radius, toCanvasY(preview.dots[k].y) - radius, radius * 2, radius * 2);
             canvasGraphics.fillPath(patternBrush);
@@ -4323,9 +4416,12 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         if (preview.needsMask) {
             /* 再描画のたびに計算しないよう控える / kept so that repainting does not recompute it */
             if (!preview.maskRows) preview.maskRows = findRows(preview.margin);
-            paintOutside(preview.maskRows, backgroundColor);
+            paintOutside(preview.maskRows, goesOutside ? paperColor : backgroundColor);
         }
-        if (hasBackground) {
+        if (hasBackground && !goesOutside) paintOutsideShape();
+
+        /* 形の外側を白に戻す / turn the outside of the shape back to white */
+        function paintOutsideShape() {
             if (!preview.shapeRows) preview.shapeRows = findRows(0);
             paintOutside(preview.shapeRows, paperColor);
         }
@@ -4374,11 +4470,16 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         for (var i = 0; i < shape.edges.length; i++) {
             var edge = shape.edges[i];
             if ((edge.y1 > y) !== (edge.y2 > y)) crossings.push(edge.x1 + (edge.x2 - edge.x1) * (y - edge.y1) / (edge.y2 - edge.y1));
-            var blockedRange = margin > 0 ? findNearRange(edge, y, margin) : null;
+            var blockedRange = margin !== 0 ? findNearRange(edge, y, Math.abs(margin)) : null;
             if (blockedRange) blockedRanges.push(blockedRange);
         }
         crossings.sort(function (a, b) { return a - b; });
-        if (margin <= 0) return crossings;
+        if (margin === 0) return crossings;
+        if (margin < 0) {
+            /* 外側へ広げるときは、縁の近くの範囲も足してつなぐ / moving outward adds the ranges near the edges */
+            for (var n = 0; n + 1 < crossings.length; n += 2) blockedRanges.push([crossings[n], crossings[n + 1]]);
+            return joinRanges(blockedRanges);
+        }
         blockedRanges.sort(function (a, b) { return a[0] - b[0]; });
         var insideRanges = [];
         for (var j = 0; j + 1 < crossings.length; j += 2) {
@@ -4393,6 +4494,22 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             if (start < end) insideRanges.push(start, end);
         }
         return insideRanges;
+    }
+
+    /**
+     * 重なる範囲をつなぐ
+     * @param {Array<Array<number>>} ranges - [左, 右] の一覧（並べ替える）
+     * @returns {Array<number>} X 座標（findInsideRanges() と同じ形）
+     */
+    function joinRanges(ranges) {
+        ranges.sort(function (a, b) { return a[0] - b[0]; });
+        var joined = [];
+        for (var i = 0; i < ranges.length; i++) {
+            var last = joined.length - 1;
+            if (last < 0 || ranges[i][0] > joined[last]) joined.push(ranges[i][0], ranges[i][1]);
+            else if (ranges[i][1] > joined[last]) joined[last] = ranges[i][1];
+        }
+        return joined;
     }
 
     /**
@@ -4568,7 +4685,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
 
     /**
      * @typedef {Object} PatternSource
-     * @property {string} kind - "basic"・"library"・"openDocuments"（まだ読んでいない）・"document"
+     * @property {string} kind - "basic"・"symbols"（作業中のドキュメントのシンボル）・"library"・"openDocuments"（まだ読んでいない）・"document"
      * @property {string} key - 設定に保存するキー
      * @property {string} name - 一覧に出す名前
      * @property {boolean} startsGroup - 一覧でこの前に区切り線を入れるなら true
@@ -4576,19 +4693,21 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
      * @property {Array<string>|null} patterns - パターン名。まだ読んでいなければ null
      * @property {Array<string>} [samples] - 見本の画像のパス
      * @property {File} [libraryFile] - ライブラリのファイル
+     * @property {Array<Array<number>>} [boxRatios] - シンボルの、長いほうの辺に対する [幅, 高さ] の割合
      * @property {Array<string>} [previews] - プレビュー用の画像のパス
      * @property {number} [documentIndex] - 開いているドキュメントの中での番号
      * @property {{key: string, path: string, size: Array<number>}} [rendered] - ［更新］で作ったプレビューの画像
      */
 
     /**
-     * 参照元の一覧を作る（基本パターン、付属のライブラリ、開いているドキュメント）
+     * 参照元の一覧を作る（基本パターン、シンボル、付属のライブラリ、開いているドキュメント）
      * @returns {Array<PatternSource>} 参照元
      */
     function createPatternSources() {
         var basicKeys = [];
         for (var i = 0; i < BASIC_PATTERNS.length; i++) basicKeys.push(BASIC_PATTERNS[i].key);
         var patternSources = [{ kind: "basic", key: "basic", name: getLabel("source.basic"), startsGroup: false, patterns: basicKeys }];
+        patternSources.push({ kind: "symbols", key: "symbols", name: getLabel("source.symbols"), startsGroup: false, patterns: null });
 
         var libraryFiles = findLibraryFiles();
         /* 直下のライブラリより深い階層にあるものがクラシック。直下にライブラリがない旧バージョンでは、どれも該当しない */
@@ -4746,6 +4865,22 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             source.patterns = libraryContent.patterns;
             source.samples = libraryContent.samples;
             source.previews = libraryContent.previews;
+            return { sources: patternSources, source: source };
+        }
+        if (source.kind === "symbols") {
+            if (app.activeDocument.symbols.length === 0) {
+                alert(getLabel("alert.noSymbol"));
+                return null;
+            }
+            var symbolListing = readSymbols(app.activeDocument, sampleFolder);
+            if (!symbolListing) return null;
+            if (symbolListing.patterns.length === 0) {
+                alert(getLabel("alert.noSymbol"));
+                return null;
+            }
+            source.patterns = symbolListing.patterns;
+            source.samples = symbolListing.samples;
+            source.boxRatios = symbolListing.boxRatios;
             return { sources: patternSources, source: source };
         }
         var listing = readPatterns(sampleFolder, "");
@@ -4942,8 +5077,14 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         }
         var samplePicker = addSamplePicker(patternPanel, updateAvailability, function () { optionsDialog.close(1); }, {
             compute: function (canvasSize) {
-                if (currentSource.kind === "basic") return computePreview(frameShape, BASIC_PATTERNS[samplePicker.getSelectedIndex()], readBasicInputs(), canvasSize);
-                return computeSourcePreview(canvasSize);
+                var basicPattern = getSelectedPattern();
+                if (!basicPattern) return computeSourcePreview(canvasSize);
+                var preview = computePreview(frameShape, basicPattern, readBasicInputs(), canvasSize);
+                if (basicPattern.isSymbol) {
+                    preview.symbolImage = loadPreviewImage(currentSource.samples[samplePicker.getSelectedIndex()]);
+                    if (readNumber(angleInput.text, DEFAULT_ANGLE) % 360 !== 0) preview.statusKey = "previewNoTurn";
+                }
+                return preview;
             },
             render: function () {
                 storeInputs();
@@ -4951,7 +5092,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             },
             draw: function (canvasGraphics, canvasWidth, canvasHeight, preview) {
                 drawPreview(canvasGraphics, canvasWidth, canvasHeight, frameShape, preview, toPreviewColor(getSelectedColor()),
-                    currentSource.kind === "basic" ? getBackgroundColor() : null);
+                    getSelectedPattern() ? getBackgroundColor() : null);
             }
         });
 
@@ -5042,6 +5183,19 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
 
         var dotPanel = settingsColumn.add("panel", undefined, getLabel("panel.dots"));
         setupPanel(dotPanel, SETTINGS_SPACING);
+        var layoutRowGroup = dotPanel.add("group");
+        setupRow(layoutRowGroup, "left", 6);
+        var layoutLabel = layoutRowGroup.add("statictext", undefined, labelText("fieldLabel.symbolLayout"));
+        layoutLabel.preferredSize.width = FIELD_LABEL_WIDTH;
+        layoutLabel.justify = "right";
+        var layoutDropdown = layoutRowGroup.add("dropdownlist", undefined, []);
+        layoutDropdown.preferredSize.width = COLOR_LIST_WIDTH;
+        layoutDropdown.helpTip = getLabel("tooltip.symbolLayout");
+        for (var layoutIndex = 0; layoutIndex < BASIC_PATTERNS.length; layoutIndex++) {
+            if (BASIC_PATTERNS[layoutIndex].shape !== "dot") continue;
+            layoutDropdown.add("item", getLabel("symbolLayout." + BASIC_PATTERNS[layoutIndex].key)).layoutKey = BASIC_PATTERNS[layoutIndex].key;
+        }
+        selectSymbolLayout(settings.symbolLayout);
         var jitterInput = addSteppedField(dotPanel, {
             label: labelText("fieldLabel.sizeJitter"), labelWidth: FIELD_LABEL_WIDTH,
             text: settings.sizeJitter + "%", characters: FIELD_CHARACTERS, step: 5, min: 0, max: MAX_SIZE_JITTER, unit: "%",
@@ -5059,12 +5213,6 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             onStep: refreshDots
         });
         densityInput.helpTip = getLabel("tooltip.density");
-        var offsetInput = addSteppedField(dotPanel, {
-            label: labelText("fieldLabel.offset"), labelWidth: FIELD_LABEL_WIDTH,
-            text: formatLength(settings.offsetPt), characters: FIELD_CHARACTERS, step: getLengthStep(rulerUnit), min: toLengthLimit(-100), max: toLengthLimit(100), unit: lengthUnit,
-            onStep: function () { samplePicker.redraw(); }
-        });
-        offsetInput.helpTip = getLabel("tooltip.offset");
 
         var optionsPanel = settingsColumn.add("panel", undefined, getLabel("panel.options"));
         setupPanel(optionsPanel, SETTINGS_SPACING);
@@ -5080,7 +5228,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         });
         var marginInput = addSteppedField(optionsPanel, {
             label: labelText("fieldLabel.margin"), labelWidth: FIELD_LABEL_WIDTH,
-            text: formatLength(settings.marginPt), characters: FIELD_CHARACTERS, step: getLengthStep(rulerUnit), min: 0, max: toLengthLimit(100), unit: lengthUnit,
+            text: formatLength(settings.marginPt), characters: FIELD_CHARACTERS, step: getLengthStep(rulerUnit), min: toLengthLimit(-100), max: toLengthLimit(100), unit: lengthUnit,
             onStep: refreshDots
         });
         marginInput.helpTip = getLabel("tooltip.margin");
@@ -5198,6 +5346,32 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         }
 
         /**
+         * シンボルの並べ方を選ぶ。なければ最初のもの
+         * @param {string} symbolLayout - BASIC_PATTERNS のドットの key
+         * @returns {void}
+         */
+        function selectSymbolLayout(symbolLayout) {
+            layoutDropdown.selection = 0;
+            for (var i = 0; i < layoutDropdown.items.length; i++) if (layoutDropdown.items[i].layoutKey === symbolLayout) layoutDropdown.selection = i;
+        }
+
+        /**
+         * 選んでいるシンボルの並べ方を返す
+         * @returns {string} BASIC_PATTERNS のドットの key
+         */
+        function getSymbolLayout() {
+            return layoutDropdown.selection ? layoutDropdown.selection.layoutKey : DEFAULT_SYMBOL_LAYOUT;
+        }
+
+        /**
+         * 選んでいるものを、基本パターンの形で返す
+         * @returns {Object|null} getBasicPattern() の結果
+         */
+        function getSelectedPattern() {
+            return getBasicPattern(currentSource, samplePicker.getSelectedIndex(), getSymbolLayout());
+        }
+
+        /**
          * 適用先を選ぶ
          * @param {boolean} appliesToOriginal - 元のオブジェクトなら true
          * @returns {void}
@@ -5230,7 +5404,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             settings.basicGapYPt = settings.linksPitch && !settings.matchesGap ? settings.basicGapPt : readLength(gapYInput, defaultSettings.basicGapPt);
             settings.sizeJitter = readNumber(jitterInput.text, DEFAULT_SIZE_JITTER);
             settings.density = readNumber(densityInput.text, DEFAULT_DENSITY);
-            settings.offsetPt = readLength(offsetInput, defaultSettings.offsetPt);
+            settings.symbolLayout = getSymbolLayout();
             settings.keepsOverflow = !fitCheckbox.value;
             settings.edgeFit = getEdgeFit();
             if (backgroundDropdown.selection) settings.backgroundName = backgroundDropdown.selection.backgroundName;
@@ -5258,7 +5432,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             var margin = marginPt;
             var preview;
             var rendered = currentSource.rendered;
-            if (rendered && rendered.key === getRenderKey(patternName, scale, angle, marginPt > 0)) {
+            if (rendered && rendered.key === getRenderKey(patternName, scale, angle, marginPt)) {
                 preview = computeImagePreview(frameShape, loadPreviewImage(rendered.path), rendered.size, margin, canvasSize);
                 if (preview.image) preview.statusKey = "previewExact";
                 return preview;
@@ -5304,7 +5478,6 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
                 sizeJitter: readNumber(jitterInput.text, DEFAULT_SIZE_JITTER),
                 density: readNumber(densityInput.text, DEFAULT_DENSITY),
                 angle: readNumber(angleInput.text, DEFAULT_ANGLE),
-                offsetPt: readLength(offsetInput, defaultSettings.offsetPt),
                 marginPt: readLength(marginInput, defaultSettings.marginPt),
                 matchesGap: matchCheckbox.value, edgeFit: getEdgeFit(), keepsOverflow: !fitCheckbox.value, makesSwatch: swatchCheckbox.value,
                 randomSeed: settings.randomSeed
@@ -5328,6 +5501,21 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
                     sizeRatio: sampleSettings.basicSizePt / getPitchX(sampleSettings),
                     color: toPreviewColor(colorChoice), backgroundColor: getBackgroundColor() || [1, 1, 1, 1]
                 });
+            };
+        }
+
+        /**
+         * シンボルの見本を描く関数を返す
+         * @param {string} imagePath - 画像のパス。なければ空
+         * @returns {Function|string} 描く関数。画像がなければ空の文字列
+         */
+        function createSymbolSampleDrawer(imagePath) {
+            var imageFile = imagePath ? new File(imagePath) : null;
+            if (!imageFile || !imageFile.exists) return "";
+            var symbolImage = ScriptUI.newImage(imageFile);
+            return function (canvasGraphics, offset, side) {
+                fillThumbnailRect(canvasGraphics, offset, offset, side, side, getBackgroundColor() || [1, 1, 1, 1]);
+                canvasGraphics.drawImage(symbolImage, offset + SYMBOL_SAMPLE_INSET, offset + SYMBOL_SAMPLE_INSET, side - SYMBOL_SAMPLE_INSET * 2, side - SYMBOL_SAMPLE_INSET * 2);
             };
         }
 
@@ -5358,9 +5546,9 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             selectColorItem(colorDropdown, colorChoices[findColorIndex(colorChoices, "")]);
             selectEdgeFit(DEFAULT_EDGE_FIT);
             selectBackground(DEFAULT_BACKGROUND_NAME);
+            selectSymbolLayout(DEFAULT_SYMBOL_LAYOUT);
             writeSteppedValue(jitterInput, DEFAULT_SIZE_JITTER, { unit: "%" });
             writeSteppedValue(densityInput, DEFAULT_DENSITY, { unit: "%" });
-            writeLength(offsetInput, defaultSettings.offsetPt);
             writeSteppedValue(scaleInput, DEFAULT_SCALE, { unit: "%" });
             writeSteppedValue(angleInput, DEFAULT_ANGLE, { unit: "°" });
             writeLength(marginInput, defaultSettings.marginPt);
@@ -5402,37 +5590,42 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
          * @returns {void}
          */
         function updateAvailability() {
-            var isBasic = (currentSource.kind === "basic");
-            var basicPattern = isBasic ? BASIC_PATTERNS[samplePicker.getSelectedIndex()] : null;
+            var basicPattern = getSelectedPattern();
+            var isBasic = (basicPattern !== null); /* シンボルを含む / symbols included */
+            var isSymbol = isBasic && basicPattern.isSymbol === true;
+            var shapeName = isSymbol ? "symbol" : (isBasic ? basicPattern.shape : "");
             var isDot = isBasic && basicPattern.shape === "dot";
             var isLine = isBasic && basicPattern.shape === "line";
             var isRandom = isDot && basicPattern.layout === "random";
             var canSwatch = isBasic && canMakeSwatch(basicPattern, readNumber(jitterInput.text, DEFAULT_SIZE_JITTER));
             var isSwatch = canSwatch && swatchCheckbox.value;
-            var fitsInside = isDot && fitCheckbox.value && !isSwatch && !cutsShapesAtEdges(basicPattern, getEdgeFit(), readNumber(angleInput.text, DEFAULT_ANGLE));
             basicPanel.enabled = isBasic;
-            sizeInput.fieldLabel.text = labelText("fieldLabel." + (isBasic ? basicPattern.shape + "Size" : "basicSize"));
+            basicPanel.text = getLabel(isSymbol ? "panel.symbol" : "panel.basic");
+            dotPanel.text = getLabel(isSymbol ? "panel.symbolLayout" : "panel.dots");
+            layoutRowGroup.enabled = isSymbol;
+            colorRowGroup.enabled = !isSymbol;
+            sizeInput.fieldLabel.text = labelText("fieldLabel." + (isBasic ? shapeName + "Size" : "basicSize"));
             var usesGap = isBasic && !isSquarePattern(basicPattern);
             setSteppedFieldEnabled(gapInput, !isBasic || (usesGap && !matchCheckbox.value));
             matchCheckbox.enabled = !isBasic || usesGap;
-            if (usesGap) matchCheckbox.text = getLabel("checkbox." + basicPattern.shape + "MatchesGap");
+            if (usesGap) matchCheckbox.text = getLabel("checkbox." + shapeName + "MatchesGap");
             dotPanel.enabled = isDot;
             linkCheckbox.enabled = isDot && !matchCheckbox.value;
             setSteppedFieldEnabled(gapYInput, isDot && !linkCheckbox.value && !matchCheckbox.value);
             setSteppedFieldEnabled(densityInput, isRandom);
-            setSteppedFieldEnabled(offsetInput, fitsInside);
             reshuffleButton.enabled = isRandom || (isDot && readNumber(jitterInput.text, DEFAULT_SIZE_JITTER) > 0);
             setSteppedFieldEnabled(scaleInput, !isBasic);
-            setSteppedFieldEnabled(angleInput, !isRandom);
+            setSteppedFieldEnabled(angleInput, !isRandom || isSymbol);
             var angle = readNumber(angleInput.text, DEFAULT_ANGLE);
             var cutsShapes = isBasic && cutsShapesAtEdges(basicPattern, getEdgeFit(), angle);
             fitRowGroup.enabled = isBasic && canFitEdges(basicPattern, angle);
             fitCheckbox.enabled = isBasic && !isLine && !cutsShapes && !isSwatch;
             expandCheckbox.enabled = !isSwatch;
             var isExpanded = expandCheckbox.value && !isSwatch;
-            applyRowGroup.enabled = !isExpanded;
+            var marginPt = readLength(marginInput, defaultSettings.marginPt);
+            applyRowGroup.enabled = !isExpanded && !(marginPt < 0);
             /* 元のオブジェクトの塗りがパターンになるときは、背景色を付けるところがない / no room for a background when the fill itself becomes the pattern */
-            backgroundRowGroup.enabled = !(isSwatch && originalRadio.value && readLength(marginInput, defaultSettings.marginPt) === 0);
+            backgroundRowGroup.enabled = !(isSwatch && originalRadio.value && marginPt === 0);
             /* ［パターンを拡張］と［パターンスウォッチにする］は、一方がオンなら、もう一方を使えなくする（両方オンならスウォッチを優先）
                Expanding and making a swatch exclude each other; the swatch wins when both are on */
             swatchCheckbox.enabled = canSwatch && !isExpanded;
@@ -5446,13 +5639,15 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
          */
         function showCurrentSource() {
             var isBasic = (currentSource.kind === "basic");
+            var isSymbol = (currentSource.kind === "symbols");
             var displayNames = [];
             var samples = [];
             var selectedIndex = 0;
             for (var i = 0; i < currentSource.patterns.length; i++) {
                 if (currentSource.patterns[i] === settings.patternName) selectedIndex = i;
                 displayNames.push(isBasic ? getLabel("basicPattern." + currentSource.patterns[i]) : currentSource.patterns[i]);
-                samples.push(isBasic ? createBasicSampleDrawer(BASIC_PATTERNS[i]) : currentSource.samples[i]);
+                if (isBasic) samples.push(createBasicSampleDrawer(BASIC_PATTERNS[i]));
+                else samples.push(isSymbol ? createSymbolSampleDrawer(currentSource.samples[i]) : currentSource.samples[i]);
             }
             samplePicker.setPatterns(displayNames, samples, selectedIndex);
             patternCountText.text = getLabel("statusText.patternCount", { count: currentSource.patterns.length });
@@ -5475,6 +5670,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             showCurrentSource();
         };
         colorDropdown.onChange = function () { samplePicker.redraw(); };
+        layoutDropdown.onChange = refreshDots;
         backgroundDropdown.onChange = function () { samplePicker.redraw(); };
         afterCommit(sizeInput, syncGap);
         afterCommit(gapInput, syncGap);
@@ -5496,7 +5692,6 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         expandCheckbox.onClick = refreshDots;
         originalRadio.onClick = refreshDots;
         copyRadio.onClick = refreshDots;
-        afterCommit(offsetInput, samplePicker.redraw);
         afterCommit(marginInput, refreshDots);
         resetButton.onClick = resetInputs;
         reshuffleButton.onClick = function () {
@@ -5884,6 +6079,95 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     }
 
     /**
+     * ドキュメントのシンボルを集め、見本の画像を、保存せずに閉じる新規ドキュメントで作る
+     * @param {Document} targetDocument - 対象のドキュメント
+     * @param {Folder} sampleFolder - 画像を置くフォルダー
+     * @returns {{patterns: Array<string>, samples: Array<string>, boxRatios: Array<Array<number>>}|null} 名前、画像のパス、縦横の割合。読めなければ null
+     */
+    function readSymbols(targetDocument, sampleFolder) {
+        var previousInteraction = app.userInteractionLevel;
+        var wasSaved = targetDocument.saved;
+        var listing = { patterns: [], samples: [], boxRatios: [] };
+        var sampleDocument = null;
+        var hasReadAll = false;
+        var progress = createProgressWindow();
+        progress.update(getLabel("progress.listing"));
+        app.userInteractionLevel = UserInteractionLevel.DONTDISPLAYALERTS;
+        try {
+            var columns = 20;
+            var pitch = SAMPLE_SIDE_PT + 10;
+            var symbolCount = targetDocument.symbols.length;
+            sampleDocument = app.documents.add(targetDocument.documentColorSpace, columns * pitch, Math.ceil(Math.min(symbolCount, MAX_SAMPLE_COUNT) / columns) * pitch);
+            var copies = [];
+            targetDocument.activate();
+            withWorkLayer(targetDocument, function (workLayer, renewWorkLayer) {
+                for (var i = 0; i < symbolCount; i++) {
+                    var symbolName = readSymbolName(targetDocument, i);
+                    if (!symbolName) continue;
+                    retryWhileBusy(function (attempt) {
+                        if (attempt > 1) workLayer = renewWorkLayer();
+                        var symbol = targetDocument.symbols[i];
+                        var instance = workLayer.symbolItems.add(symbol);
+                        var size = measureItem(instance);
+                        if (!(size.side > 0)) return;
+                        if (copies.length < MAX_SAMPLE_COUNT) copies.push(instance.duplicate(sampleDocument.layers[0], ElementPlacement.PLACEATBEGINNING));
+                        listing.patterns.push(symbolName);
+                        listing.boxRatios.push([size.width / size.side, size.height / size.side]);
+                        listing.samples.push("");
+                    });
+                }
+            });
+            hasReadAll = true;
+            sampleDocument.activate();
+            var artboardRect = sampleDocument.artboards[0].artboardRect;
+            for (var j = 0; j < copies.length; j++) {
+                var left = artboardRect[0] + (j % columns) * pitch;
+                var top = artboardRect[1] - Math.floor(j / columns) * pitch;
+                var percentage = SAMPLE_SIDE_PT / measureItem(copies[j]).side * 100;
+                copies[j].resize(percentage, percentage, true, true, true, true, percentage, Transformation.CENTER);
+                centerItem(copies[j], [left + SAMPLE_SIDE_PT / 2, top - SAMPLE_SIDE_PT / 2]);
+                listing.samples[j] = captureArea(sampleDocument, [left, top, left + SAMPLE_SIDE_PT, top - SAMPLE_SIDE_PT],
+                    sampleFolder.fsName + "/s" + j + ".png", SAMPLE_RESOLUTION, true);
+            }
+            return listing;
+        } catch (e) {
+            /* 名前と大きさがそろっていれば、見本がなくても使える / names and sizes are enough to go on without samples */
+            if (hasReadAll) return listing;
+            alert(getLabel("alert.readFailed", { message: e.message }));
+            return null;
+        } finally {
+            if (sampleDocument) sampleDocument.close(SaveOptions.DONOTSAVECHANGES);
+            targetDocument.activate();
+            if (wasSaved) targetDocument.saved = true;
+            app.userInteractionLevel = previousInteraction;
+            progress.close();
+        }
+    }
+
+    /**
+     * オブジェクトの大きさを測る
+     * @param {PageItem} item - オブジェクト
+     * @returns {{width: number, height: number, side: number}} 幅、高さ、長いほうの辺（pt）
+     */
+    function measureItem(item) {
+        var bounds = item.geometricBounds;
+        var width = bounds[2] - bounds[0];
+        var height = bounds[1] - bounds[3];
+        return { width: width, height: height, side: Math.max(width, height) };
+    }
+
+    /**
+     * オブジェクトの中心を、指定の位置に合わせる
+     * @param {PageItem} item - オブジェクト
+     * @param {Array<number>} center - 中心の [x, y]
+     * @returns {void}
+     */
+    function centerItem(item, center) {
+        var bounds = item.geometricBounds;
+        item.translate(center[0] - (bounds[0] + bounds[2]) / 2, center[1] - (bounds[1] + bounds[3]) / 2);
+    }
+
+    /**
      * 塗りだけの長方形を描く
      * @param {Layer|GroupItem} container - 追加先
      * @param {Array<number>} bounds - [左, 上, 右, 下]
@@ -5909,11 +6193,24 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
      * @returns {string} 書き出し先
      */
     function captureItem(targetDocument, item, imagePath, resolution) {
+        return captureArea(targetDocument, item.geometricBounds, imagePath, resolution, false);
+    }
+
+    /**
+     * ドキュメントの一部を PNG に書き出す
+     * @param {Document} targetDocument - ドキュメント
+     * @param {Array<number>} bounds - 範囲 [左, 上, 右, 下]
+     * @param {string} imagePath - 書き出し先
+     * @param {number} resolution - 解像度（ppi）
+     * @param {boolean} isTransparent - 何もないところを透明にするなら true
+     * @returns {string} 書き出し先
+     */
+    function captureArea(targetDocument, bounds, imagePath, resolution, isTransparent) {
         var captureOptions = new ImageCaptureOptions();
         captureOptions.resolution = resolution;
         captureOptions.antiAliasing = true;
-        captureOptions.transparency = false;
-        targetDocument.imageCapture(new File(imagePath), item.geometricBounds, captureOptions);
+        captureOptions.transparency = isTransparent;
+        targetDocument.imageCapture(new File(imagePath), bounds, captureOptions);
         return imagePath;
     }
 
@@ -6385,10 +6682,10 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     }
 
     /**
-     * オブジェクトの形のパスを描く。マージンがあれば［パスのオフセット］の効果（角は丸め）で内側に縮め、分割する
+     * オブジェクトの形のパスを描く。マージンがあれば［パスのオフセット］の効果（角は丸め）で内側に縮め（負の値なら外側に広げ）、分割する
      * @param {Layer} workLayer - 追加先の一時レイヤー
      * @param {DotShape} shape - readTargetShape() の結果
-     * @param {number} margin - 縮める幅（pt）
+     * @param {number} margin - 縮める幅（pt。負の値なら広げる）
      * @returns {PageItem} パスか複合パス
      */
     function drawOutline(workLayer, shape, margin) {
@@ -6419,7 +6716,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             contourPath = createItem(function () { return (outline || workLayer).pathItems.add(); }, function (path) { setUpContour(path, shape.contours[i]); });
         }
         if (!outline) outline = contourPath;
-        if (!(margin > 0)) return outline;
+        if (margin === 0) return outline;
 
         outline.applyEffect("<LiveEffect name='Adobe Offset Path'><Dict data='R mlim 4 R ofst " + (-margin) + " I jntp 0 '/></LiveEffect>");
         expandAppearance(outline);
@@ -6524,25 +6821,53 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     }
 
     /**
+     * 参照元で選んだものを、並べ方の計算に使う基本パターンの形で返す。シンボルは、指定の並べ方のドットとして扱う
+     * @param {PatternSource} source - 参照元
+     * @param {number} patternIndex - 参照元の中での番号
+     * @param {string} symbolLayout - シンボルの並べ方（BASIC_PATTERNS のドットの key）
+     * @returns {Object|null} 基本パターン。シンボルでは isSymbol・symbolName・boxRatio が付く。ライブラリ・ドキュメントの柄では null
+     */
+    function getBasicPattern(source, patternIndex, symbolLayout) {
+        if (source.kind === "basic") return BASIC_PATTERNS[patternIndex];
+        if (source.kind !== "symbols") return null;
+        var arrangement = findBasicPattern(symbolLayout);
+        return {
+            key: arrangement.key, shape: "dot", layout: arrangement.layout, baseAngle: arrangement.baseAngle,
+            isSymbol: true, symbolName: source.patterns[patternIndex], boxRatio: source.boxRatios[patternIndex]
+        };
+    }
+
+    /**
+     * 参照元の中での、パターン名の番号を返す
+     * @param {PatternSource} source - 参照元
+     * @param {string} patternName - パターン名
+     * @returns {number} 番号。なければ 0
+     */
+    function findPatternIndex(source, patternName) {
+        for (var i = 0; i < source.patterns.length; i++) if (source.patterns[i] === patternName) return i;
+        return 0;
+    }
+
+    /**
      * プレビューの画像が今の設定に合うかを確かめるためのキーを作る
      * @param {string} patternName - パターン名
      * @param {number} scale - 拡大・縮小率（％）
      * @param {number} angle - 角度（°）
-     * @param {boolean} hasMargin - マージンがあるか（作る範囲が変わり、柄の位置に影響する）
+     * @param {number} marginPt - マージン（pt）。0より大きいかと、負のときの値で作る範囲が変わり、柄の位置に影響する
      * @returns {string} キー
      */
-    function getRenderKey(patternName, scale, angle, hasMargin) {
-        return [patternName, scale, angle, hasMargin].join("\t");
+    function getRenderKey(patternName, scale, angle, marginPt) {
+        return [patternName, scale, angle, marginPt > 0, getOverhang(marginPt).toFixed(3)].join("\t");
     }
 
     /**
-     * 柄で埋める長方形を作る。マージンがないときは、あとでマスクを広げても柄が足りるように、BLEED_PT だけ大きくする
+     * 柄で埋める長方形を作る。マージンがないときは、あとでマスクを広げても柄が足りるように、BLEED_PT だけ（負のマージンでは、広がる分も）大きくする
      * @param {{width: number, height: number}} frameSize - オブジェクトの大きさ（pt）
      * @param {FillSettings} settings - 設定
      * @returns {DotShape} 長方形
      */
     function createOverflowArea(frameSize, settings) {
-        var bleed = settings.marginPt > 0 ? 0 : BLEED_PT;
+        var bleed = (settings.marginPt > 0 ? 0 : BLEED_PT) + getOverhang(settings.marginPt);
         return createRectangleShape(frameSize.width + bleed * 2, frameSize.height + bleed * 2);
     }
 
@@ -6561,7 +6886,8 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             angle: basicPattern.baseAngle + settings.angle,
             sizeJitter: settings.sizeJitter, density: settings.density,
             seed: deriveSeed(settings.randomSeed, itemIndex * 3),
-            offset: settings.offsetPt - settings.marginPt, keepsOverflow: keepsCutShapes(basicPattern, settings), phase: null
+            offset: -settings.marginPt, keepsOverflow: keepsCutShapes(basicPattern, settings), phase: null,
+            box: basicPattern.isSymbol ? { width: basicPattern.boxRatio[0], height: basicPattern.boxRatio[1], angle: settings.angle } : null
         };
         if (frameSize && settings.edgeFit !== "none" && canFitEdges(basicPattern, settings.angle)) fitDotLayout(dotLayout, basicPattern, settings, frameSize);
         return dotLayout;
@@ -6577,13 +6903,13 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     function computeShapes(targetShapes, basicPattern, settings) {
         var isDot = (basicPattern.shape === "dot");
         var isSquare = isSquarePattern(basicPattern);
-        var maxCount = basicPattern.layout === "random" ? MAX_RANDOM_DOT_COUNT : MAX_DOT_COUNT;
+        var maxCount = basicPattern.layout === "random" ? MAX_RANDOM_DOT_COUNT : (basicPattern.isSymbol ? MAX_SYMBOL_COUNT : MAX_DOT_COUNT);
         var size = settings.basicSizePt;
         var pitch = getPitchX(settings);
         /* 多角形1つあたりの面積（色の付かないマスも含む。市松模様は2マスに1つ、ギンガムチェックは4マスに3つ色が付く）
            Area per polygon, blank squares included: 1 in 2 is filled for the checkerboard, 3 in 4 for the gingham */
         var areaPerPolygon = isSquare ? size * size * (basicPattern.shape === "gingham" ? 4 / 3 : 2) : pitch * pitch * getRowRatio(basicPattern);
-        var tooManyKey = isDot ? "alert.tooManyDots" : (isSquare ? "alert.tooManySquares" : "alert.tooManyShapes");
+        var tooManyKey = isDot && !basicPattern.isSymbol ? "alert.tooManyDots" : (isSquare ? "alert.tooManySquares" : "alert.tooManyShapes");
         var keepsCut = keepsCutShapes(basicPattern, settings);
         var areas = [];
         var layouts = []; /* ドットでは並べ方、多角形ではフィット / dot layouts, or the fits of the polygons */
@@ -6623,6 +6949,9 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         if (basicPattern.shape === "line") {
             art = drawLines(workLayer, createOverflowArea(targetShape, settings), targetShape.center, basicPattern.baseAngle + settings.angle,
                 computeLineLayout(basicPattern, settings, targetShape), color, expands);
+        } else if (basicPattern.isSymbol) {
+            art = placeSymbols(workLayer, basicPattern, settings, targetShape.center, shapes, expands);
+            needsCut = keepsCutShapes(basicPattern, settings);
         } else {
             var solidShapes = [];
             var lightShapes = [];
@@ -6634,9 +6963,119 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             needsCut = keepsCutShapes(basicPattern, settings) || (expands && lightShapes.length > 0);
         }
         if (!needsCut) return art;
-        if (expands) return cropArt(workLayer, art, targetShape, settings.marginPt);
+        /* ［切り抜き］は線を消すので、シンボルの中身はクリッピングマスクで切り抜く / Crop would drop strokes, so the contents of symbols get a clipping mask */
+        if (expands && !basicPattern.isSymbol) return cropArt(workLayer, art, targetShape, settings.marginPt);
         /* 元のオブジェクトをマスクにするときは、マージンがなければ、ここで切り抜かなくてよい / the original will crop it, unless there is a margin */
         return masksWithOriginal && !(settings.marginPt > 0) ? art : clipArt(workLayer, art, targetShape, settings.marginPt);
+    }
+
+    /**
+     * シンボルを並べる。同じ大きさのものは、1つ作って複製する
+     * @param {Layer} workLayer - 一時レイヤー
+     * @param {Object} basicPattern - getBasicPattern() の結果（シンボル）
+     * @param {FillSettings} settings - 設定
+     * @param {Array<number>} center - 対象の中心
+     * @param {Array<{x: number, y: number, radius: number}>} dots - 並べる位置と大きさ
+     * @param {boolean} breaksLink - シンボルへのリンクを解除するなら true
+     * @returns {GroupItem} 並べたシンボルのグループ
+     */
+    function placeSymbols(workLayer, basicPattern, settings, center, dots, breaksLink) {
+        var symbol = findSymbol(app.activeDocument, basicPattern.symbolName);
+        var artGroup = createItem(function () { return workLayer.groupItems.add(); });
+        var fullSize = makeSymbolCopy(artGroup, symbol, settings.basicSizePt, settings.angle, center, breaksLink);
+        for (var i = 0; i < dots.length; i++) {
+            var side = dots[i].radius * 2;
+            if (Math.abs(side - settings.basicSizePt) < 0.0001) {
+                /* 複製は、いちばん後ろにある元のすぐ前にできる / a duplicate lands right in front of its source, which stays at the back */
+                addToContainer(artGroup, function (attempt) {
+                    /* 元の参照も無効になることがあるので、やり直すときは取り直す / the reference to the source may fail too, so look it up again */
+                    if (attempt > 1) fullSize = artGroup.pageItems[artGroup.pageItems.length - 1];
+                    return fullSize.duplicate();
+                }, function () { return artGroup.pageItems[artGroup.pageItems.length - 2]; },
+                    function (copy) { copy.translate(dots[i].x, dots[i].y); });
+            } else {
+                makeSymbolCopy(artGroup, symbol, side, settings.angle, [center[0] + dots[i].x, center[1] + dots[i].y], breaksLink);
+            }
+        }
+        removeItem(fullSize);
+        return artGroup;
+    }
+
+    /**
+     * グループにオブジェクトを1つ足して設定する。オブジェクトはできても、返ってきた参照が無効なことがある（同じ参照では失敗し続ける）ので、
+     * そのときは作り直さず、グループの中から参照を取り直す
+     * @param {GroupItem} container - 追加先
+     * @param {function(number): PageItem} create - オブジェクトを作る処理（何回目かを受け取る）
+     * @param {function(): PageItem} findCreated - 作ったばかりのオブジェクトを、グループの中から取り出す処理
+     * @param {function(PageItem): void} setUp - 設定する処理（はじめからやり直せるもの）
+     * @returns {PageItem} 足したオブジェクト
+     */
+    function addToContainer(container, create, findCreated, setUp) {
+        var countBefore = container.pageItems.length;
+        return retryWhileBusy(function (attempt) {
+            var item = container.pageItems.length > countBefore ? findCreated() : create(attempt);
+            setUp(item);
+            return item;
+        });
+    }
+
+    /**
+     * 指定の大きさ・角度のシンボルを1つ置く
+     * @param {GroupItem} container - 追加先
+     * @param {Symbol} symbol - シンボル
+     * @param {number} side - 長いほうの辺（pt）
+     * @param {number} angle - 角度（°）
+     * @param {Array<number>} center - 中心の位置
+     * @param {boolean} breaksLink - シンボルへのリンクを解除するなら true
+     * @returns {PageItem} シンボルのインスタンス、またはリンクを解除した中身のグループ
+     */
+    function makeSymbolCopy(container, symbol, side, angle, center, breaksLink) {
+        var unitGroup = breaksLink ? createItem(function () { return container.groupItems.add(); }) : null;
+        var parent = unitGroup || container;
+        var instance = addToContainer(parent, function () { return parent.symbolItems.add(symbol); }, function () { return parent.pageItems[0]; }, function (item) {
+            var percentage = side / measureItem(item).side * 100;
+            item.resize(percentage, percentage, true, true, true, true, percentage, Transformation.CENTER);
+            centerItem(item, center);
+            if (angle !== 0) item.rotate(angle, true, true, true, true, Transformation.CENTER);
+        });
+        if (!breaksLink) return instance;
+        /* ［線幅と効果を拡大・縮小］がオフだと、解除したときに線がもとの太さに戻る / otherwise strokes return to their original width */
+        var scalesStrokes = app.preferences.getBooleanPreference("scaleLineWeight");
+        app.preferences.setBooleanPreference("scaleLineWeight", true);
+        try {
+            instance.breakLink();
+        } finally {
+            app.preferences.setBooleanPreference("scaleLineWeight", scalesStrokes);
+        }
+        return unitGroup;
+    }
+
+    /**
+     * シンボルの名前を読む。特定のシンボルだけ、ドキュメントを開き直すまで名前を読めないことがあるので、読めなければあきらめる
+     * @param {Document} targetDocument - ドキュメント
+     * @param {number} symbolIndex - シンボルの番号
+     * @returns {string} 名前。読めなければ空
+     */
+    function readSymbolName(targetDocument, symbolIndex) {
+        for (var attempt = 0; attempt < 3; attempt++) {
+            try {
+                return targetDocument.symbols[symbolIndex].name;
+            } catch (e) {
+                $.sleep(RETRY_WAIT_MS);
+            }
+        }
+        return "";
+    }
+
+    /**
+     * 名前からシンボルを探す
+     * @param {Document} targetDocument - ドキュメント
+     * @param {string} symbolName - シンボル名
+     * @returns {Symbol} シンボル。なければエラーにする
+     */
+    function findSymbol(targetDocument, symbolName) {
+        for (var i = 0; i < targetDocument.symbols.length; i++) if (readSymbolName(targetDocument, i) === symbolName) return targetDocument.symbols[i];
+        throw new Error(getLabel("alert.symbolMissing"));
     }
 
     /**
@@ -6964,10 +7403,29 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         app.activeDocument.selection = null;
         app.activeDocument.selection = groupedItems;
         app.executeMenuCommand("makeMask");
+        /* 中身がシンボルのときは、メニューコマンドが効かない / the command does nothing when the group holds symbols */
+        if (!targetItem.parent.clipped) setClippingItem(targetItem.parent, targetItem);
         app.activeDocument.selection = null;
         retryWhileBusy(function () { writePathStyle(targetItem, style); });
         targetItem.parent.note = WRAPPER_NOTE;
         return targetItem.parent;
+    }
+
+    /**
+     * グループの最前面のオブジェクトを、メニューコマンドを使わずにクリッピングマスクにする。
+     * clipped は最前面が複合パスだと設定できないので、仮のパスでマスクにしてから入れ替える
+     * @param {GroupItem} group - グループ
+     * @param {PageItem} clippingItem - マスクにするパスか複合パス
+     * @returns {void}
+     */
+    function setClippingItem(group, clippingItem) {
+        var temporaryPath = createItem(function () { return group.pathItems.rectangle(0, 0, 10, 10); });
+        moveItem(temporaryPath, group, ElementPlacement.PLACEATBEGINNING);
+        group.clipped = true;
+        moveItem(clippingItem, group, ElementPlacement.PLACEATBEGINNING);
+        var clippingPaths = clippingItem.typename === "CompoundPathItem" ? clippingItem.pathItems : [clippingItem];
+        for (var i = 0; i < clippingPaths.length; i++) clippingPaths[i].clipping = true;
+        removeItem(temporaryPath);
     }
 
     /**
@@ -7176,11 +7634,12 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     function fillTargets(targetDocument, targetItems, targetShapes, fillOptions, colorChoices) {
         var settings = fillOptions.settings;
         var source = fillOptions.source;
-        var basicPattern = source.kind === "basic" ? findBasicPattern(settings.patternName) : null;
+        var basicPattern = getBasicPattern(source, findPatternIndex(source, settings.patternName), settings.symbolLayout);
         var makesSwatch = basicPattern !== null && usesSwatch(basicPattern, settings);
         var basicColor = colorChoices[findColorIndex(colorChoices, settings.colorName)].color;
         var madeColors = {};
-        var appliesToOriginal = settings.appliesToOriginal && !expandsToPaths(basicPattern, settings);
+        /* 負のマージンでは、元のオブジェクトをマスクにすると、はみ出した分が切れるので、複製にする / with a negative margin, masking with the original would cut the overhang, so use a copy */
+        var appliesToOriginal = settings.appliesToOriginal && !expandsToPaths(basicPattern, settings) && !(settings.marginPt < 0);
         var fillsOriginal = appliesToOriginal && isPatternFill(basicPattern, settings) && !(settings.marginPt > 0);
         var masksWithOriginal = appliesToOriginal && !fillsOriginal;
         var shapesByTarget = null;
@@ -7188,7 +7647,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             shapesByTarget = computeShapes(targetShapes, basicPattern, settings);
             if (!shapesByTarget) return;
         }
-        var artName = basicPattern ? getLabel("basicPattern." + basicPattern.key) : settings.patternName;
+        var artName = basicPattern && !basicPattern.isSymbol ? getLabel("basicPattern." + basicPattern.key) : settings.patternName;
         var wrappers = [];
         var emptyCount = 0;
         var failedCount = 0;
@@ -7283,7 +7742,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
                 });
             });
             source.rendered = {
-                key: getRenderKey(settings.patternName, settings.scale, settings.angle, settings.marginPt > 0),
+                key: getRenderKey(settings.patternName, settings.scale, settings.angle, settings.marginPt),
                 path: imagePath, size: [area.width, area.height]
             };
         } catch (e) {
@@ -7411,7 +7870,8 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             /* 前回の参照元から始める。ドキュメントのパターンは見本を作り直すので、待たせずに基本パターンから
                Start from the last source; samples of document patterns are made anew, so start from the basic patterns instead of waiting */
             var previousSource = findSourceByKey(patternSources, settings.sourceKey);
-            if (previousSource && previousSource.kind !== "openDocuments") switchSource(previousSource, settings.sourceKey);
+            var canLoad = previousSource && previousSource.kind !== "openDocuments" && (previousSource.kind !== "symbols" || targetDocument.symbols.length > 0);
+            if (canLoad) switchSource(previousSource, settings.sourceKey);
 
             while (true) {
                 var answer = showOptionsDialog(patternSources, currentSource, settings, colorChoices, targetShape);
