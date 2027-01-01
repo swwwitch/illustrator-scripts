@@ -12,6 +12,7 @@ SCRIPTMETA-BEGIN
 Script-ID=com.swwwitch.illustrator.ExpandPatternByMerge
 Meta-Default-language=ja
 Name=パターンなどの塗りを［合流］で通常のパスにまとめる
+Name[en]=Merge pattern fills into regular paths with Pathfinder Merge
 Author=Masahiro Takano (@swwwitch)
 Target-App=Illustrator
 Version=1.0.3
@@ -19,6 +20,8 @@ Release-Date=2026-10-04
 Tags=effect,効果
 X-com.swwwitch-Script-Name=ExpandPatternByMerge
 X-com.swwwitch-Updated=2026-12-30
+X-com.swwwitch-README-JA=https://github.com/swwwitch/illustrator-scripts/blob/master/readme-ja/ExpandPatternByMerge.md
+X-com.swwwitch-README-EN=https://github.com/swwwitch/illustrator-scripts/blob/master/readme-en/ExpandPatternByMerge.md
 X-com.swwwitch-Source-URL=https://github.com/swwwitch/illustrator-scripts/blob/master/jsx/fx/ExpandPatternByMerge.jsx
 Description-BEGIN
 [ja]
@@ -77,6 +80,8 @@ var SCRIPT_META_COPY = {
     "Name": "パターンなどの塗りを［合流］で通常のパスにまとめる",
     "X-com.swwwitch-Script-Name": "ExpandPatternByMerge",
     "X-com.swwwitch-Updated": "2026-12-30",
+    "X-com.swwwitch-README-JA": "https://github.com/swwwitch/illustrator-scripts/blob/master/readme-ja/ExpandPatternByMerge.md",
+    "X-com.swwwitch-README-EN": "https://github.com/swwwitch/illustrator-scripts/blob/master/readme-en/ExpandPatternByMerge.md",
     "X-com.swwwitch-Source-URL": "https://github.com/swwwitch/illustrator-scripts/blob/master/jsx/fx/ExpandPatternByMerge.jsx"
 };
 

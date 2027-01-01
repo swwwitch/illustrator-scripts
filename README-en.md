@@ -190,6 +190,7 @@ After release, we continue to fix bugs and make adjustments through daily use.
 - [Split a dashed line into separate segments](readme-en/DashNipper.md)
 - [Split a gradient into solid-color objects](readme-en/ExpandGradient.md)
 - [Expand pattern fills into regular paths](readme-en/ExpandPattern.md)
+- [Merge pattern fills into regular paths with Pathfinder Merge](readme-en/ExpandPatternByMerge.md)
 - [Fill the selected objects with a pattern](readme-en/AiPatternFill.md)
 - [Create a backing shape behind text](readme-en/FitShapeToContent.md)
 - [Make a funnel chart from numbers or a row of shapes](readme-en/FunnelFlowMaker.md)
