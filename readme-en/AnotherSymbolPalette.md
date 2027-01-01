@@ -16,6 +16,7 @@ A persistent palette that shows the document's symbols as samples. Click a sampl
 
 - Shows the symbols of the active document as samples (scrolls when there are many)
 - Click a sample to place one instance, which is then selected
+- Two sample sizes, Thumbnails and Large Thumbnails
 - White, gray or black backdrop for the samples
 
 ### Usage
@@ -26,6 +27,7 @@ A persistent palette that shows the document's symbols as samples. Click a sampl
 
 ### Options
 
+- View: the size of the samples. Thumbnails (default) shows 5 x 5 and Large Thumbnails 3 x 3. The palette keeps its size
 - Backdrop: the color behind the samples, useful for white symbols. It does not affect the placed symbols
 - Refresh: reads the symbols of the active document again
 
@@ -36,10 +38,11 @@ A persistent palette that shows the document's symbols as samples. Click a sampl
 - To make the samples, the script briefly opens a working document and closes it without saving. It also adds and removes a temporary layer in your document, which may appear in the undo history.
 - Samples are made for up to 300 symbols. The rest appear as blank cells.
 - In rare cases Illustrator does not return a symbol's name, and that symbol is not listed. Reopening the document fixes this.
-- The palette position and the backdrop are remembered until Illustrator quits.
+- The palette position, the view and the backdrop are remembered until Illustrator quits.
 - Esc also closes the palette.
 - Tested with Illustrator 2027.
 
 ### Update History
 
+- v1.1.0 (2027-01-01) Added Large Thumbnails to View. Moved the samples closer together. Shortened the Japanese status messages to fit
 - v1.0.0 (2027-01-01) First release

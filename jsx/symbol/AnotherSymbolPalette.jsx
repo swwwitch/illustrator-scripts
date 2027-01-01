@@ -16,7 +16,7 @@ Name=シンボルを見本から選んで配置するパレット
 Name[en]=Place symbols by clicking samples in a palette
 Author=Masahiro Takano (@swwwitch)
 Target-App=Illustrator
-Version=1.0.0
+Version=1.1.0
 Release-Date=2027-01-01
 Tags=symbol,シンボル
 X-com.swwwitch-Script-Name=AnotherSymbolPalette
@@ -77,7 +77,7 @@ var SCRIPT_META = readScriptMeta();
 /* SCRIPTMETA の写し。helpers/sync-scriptmeta.py が SCRIPTMETA から書く（手で直さない）
    A copy of SCRIPTMETA written by helpers/sync-scriptmeta.py; do not edit by hand */
 var SCRIPT_META_COPY = {
-    "Version": "1.0.0",
+    "Version": "1.1.0",
     "Name": "シンボルを見本から選んで配置するパレット",
     "X-com.swwwitch-Script-Name": "AnotherSymbolPalette",
     "X-com.swwwitch-Updated": "2027-01-01",
@@ -109,6 +109,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     // =========================================
     // ユーザー設定 / User settings
     // =========================================
+    var DEFAULT_SAMPLE_VIEW = "normal";   /* 表示の初期値（SAMPLE_VIEWS の key）/ default view */
     var DEFAULT_BACKDROP = "white";       /* 見本の背景の初期値（SAMPLE_BACKDROPS の key）/ default backdrop of the samples */
     var MAX_SAMPLE_COUNT = 300;           /* 見本を作る数の上限。超えた分は名前だけ / symbols beyond this get no sample */
 
@@ -123,12 +124,17 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     // =========================================
     // レイアウト / Layout
     // =========================================
-    var SAMPLE_CELL_SIZE = 60;            /* 見本1つの一辺（枠を含む）/ side of a sample cell, frame included */
-    var SAMPLE_CELL_INSET = 4;            /* 選択の枠と見本の間 / gap between the selection frame and the sample */
+    /* 表示ごとの、見本1つの一辺（枠を含む）と、一度に見える列数・行数（多いときはスクロール）。どれも約280px四方にして、切り替えても大きさを変えない
+       Cell side and visible columns and rows per view; each is about 280 px square, so switching keeps the palette size */
+    var SAMPLE_VIEWS = [
+        { key: "normal", cellSize: 56, columns: 5, rows: 5 },
+        { key: "large", cellSize: 93, columns: 3, rows: 3 }
+    ];
+    var SAMPLE_CELL_INSET = 2;            /* 選択の枠と見本の間 / gap between the selection frame and the sample */
     var SYMBOL_SAMPLE_INSET = 4;          /* 見本の中で、シンボルのまわりに空けるアキ / space around a symbol inside its sample */
-    var SAMPLE_CELL_SPACING = 4;
-    var SAMPLE_COLUMNS = 5;
-    var SAMPLE_ROWS = 4;                  /* 一度に見える行数。多いときはスクロール / visible rows; scrolls when there are more */
+    var SAMPLE_CELL_SPACING = 0;          /* マスの間。見本どうしの間隔は、これに SAMPLE_CELL_INSET の2倍を足したもの / between cells; samples are also apart by twice the inset */
+    var SAMPLE_SCROLLBAR_SPACING = 4;     /* 見本とスクロールバーの間 / between the samples and the scrollbar */
+    var SAMPLE_GRID_HEIGHT = 280;         /* 見本の欄の高さ / height of the sample area */
     var SAMPLE_SCROLLBAR_WIDTH = 16;
     var REFRESH_BUTTON_WIDTH = 80;
     var SAMPLE_BACKDROPS = [
@@ -1177,7 +1183,12 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             title: { ja: "シンボル", en: "Symbols" }
         },
         fieldLabel: {
+            sampleView: { ja: "表示", en: "View" },
             backdrop: { ja: "背景", en: "Backdrop" }
+        },
+        sampleView: {
+            normal: { ja: "サムネール", en: "Thumbnails" },
+            large: { ja: "サムネール（大）", en: "Large Thumbnails" }
         },
         backdrop: {
             white: { ja: "白", en: "White" },
@@ -1188,6 +1199,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             refresh: { ja: "更新", en: "Refresh" }
         },
         tooltip: {
+            sampleView: { ja: "見本の大きさを切り替えます", en: "Switches the size of the samples" },
             backdrop: { ja: "見本の背景の色です。配置するシンボルには影響しません", en: "The color behind the samples. It does not affect the placed symbols" },
             refresh: {
                 ja: "作業中のドキュメントのシンボルを読み込み直します。ドキュメントを切り替えたときや、シンボルを変更したときにクリックします",
@@ -1198,10 +1210,10 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             loading: { ja: "シンボルを読み込んでいます...", en: "Loading symbols..." },
             symbolCount: { ja: "{count}個のシンボル", en: "{count} symbols" },
             placed: { ja: "配置 : {name}", en: "Placed: {name}" },
-            noDocument: { ja: "ドキュメントを開いて［更新］をクリックしてください", en: "Open a document and click Refresh" },
+            noDocument: { ja: "ドキュメントを開いて［更新］をクリック", en: "Open a document and click Refresh" },
             noSymbol: { ja: "このドキュメントには、シンボルがありません", en: "This document has no symbols" },
-            otherDocument: { ja: "ドキュメントが変わりました。［更新］をクリックしてください", en: "The document has changed. Click Refresh" },
-            symbolMissing: { ja: "シンボルが見つかりません。［更新］をクリックしてください", en: "Symbol not found. Click Refresh" },
+            otherDocument: { ja: "別のドキュメントです。［更新］をクリック", en: "The document has changed. Click Refresh" },
+            symbolMissing: { ja: "シンボルがありません。［更新］をクリック", en: "Symbol not found. Click Refresh" },
             layerLocked: { ja: "選択中のレイヤーが、ロックまたは非表示です", en: "The active layer is locked or hidden" },
             failed: { ja: "エラー : {message}", en: "Error: {message}" }
         }
@@ -1938,9 +1950,9 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     }
     if (!$.global[JOBS_GLOBAL_KEY]) $.global[JOBS_GLOBAL_KEY] = [];
 
-    /* 背景とパレットの位置を、Illustrator を終了するまで覚える / remember the backdrop and position until Illustrator quits */
+    /* 表示、背景、パレットの位置を、Illustrator を終了するまで覚える / remember the view, backdrop and position until Illustrator quits */
     var settingsStore = createSettingsStore(SCRIPT_NAME, "session");
-    var settings = settingsStore.load({ backdrop: DEFAULT_BACKDROP, location: [] });
+    var settings = settingsStore.load({ sampleView: DEFAULT_SAMPLE_VIEW, backdrop: DEFAULT_BACKDROP, location: [] });
     showSymbolPalette();
 
     /**
@@ -1962,6 +1974,11 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
 
         var statusText = symbolPalette.add("statictext", undefined, "", { truncate: "end" });
         statusText.alignment = ["fill", "top"];
+
+        var viewRowGroup = symbolPalette.add("group");
+        setupRow(viewRowGroup, ["fill", "top"], 6);
+        viewRowGroup.add("statictext", undefined, labelText("fieldLabel.sampleView"));
+        for (var viewIndex = 0; viewIndex < SAMPLE_VIEWS.length; viewIndex++) addViewRadio(SAMPLE_VIEWS[viewIndex]);
 
         var controlRowGroup = symbolPalette.add("group");
         setupRow(controlRowGroup, ["fill", "top"], 6);
@@ -1994,6 +2011,22 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         addVersionFooter(symbolPalette);
         symbolPalette.show();
         loadSymbols();
+
+        /**
+         * 見本の大きさを選ぶラジオボタンを1つ作る
+         * @param {{key: string}} sampleView - SAMPLE_VIEWS の1つ
+         * @returns {void}
+         */
+        function addViewRadio(sampleView) {
+            var viewRadio = viewRowGroup.add("radiobutton", undefined, getLabel("sampleView." + sampleView.key));
+            viewRadio.helpTip = getLabel("tooltip.sampleView");
+            viewRadio.value = (sampleView.key === settings.sampleView);
+            if (viewRadio.value) sampleGrid.setView(sampleView.key);
+            viewRadio.onClick = function () {
+                settings.sampleView = sampleView.key;
+                sampleGrid.setView(sampleView.key);
+            };
+        }
 
         /**
          * 見本の背景を選ぶラジオボタンを1つ作る
@@ -2121,50 +2154,68 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     // =========================================
 
     /**
-     * シンボルの見本を格子状に並べる欄を追加する。見えている分のマスだけを作り、スクロールすると中身を差し替える
+     * シンボルの見本を格子状に並べる欄を追加する。見えている分のマスだけを表示ごとに作り、スクロールすると中身を差し替える
      * @param {Window} parent - 追加先
      * @param {function(number): void} onPick - 見本をクリックしたときに、シンボルの番号を渡して呼ぶ関数
-     * @returns {{setSamples: Function, setBackdrop: Function}} 見本を入れ替える関数、背景の色を変える関数
+     * @returns {{setSamples: Function, setView: Function, setBackdrop: Function}} 見本を入れ替える関数、表示を切り替える関数、背景の色を変える関数
      */
     function addSampleGrid(parent, onPick) {
         var isDark = isDarkUI();
         var selectionColor = isDark ? [0.35, 0.62, 1, 1] : [0.08, 0.45, 0.9, 1];
         var frameColor = isDark ? [1, 1, 1, 0.25] : [0, 0, 0, 0.25];
         var emptyColor = isDark ? [1, 1, 1, 0.08] : [0, 0, 0, 0.06];
-        var gridHeight = SAMPLE_CELL_SIZE * SAMPLE_ROWS + SAMPLE_CELL_SPACING * (SAMPLE_ROWS - 1);
         var symbolNames = [];
         var sampleImages = [];
-        var sampleCells = [];
+        var viewGrids = [];          /* 表示ごとの { view, group, cells } / one entry per view */
+        var currentGrid = null;
         var backdropColor = SAMPLE_BACKDROPS[0].color;
         var firstRow = 0;
         var pickedIndex = -1;
 
         var gridRowGroup = parent.add("group");
-        setupRow(gridRowGroup, ["left", "top"], SAMPLE_CELL_SPACING);
-        var gridGroup = gridRowGroup.add("group");
-        gridGroup.orientation = "column";
-        gridGroup.spacing = SAMPLE_CELL_SPACING;
+        setupRow(gridRowGroup, ["left", "top"], SAMPLE_SCROLLBAR_SPACING);
+        /* 表示ごとのマスを重ねて置き、1つだけを見せる / the grids are stacked and only one is visible */
+        var stackGroup = gridRowGroup.add("group");
+        stackGroup.orientation = "stack";
+        stackGroup.alignChildren = ["left", "top"];
+        for (var i = 0; i < SAMPLE_VIEWS.length; i++) viewGrids.push(addViewGrid(SAMPLE_VIEWS[i]));
+        currentGrid = viewGrids[0];
         /* 縦向きになるのは、作るときに縦長の大きさを渡したときだけ / it is vertical only when created with tall bounds */
-        var sampleScrollbar = gridRowGroup.add("scrollbar", [0, 0, SAMPLE_SCROLLBAR_WIDTH, gridHeight], 0, 0, 1);
-        sampleScrollbar.preferredSize = [SAMPLE_SCROLLBAR_WIDTH, gridHeight];
+        var sampleScrollbar = gridRowGroup.add("scrollbar", [0, 0, SAMPLE_SCROLLBAR_WIDTH, SAMPLE_GRID_HEIGHT], 0, 0, 1);
+        sampleScrollbar.preferredSize = [SAMPLE_SCROLLBAR_WIDTH, SAMPLE_GRID_HEIGHT];
         sampleScrollbar.enabled = false;
-        for (var rowIndex = 0; rowIndex < SAMPLE_ROWS; rowIndex++) {
-            var cellRowGroup = gridGroup.add("group");
-            cellRowGroup.spacing = SAMPLE_CELL_SPACING;
-            for (var columnIndex = 0; columnIndex < SAMPLE_COLUMNS; columnIndex++) {
-                sampleCells.push(addSampleCell(cellRowGroup, rowIndex * SAMPLE_COLUMNS + columnIndex));
+
+        /**
+         * 1つの表示のマスをすべて作る
+         * @param {{key: string, cellSize: number, columns: number, rows: number}} sampleView - SAMPLE_VIEWS の1つ
+         * @returns {{view: Object, group: Group, cells: Group[]}} 表示、マスを入れたグループ、マス
+         */
+        function addViewGrid(sampleView) {
+            var gridGroup = stackGroup.add("group");
+            gridGroup.orientation = "column";
+            gridGroup.spacing = SAMPLE_CELL_SPACING;
+            gridGroup.visible = (viewGrids.length === 0);
+            var cells = [];
+            for (var rowIndex = 0; rowIndex < sampleView.rows; rowIndex++) {
+                var cellRowGroup = gridGroup.add("group");
+                cellRowGroup.spacing = SAMPLE_CELL_SPACING;
+                for (var columnIndex = 0; columnIndex < sampleView.columns; columnIndex++) {
+                    cells.push(addSampleCell(cellRowGroup, sampleView, rowIndex * sampleView.columns + columnIndex));
+                }
             }
+            return { view: sampleView, group: gridGroup, cells: cells };
         }
 
         /**
          * 見本のマスを1つ作る
          * @param {Group} rowGroup - 追加先の行
+         * @param {{cellSize: number, columns: number}} sampleView - SAMPLE_VIEWS の1つ
          * @param {number} cellIndex - 見えているマスの中での番号
          * @returns {Group} マス
          */
-        function addSampleCell(rowGroup, cellIndex) {
-            function getSymbolIndex() { return firstRow * SAMPLE_COLUMNS + cellIndex; }
-            var sampleCell = addThumbnailCanvas(rowGroup, [SAMPLE_CELL_SIZE, SAMPLE_CELL_SIZE], function (canvasGraphics, canvasWidth, canvasHeight) {
+        function addSampleCell(rowGroup, sampleView, cellIndex) {
+            function getSymbolIndex() { return firstRow * sampleView.columns + cellIndex; }
+            var sampleCell = addThumbnailCanvas(rowGroup, [sampleView.cellSize, sampleView.cellSize], function (canvasGraphics, canvasWidth, canvasHeight) {
                 var symbolIndex = getSymbolIndex();
                 if (symbolIndex >= symbolNames.length) return;
                 var frameSide = canvasWidth - SAMPLE_CELL_INSET * 2;
@@ -2183,7 +2234,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
                 var symbolIndex = getSymbolIndex();
                 /* ダブルクリックしても、配置するのは1つ / a double-click still places only one */
                 if (symbolIndex >= symbolNames.length || mouseEvent.detail === 2) return;
-                var previousCell = sampleCells[pickedIndex - firstRow * SAMPLE_COLUMNS];
+                var previousCell = currentGrid.cells[pickedIndex - firstRow * sampleView.columns];
                 pickedIndex = symbolIndex;
                 if (previousCell && previousCell !== sampleCell) redrawThumbnailCanvas(previousCell);
                 redrawThumbnailCanvas(sampleCell);
@@ -2197,10 +2248,27 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
          * @returns {void}
          */
         function redrawCells() {
-            for (var i = 0; i < sampleCells.length; i++) {
-                sampleCells[i].helpTip = symbolNames[firstRow * SAMPLE_COLUMNS + i] || "";
-                redrawThumbnailCanvas(sampleCells[i]);
+            for (var i = 0; i < currentGrid.cells.length; i++) {
+                currentGrid.cells[i].helpTip = symbolNames[firstRow * currentGrid.view.columns + i] || "";
+                redrawThumbnailCanvas(currentGrid.cells[i]);
             }
+        }
+
+        /**
+         * 指定のシンボルが見えるところまでスクロールした状態にして、描き直す
+         * @param {number} symbolIndex - 見せるシンボルの番号
+         * @returns {void}
+         */
+        function scrollToSymbol(symbolIndex) {
+            var hiddenRowCount = Math.max(0, Math.ceil(symbolNames.length / currentGrid.view.columns) - currentGrid.view.rows);
+            firstRow = Math.min(hiddenRowCount, Math.floor(symbolIndex / currentGrid.view.columns));
+            sampleScrollbar.minvalue = 0;
+            sampleScrollbar.maxvalue = Math.max(1, hiddenRowCount);
+            sampleScrollbar.stepdelta = 1;
+            sampleScrollbar.jumpdelta = currentGrid.view.rows;
+            sampleScrollbar.value = firstRow;
+            sampleScrollbar.enabled = hiddenRowCount > 0;
+            redrawCells();
         }
 
         sampleScrollbar.onChanging = sampleScrollbar.onChange = function () {
@@ -2215,15 +2283,16 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
                 symbolNames = newNames;
                 sampleImages = newImages;
                 pickedIndex = -1;
-                firstRow = 0;
-                var hiddenRowCount = Math.max(0, Math.ceil(symbolNames.length / SAMPLE_COLUMNS) - SAMPLE_ROWS);
-                sampleScrollbar.minvalue = 0;
-                sampleScrollbar.maxvalue = Math.max(1, hiddenRowCount);
-                sampleScrollbar.stepdelta = 1;
-                sampleScrollbar.jumpdelta = SAMPLE_ROWS;
-                sampleScrollbar.value = 0;
-                sampleScrollbar.enabled = hiddenRowCount > 0;
-                redrawCells();
+                scrollToSymbol(0);
+            },
+            setView: function (viewKey) {
+                /* 見えていた先頭のシンボルから続ける / keep showing from the symbol that was first */
+                var firstSymbolIndex = firstRow * currentGrid.view.columns;
+                for (var i = 0; i < viewGrids.length; i++) {
+                    viewGrids[i].group.visible = (viewGrids[i].view.key === viewKey);
+                    if (viewGrids[i].group.visible) currentGrid = viewGrids[i];
+                }
+                scrollToSymbol(firstSymbolIndex);
             },
             setBackdrop: function (newColor) {
                 backdropColor = newColor;
