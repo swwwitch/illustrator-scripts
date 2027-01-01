@@ -16,7 +16,7 @@ Name=選択したオブジェクトの中にパターンを敷き詰める
 Name[en]=Fill the selected objects with a pattern
 Author=Masahiro Takano (@swwwitch)
 Target-App=Illustrator
-Version=1.8.0
+Version=1.8.1
 Release-Date=2026-12-31
 Tags=effect,効果
 X-com.swwwitch-Script-Name=AiPatternFill
@@ -78,7 +78,7 @@ var SCRIPT_META = readScriptMeta();
 /* SCRIPTMETA の写し。helpers/sync-scriptmeta.py が SCRIPTMETA から書く（手で直さない）
    A copy of SCRIPTMETA written by helpers/sync-scriptmeta.py; do not edit by hand */
 var SCRIPT_META_COPY = {
-    "Version": "1.8.0",
+    "Version": "1.8.1",
     "Name": "選択したオブジェクトの中にパターンを敷き詰める",
     "X-com.swwwitch-Script-Name": "AiPatternFill",
     "X-com.swwwitch-Updated": "2027-01-01",
@@ -120,9 +120,9 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     var DEFAULT_SIZE_JITTER = 0;          /* ドットの大きさのゆらぎの初期値（％）/ default size jitter of the dots (%) */
     var DEFAULT_DENSITY = 100;            /* ランダムのドットの密度の初期値（％）/ default density of random dots (%) */
     var DEFAULT_KEEPS_OVERFLOW = false;   /* 縁で欠ける図形も残すか（［縁で欠ける図形を除く］の逆）の初期値 / opposite of Remove Shapes Cut by the Edge, which is on by default */
-    var DEFAULT_EXPANDS_PATTERN = false;  /* ［パターンを拡張］の初期値 / Expand Pattern is off by default */
+    var DEFAULT_EXPANDS_PATTERN = false;  /* ［拡張］の初期値 / Expand is off by default */
     var DEFAULT_APPLIES_TO_ORIGINAL = false; /* ［適用先］の初期値。false なら元のオブジェクトを残して複製に適用 / the pattern goes to a copy, and the original stays */
-    var DEFAULT_MAKES_SWATCH = false;     /* ［パターンスウォッチにする］の初期値 / Make a Pattern Swatch is off by default */
+    var DEFAULT_MAKES_SWATCH = false;     /* ［スウォッチ］の初期値 / Swatch is off by default */
     var DEFAULT_REPLACES_PATTERN = true;  /* ［作成済みのパターンを置き換える］の初期値 / Replace Existing Pattern is on by default */
     var DEFAULT_EDGE_FIT = "full";        /* 両端の扱いの初期値 / default fit to the edges */
     var EDGE_FITS = ["none", "half", "full"]; /* 両端の扱い：なし、半分、ぴったり / no fit, half a shape at each edge, a whole shape at each edge */
@@ -145,7 +145,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     var LAYER_BUSY_ERROR = 8705; /* 「Target layer cannot be modified」の番号（日本語のメッセージでも見分ける）/ its number, for localized messages */
     var STROKE_PROPERTIES = ["strokeColor", "strokeWidth", "strokeCap", "strokeJoin", "strokeMiterLimit", "strokeDashes", "strokeDashOffset", "strokeOverprint"]; /* マスクにしたあとで付け直す線の設定 / stroke settings restored after masking */
     var ART_NOTE = SCRIPT_NAME + ":art";  /* 柄の目印 / note marking the pattern itself */
-    var EXPAND_RESOLUTION = 300;          /* パターンの拡張で画像になる部分の解像度（ppi）/ resolution of the parts rasterized by Expand Pattern */
+    var EXPAND_RESOLUTION = 300;          /* パターンの拡張で画像になる部分の解像度（ppi）/ resolution of the parts rasterized by Expand */
     var SAMPLE_SIDE_PT = 120;             /* 見本に写す範囲の一辺（pt、原寸の柄）/ side of the area shown in a sample, at 100% */
     var SAMPLE_RESOLUTION = 108;          /* 見本の解像度（120pt で 180px）/ sample resolution (180px for 120pt) */
     var PREVIEW_AREA_PT = [600, 387];     /* ライブラリの柄のプレビュー用に写す範囲（pt、原寸の柄）/ area captured for the preview of a library pattern, at 100% */
@@ -1902,7 +1902,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             symbol: { ja: "シンボルの設定", en: "Symbol Settings" },
             symbolLayout: { ja: "並べ方の設定", en: "Layout Settings" },
             options: { ja: "オプション", en: "Options" },
-            finish: { ja: "仕上げ", en: "Finishing" }
+            finish: { ja: "対象", en: "Target" }
         },
         fieldLabel: {
             source: { ja: "参照元", en: "Source" },
@@ -1926,9 +1926,10 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             scale: { ja: "拡大・縮小率", en: "Scale" },
             angle: { ja: "角度", en: "Angle" },
             margin: { ja: "マージン", en: "Margin" },
+            conversion: { ja: "パターン", en: "Pattern" },
             applyTo: { ja: "適用先", en: "Apply to" },
             patternName: { ja: "選択したパターン", en: "Selected pattern" },
-            previewBackdrop: { ja: "プレビューの背景", en: "Preview backdrop" }
+            previewBackdrop: { ja: "背景", en: "Backdrop" }
         },
         statusText: {
             patternCount: { ja: "{count}個", en: "{count} items" },
@@ -1994,13 +1995,17 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
                 ja: "オブジェクトの縁から内側に空けるアキ。パターンは、縁に沿ってこの幅だけ縮めた形の中に入ります。負の値にすると、縁からこの幅だけ外側まで、はみ出して入ります（いつも複製になります）",
                 en: "Space between the object's edge and the pattern. The pattern fills the shape moved inward by this width. A negative value moves it outward, so the pattern extends beyond the edge (always as a copy)"
             },
+            keepsPattern: {
+                ja: "図形や線を並べるパターンは並べたまま、ライブラリなどのパターンはパターンの塗りのままにします",
+                en: "Leaves separate shapes and lines as they are placed, and library patterns as pattern fills"
+            },
             expandsPattern: {
                 ja: "パターンを、通常のパスに変換します。オブジェクトの形からはみ出した分は［パスファインダー］の［切り抜き］で切り取るので、クリッピングマスクは付かず、パスも重なりません。図形を1つずつ編集できますが、パターンの塗りや線の設定には戻せません",
                 en: "Converts the pattern to regular paths. Pathfinder Crop cuts off everything outside the object's shape, so there is no clipping mask and no paths overlap. You can edit each shape, but it is no longer a pattern fill or strokes"
             },
             applyTo: {
-                ja: "［元のオブジェクト］では、パターンの塗りは元のオブジェクトの塗りにし、図形を並べるパターン（［マージン］があるときは、すべてのパターン）は元のオブジェクトをクリッピングマスクにします。塗りをパターンにするとき、［背景色］は使えません。［複製］では、元のオブジェクトを残し、同じ形のパターンをすぐ前面に置きます。［パターンを拡張］がオンのときと、［マージン］が負の値のときは、いつも複製です",
-                en: "Original: pattern fills replace the fill of the object itself; with separate shapes (or any pattern with a margin), the object becomes the clipping mask. Background is not available when the fill becomes a pattern. Copy: keeps the object and places the pattern in the same shape directly in front of it. Expand Pattern and negative margins always use a copy"
+                ja: "［元のオブジェクト］では、パターンの塗りは元のオブジェクトの塗りにし、図形を並べるパターン（［マージン］があるときは、すべてのパターン）は元のオブジェクトをクリッピングマスクにします。塗りをパターンにするとき、［背景色］は使えません。［複製］では、元のオブジェクトを残し、同じ形のパターンをすぐ前面に置きます。［拡張］を選んだときと、［マージン］が負の値のときは、いつも複製です",
+                en: "Original: pattern fills replace the fill of the object itself; with separate shapes (or any pattern with a margin), the object becomes the clipping mask. Background is not available when the fill becomes a pattern. Copy: keeps the object and places the pattern in the same shape directly in front of it. Expand and negative margins always use a copy"
             },
             makesSwatch: {
                 ja: "図形を並べる代わりに、くり返しの1つ分をパターンスウォッチに登録し、オブジェクトの形のパスをそのパターンで塗ります。縁にかかる図形は、縁で切れます。ドット（ランダムを除く。［大きさのゆらぎ］は0%）、線、市松模様、ギンガムチェックで使えます",
@@ -2018,8 +2023,6 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             stepDownInteger: { ja: "値を減らす（shift＋クリックで10の倍数へ）", en: "Decrease (Shift-click to snap to 10s)" }
         },
         checkbox: {
-            expandsPattern: { ja: "パターンを拡張", en: "Expand Pattern" },
-            makesSwatch: { ja: "パターンスウォッチにする", en: "Make a Pattern Swatch" },
             replacesPattern: { ja: "作成済みのパターンを置き換える", en: "Replace Existing Pattern" },
             dotMatchesGap: { ja: "直径と同じ", en: "Same as diameter" },
             symbolMatchesGap: { ja: "大きさと同じ", en: "Same as size" },
@@ -2029,6 +2032,11 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             octagonMatchesGap: { ja: "幅と同じ", en: "Same as width" },
             linksPitch: { ja: "連動", en: "Link" },
             removesCutShapes: { ja: "縁で欠ける図形を除く", en: "Remove Shapes Cut by the Edge" }
+        },
+        conversion: {
+            none: { ja: "なし", en: "None" },
+            expand: { ja: "拡張", en: "Expand" },
+            swatch: { ja: "スウォッチ", en: "Swatch" }
         },
         edgeFit: {
             none: { ja: "なし", en: "None" },
@@ -5116,7 +5124,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         settingsColumn.orientation = "column";
         settingsColumn.alignChildren = ["fill", "top"];
         settingsColumn.spacing = WINDOW_SPACING;
-        /* 左の列のほうが高いときは、［仕上げ］パネルを伸ばして下端をそろえる / stretch the finishing panel to line up the bottoms */
+        /* 左の列のほうが高いときは、［対象］パネルを伸ばして下端をそろえる / stretch the Target panel to line up the bottoms */
         settingsColumn.alignment = ["left", "fill"];
         var basicPanel = settingsColumn.add("panel", undefined, getLabel("panel.basic"));
         setupPanel(basicPanel, SETTINGS_SPACING);
@@ -5248,16 +5256,25 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             onStep: refreshDots
         });
         marginInput.helpTip = getLabel("tooltip.margin");
+        var conversionRowGroup = optionsPanel.add("group");
+        setupRow(conversionRowGroup, "left", 6);
+        var conversionLabel = conversionRowGroup.add("statictext", undefined, labelText("fieldLabel.conversion"));
+        conversionLabel.preferredSize.width = FIELD_LABEL_WIDTH;
+        conversionLabel.justify = "right";
+        /* どれか1つだけを選ぶ（同じ親に続けて置いたラジオボタンは排他になる）/ sibling radio buttons exclude each other */
+        var noConversionRadio = conversionRowGroup.add("radiobutton", undefined, getLabel("conversion.none"));
+        noConversionRadio.helpTip = getLabel("tooltip.keepsPattern");
+        var expandRadio = conversionRowGroup.add("radiobutton", undefined, getLabel("conversion.expand"));
+        expandRadio.helpTip = getLabel("tooltip.expandsPattern");
+        var swatchRadio = conversionRowGroup.add("radiobutton", undefined, getLabel("conversion.swatch"));
+        swatchRadio.helpTip = getLabel("tooltip.makesSwatch");
+        /* 選んだ変換（"none"・"expand"・"swatch"）。スウォッチにできないパターンの間も "swatch" を覚えておき、できるパターンに戻ったら選び直す
+           The chosen conversion; "swatch" is remembered while the selected pattern cannot become one */
+        var chosenConversion = toConversion(settings.expandsPattern, settings.makesSwatch);
 
         var finishPanel = settingsColumn.add("panel", undefined, getLabel("panel.finish"));
         setupPanel(finishPanel, SETTINGS_SPACING);
         finishPanel.alignment = ["fill", "fill"];
-        var expandCheckbox = finishPanel.add("checkbox", undefined, getLabel("checkbox.expandsPattern"));
-        expandCheckbox.value = settings.expandsPattern;
-        expandCheckbox.helpTip = getLabel("tooltip.expandsPattern");
-        var swatchCheckbox = finishPanel.add("checkbox", undefined, getLabel("checkbox.makesSwatch"));
-        swatchCheckbox.value = settings.makesSwatch;
-        swatchCheckbox.helpTip = getLabel("tooltip.makesSwatch");
         var replaceCheckbox = finishPanel.add("checkbox", undefined, getLabel("checkbox.replacesPattern"));
         replaceCheckbox.value = settings.replacesPattern;
         replaceCheckbox.helpTip = getLabel("tooltip.replacesPattern");
@@ -5424,6 +5441,29 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         }
 
         /**
+         * 設定の値を、変換の選択肢にする。以前の版で両方オンのまま保存した設定では、スウォッチを優先する
+         * @param {boolean} expandsPattern - 通常のパスに変換するなら true
+         * @param {boolean} makesSwatch - パターンスウォッチにするなら true
+         * @returns {string} "none"・"expand"・"swatch" のどれか
+         */
+        function toConversion(expandsPattern, makesSwatch) {
+            if (makesSwatch) return "swatch";
+            return expandsPattern ? "expand" : "none";
+        }
+
+        /**
+         * 変換の選択肢をクリックしたときの処理を作る
+         * @param {string} conversion - "none"・"expand"・"swatch" のどれか
+         * @returns {Function} onClick に入れる関数
+         */
+        function createConversionHandler(conversion) {
+            return function () {
+                chosenConversion = conversion;
+                refreshDots();
+            };
+        }
+
+        /**
          * 選んでいる背景色を、見本とプレビュー用の色で返す
          * @returns {Array<number>|null} 色。［変更しない］［なし］では null
          */
@@ -5454,9 +5494,9 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             settings.scale = readNumber(scaleInput.text, DEFAULT_SCALE);
             settings.angle = readNumber(angleInput.text, DEFAULT_ANGLE);
             settings.marginPt = readLength(marginInput, defaultSettings.marginPt);
-            settings.expandsPattern = expandCheckbox.value;
+            settings.expandsPattern = (chosenConversion === "expand");
             settings.previewBackdrop = samplePicker.getBackdrop().key;
-            settings.makesSwatch = swatchCheckbox.value;
+            settings.makesSwatch = (chosenConversion === "swatch");
             settings.appliesToOriginal = originalRadio.value;
             settings.replacesPattern = replaceCheckbox.value;
         }
@@ -5522,7 +5562,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
                 density: readNumber(densityInput.text, DEFAULT_DENSITY),
                 angle: readNumber(angleInput.text, DEFAULT_ANGLE),
                 marginPt: readLength(marginInput, defaultSettings.marginPt),
-                matchesGap: matchCheckbox.value, edgeFit: getEdgeFit(), keepsOverflow: !fitCheckbox.value, makesSwatch: swatchCheckbox.value,
+                matchesGap: matchCheckbox.value, edgeFit: getEdgeFit(), keepsOverflow: !fitCheckbox.value, makesSwatch: chosenConversion === "swatch",
                 randomSeed: settings.randomSeed
             };
         }
@@ -5605,9 +5645,8 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             writeSteppedValue(angleInput, DEFAULT_ANGLE, { unit: "°" });
             writeLength(marginInput, defaultSettings.marginPt);
             fitCheckbox.value = !DEFAULT_KEEPS_OVERFLOW;
-            expandCheckbox.value = DEFAULT_EXPANDS_PATTERN;
+            chosenConversion = toConversion(DEFAULT_EXPANDS_PATTERN, DEFAULT_MAKES_SWATCH);
             samplePicker.selectBackdrop(DEFAULT_PREVIEW_BACKDROP);
-            swatchCheckbox.value = DEFAULT_MAKES_SWATCH;
             selectApplyTarget(DEFAULT_APPLIES_TO_ORIGINAL);
             replaceCheckbox.value = DEFAULT_REPLACES_PATTERN;
             refreshDots();
@@ -5651,7 +5690,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             var isLine = isBasic && basicPattern.shape === "line";
             var isRandom = isDot && basicPattern.layout === "random";
             var canSwatch = isBasic && canMakeSwatch(basicPattern, readNumber(jitterInput.text, DEFAULT_SIZE_JITTER));
-            var isSwatch = canSwatch && swatchCheckbox.value;
+            var isSwatch = canSwatch && chosenConversion === "swatch";
             basicPanel.enabled = isBasic;
             basicPanel.text = getLabel(isSymbol ? "panel.symbol" : "panel.basic");
             dotPanel.text = getLabel(isSymbol ? "panel.symbolLayout" : "panel.dots");
@@ -5673,15 +5712,15 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             var cutsShapes = isBasic && cutsShapesAtEdges(basicPattern, getEdgeFit(), angle);
             fitRowGroup.enabled = isBasic && canFitEdges(basicPattern, angle);
             fitCheckbox.enabled = isBasic && !isLine && !cutsShapes && !isSwatch;
-            expandCheckbox.enabled = !isSwatch;
-            var isExpanded = expandCheckbox.value && !isSwatch;
+            var isExpanded = (chosenConversion === "expand");
+            noConversionRadio.value = !isExpanded && !isSwatch;
+            expandRadio.value = isExpanded;
+            swatchRadio.value = isSwatch;
+            swatchRadio.enabled = canSwatch;
             var marginPt = readLength(marginInput, defaultSettings.marginPt);
             applyRowGroup.enabled = !isExpanded && !(marginPt < 0);
             /* 元のオブジェクトの塗りがパターンになるときは、背景色を付けるところがない / no room for a background when the fill itself becomes the pattern */
             backgroundRowGroup.enabled = !(isSwatch && originalRadio.value && marginPt === 0);
-            /* ［パターンを拡張］と［パターンスウォッチにする］は、一方がオンなら、もう一方を使えなくする（両方オンならスウォッチを優先）
-               Expanding and making a swatch exclude each other; the swatch wins when both are on */
-            swatchCheckbox.enabled = canSwatch && !isExpanded;
             redrawSteppersIn(basicPanel);
             redrawSteppersIn(dotPanel);
         }
@@ -5741,8 +5780,9 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             syncGap();
         };
         fitCheckbox.onClick = refreshDots;
-        swatchCheckbox.onClick = refreshDots;
-        expandCheckbox.onClick = refreshDots;
+        noConversionRadio.onClick = createConversionHandler("none");
+        expandRadio.onClick = createConversionHandler("expand");
+        swatchRadio.onClick = createConversionHandler("swatch");
         originalRadio.onClick = refreshDots;
         copyRadio.onClick = refreshDots;
         afterCommit(marginInput, refreshDots);
@@ -5810,22 +5850,23 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             previewer.draw(canvasGraphics, canvasWidth, canvasHeight, preview);
             strokeThumbnailRect(canvasGraphics, 0, 0, canvasWidth, canvasHeight, frameColor);
         });
-        var backdropRowGroup = parent.add("group");
-        setupRow(backdropRowGroup, ["left", "top"], 6);
+        /* 背景のラジオボタンと［更新］を1行に置き、状態の文言は長いので下の行にする / backdrop and Update share a row; the long status text goes below */
+        var previewRowGroup = parent.add("group");
+        setupRow(previewRowGroup, ["fill", "top"], 6);
+        var backdropRowGroup = previewRowGroup.add("group");
+        setupRow(backdropRowGroup, ["fill", "center"], 6);
         backdropRowGroup.add("statictext", undefined, labelText("fieldLabel.previewBackdrop"));
         var currentBackdrop = null;
         var backdropRadios = [];
         for (var backdropIndex = 0; backdropIndex < PREVIEW_BACKDROPS.length; backdropIndex++) addBackdropRadio(PREVIEW_BACKDROPS[backdropIndex]);
         selectBackdrop(backdropKey);
-        var previewRowGroup = parent.add("group");
-        setupRow(previewRowGroup, ["fill", "top"], 6);
-        var previewText = previewRowGroup.add("statictext", undefined, "");
-        previewText.alignment = ["fill", "center"];
         var renderButton = previewRowGroup.add("button", undefined, getLabel("button.renderPreview"));
         renderButton.alignment = ["right", "center"];
         renderButton.preferredSize.width = 80;
         renderButton.helpTip = getLabel("tooltip.renderPreview");
         renderButton.onClick = function () { previewer.render(); };
+        var previewText = parent.add("statictext", undefined, "");
+        previewText.alignment = ["fill", "top"];
 
         /**
          * プレビューの背景を選ぶラジオボタンを1つ作る

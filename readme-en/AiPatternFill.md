@@ -76,45 +76,46 @@ Basic Pattern Settings and Dot Settings change for symbols.
 - Horizontal gap, Vertical gap, Fit to edges, Remove Shapes Cut by the Edge and Background: same as for dots. The gaps and Fit to edges use Size in both directions, so narrow symbols get more space along their shorter side
 - Layout: Grid, Staggered, Brick by Row, Brick by Column, Hexagon or Random, arranged like the dots of the same names
 - Size jitter, Density and Reshuffle: same as for dots
-- Color, Scale and Make a Pattern Swatch are not used
+- Color, Scale and Swatch are not used
 
 #### Options
 
 - Scale: scales only the pattern (1-1000%). Not used for the basic patterns or symbols
 - Angle: rotates only the pattern. For diagonal lines it is added to their 45 degrees. Not used by Dots (Random). Symbols rotate together with their arrangement (in the Random layout, only the symbols rotate)
 - Margin: space between the object's edge and the pattern. The pattern fills the shape moved inward by this width, following ellipses and rounded corners too. A negative value moves the shape outward, so the pattern extends beyond the object; it is then always applied to a copy
+- Pattern: how the pattern is converted. Choose one of the following
+  - None (default): leaves separate shapes and lines as they are placed, and library patterns as pattern fills
+  - Expand: converts the pattern to regular paths. You can edit each shape, but it is no longer a pattern fill or strokes
+    - Pathfinder Crop cuts off everything outside the object's shape, so there is no clipping mask, and the paths of the gingham do not overlap
+    - For symbols, breaks the links and leaves the objects inside. Those crossing the edge get a clipping mask instead of Crop, which would remove strokes
+  - Swatch: instead of placing separate shapes, adds one repeat to the swatches as a pattern and fills a path in the object's shape with it
+    - Available for dots (except random, and with no size jitter), lines, the checkerboard and the gingham
+    - While another pattern is selected, the choice switches to None
+    - Fit to edges, Angle and Margin work the same as with separate shapes
+    - Shapes crossing the edge are cut there. Remove Shapes Cut by the Edge is not used
+    - The swatch is named after the pattern, size and gap, for example "Dots (Grid) 3mm-3mm" (the adjusted values when fitted to the edges)
 
-#### Finishing
+#### Target
 
-- Expand Pattern: converts the pattern to regular paths. You can edit each shape, but it is no longer a pattern fill or strokes
-  - Pathfinder Crop cuts off everything outside the object's shape, so there is no clipping mask, and the paths of the gingham do not overlap
-  - For symbols, breaks the links and leaves the objects inside. Those crossing the edge get a clipping mask instead of Crop, which would remove strokes
-  - Not available while Make a Pattern Swatch is on
-- Make a Pattern Swatch: instead of placing separate shapes, adds one repeat to the swatches as a pattern and fills a path in the object's shape with it (off by default)
-  - Available for dots (except random, and with no size jitter), lines, the checkerboard and the gingham
-  - Not available while Expand Pattern is on
-  - Fit to edges, Angle and Margin work the same as with separate shapes
-  - Shapes crossing the edge are cut there. Remove Shapes Cut by the Edge and Expand Pattern are not used
-  - The swatch is named after the pattern, size and gap, for example "Dots (Grid) 3mm-3mm" (the adjusted values when fitted to the edges)
 - Apply to: the object that receives the pattern
   - Original: pattern fills replace the fill of the object itself (Background is then not available). For separate shapes and lines, or with a margin, the object becomes a clipping mask with the pattern inside. Its fill stays behind the pattern and its stroke in front
   - Copy (default): keeps the object, places the pattern in the same shape directly in front of it, and groups them
-  - Expand Pattern and negative margins always use a copy
+  - Expand and negative margins always use a copy
 - Replace Existing Pattern: when on (default), a pattern made earlier with this script is removed and replaced. When off, the new pattern is added in front of it, for example lines over dots
-- Preview backdrop (below the preview): white (default), gray or black, for checking white patterns and light colors. The samples get the same backdrop. It does not affect the pattern that is made
+- Backdrop (below the preview): white (default), gray or black, for checking white patterns and light colors. The samples get the same backdrop. It does not affect the pattern that is made
 - Reset (button at the lower left): returns every setting to its default, except the source and the selected pattern
 
 ### Notes
 
 - How the pattern is built depends on its kind
-  - Dots, squares and so on: one regular path per shape. When shapes crossing the edge are kept, a clipping mask in the object's shape crops them (with Expand Pattern on, the paths themselves are cropped)
+  - Dots, squares and so on: one regular path per shape. When shapes crossing the edge are kept, a clipping mask in the object's shape crops them (with Expand, the paths themselves are cropped)
   - Symbols: symbol instances, so editing the symbol later changes them all. When those crossing the edge are kept, a clipping mask crops them
   - Lines: stroked paths, cropped by a clipping mask
-  - Basic patterns with Make a Pattern Swatch on: a path in the object's shape (moved inward by the Margin), filled with the new pattern
+  - Basic patterns with Swatch: a path in the object's shape (moved inward by the Margin), filled with the new pattern
   - Library and document patterns: a path in the object's shape (moved inward by the Margin), filled with the pattern. The pattern is added to the document's swatches
 - With Fit to edges, the gap depends on the object's size, so one swatch is added for each size. Running the script again with the same pattern adds none. Swatches of replaced patterns remain.
 - When only the object is moved, a pattern fill may shift inside it. Turn on Transform Patterns when moving, or run the script again. Moving the ruler origin also shifts it.
-- On screen or in PDF viewers, a pattern swatch may show hairlines where its tiles meet, or look slightly shifted (lines, tightly spaced dots and the gingham). If that matters, turn off Make a Pattern Swatch.
+- On screen or in PDF viewers, a pattern swatch may show hairlines where its tiles meet, or look slightly shifted (lines, tightly spaced dots and the gingham). If that matters, choose None.
 - Works on paths and compound paths. Text, images, lines, clipping paths, guides and locked or hidden objects are skipped. Create outlines before filling text.
 - When a group is selected, each path inside it is filled.
 - A sample shows an area of about 42 mm square at 100%. It does not reflect the scale and angle. Samples of lines, triangles, hexagons and octagons (size-to-gap ratio and color) and the checkerboard and gingham (color only) are schematic. Samples of dots reflect every setting except the margin and overflow. Samples of symbols show only the symbol and the background.
@@ -128,7 +129,7 @@ Basic Pattern Settings and Dot Settings change for symbols.
 - When shapes cut by the edge are removed, the rest are arranged around the object's center so that as many as possible fit (above 10,000 shapes, one is simply placed at the center).
 - The limit is about 50,000 dots, filled squares, triangles, hexagons or octagons per object (10,000 for random dots and for symbols). Symbols take longer as their number grows; several thousand can take tens of seconds.
 - Changing the object's shape or size afterwards does not change the pattern. Run the script again.
-- With Expand Pattern, the gradient areas of patterns with gradients become 300 ppi images. Images cannot be cropped, so a clipping mask is used in that case.
+- With Expand, the gradient areas of patterns with gradients become 300 ppi images. Images cannot be cropped, so a clipping mask is used in that case.
 - With Apply to set to Original, the object's own appearance (multiple fills or strokes, effects) may be lost.
 - Samples are made for up to 300 patterns. For the rest, hover over or click a cell to see the name.
 - Working documents and libraries open briefly during processing and close without being saved.
@@ -141,6 +142,7 @@ Basic Pattern Settings and Dot Settings change for symbols.
 
 ### Update History
 
+- v1.8.1 (2027-01-01) The Expand Pattern and Make a Pattern Swatch checkboxes are now the Pattern radio buttons (None, Expand, Swatch), moved from Finishing to Options. The Finishing panel is now called Target. Preview backdrop is now called Backdrop and sits on the same row as Update
 - v1.8.0 (2027-01-01) Layout in Dot Settings now also works for the basic dot patterns and is linked with the selected sample. Preview backdrop now also applies to the pattern samples
 - v1.7.0 (2027-01-01) Added Preview backdrop, which sets the color behind the preview to white, gray or black. The "Pattern" line below the samples now reads "Selected pattern"
 - v1.6.0 (2027-01-01) Added Symbols as a source, which arranges a symbol of the document in a grid, staggered, brick, hexagon or random layout. Margin now accepts negative values and replaces Offset for dots
