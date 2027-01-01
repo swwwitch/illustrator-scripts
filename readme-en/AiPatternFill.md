@@ -56,7 +56,7 @@ To change the pattern, select the resulting group (or object) and run the script
   - Lines, dots, triangles, hexagons and octagons keep their shape and size; only the gap changes (for lines with Same as width on, the width changes too, so that both stay equal)
   - The checkerboard and gingham, and triangles, hexagons and octagons with no gap, leave no space to adjust, so their count and size change to keep their proportions as close as possible to the original
   - Half, and any fit of the gingham, ignores Remove Shapes Cut by the Edge
-- Color: a solid swatch of the document. The default is black. Global and spot colors stay linked to their swatches. The light squares of the gingham are 50% of this color
+- Color: a solid swatch of the document. The default is black. Global and spot colors stay linked to their swatches. The light squares of the gingham are 50% of this color. Grouped swatches are listed under the name of their group
 - Background: sets the fill of the objects to the chosen swatch. It covers the whole object, including the margin. Leave As Is (default) keeps the current fill, and None removes it
 
 #### Dot Settings (when a dot pattern is selected)
@@ -123,6 +123,7 @@ To change the pattern, select the resulting group (or object) and run the script
 
 ### Update History
 
+- v1.5.0 (2027-01-01) The Color and Background menus now list grouped swatches under the name of their swatch group
 - v1.4.1 (2027-01-01) Widened the space between the Source menu and the pattern count. Widened the Color and Background menus. Moved the options from Remove Shapes Cut by the Edge down into a new Finishing panel
 - v1.4.0 (2027-01-01) Shows the number of patterns in the chosen source next to the Source menu. Made the right column of the dialog more compact and moved Reshuffle next to Size jitter
 - v1.3.3 (2027-01-01) Fixed extra blank space below the title of the Pattern panel. Widened the gap above the preview. The "center only" preview status now reads "center, enlarged"
