@@ -16,7 +16,7 @@ Name=選択したオブジェクトの中にパターンを敷き詰める
 Name[en]=Fill the selected objects with a pattern
 Author=Masahiro Takano (@swwwitch)
 Target-App=Illustrator
-Version=1.11.4
+Version=1.12.0
 Release-Date=2026-12-31
 Tags=effect,効果
 X-com.swwwitch-Script-Name=AiPatternFill
@@ -27,9 +27,9 @@ X-com.swwwitch-Article-URL=https://note.com/dtp_tranist/n/nf6dbfad58aa1
 X-com.swwwitch-Source-URL=https://github.com/swwwitch/illustrator-scripts/blob/master/jsx/fx/AiPatternFill.jsx
 Description-BEGIN
 [ja]
-ドット・線・波線・ジグザグ・方眼・市松模様・ギンガムチェック・三角形・六角形・ダイヤ・コンフェッティの基本パターン、ドキュメントのシンボル、Illustrator 付属のパターンライブラリ、開いているドキュメントのパターンスウォッチからパターンを選び、選択したオブジェクトの形の中に敷き詰めます。元のオブジェクトは残し、パターンとグループにします。
+ドット・線・波線・ジグザグ・方眼・織り目・市松模様・ギンガムチェック・三角形・六角形・ダイヤ・コンフェッティの基本パターン、ドキュメントのシンボル、Illustrator 付属のパターンライブラリ、開いているドキュメントのパターンスウォッチからパターンを選び、選択したオブジェクトの形の中に敷き詰めます。元のオブジェクトは残し、パターンとグループにします。
 [en]
-Pick a pattern from the basic dots, lines, waves, zigzags, grid lines, checkerboard, gingham, triangles, hexagons, diamonds and confetti, the document's symbols, Illustrator's bundled pattern libraries, or the swatches of open documents, and fill the shape of the selected objects with it. The original objects are kept and grouped with the pattern.
+Pick a pattern from the basic dots, lines, waves, zigzags, grid lines, weave, checkerboard, gingham, triangles, hexagons, diamonds and confetti, the document's symbols, Illustrator's bundled pattern libraries, or the swatches of open documents, and fill the shape of the selected objects with it. The original objects are kept and grouped with the pattern.
 Description-END
 SCRIPTMETA-END
 */
@@ -78,7 +78,7 @@ var SCRIPT_META = readScriptMeta();
 /* SCRIPTMETA の写し。helpers/sync-scriptmeta.py が SCRIPTMETA から書く（手で直さない）
    A copy of SCRIPTMETA written by helpers/sync-scriptmeta.py; do not edit by hand */
 var SCRIPT_META_COPY = {
-    "Version": "1.11.4",
+    "Version": "1.12.0",
     "Name": "選択したオブジェクトの中にパターンを敷き詰める",
     "X-com.swwwitch-Script-Name": "AiPatternFill",
     "X-com.swwwitch-Updated": "2027-01-02",
@@ -133,6 +133,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     var DEFAULT_LINE = "lineRising";      /* ［向き］の初期値（BASIC_PATTERNS の group が "line" の key）/ default direction of the diagonal line sample */
     var DEFAULT_WAVE = "wave";            /* 波線の［形］の初期値（BASIC_PATTERNS の group が "wave" の key）/ default shape of the wave sample */
     var DEFAULT_GRID = "gridLines";       /* 方眼の［形］の初期値（BASIC_PATTERNS の group が "grid" の key）/ default shape of the grid sample */
+    var DEFAULT_GINGHAM = "gingham";      /* ギンガムチェックの［形］の初期値（BASIC_PATTERNS の group が "gingham" の key）/ default shape of the gingham sample */
     var DEFAULT_CONFETTI = "confetti";    /* コンフェッティの［形］の初期値（BASIC_PATTERNS の group が "confetti" の key）/ default kind of the confetti sample */
     var DEFAULT_POLYGON = "honeycomb";    /* ［形］の初期値（BASIC_PATTERNS の group が "polygon" の key）/ default shape of the polygon sample */
     var ANGLE_PRESETS = [45, 90, 180];    /* ［角度］の右のメニューに並べる値（°）/ angles offered beside the Angle field (degrees) */
@@ -165,6 +166,9 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     var MAX_DOT_COUNT = 50000;            /* ドットの数の上限（オブジェクト1つあたり）/ upper limit of dots per object */
     var MAX_RANDOM_DOT_COUNT = 10000;     /* ランダムのドットの数の上限。1つにつき何度も位置を試すので少なめ / lower for random, which tries many positions */
     var LIGHT_TONE_RATIO = 0.5;           /* ギンガムチェックの薄いマスの濃さ / tone of the light squares of the gingham */
+    var WEAVE_THREAD_TONE = 0.12;         /* 織り目の、上に出る糸の濃さ / tone of the threads on top in the weave */
+    var WEAVE_SHADE_TONE = 0.4;           /* 織り目の、下にもぐる糸の濃さ / tone of the threads going under */
+    var WEAVE_MIN_SHADE_RATIO = 0.15;     /* 下にもぐる部分の長さの下限（太さに対する割合）/ shortest length of the part going under, relative to the width */
     var MAX_SYMBOL_COUNT = 10000;         /* シンボルの数の上限（オブジェクト1つあたり）/ upper limit of symbols per object */
     var MAX_CENTERING_DOT_COUNT = 10000;  /* 中央の置き方を試して選ぶ、ドットの数の上限 / up to this many dots, the best centering is searched for */
     var MAX_SIZE_JITTER = 90;             /* 大きさのゆらぎの上限（％）/ upper limit of the size jitter (%) */
@@ -195,7 +199,8 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         { key: "gridLines", shape: "gridLines", baseAngle: 0, group: "grid", startsRow: true },
         { key: "gridLinesOpen", shape: "gridLines", isOpen: true, baseAngle: 0, group: "grid", hidesSample: true },
         { key: "checker", shape: "checker", baseAngle: 0 },
-        { key: "gingham", shape: "gingham", baseAngle: 0 },
+        { key: "gingham", shape: "gingham", baseAngle: 0, group: "gingham" },
+        { key: "weave", shape: "weave", baseAngle: 0, group: "gingham", hidesSample: true },
         { key: "honeycomb", shape: "honeycomb", baseAngle: 0, group: "polygon" },
         { key: "triangle", shape: "triangle", baseAngle: 0, group: "polygon", hidesSample: true },
         { key: "hexagon", shape: "hexagon", baseAngle: 0, group: "polygon", hidesSample: true },
@@ -1947,6 +1952,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             line: { ja: "斜線の設定", en: "Diagonal Line Settings" },
             wave: { ja: "波線の設定", en: "Wave Settings" },
             grid: { ja: "方眼の設定", en: "Grid Settings" },
+            gingham: { ja: "ギンガムチェックの設定", en: "Gingham Settings" },
             options: { ja: "オプション", en: "Options" }
         },
         fieldLabel: {
@@ -1959,6 +1965,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             waveSize: { ja: "太さ", en: "Width" },
             zigzagSize: { ja: "太さ", en: "Width" },
             gridLinesSize: { ja: "太さ", en: "Width" },
+            weaveSize: { ja: "太さ", en: "Width" },
             checkerSize: { ja: "マスの一辺", en: "Square side" },
             ginghamSize: { ja: "マスの一辺", en: "Square side" },
             triangleSize: { ja: "一辺", en: "Side" },
@@ -1970,6 +1977,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             line: { ja: "向き", en: "Direction" },
             wave: { ja: "形", en: "Shape" },
             grid: { ja: "形", en: "Shape" },
+            gingham: { ja: "形", en: "Shape" },
             confetti: { ja: "形", en: "Shape" },
             basicGap: { ja: "間隔（横）", en: "Horizontal gap" },
             basicGapY: { ja: "間隔（縦）", en: "Vertical gap" },
@@ -2001,12 +2009,12 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
                 en: "Basic patterns, the symbols of this document, Illustrator's bundled pattern libraries, or the pattern swatches of open documents"
             },
             basicSize: {
-                ja: "ドットの直径、線・コンフェッティの太さ、市松模様・ギンガムチェックのマスや三角形の一辺、六角形の幅（向かい合う辺の間）、ダイヤの幅（左右の角の間）、またはシンボルの長いほうの辺",
-                en: "Dot diameter, width of a line or confetti strip, side of a checkerboard or gingham square or of a triangle, width of a hexagon (between opposite sides) or of a diamond (between its left and right corners), or longer side of a symbol"
+                ja: "ドットの直径、線・織り目の糸・コンフェッティの太さ、市松模様・ギンガムチェックのマスや三角形の一辺、六角形の幅（向かい合う辺の間）、ダイヤの幅（左右の角の間）、またはシンボルの長いほうの辺",
+                en: "Dot diameter, width of a line, thread or confetti strip, side of a checkerboard or gingham square or of a triangle, width of a hexagon (between opposite sides) or of a diamond (between its left and right corners), or longer side of a symbol"
             },
             basicGap: {
-                ja: "隣り合うドット・線・三角形・六角形・ダイヤの間の、余白の距離。0 にすると接します。方眼では、縦横とも同じ間隔になります。ハニカムでは、向かい合う線の間の距離です。波線・ジグザグでは、波の大きさもこの値と太さに合わせて変わります。コンフェッティでは、帯どうしの間の最小の距離です。ドット以外では、この値だけを使います",
-                en: "Blank space between neighboring dots, lines, triangles, hexagons or diamonds. They touch at 0. Grid lines use it in both directions. For the honeycomb, it is the space between facing lines. Waves and zigzags also grow with it and the width. For confetti it is the smallest distance between strips. Only dots also use the vertical gap"
+                ja: "隣り合うドット・線・三角形・六角形・ダイヤの間の、余白の距離。0 にすると接します。方眼と織り目では、縦横とも同じ間隔になります。ハニカムでは、向かい合う線の間の距離です。波線・ジグザグでは、波の大きさもこの値と太さに合わせて変わります。コンフェッティでは、帯どうしの間の最小の距離です。ドット以外では、この値だけを使います",
+                en: "Blank space between neighboring dots, lines, triangles, hexagons or diamonds. They touch at 0. Grid lines and the weave use it in both directions. For the honeycomb, it is the space between facing lines. Waves and zigzags also grow with it and the width. For confetti it is the smallest distance between strips. Only dots also use the vertical gap"
             },
             basicGapY: {
                 ja: "上下に隣り合うドットの間の、余白の距離。［ドット（六角形）］では、横と同じ値にすると、どの向きも同じ間隔になります",
@@ -2038,6 +2046,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             lineDirection: { ja: "斜線の向き。見本の線も切り替わります", en: "The direction of the diagonal lines. The sample changes, too" },
             wave: { ja: "線の形。見本の波線・ジグザグを切り替えます", en: "The shape of the lines. Switches the sample between wavy lines and zigzag" },
             grid: { ja: "方眼の形。［交点なし］は、線を交わる手前で切ります（間隔が 0 のときは切りません）", en: "The shape of the grid. Open Corners stops the lines short of each crossing (not when the gap is 0)" },
+            gingham: { ja: "見本のギンガムチェック・織り目を切り替えます。［織り目］は、縦糸と横糸が交互に上になる平織りです", en: "Switches the sample between the gingham and the weave, a plain weave whose threads alternate over and under" },
             confetti: { ja: "コンフェッティの種類。［詳細］は、同じ太さ・間隔のまま、帯を短くして数を増やします", en: "The kind of confetti. Detailed uses shorter strips and more of them, with the same width and gap" },
             switchVariant: { ja: "{name}\noption＋クリックで切り替え", en: "{name}\nOption-click to switch" },
             anglePreset: { ja: "よく使う角度を選んで、左の欄に入れます", en: "Puts a common angle in the field" },
@@ -2045,7 +2054,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             previewBackdrop: { ja: "プレビューと見本の背景の色です。作成するパターンには影響しません", en: "The color behind the preview and the samples. It does not affect the pattern that is made" },
             reset: { ja: "［参照元］とパターンの選択を除く、すべての設定を初期値に戻します", en: "Returns every setting to its default, except the source and the selected pattern" },
             reshuffle: { ja: "ランダムな並びと大きさのゆらぎを引き直します", en: "Draws a new random arrangement and size jitter" },
-            basicColor: { ja: "ドキュメントのスウォッチから選びます。グローバルカラーと特色は、スウォッチとのつながりを保ちます。ギンガムチェックの薄いマスは、このカラーの50%です", en: "Swatches of the document. Global and spot colors stay linked to their swatches. The light squares of the gingham are 50% of this color" },
+            basicColor: { ja: "ドキュメントのスウォッチから選びます。グローバルカラーと特色は、スウォッチとのつながりを保ちます。ギンガムチェックの薄いマスは、このカラーの50%です。織り目では、糸のすき間がこのカラーに、糸がその薄い色になります", en: "Swatches of the document. Global and spot colors stay linked to their swatches. The light squares of the gingham are 50% of this color. In the weave, the holes between the threads get this color and the threads lighter tones of it" },
             edgeFit: {
                 ja: "オブジェクトの両端がそろうように、パターンを少し調整します。［半分］は縁で図形や線、方眼のマスが半分になり、［ぴったり］は欠けずに縁に接します（ギンガムチェックでは縁が余白のマスの中央に、波線・ジグザグでは上下の縁が線と線の中央になります）。線・ドット・三角形・六角形・ダイヤは、図形の形と大きさを変えずに間隔を調整します（方眼は、マスがなるべく正方形になるようにします）。市松模様・ギンガムチェックと、間隔が 0 の三角形・六角形・ダイヤは、縦横の比率がなるべく変わらないように、数と大きさを調整します。斜めのパターンと［ドット（ランダム）］では使えません",
                 en: "Adjusts the pattern slightly so that both ends match. Half cuts shapes, lines or the cells of the grid lines in half at the edges; Whole puts complete ones against the edges (for the gingham, the edges fall in the middle of the blank squares; for waves and zigzags, midway between two lines). Lines, dots, triangles, hexagons and diamonds keep their shape and size, and only the gap changes (grid lines keep their cells as square as possible). The checkerboard and gingham, and triangles, hexagons and diamonds with no gap, change in count and size so that their proportions stay as close as possible to the original. Not available for slanted patterns or random dots"
@@ -2071,8 +2080,8 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
                 en: "Original replaces a pattern made earlier with this script; Copy keeps it and adds the new one in front.\nOriginal: pattern fills replace the fill of the object itself; with separate shapes (or any pattern with a margin), the object becomes the clipping mask. Background is not available when the fill becomes a pattern. Copy: keeps the object and places the pattern in the same shape directly in front of it. Expand and negative margins always use a copy"
             },
             makesSwatch: {
-                ja: "図形を並べる代わりに、くり返しの1つ分をパターンスウォッチに登録し、オブジェクトの形のパスをそのパターンで塗ります。塗りには［変形］の効果（100%、パターンだけを変形）を付けるので、あとから［アピアランス］パネルで大きさや角度を変えられます。縁にかかる図形は、縁で切れます。ドット（ランダムを除く。［大きさのゆらぎ］は0%、［グラデーション］は［なし］）、線（［グラデーション］は［なし］）、波線、ジグザグ、方眼、ハニカム、市松模様、ギンガムチェックで使えます",
-                en: "Instead of placing separate shapes, adds one repeat to the swatches as a pattern and fills a path in the object's shape with it. A Transform effect (100%, patterns only) is added, so you can change the size and angle later in the Appearance panel. Shapes crossing the edge are cut there. For dots (except random, and with no size jitter or gradient), lines (with no gradient), waves, zigzags, grid lines, the honeycomb, the checkerboard and the gingham"
+                ja: "図形を並べる代わりに、くり返しの1つ分をパターンスウォッチに登録し、オブジェクトの形のパスをそのパターンで塗ります。塗りには［変形］の効果（100%、パターンだけを変形）を付けるので、あとから［アピアランス］パネルで大きさや角度を変えられます。縁にかかる図形は、縁で切れます。ドット（ランダムを除く。［大きさのゆらぎ］は0%、［グラデーション］は［なし］）、線（［グラデーション］は［なし］）、波線、ジグザグ、方眼、織り目、ハニカム、市松模様、ギンガムチェックで使えます",
+                en: "Instead of placing separate shapes, adds one repeat to the swatches as a pattern and fills a path in the object's shape with it. A Transform effect (100%, patterns only) is added, so you can change the size and angle later in the Appearance panel. Shapes crossing the edge are cut there. For dots (except random, and with no size jitter or gradient), lines (with no gradient), waves, zigzags, grid lines, the weave, the honeycomb, the checkerboard and the gingham"
             },
             stepUp: {
                 ja: "値を増やす（shift＋クリックで10の倍数へ、option＋クリックで0.1ずつ）",
@@ -2092,6 +2101,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             waveMatchesGap: { ja: "太さと同じ", en: "Same as width" },
             zigzagMatchesGap: { ja: "太さと同じ", en: "Same as width" },
             gridLinesMatchesGap: { ja: "太さと同じ", en: "Same as width" },
+            weaveMatchesGap: { ja: "太さと同じ", en: "Same as width" },
             triangleMatchesGap: { ja: "一辺と同じ", en: "Same as side" },
             honeycombMatchesGap: { ja: "太さと同じ", en: "Same as width" },
             hexagonMatchesGap: { ja: "幅と同じ", en: "Same as width" },
@@ -2168,6 +2178,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             gridLines: { ja: "方眼", en: "Grid Lines" },
             gridLinesOpen: { ja: "方眼（交点なし）", en: "Grid Lines (Open Corners)" },
             gingham: { ja: "ギンガムチェック", en: "Gingham" },
+            weave: { ja: "織り目", en: "Weave" },
             triangle: { ja: "三角形", en: "Triangles" },
             hexagon: { ja: "六角形", en: "Hexagons" },
             honeycomb: { ja: "ハニカム", en: "Honeycomb" },
@@ -3132,6 +3143,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
      * @property {string} lineKey - ［向き］で選んでいる斜線（BASIC_PATTERNS の group が "line" の key）
      * @property {string} waveKey - 波線の［形］で選んでいるもの（BASIC_PATTERNS の group が "wave" の key）
      * @property {string} gridKey - 方眼の［形］で選んでいるもの（BASIC_PATTERNS の group が "grid" の key）
+     * @property {string} ginghamKey - ギンガムチェックの［形］で選んでいるもの（BASIC_PATTERNS の group が "gingham" の key）
      * @property {string} confettiKey - コンフェッティの［形］で選んでいるもの（BASIC_PATTERNS の group が "confetti" の key）
      * @property {string} polygonShapeKey - ［形］で選んでいる図形（BASIC_PATTERNS の group が "polygon" の key）。v1.11.2 までの polygonKey は、初期値が違うので引き継がない
      * @property {string} symbolLayout - シンボルの並べ方（BASIC_PATTERNS のドットの key）。基本パターンのドットを選ぶと、その並べ方になる
@@ -3160,7 +3172,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         }
 
         return {
-            sourceKey: "basic", patternName: "", lineKey: DEFAULT_LINE, waveKey: DEFAULT_WAVE, gridKey: DEFAULT_GRID, confettiKey: DEFAULT_CONFETTI, polygonShapeKey: DEFAULT_POLYGON, scale: DEFAULT_SCALE, angle: DEFAULT_ANGLE,
+            sourceKey: "basic", patternName: "", lineKey: DEFAULT_LINE, waveKey: DEFAULT_WAVE, gridKey: DEFAULT_GRID, ginghamKey: DEFAULT_GINGHAM, confettiKey: DEFAULT_CONFETTI, polygonShapeKey: DEFAULT_POLYGON, scale: DEFAULT_SCALE, angle: DEFAULT_ANGLE,
             basicSizePt: toDefaultLength(DEFAULT_BASIC_SIZE_MM), basicGapPt: toDefaultLength(DEFAULT_BASIC_GAP_MM),
             basicGapYPt: toDefaultLength(DEFAULT_BASIC_GAP_MM), marginPt: toDefaultLength(DEFAULT_MARGIN_MM),
             matchesGap: DEFAULT_MATCHES_GAP, linksPitch: DEFAULT_LINKS_PITCH, sizeJitter: DEFAULT_SIZE_JITTER, sizeGradient: DEFAULT_SIZE_GRADIENT, density: DEFAULT_DENSITY,
@@ -3644,13 +3656,38 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     }
 
     /**
-     * ギンガムチェックの薄いマスの色にする
+     * 色を薄くする
      * @param {Array<number>} color - RGBA（0〜1）
+     * @param {number} tone - 濃さ（1 でそのまま、0 で白）
      * @returns {Array<number>} RGBA（0〜1）
      */
-    function lightenColor(color) {
-        function lighten(value) { return 1 - (1 - value) * LIGHT_TONE_RATIO; }
+    function lightenColor(color, tone) {
+        function lighten(value) { return 1 - (1 - value) * tone; }
         return [lighten(color[0]), lighten(color[1]), lighten(color[2]), 1];
+    }
+
+    /**
+     * 図形の濃さを返す（ギンガムチェックの薄いマスと、織り目の糸だけが薄い）
+     * @param {Object} shape - ドットか多角形
+     * @returns {number} 濃さ（1 でカラーそのまま）
+     */
+    function getShapeTone(shape) {
+        if (shape.isLight) return LIGHT_TONE_RATIO;
+        return shape.tone || 1;
+    }
+
+    /**
+     * 濃さごとのブラシを返す関数を作る（同じ濃さのブラシは使い回す）
+     * @param {ScriptUIGraphics} canvasGraphics - 描画先
+     * @param {Array<number>} color - もとの色。RGBA（0〜1）
+     * @returns {Function} 濃さを渡すと、ブラシを返す関数
+     */
+    function createToneBrushes(canvasGraphics, color) {
+        var brushes = {};
+        return function (tone) {
+            if (!brushes["tone:" + tone]) brushes["tone:" + tone] = canvasGraphics.newBrush(canvasGraphics.BrushType.SOLID_COLOR, lightenColor(color, tone));
+            return brushes["tone:" + tone];
+        };
     }
 
     // =========================================
@@ -3721,6 +3758,10 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         var viewWidth = Math.min(filledSize.width, canvasSize[0] / scale);
         var viewHeight = Math.min(filledSize.height, canvasSize[1] / scale);
         if (!isDot) {
+            if (basicPattern.shape === "weave") {
+                preview.bands = computeWeaveShapes(viewWidth, viewHeight, lineLayouts);
+                return preview;
+            }
             if (lineLayouts) {
                 for (var lineIndex = 0; lineIndex < lineLayouts.length; lineIndex++) {
                     var lineLayout = lineLayouts[lineIndex];
@@ -3800,7 +3841,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     }
 
     /**
-     * パターンスウォッチにできる柄か（均等にくり返すドット・線・波線・ジグザグ・方眼・市松模様・ギンガムチェック）
+     * パターンスウォッチにできる柄か（均等にくり返すドット・線・波線・ジグザグ・方眼・織り目・市松模様・ギンガムチェック）
      * @param {Object} basicPattern - BASIC_PATTERNS の1つ
      * @param {number} sizeJitter - 大きさのゆらぎ（％）
      * @param {string} sizeGradient - 大きさのグラデーション（SIZE_GRADIENTS の key）
@@ -3886,12 +3927,12 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     }
 
     /**
-     * 線を並べるパターン（線・波線・ジグザグ・方眼）か
+     * 線を並べるパターン（線・波線・ジグザグ・方眼・織り目・ハニカム）か
      * @param {Object} basicPattern - BASIC_PATTERNS の1つ
      * @returns {boolean} 線を並べるなら true
      */
     function isLinePattern(basicPattern) {
-        return basicPattern.shape === "line" || basicPattern.shape === "gridLines" || basicPattern.shape === "honeycomb" || isWavePattern(basicPattern);
+        return basicPattern.shape === "line" || basicPattern.shape === "gridLines" || basicPattern.shape === "weave" || basicPattern.shape === "honeycomb" || isWavePattern(basicPattern);
     }
 
     /**
@@ -4073,7 +4114,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
      * @returns {Array<{angle: number, size: number, pitch: number, phase: number}>} 線の向き（°）と、computeLineLayout() と同じ項目。波線・ジグザグでは WaveLayout。線には、太さのグラデーション slope（getGradientSlope() の結果）も付ける
      */
     function computeLineLayouts(basicPattern, settings, frameSize) {
-        if (basicPattern.shape === "gridLines") return computeGridLineLayouts(basicPattern, settings, frameSize);
+        if (basicPattern.shape === "gridLines" || basicPattern.shape === "weave") return computeGridLineLayouts(basicPattern, settings, frameSize);
         if (basicPattern.shape === "honeycomb") return computeHoneycombLayouts(basicPattern, settings, frameSize);
         if (isWavePattern(basicPattern)) return [computeWaveLayout(basicPattern, settings, frameSize)];
         var lineLayout = computeLineLayout(basicPattern, settings, frameSize);
@@ -4524,6 +4565,62 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             }
         }
         return bands;
+    }
+
+    /**
+     * 範囲を覆う織り目（平織り）の図形を求める。全体を下にもぐる糸の色で塗り、その上に、糸のすき間と、上に出る糸を並べる。
+     * 縦横の糸は、交わるところごとに交互に上になる
+     * @param {number} width - 範囲の幅
+     * @param {number} height - 範囲の高さ
+     * @param {Array<{angle: number, size: number, pitch: number, phase: number}>} layouts - computeGridLineLayouts() の結果（横糸・縦糸）
+     * @returns {Array<Array<Array<number>>>} 塗る順の四隅の [x, y]（中心が原点、Y は上が正）。濃さ tone 付き。最初の1つは全体の長方形
+     */
+    function computeWeaveShapes(width, height, layouts) {
+        var cosValue = Math.cos(layouts[0].angle * Math.PI / 180);
+        var sinValue = Math.sin(layouts[0].angle * Math.PI / 180);
+        var size = layouts[0].size;
+        var pitchX = layouts[1].pitch;
+        var pitchY = layouts[0].pitch;
+        var gapX = Math.max(pitchX - size, 0);
+        var gapY = Math.max(pitchY - size, 0);
+        /* 上に出る糸は、隣の糸の手前で終わり、そこから先は下にもぐる / a thread on top ends short of its neighbor, and goes under from there */
+        var minShade = size * WEAVE_MIN_SHADE_RATIO;
+        var halfLengthX = size / 2 + gapX - Math.max(gapX / 2, minShade);
+        var halfLengthY = size / 2 + gapY - Math.max(gapY / 2, minShade);
+        var columnCount = Math.ceil((width * Math.abs(cosValue) + height * Math.abs(sinValue)) / 2 / pitchX) + 1;
+        var rowCount = Math.ceil((width * Math.abs(sinValue) + height * Math.abs(cosValue)) / 2 / pitchY) + 1;
+        var base = [[-width / 2, -height / 2], [width / 2, -height / 2], [width / 2, height / 2], [-width / 2, height / 2]];
+        base.tone = WEAVE_SHADE_TONE;
+        var holes = [];
+        var threads = [];
+        for (var row = -rowCount; row <= rowCount; row++) {
+            for (var column = -columnCount; column <= columnCount; column++) {
+                var x = (column + layouts[1].phase) * pitchX;
+                var y = (row + layouts[0].phase) * pitchY;
+                if (gapX > EDGE_TOLERANCE && gapY > EDGE_TOLERANCE) addRectangle(holes, x + pitchX / 2, y + pitchY / 2, gapX / 2, gapY / 2, 1);
+                if (isOdd(row + column)) addRectangle(threads, x, y, size / 2, halfLengthY, WEAVE_THREAD_TONE);
+                else addRectangle(threads, x, y, halfLengthX, size / 2, WEAVE_THREAD_TONE);
+            }
+        }
+        return [base].concat(holes, threads);
+
+        /* 範囲にかからないものは除く / skips those outside the area */
+        function addRectangle(list, x, y, halfX, halfY, tone) {
+            var centerX = x * cosValue - y * sinValue;
+            var centerY = x * sinValue + y * cosValue;
+            if (Math.abs(centerX) >= width / 2 + halfX * Math.abs(cosValue) + halfY * Math.abs(sinValue) - EDGE_TOLERANCE) return;
+            if (Math.abs(centerY) >= height / 2 + halfX * Math.abs(sinValue) + halfY * Math.abs(cosValue) - EDGE_TOLERANCE) return;
+            var acrossX = halfX * cosValue;
+            var acrossY = halfX * sinValue;
+            var upX = -halfY * sinValue;
+            var upY = halfY * cosValue;
+            var rectangle = [
+                [centerX - acrossX - upX, centerY - acrossY - upY], [centerX + acrossX - upX, centerY + acrossY - upY],
+                [centerX + acrossX + upX, centerY + acrossY + upY], [centerX - acrossX + upX, centerY - acrossY + upY]
+            ];
+            rectangle.tone = tone;
+            list.push(rectangle);
+        }
     }
 
     /**
@@ -5252,7 +5349,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         var hasBackground = !!chosenBackground;
         var backgroundColor = chosenBackground || paperColor;
         var patternBrush = canvasGraphics.newBrush(canvasGraphics.BrushType.SOLID_COLOR, color);
-        var lightBrush = canvasGraphics.newBrush(canvasGraphics.BrushType.SOLID_COLOR, lightenColor(color));
+        var getToneBrush = createToneBrushes(canvasGraphics, color);
         fillThumbnailRect(canvasGraphics, 0, 0, canvasWidth, canvasHeight, backgroundColor);
         /* 負のマージンでは柄が形の外にも出るので、背景色の範囲を先に決める / with a negative margin the art leaves the shape, so settle the background first */
         var goesOutside = preview.margin < 0;
@@ -5268,7 +5365,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             canvasGraphics.moveTo(toCanvasX(corners[0][0]), toCanvasY(corners[0][1]));
             for (var j = 1; j < corners.length; j++) canvasGraphics.lineTo(toCanvasX(corners[j][0]), toCanvasY(corners[j][1]));
             canvasGraphics.closePath();
-            canvasGraphics.fillPath(corners.isLight ? lightBrush : patternBrush);
+            canvasGraphics.fillPath(getToneBrush(getShapeTone(corners)));
         }
         for (var k = 0; k < preview.dots.length; k++) {
             var radius = preview.dots[k].radius * scale;
@@ -5447,7 +5544,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
      */
     function drawLineSample(canvasGraphics, offset, side, basicPattern, basicStyle) {
         fillThumbnailRect(canvasGraphics, offset, offset, side, side, basicStyle.backgroundColor);
-        var patternBrush = canvasGraphics.newBrush(canvasGraphics.BrushType.SOLID_COLOR, basicStyle.color);
+        var getToneBrush = createToneBrushes(canvasGraphics, basicStyle.color);
         var pitch = side / 4;
         var shapeSize = pitch * Math.min(1, basicStyle.sizeRatio);
         var i, j;
@@ -5461,9 +5558,8 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             return;
         }
         var sampleSlope = basicPattern.shape === "line" ? getGradientSlope({ sizeGradient: basicStyle.settings.sizeGradient, marginPt: 0 }, { width: side, height: side }) : null;
-        if (!isLinePattern(basicPattern) || isWavePattern(basicPattern) || basicPattern.shape === "honeycomb" || sampleSlope) {
+        if (!isLinePattern(basicPattern) || isWavePattern(basicPattern) || basicPattern.shape === "honeycomb" || basicPattern.shape === "weave" || sampleSlope) {
             var isGingham = (basicPattern.shape === "gingham");
-            var lightBrush = canvasGraphics.newBrush(canvasGraphics.BrushType.SOLID_COLOR, lightenColor(basicStyle.color));
             /* ジグザグも、隣の線までの縦の距離を見本の4分の1にそろえる / keeps the vertical pitch of the zigzag at a quarter of the sample, too */
             var waveScale = basicPattern.shape === "zigzag" ? Math.SQRT1_2 : 1;
             var sampleSettings = basicStyle.settings;
@@ -5481,6 +5577,8 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
                     });
                 } else if (basicPattern.shape === "honeycomb") {
                     tiles = computeHoneycombSample();
+                } else if (basicPattern.shape === "weave") {
+                    tiles = computeWeaveShapes(side, side, [{ angle: 0, size: shapeSize, pitch: pitch, phase: 0.5 }, { angle: 90, size: shapeSize, pitch: pitch, phase: 0.5 }]);
                 } else if (isWavePattern(basicPattern)) {
                     tiles = computeWaveBands(side, side, createWaveLayout(basicPattern, shapeSize * waveScale, pitch * waveScale, 0));
                 } else {
@@ -5488,7 +5586,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
                 }
                 for (i = 0; i < tiles.length; i++) {
                     var clippedPoints = clipPolygonToSquare(tiles[i], side);
-                    if (clippedPoints.length >= 3) cached.polygons.push({ points: clippedPoints, isLight: tiles[i].isLight === true });
+                    if (clippedPoints.length >= 3) cached.polygons.push({ points: clippedPoints, tone: getShapeTone(tiles[i]) });
                 }
                 sampleShapeCache[basicPattern.key] = cached;
             }
@@ -5498,7 +5596,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
                 canvasGraphics.moveTo(offset + side / 2 + tilePoints[0][0], offset + side / 2 - tilePoints[0][1]);
                 for (j = 1; j < tilePoints.length; j++) canvasGraphics.lineTo(offset + side / 2 + tilePoints[j][0], offset + side / 2 - tilePoints[j][1]);
                 canvasGraphics.closePath();
-                canvasGraphics.fillPath(cached.polygons[i].isLight ? lightBrush : patternBrush);
+                canvasGraphics.fillPath(getToneBrush(cached.polygons[i].tone));
             }
             return;
         }
@@ -5548,7 +5646,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             canvasGraphics.moveTo(offset + bandPoints[0][0], offset + bandPoints[0][1]);
             for (j = 1; j < bandPoints.length; j++) canvasGraphics.lineTo(offset + bandPoints[j][0], offset + bandPoints[j][1]);
             canvasGraphics.closePath();
-            canvasGraphics.fillPath(patternBrush);
+            canvasGraphics.fillPath(getToneBrush(1));
         }
     }
 
@@ -6131,7 +6229,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         var layoutLabel = layoutRowGroup.add("statictext", undefined, labelText("fieldLabel.symbolLayout"));
         layoutLabel.preferredSize.width = FIELD_LABEL_WIDTH;
         layoutLabel.justify = "right";
-        /* ドットの［並べ方］、斜線の［向き］、波線・方眼・多角形の［形］は同じ場所に重ね、選んでいるパターンに合わせて切り替える / the Layout, Direction and Shape menus share one place and switch with the pattern */
+        /* ドットの［並べ方］、斜線の［向き］、波線・方眼・ギンガムチェック・多角形の［形］は同じ場所に重ね、選んでいるパターンに合わせて切り替える / the Layout, Direction and Shape menus share one place and switch with the pattern */
         var layoutMenuGroup = layoutRowGroup.add("group");
         layoutMenuGroup.orientation = "stack";
         var layoutDropdown = layoutMenuGroup.add("dropdownlist", undefined, []);
@@ -6147,6 +6245,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             line: addVariantMenu("line", "lineDirection.", getLabel("tooltip.lineDirection"), settings.lineKey),
             wave: addVariantMenu("wave", "basicPattern.", getLabel("tooltip.wave"), settings.waveKey),
             grid: addVariantMenu("grid", "basicPattern.", getLabel("tooltip.grid"), settings.gridKey),
+            gingham: addVariantMenu("gingham", "basicPattern.", getLabel("tooltip.gingham"), settings.ginghamKey),
             confetti: addVariantMenu("confetti", "basicPattern.", getLabel("tooltip.confetti"), settings.confettiKey),
             polygon: addVariantMenu("polygon", "basicPattern.", getLabel("tooltip.polygon"), settings.polygonShapeKey)
         };
@@ -6505,6 +6604,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             settings.lineKey = getVariantKey("line");
             settings.waveKey = getVariantKey("wave");
             settings.gridKey = getVariantKey("grid");
+            settings.ginghamKey = getVariantKey("gingham");
             settings.confettiKey = getVariantKey("confetti");
             settings.polygonShapeKey = getVariantKey("polygon");
             settings.basicSizePt = readLength(sizeInput, defaultSettings.basicSizePt);
@@ -7569,30 +7669,31 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     }
 
     /**
-     * ギンガムチェックの薄いマスに使うカラーを作る（グローバルカラーと特色は、スウォッチとのつながりを保って濃淡を変える）
+     * ギンガムチェックの薄いマスや織り目の糸に使うカラーを作る（グローバルカラーと特色は、スウォッチとのつながりを保って濃淡を変える）
      * @param {Color} color - もとのカラー
+     * @param {number} tone - 濃さ（1 でそのまま、0 で白）
      * @returns {Color} 薄いカラー
      */
-    function createLightColor(color) {
+    function createLightColor(color, tone) {
         var lightColor;
         if (color.typename === "SpotColor") {
             lightColor = new SpotColor();
             lightColor.spot = color.spot;
-            lightColor.tint = color.tint * LIGHT_TONE_RATIO;
+            lightColor.tint = color.tint * tone;
         } else if (color.typename === "RGBColor") {
             lightColor = new RGBColor();
-            lightColor.red = applyTint(color.red, true, LIGHT_TONE_RATIO);
-            lightColor.green = applyTint(color.green, true, LIGHT_TONE_RATIO);
-            lightColor.blue = applyTint(color.blue, true, LIGHT_TONE_RATIO);
+            lightColor.red = applyTint(color.red, true, tone);
+            lightColor.green = applyTint(color.green, true, tone);
+            lightColor.blue = applyTint(color.blue, true, tone);
         } else if (color.typename === "CMYKColor") {
             lightColor = new CMYKColor();
-            lightColor.cyan = applyTint(color.cyan, false, LIGHT_TONE_RATIO);
-            lightColor.magenta = applyTint(color.magenta, false, LIGHT_TONE_RATIO);
-            lightColor.yellow = applyTint(color.yellow, false, LIGHT_TONE_RATIO);
-            lightColor.black = applyTint(color.black, false, LIGHT_TONE_RATIO);
+            lightColor.cyan = applyTint(color.cyan, false, tone);
+            lightColor.magenta = applyTint(color.magenta, false, tone);
+            lightColor.yellow = applyTint(color.yellow, false, tone);
+            lightColor.black = applyTint(color.black, false, tone);
         } else {
             lightColor = new GrayColor();
-            lightColor.gray = applyTint(color.gray, false, LIGHT_TONE_RATIO);
+            lightColor.gray = applyTint(color.gray, false, tone);
         }
         return lightColor;
     }
@@ -8361,7 +8462,8 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         if (isLinePattern(basicPattern)) {
             var lineLayouts = computeLineLayouts(basicPattern, settings, targetShape);
             var overflowArea = createOverflowArea(targetShape, settings);
-            for (var lineIndex = 0; lineIndex < lineLayouts.length; lineIndex++) {
+            if (basicPattern.shape === "weave") drawWeave(workLayer, overflowArea, targetShape.center, lineLayouts, color);
+            for (var lineIndex = 0; basicPattern.shape !== "weave" && lineIndex < lineLayouts.length; lineIndex++) {
                 if (lineLayouts[lineIndex].slope) drawGradientLines(workLayer, computeGradientLineBands(overflowArea.width, overflowArea.height, lineLayouts[lineIndex]), targetShape.center, color);
                 else if (lineLayouts[lineIndex].segment && expands) {
                     var segmentBands = computeSegmentBands(overflowArea.width, overflowArea.height, lineLayouts[lineIndex]);
@@ -8378,7 +8480,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             var solidShapes = [];
             var lightShapes = [];
             for (var i = 0; i < shapes.length; i++) (shapes[i].isLight ? lightShapes : solidShapes).push(shapes[i]);
-            if (lightShapes.length > 0) importShapes(workLayer, lightShapes, targetShape.center, createLightColor(color));
+            if (lightShapes.length > 0) importShapes(workLayer, lightShapes, targetShape.center, createLightColor(color, LIGHT_TONE_RATIO));
             if (solidShapes.length > 0) importShapes(workLayer, solidShapes, targetShape.center, color);
             art = gatherArt(workLayer);
             /* 薄いマスは濃いマスの下へ伸ばしてあるので、はみ出しがなくても重なっている / light squares reach under the solid ones even when nothing is cut */
@@ -8389,6 +8491,28 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         if (expands && !basicPattern.isSymbol) return cropArt(workLayer, art, targetShape, settings.marginPt);
         /* 元のオブジェクトをマスクにするときは、マージンがなければ、ここで切り抜かなくてよい / the original will crop it, unless there is a margin */
         return masksWithOriginal && !(settings.marginPt > 0) ? art : clipArt(workLayer, art, targetShape, settings.marginPt);
+    }
+
+    /**
+     * 織り目を描く。糸の下地、すき間、上に出る糸の順に重ねる。数が多すぎるときはエラーにする
+     * @param {Layer} workLayer - 一時レイヤー
+     * @param {{width: number, height: number}} area - 埋める範囲（pt）
+     * @param {Array<number>} center - 対象の中心
+     * @param {Array<Object>} layouts - computeGridLineLayouts() の結果（横糸・縦糸）
+     * @param {Color} color - カラー
+     * @returns {void}
+     */
+    function drawWeave(workLayer, area, center, layouts, color) {
+        /* 1目につき、すき間と糸が1つずつ / one hole and one thread for each crossing */
+        var estimatedCount = Math.ceil(area.width * area.height / (layouts[0].pitch * layouts[1].pitch) * 2);
+        if (estimatedCount > MAX_DOT_COUNT) throw new Error(getLabel("alert.tooManyShapes", { count: estimatedCount, limit: MAX_DOT_COUNT }));
+        var shapes = computeWeaveShapes(area.width, area.height, layouts);
+        var holes = [];
+        var threads = [];
+        for (var i = 1; i < shapes.length; i++) (getShapeTone(shapes[i]) === 1 ? holes : threads).push(shapes[i]);
+        drawFilledRectangle(workLayer, [center[0] - area.width / 2, center[1] + area.height / 2, center[0] + area.width / 2, center[1] - area.height / 2], createLightColor(color, WEAVE_SHADE_TONE));
+        if (holes.length > 0) importShapes(workLayer, holes, center, color);
+        importShapes(workLayer, threads, center, createLightColor(color, WEAVE_THREAD_TONE));
     }
 
     /**
@@ -8534,6 +8658,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     function computeSwatchTile(basicPattern, settings, targetShape) {
         if (basicPattern.shape === "line") return computeLineTile(basicPattern, settings, targetShape);
         if (basicPattern.shape === "gridLines") return computeGridLineTile(basicPattern, settings, targetShape);
+        if (basicPattern.shape === "weave") return computeWeaveTile(basicPattern, settings, targetShape);
         if (basicPattern.shape === "honeycomb") return computeHoneycombTile(basicPattern, settings, targetShape);
         if (isWavePattern(basicPattern)) return computeWaveTile(basicPattern, settings, targetShape);
         if (basicPattern.shape === "dot") return computeDotTile(basicPattern, settings, targetShape);
@@ -8604,6 +8729,27 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         function makeRectangle(x, y, halfX, halfY) {
             return [[x - halfX, y - halfY], [x + halfX, y - halfY], [x + halfX, y + halfY], [x - halfX, y + halfY]];
         }
+    }
+
+    /**
+     * 織り目のタイルを計算する。上下が交互に入れ替わるので、縦横2目ずつを1つ分にする
+     * @param {Object} basicPattern - BASIC_PATTERNS の1つ（織り目）
+     * @param {FillSettings} settings - 設定
+     * @param {DotShape} targetShape - 対象の形
+     * @returns {SwatchTile} タイル
+     */
+    function computeWeaveTile(basicPattern, settings, targetShape) {
+        var layouts = computeGridLineLayouts(basicPattern, settings, targetShape);
+        var pitchX = layouts[1].pitch;
+        var pitchY = layouts[0].pitch;
+        var size = settings.basicSizePt;
+        var gapTextX = formatTileLength(pitchX - size);
+        var gapTextY = formatTileLength(pitchY - size);
+        return {
+            width: pitchX * 2, height: pitchY * 2, angle: layouts[0].angle, offset: [layouts[1].phase * pitchX, layouts[0].phase * pitchY],
+            shapes: computeWeaveShapes(pitchX * 2, pitchY * 2, [{ angle: 0, size: size, pitch: pitchY, phase: 0 }, { angle: 90, size: size, pitch: pitchX, phase: 0 }]),
+            sizeText: formatTileLength(size) + "-" + gapTextX + (gapTextX !== gapTextY ? "-" + gapTextY : "")
+        };
     }
 
     /**
@@ -8747,7 +8893,6 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
      */
     function drawTile(workLayer, tile, color) {
         var tileGroup = createItem(function () { return workLayer.groupItems.add(); });
-        var lightColor = createLightColor(color);
         createItem(function () { return tileGroup.pathItems.rectangle(tile.height / 2, -tile.width / 2, tile.width, tile.height); }, function (boundary) {
             boundary.filled = false;
             boundary.stroked = false;
@@ -8769,7 +8914,8 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
                 }
                 path.stroked = false;
                 path.filled = true;
-                path.fillColor = shape.isLight ? lightColor : color;
+                var tone = getShapeTone(shape);
+                path.fillColor = tone === 1 ? color : createLightColor(color, tone);
             });
         }
 
