@@ -100,6 +100,7 @@ Basic Pattern Settings and Dot Settings change for symbols.
   - Copy (default): keeps the object, places the pattern in the same shape directly in front of it, and groups them
   - Expand Pattern and negative margins always use a copy
 - Replace Existing Pattern: when on (default), a pattern made earlier with this script is removed and replaced. When off, the new pattern is added in front of it, for example lines over dots
+- Preview backdrop (below the preview): white (default), gray or black, for checking white patterns and light colors. It does not affect the pattern that is made
 - Reset (button at the lower left): returns every setting to its default, except the source and the selected pattern
 
 ### Notes
@@ -139,6 +140,7 @@ Basic Pattern Settings and Dot Settings change for symbols.
 
 ### Update History
 
+- v1.7.0 (2027-01-01) Added Preview backdrop, which sets the color behind the preview to white, gray or black. The "Pattern" line below the samples now reads "Selected pattern"
 - v1.6.0 (2027-01-01) Added Symbols as a source, which arranges a symbol of the document in a grid, staggered, brick, hexagon or random layout. Margin now accepts negative values and replaces Offset for dots
 - v1.5.1 (2027-01-01) The status text below the preview is now blank when the whole object is shown. Make a Pattern Swatch is now dimmed while Expand Pattern is on. Moved Remove Shapes Cut by the Edge below Fit to edges in the basic pattern settings. Apply to now fits on one row, and "Copy (keep original)" is now "Copy"
 - v1.5.0 (2027-01-01) The Color and Background menus now list grouped swatches under the name of their swatch group

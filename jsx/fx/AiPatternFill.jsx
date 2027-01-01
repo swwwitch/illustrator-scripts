@@ -16,7 +16,7 @@ Name=選択したオブジェクトの中にパターンを敷き詰める
 Name[en]=Fill the selected objects with a pattern
 Author=Masahiro Takano (@swwwitch)
 Target-App=Illustrator
-Version=1.6.0
+Version=1.7.0
 Release-Date=2026-12-31
 Tags=effect,効果
 X-com.swwwitch-Script-Name=AiPatternFill
@@ -78,7 +78,7 @@ var SCRIPT_META = readScriptMeta();
 /* SCRIPTMETA の写し。helpers/sync-scriptmeta.py が SCRIPTMETA から書く（手で直さない）
    A copy of SCRIPTMETA written by helpers/sync-scriptmeta.py; do not edit by hand */
 var SCRIPT_META_COPY = {
-    "Version": "1.6.0",
+    "Version": "1.7.0",
     "Name": "選択したオブジェクトの中にパターンを敷き詰める",
     "X-com.swwwitch-Script-Name": "AiPatternFill",
     "X-com.swwwitch-Updated": "2027-01-01",
@@ -129,6 +129,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     var DEFAULT_BACKGROUND_NAME = "";     /* 背景色の初期値（空なら変更しない）/ default background; empty leaves the fill alone */
     var NO_BACKGROUND = "<none>";         /* 背景色の［なし］を表す値 / stands for a background of None */
     var DEFAULT_SYMBOL_LAYOUT = "dotGrid"; /* シンボルの並べ方の初期値（BASIC_PATTERNS のドットの key）/ default arrangement of symbols, a dot key of BASIC_PATTERNS */
+    var DEFAULT_PREVIEW_BACKDROP = "white"; /* プレビューの背景の初期値（PREVIEW_BACKDROPS の key）/ default backdrop of the preview */
     var DEFAULT_MARGIN_MM = 0;            /* マージン（縁から内側に空けるアキ）の初期値（mm）/ default margin inside the object's edge (mm) */
     var BLEED_MM = 3;                     /* マージンがないときに、オブジェクトより大きく作る幅（mm）/ extra artwork around the object when there is no margin (mm) */
 
@@ -259,6 +260,12 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     var SAMPLE_SCROLLBAR_WIDTH = 16;
     var PREVIEW_HEIGHT = 262;             /* プレビューの高さ。幅は見本の列とスクロールバーに合わせる / preview height; its width follows the sample columns and scrollbar */
     var PREVIEW_TOP_MARGIN = 20;          /* プレビューの上に足す余白 / extra margin above the preview */
+    /* プレビューの背景。outline は、その上に描くオブジェクトの輪郭の色 / preview backdrops; outline is the color of the object's outline on them */
+    var PREVIEW_BACKDROPS = [
+        { key: "white", color: [1, 1, 1, 1], outline: [0.6, 0.6, 0.6, 1] },
+        { key: "gray", color: [0.5, 0.5, 0.5, 1], outline: [0.8, 0.8, 0.8, 1] },
+        { key: "black", color: [0, 0, 0, 1], outline: [0.5, 0.5, 0.5, 1] }
+    ];
     var PREVIEW_INSET = 8;                /* プレビューの枠とオブジェクトの間 / gap between the preview frame and the object */
     var PREVIEW_MIN_PITCH = 8;            /* 間隔がこれより細かくなるときは、全体でなく中央を拡大する（px）/ below this pitch, show an enlarged center instead of the whole (px) */
     var FIELD_LABEL_WIDTH = 102;
@@ -1920,7 +1927,8 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             angle: { ja: "角度", en: "Angle" },
             margin: { ja: "マージン", en: "Margin" },
             applyTo: { ja: "適用先", en: "Apply to" },
-            patternName: { ja: "パターン", en: "Pattern" }
+            patternName: { ja: "選択したパターン", en: "Selected pattern" },
+            previewBackdrop: { ja: "プレビューの背景", en: "Preview backdrop" }
         },
         statusText: {
             patternCount: { ja: "{count}個", en: "{count} items" },
@@ -1970,6 +1978,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
                 en: "Renders the preview exactly as the result, including the angle. The dialog closes and reopens"
             },
             symbolLayout: { ja: "シンボルの並べ方。どれも、ドットの同じ名前の並べ方と同じです", en: "How the symbols are arranged, the same as the dot patterns of the same names" },
+            previewBackdrop: { ja: "プレビューの背景の色です。作成するパターンには影響しません", en: "The color behind the preview. It does not affect the pattern that is made" },
             reset: { ja: "［参照元］とパターンの選択を除く、すべての設定を初期値に戻します", en: "Returns every setting to its default, except the source and the selected pattern" },
             reshuffle: { ja: "ランダムな並びと大きさのゆらぎを引き直します", en: "Draws a new random arrangement and size jitter" },
             basicColor: { ja: "ドキュメントのスウォッチから選びます。グローバルカラーと特色は、スウォッチとのつながりを保ちます。ギンガムチェックの薄いマスは、このカラーの50%です", en: "Swatches of the document. Global and spot colors stay linked to their swatches. The light squares of the gingham are 50% of this color" },
@@ -2025,6 +2034,11 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             none: { ja: "なし", en: "None" },
             half: { ja: "半分", en: "Half" },
             full: { ja: "ぴったり", en: "Whole" }
+        },
+        previewBackdrop: {
+            white: { ja: "白", en: "White" },
+            gray: { ja: "グレー", en: "Gray" },
+            black: { ja: "黒", en: "Black" }
         },
         applyTo: {
             original: { ja: "元のオブジェクト", en: "Original" },
@@ -3024,6 +3038,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
      * @property {string} edgeFit - 両端の扱い（EDGE_FITS の1つ）
      * @property {string} symbolLayout - シンボルの並べ方（BASIC_PATTERNS のドットの key）
      * @property {string} backgroundName - 基本パターンの背景色（スウォッチ名）。空なら変更しない、NO_BACKGROUND なら塗りなし
+     * @property {string} previewBackdrop - プレビューの背景（PREVIEW_BACKDROPS の key）
      * @property {boolean} expandsPattern - 通常のパスに変換するなら true
      * @property {boolean} appliesToOriginal - 元のオブジェクトに適用するなら true。false なら、元を残して複製に適用する
      * @property {boolean} makesSwatch - 基本パターンをパターンスウォッチにするなら true（canMakeSwatch() の柄だけ）
@@ -3052,7 +3067,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             basicGapYPt: toDefaultLength(DEFAULT_BASIC_GAP_MM), marginPt: toDefaultLength(DEFAULT_MARGIN_MM),
             matchesGap: DEFAULT_MATCHES_GAP, linksPitch: DEFAULT_LINKS_PITCH, sizeJitter: DEFAULT_SIZE_JITTER, density: DEFAULT_DENSITY,
             keepsOverflow: DEFAULT_KEEPS_OVERFLOW, replacesPattern: DEFAULT_REPLACES_PATTERN, expandsPattern: DEFAULT_EXPANDS_PATTERN, makesSwatch: DEFAULT_MAKES_SWATCH, appliesToOriginal: DEFAULT_APPLIES_TO_ORIGINAL,
-            colorName: "", edgeFit: DEFAULT_EDGE_FIT, backgroundName: DEFAULT_BACKGROUND_NAME, symbolLayout: DEFAULT_SYMBOL_LAYOUT, randomSeed: createRandomSeed()
+            colorName: "", edgeFit: DEFAULT_EDGE_FIT, backgroundName: DEFAULT_BACKGROUND_NAME, previewBackdrop: DEFAULT_PREVIEW_BACKDROP, symbolLayout: DEFAULT_SYMBOL_LAYOUT, randomSeed: createRandomSeed()
         };
     }
 
@@ -4374,13 +4389,14 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
      * @param {Object} preview - computePreview() の結果
      * @param {Array<number>} color - 色
      * @param {Array<number>|null} chosenBackground - 背景色。なければ null
+     * @param {{color: Array<number>, outline: Array<number>}} backdrop - プレビューの背景（PREVIEW_BACKDROPS の1つ）
      * @returns {void}
      */
-    function drawPreview(canvasGraphics, canvasWidth, canvasHeight, frameShape, preview, color, chosenBackground) {
+    function drawPreview(canvasGraphics, canvasWidth, canvasHeight, frameShape, preview, color, chosenBackground, backdrop) {
         var scale = preview.scale;
         function toCanvasX(x) { return canvasWidth / 2 + x * scale; }
         function toCanvasY(y) { return canvasHeight / 2 - y * scale; }
-        var paperColor = [1, 1, 1, 1];
+        var paperColor = backdrop.color;
         var hasBackground = !!chosenBackground;
         var backgroundColor = chosenBackground || paperColor;
         var patternBrush = canvasGraphics.newBrush(canvasGraphics.BrushType.SOLID_COLOR, color);
@@ -4420,7 +4436,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         }
         if (hasBackground && !goesOutside) paintOutsideShape();
 
-        /* 形の外側を白に戻す / turn the outside of the shape back to white */
+        /* 形の外側をプレビューの背景に戻す / turn the outside of the shape back to the backdrop */
         function paintOutsideShape() {
             if (!preview.shapeRows) preview.shapeRows = findRows(0);
             paintOutside(preview.shapeRows, paperColor);
@@ -4447,7 +4463,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             }
         }
 
-        var outlinePen = canvasGraphics.newPen(canvasGraphics.PenType.SOLID_COLOR, [0.6, 0.6, 0.6, 1], 1);
+        var outlinePen = canvasGraphics.newPen(canvasGraphics.PenType.SOLID_COLOR, backdrop.outline, 1);
         for (var m = 0; m < frameShape.edges.length; m++) {
             var edge = frameShape.edges[m];
             canvasGraphics.newPath();
@@ -4696,7 +4712,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
      * @property {Array<Array<number>>} [boxRatios] - シンボルの、長いほうの辺に対する [幅, 高さ] の割合
      * @property {Array<string>} [previews] - プレビュー用の画像のパス
      * @property {number} [documentIndex] - 開いているドキュメントの中での番号
-     * @property {{key: string, path: string, size: Array<number>}} [rendered] - ［更新］で作ったプレビューの画像
+     * @property {{key: string, paths: Object, size: Array<number>}} [rendered] - ［更新］で作ったプレビューの画像
      */
 
     /**
@@ -4907,7 +4923,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
      * @returns {{patterns: Array<string>, samples: Array<string>}|null} 中身。失敗したら知らせて null
      */
     function readLibraryContent(libraryFile) {
-        var cacheKey = getChecksum([libraryFile.fsName, libraryFile.modified.getTime(), SAMPLE_SIDE_PT, SAMPLE_RESOLUTION, PREVIEW_AREA_PT, PREVIEW_RESOLUTION].join("|"));
+        var cacheKey = getChecksum([libraryFile.fsName, libraryFile.modified.getTime(), SAMPLE_SIDE_PT, SAMPLE_RESOLUTION, PREVIEW_AREA_PT, PREVIEW_RESOLUTION, "transparent"].join("|"));
         var cacheFolder = new Folder(Folder.userData.fsName + "/" + SCRIPT_NAME + "/samples/" + cacheKey);
         var cacheFile = new File(cacheFolder.fsName + "/list.txt");
         var cachedContent = readCachedContent(cacheFile);
@@ -5075,7 +5091,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             sourceItem.patternSource = patternSources[i];
             if (patternSources[i] === initialSource) sourceDropdown.selection = sourceItem;
         }
-        var samplePicker = addSamplePicker(patternPanel, updateAvailability, function () { optionsDialog.close(1); }, {
+        var samplePicker = addSamplePicker(patternPanel, updateAvailability, function () { optionsDialog.close(1); }, settings.previewBackdrop, {
             compute: function (canvasSize) {
                 var basicPattern = getSelectedPattern();
                 if (!basicPattern) return computeSourcePreview(canvasSize);
@@ -5092,7 +5108,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             },
             draw: function (canvasGraphics, canvasWidth, canvasHeight, preview) {
                 drawPreview(canvasGraphics, canvasWidth, canvasHeight, frameShape, preview, toPreviewColor(getSelectedColor()),
-                    getSelectedPattern() ? getBackgroundColor() : null);
+                    getSelectedPattern() ? getBackgroundColor() : null, samplePicker.getBackdrop());
             }
         });
 
@@ -5413,6 +5429,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             settings.angle = readNumber(angleInput.text, DEFAULT_ANGLE);
             settings.marginPt = readLength(marginInput, defaultSettings.marginPt);
             settings.expandsPattern = expandCheckbox.value;
+            settings.previewBackdrop = samplePicker.getBackdrop().key;
             settings.makesSwatch = swatchCheckbox.value;
             settings.appliesToOriginal = originalRadio.value;
             settings.replacesPattern = replaceCheckbox.value;
@@ -5433,7 +5450,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             var preview;
             var rendered = currentSource.rendered;
             if (rendered && rendered.key === getRenderKey(patternName, scale, angle, marginPt)) {
-                preview = computeImagePreview(frameShape, loadPreviewImage(rendered.path), rendered.size, margin, canvasSize);
+                preview = computeImagePreview(frameShape, loadPreviewImage(rendered.paths[samplePicker.getBackdrop().key]), rendered.size, margin, canvasSize);
                 if (preview.image) preview.statusKey = "previewExact";
                 return preview;
             }
@@ -5554,6 +5571,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             writeLength(marginInput, defaultSettings.marginPt);
             fitCheckbox.value = !DEFAULT_KEEPS_OVERFLOW;
             expandCheckbox.value = DEFAULT_EXPANDS_PATTERN;
+            samplePicker.selectBackdrop(DEFAULT_PREVIEW_BACKDROP);
             swatchCheckbox.value = DEFAULT_MAKES_SWATCH;
             selectApplyTarget(DEFAULT_APPLIES_TO_ORIGINAL);
             replaceCheckbox.value = DEFAULT_REPLACES_PATTERN;
@@ -5714,10 +5732,11 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
      * @param {Panel} parent - 追加先
      * @param {Function} onSelect - 見本を選んだときに呼ぶ関数
      * @param {Function} onDoubleClick - 見本をダブルクリックしたときに呼ぶ関数
+     * @param {string} backdropKey - 最初に選んでおくプレビューの背景（PREVIEW_BACKDROPS の key）
      * @param {{compute: Function, draw: Function}} previewer - プレビューを計算する関数（描く範囲の [幅, 高さ] を渡す）と、その結果を描く関数
-     * @returns {{setPatterns: Function, redraw: Function, getSelectedIndex: Function}} 見本を入れ替える関数、描き直す関数、選んでいる番号を返す関数
+     * @returns {{setPatterns: Function, redraw: Function, selectBackdrop: Function, getBackdrop: Function, getSelectedIndex: Function}} 見本を入れ替える関数、描き直す関数、プレビューの背景を選ぶ関数・返す関数、選んでいる番号を返す関数
      */
-    function addSamplePicker(parent, onSelect, onDoubleClick, previewer) {
+    function addSamplePicker(parent, onSelect, onDoubleClick, backdropKey, previewer) {
         var isDark = isDarkUI();
         var selectionColor = isDark ? [0.35, 0.62, 1, 1] : [0.08, 0.45, 0.9, 1];
         var frameColor = isDark ? [1, 1, 1, 0.25] : [0, 0, 0, 0.25];
@@ -5756,6 +5775,13 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             previewer.draw(canvasGraphics, canvasWidth, canvasHeight, preview);
             strokeThumbnailRect(canvasGraphics, 0, 0, canvasWidth, canvasHeight, frameColor);
         });
+        var backdropRowGroup = parent.add("group");
+        setupRow(backdropRowGroup, ["left", "top"], 6);
+        backdropRowGroup.add("statictext", undefined, labelText("fieldLabel.previewBackdrop"));
+        var currentBackdrop = null;
+        var backdropRadios = [];
+        for (var backdropIndex = 0; backdropIndex < PREVIEW_BACKDROPS.length; backdropIndex++) addBackdropRadio(PREVIEW_BACKDROPS[backdropIndex]);
+        selectBackdrop(backdropKey);
         var previewRowGroup = parent.add("group");
         setupRow(previewRowGroup, ["fill", "top"], 6);
         var previewText = previewRowGroup.add("statictext", undefined, "");
@@ -5765,6 +5791,34 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         renderButton.preferredSize.width = 80;
         renderButton.helpTip = getLabel("tooltip.renderPreview");
         renderButton.onClick = function () { previewer.render(); };
+
+        /**
+         * プレビューの背景を選ぶラジオボタンを1つ作る
+         * @param {Object} backdrop - PREVIEW_BACKDROPS の1つ
+         * @returns {void}
+         */
+        function addBackdropRadio(backdrop) {
+            var backdropRadio = backdropRowGroup.add("radiobutton", undefined, getLabel("previewBackdrop." + backdrop.key));
+            backdropRadio.helpTip = getLabel("tooltip.previewBackdrop");
+            backdropRadio.onClick = function () {
+                currentBackdrop = backdrop;
+                updatePreview();
+            };
+            backdropRadios.push(backdropRadio);
+        }
+
+        /**
+         * プレビューの背景を選んだ状態にする（描き直しはしない）。知らないキーなら白
+         * @param {string} key - PREVIEW_BACKDROPS の key
+         * @returns {void}
+         */
+        function selectBackdrop(key) {
+            currentBackdrop = PREVIEW_BACKDROPS[0];
+            for (var i = 0; i < PREVIEW_BACKDROPS.length; i++) {
+                if (PREVIEW_BACKDROPS[i].key === key) currentBackdrop = PREVIEW_BACKDROPS[i];
+            }
+            for (var j = 0; j < backdropRadios.length; j++) backdropRadios[j].value = (PREVIEW_BACKDROPS[j] === currentBackdrop);
+        }
 
         /**
          * プレビューを今の設定で計算し直して描く
@@ -5886,6 +5940,8 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
                 redrawCells();
             },
             redraw: redrawCells,
+            selectBackdrop: selectBackdrop,
+            getBackdrop: function () { return currentBackdrop; },
             getSelectedIndex: function () { return selectedIndex; }
         };
     }
@@ -6069,7 +6125,8 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
                 [artboardRect[0], previewTop, artboardRect[0] + PREVIEW_AREA_PT[0], previewTop - PREVIEW_AREA_PT[1]], entry.colors[0]);
             for (var j = 0; j < drawCount; j++) {
                 previewRectangle.fillColor = entry.colors[j];
-                entry.previews[j] = captureItem(sampleDocument, previewRectangle, sampleFolder.fsName + "/p" + entryIndex + "-" + j + ".png", PREVIEW_RESOLUTION);
+                /* プレビューの背景が見えるように、透明な部分を残す / keep the gaps transparent so that the backdrop shows through */
+                entry.previews[j] = captureArea(sampleDocument, previewRectangle.geometricBounds, sampleFolder.fsName + "/p" + entryIndex + "-" + j + ".png", PREVIEW_RESOLUTION, true);
             }
         } catch (e) {
             entry.sampleError = e.message;
@@ -7714,7 +7771,8 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
 
     /**
      * 実行結果と同じ大きさ・位置・設定のプレビューの画像を作り、source.rendered に入れる（失敗したら知らせて何もしない）。
-     * パターンの始まる位置はドキュメントでの位置で決まるので、対象と同じ場所に白い長方形を敷いて描き、写してから消す
+     * パターンの始まる位置はドキュメントでの位置で決まるので、対象と同じ場所に長方形を敷いて描き、写してから消す。
+     * 下にあるオブジェクトが写らないよう透明にはできないので、長方形の色を変えて、プレビューの背景の数だけ写す
      * @param {Document} targetDocument - 対象のドキュメント
      * @param {PatternSource} source - 参照元
      * @param {FillSettings} settings - 設定
@@ -7724,7 +7782,8 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
      */
     function renderPreview(targetDocument, source, settings, targetShape, sampleFolder) {
         var area = createOverflowArea(targetShape, settings);
-        var imagePath = sampleFolder.fsName + "/render-" + new Date().getTime() + ".png";
+        var imagePathBase = sampleFolder.fsName + "/render-" + new Date().getTime();
+        var imagePaths = {};
         var resolution = Math.min(PREVIEW_RENDER_MAX_RESOLUTION, Math.max(18, Math.round(72 * PREVIEW_RENDER_PIXELS / Math.max(area.width, area.height))));
         var wasSaved = targetDocument.saved;
         var swatchNames = listSwatchNames(targetDocument);
@@ -7736,14 +7795,17 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
                     if (attempt > 1) workLayer = renewWorkLayer();
                     var patternColor = bringPatternColor(source, settings.patternName, workLayer);
                     var backing = drawFilledRectangle(workLayer, [targetShape.center[0] - area.width / 2, targetShape.center[1] + area.height / 2,
-                        targetShape.center[0] + area.width / 2, targetShape.center[1] - area.height / 2], createNeutralColor(targetDocument, false));
+                        targetShape.center[0] + area.width / 2, targetShape.center[1] - area.height / 2], createBackdropColor(targetDocument, PREVIEW_BACKDROPS[0].color));
                     drawPatternRectangle(workLayer, area, targetShape.center, patternColor, settings);
-                    captureItem(targetDocument, backing, imagePath, resolution);
+                    for (var i = 0; i < PREVIEW_BACKDROPS.length; i++) {
+                        backing.fillColor = createBackdropColor(targetDocument, PREVIEW_BACKDROPS[i].color);
+                        imagePaths[PREVIEW_BACKDROPS[i].key] = captureItem(targetDocument, backing, imagePathBase + "-" + PREVIEW_BACKDROPS[i].key + ".png", resolution);
+                    }
                 });
             });
             source.rendered = {
                 key: getRenderKey(settings.patternName, settings.scale, settings.angle, settings.marginPt),
-                path: imagePath, size: [area.width, area.height]
+                paths: imagePaths, size: [area.width, area.height]
             };
         } catch (e) {
             alert(getLabel("alert.renderFailed", { message: e.message }));
@@ -7752,6 +7814,30 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             if (wasSaved) targetDocument.saved = true;
             progress.close();
         }
+    }
+
+    /**
+     * プレビューの背景の色を、ドキュメントのカラーモードのカラーにする
+     * @param {Document} targetDocument - ドキュメント
+     * @param {Array<number>} color - 色（ScriptUI の [赤, 緑, 青, 不透明度]、0〜1）
+     * @returns {RGBColor|CMYKColor} カラー
+     */
+    function createBackdropColor(targetDocument, color) {
+        var rgbValues = [Math.round(color[0] * 255), Math.round(color[1] * 255), Math.round(color[2] * 255)];
+        if (targetDocument.documentColorSpace === DocumentColorSpace.RGB) {
+            var rgbColor = new RGBColor();
+            rgbColor.red = rgbValues[0];
+            rgbColor.green = rgbValues[1];
+            rgbColor.blue = rgbValues[2];
+            return rgbColor;
+        }
+        var cmykValues = app.convertSampleColor(ImageColorSpace.RGB, rgbValues, ImageColorSpace.CMYK, ColorConvertPurpose.previewpurpose);
+        var cmykColor = new CMYKColor();
+        cmykColor.cyan = cmykValues[0];
+        cmykColor.magenta = cmykValues[1];
+        cmykColor.yellow = cmykValues[2];
+        cmykColor.black = cmykValues[3];
+        return cmykColor;
     }
 
     /**
