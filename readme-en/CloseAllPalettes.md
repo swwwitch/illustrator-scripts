@@ -32,14 +32,15 @@ AiAlignToArtboardPalette / AiSmartRotateViewPalette / AutoKerningPalette / FontP
 LockHistoryPalette / PathInspectorPalette / QuickTransformPalette / TypeBasicsPalette /
 ArtboardNavigatorPalette / LEConvertToShapePalette / AiSmartPathfinderPalette / SmartDistributorPalette /
 AiAdjustVerticalGapPalette / DirectPrefsPalette / DocumentFontListSelectorPalette / FavoriteFontPickerPalette /
-ViewTogglePalette / SwapNearestItemPalette
+ViewTogglePalette / SwapNearestItemPalette / AnotherSymbolPalette
 
 ### Script info
 
-- Version: v1.1.6
+- Version: v1.1.7
 
 ### Update History
 
+- v1.1.7 (2027-01-01) Added AnotherSymbolPalette to the targets.
 - v1.1.6 (2026-12-30) Shows an alert and quits when opened in an app other than Illustrator (shared part added)
 - v1.1.5 (2026-12-15) An error from a stale palette reference no longer stops the remaining palettes from closing.
 - v1.1.4 (2026-12-02) The version, the README and other links, and the name used for saved settings now keep working even when the SCRIPTMETA block at the top is removed for redistribution (shared part updated)

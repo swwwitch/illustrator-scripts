@@ -16,10 +16,10 @@ Name=常駐パレットをまとめて閉じる
 Name[en]=Close every floating palette at once
 Author=Masahiro Takano (@swwwitch)
 Target-App=Illustrator
-Version=1.1.6
+Version=1.1.7
 Tags=misc,その他
 X-com.swwwitch-Script-Name=CloseAllPalettes
-X-com.swwwitch-Updated=2026-12-30
+X-com.swwwitch-Updated=2027-01-01
 X-com.swwwitch-README-JA=https://github.com/swwwitch/illustrator-scripts/blob/master/readme-ja/CloseAllPalettes.md
 X-com.swwwitch-README-EN=https://github.com/swwwitch/illustrator-scripts/blob/master/readme-en/CloseAllPalettes.md
 X-com.swwwitch-Source-URL=https://github.com/swwwitch/illustrator-scripts/blob/master/jsx/misc/CloseAllPalettes.jsx
@@ -104,10 +104,10 @@ var SCRIPT_META = readScriptMeta();
 /* SCRIPTMETA の写し。helpers/sync-scriptmeta.py が SCRIPTMETA から書く（手で直さない）
    A copy of SCRIPTMETA written by helpers/sync-scriptmeta.py; do not edit by hand */
 var SCRIPT_META_COPY = {
-    "Version": "1.1.6",
+    "Version": "1.1.7",
     "Name": "常駐パレットをまとめて閉じる",
     "X-com.swwwitch-Script-Name": "CloseAllPalettes",
-    "X-com.swwwitch-Updated": "2026-12-30",
+    "X-com.swwwitch-Updated": "2027-01-01",
     "X-com.swwwitch-README-JA": "https://github.com/swwwitch/illustrator-scripts/blob/master/readme-ja/CloseAllPalettes.md",
     "X-com.swwwitch-README-EN": "https://github.com/swwwitch/illustrator-scripts/blob/master/readme-en/CloseAllPalettes.md",
     "X-com.swwwitch-Source-URL": "https://github.com/swwwitch/illustrator-scripts/blob/master/jsx/misc/CloseAllPalettes.jsx"
@@ -176,7 +176,8 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         { name: "DocumentFontListSelectorPalette", global: "__documentFontListSelectorPalette" },
         { name: "FavoriteFontPickerPalette", global: "__FavoriteFontPickerPalette" },
         { name: "ViewTogglePalette", global: "__viewTogglePalette" },
-        { name: "SwapNearestItemPalette", global: "__swapNearestItemPalette" }
+        { name: "SwapNearestItemPalette", global: "__swapNearestItemPalette" },
+        { name: "AnotherSymbolPalette", global: "__anotherSymbolPaletteWindow" }
     ];
 
     // =========================================

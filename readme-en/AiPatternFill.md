@@ -142,6 +142,7 @@ Basic Pattern Settings and Dot Settings change for symbols.
 
 ### Update History
 
+- v1.8.2 (2027-01-01) Fixed symbol samples that sometimes showed parts of other symbols
 - v1.8.1 (2027-01-01) The Expand Pattern and Make a Pattern Swatch checkboxes are now the Pattern radio buttons (None, Expand, Swatch), moved from Finishing to Options. The Finishing panel is now called Target. Preview backdrop is now called Backdrop and sits on the same row as Update
 - v1.8.0 (2027-01-01) Layout in Dot Settings now also works for the basic dot patterns and is linked with the selected sample. Preview backdrop now also applies to the pattern samples
 - v1.7.0 (2027-01-01) Added Preview backdrop, which sets the color behind the preview to white, gray or black. The "Pattern" line below the samples now reads "Selected pattern"

@@ -32,14 +32,15 @@ AiAlignToArtboardPalette / AiSmartRotateViewPalette / AutoKerningPalette / FontP
 LockHistoryPalette / PathInspectorPalette / QuickTransformPalette / TypeBasicsPalette /
 ArtboardNavigatorPalette / LEConvertToShapePalette / AiSmartPathfinderPalette / SmartDistributorPalette /
 AiAdjustVerticalGapPalette / DirectPrefsPalette / DocumentFontListSelectorPalette / FavoriteFontPickerPalette /
-ViewTogglePalette / SwapNearestItemPalette
+ViewTogglePalette / SwapNearestItemPalette / AnotherSymbolPalette
 
 ### スクリプト情報
 
-- バージョン: v1.1.6
+- バージョン: v1.1.7
 
 ### 更新履歴
 
+- v1.1.7（2027-01-01）AnotherSymbolPalette を対象に追加。
 - v1.1.6（2026-12-30）Illustrator 以外のアプリで開いたときに「Illustrator向けのスクリプトです」と知らせて終了するようにした（共通部品の追加）
 - v1.1.5（2026-12-15）古くなったパレットの参照で例外が出ても、残りのパレットを閉じ続けるようにした。
 - v1.1.4（2026-12-02）先頭の SCRIPTMETA を削って再配布しても、バージョン・README などのリンク・設定の保存名がそのまま使えるようにした（共通部品の更新）

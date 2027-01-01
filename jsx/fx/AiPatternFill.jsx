@@ -16,7 +16,7 @@ Name=選択したオブジェクトの中にパターンを敷き詰める
 Name[en]=Fill the selected objects with a pattern
 Author=Masahiro Takano (@swwwitch)
 Target-App=Illustrator
-Version=1.8.1
+Version=1.8.2
 Release-Date=2026-12-31
 Tags=effect,効果
 X-com.swwwitch-Script-Name=AiPatternFill
@@ -78,7 +78,7 @@ var SCRIPT_META = readScriptMeta();
 /* SCRIPTMETA の写し。helpers/sync-scriptmeta.py が SCRIPTMETA から書く（手で直さない）
    A copy of SCRIPTMETA written by helpers/sync-scriptmeta.py; do not edit by hand */
 var SCRIPT_META_COPY = {
-    "Version": "1.8.1",
+    "Version": "1.8.2",
     "Name": "選択したオブジェクトの中にパターンを敷き詰める",
     "X-com.swwwitch-Script-Name": "AiPatternFill",
     "X-com.swwwitch-Updated": "2027-01-01",
@@ -6255,14 +6255,18 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             hasReadAll = true;
             sampleDocument.activate();
             var artboardRect = sampleDocument.artboards[0].artboardRect;
+            var cellBounds = [];
+            /* まだ並べていないものが見本に写り込まないよう、すべて並べてから写す / arrange every copy first, or the ones still waiting would show up in the captures */
             for (var j = 0; j < copies.length; j++) {
                 var left = artboardRect[0] + (j % columns) * pitch;
                 var top = artboardRect[1] - Math.floor(j / columns) * pitch;
                 var percentage = SAMPLE_SIDE_PT / measureItem(copies[j]).side * 100;
                 copies[j].resize(percentage, percentage, true, true, true, true, percentage, Transformation.CENTER);
                 centerItem(copies[j], [left + SAMPLE_SIDE_PT / 2, top - SAMPLE_SIDE_PT / 2]);
-                listing.samples[j] = captureArea(sampleDocument, [left, top, left + SAMPLE_SIDE_PT, top - SAMPLE_SIDE_PT],
-                    sampleFolder.fsName + "/s" + j + ".png", SAMPLE_RESOLUTION, true);
+                cellBounds.push([left, top, left + SAMPLE_SIDE_PT, top - SAMPLE_SIDE_PT]);
+            }
+            for (var k = 0; k < copies.length; k++) {
+                listing.samples[k] = captureArea(sampleDocument, cellBounds[k], sampleFolder.fsName + "/s" + k + ".png", SAMPLE_RESOLUTION, true);
             }
             return listing;
         } catch (e) {
