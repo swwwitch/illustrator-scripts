@@ -16,7 +16,7 @@ Name=選択したオブジェクトの中にパターンを敷き詰める
 Name[en]=Fill the selected objects with a pattern
 Author=Masahiro Takano (@swwwitch)
 Target-App=Illustrator
-Version=1.3.2
+Version=1.3.3
 Release-Date=2026-12-31
 Tags=effect,効果
 X-com.swwwitch-Script-Name=AiPatternFill
@@ -78,7 +78,7 @@ var SCRIPT_META = readScriptMeta();
 /* SCRIPTMETA の写し。helpers/sync-scriptmeta.py が SCRIPTMETA から書く（手で直さない）
    A copy of SCRIPTMETA written by helpers/sync-scriptmeta.py; do not edit by hand */
 var SCRIPT_META_COPY = {
-    "Version": "1.3.2",
+    "Version": "1.3.3",
     "Name": "選択したオブジェクトの中にパターンを敷き詰める",
     "X-com.swwwitch-Script-Name": "AiPatternFill",
     "X-com.swwwitch-Updated": "2027-01-01",
@@ -256,7 +256,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     var SAMPLE_ROWS = 3;                  /* 一度に見える行数。多いときはスクロール / visible rows; scrolls when there are more */
     var SAMPLE_SCROLLBAR_WIDTH = 16;
     var PREVIEW_HEIGHT = 262;             /* プレビューの高さ。幅は見本の列とスクロールバーに合わせる / preview height; its width follows the sample columns and scrollbar */
-    var PREVIEW_TOP_MARGIN = 10;          /* プレビューの上に足す余白 / extra margin above the preview */
+    var PREVIEW_TOP_MARGIN = 20;          /* プレビューの上に足す余白 / extra margin above the preview */
     var PREVIEW_INSET = 8;                /* プレビューの枠とオブジェクトの間 / gap between the preview frame and the object */
     var PREVIEW_MIN_PITCH = 8;            /* 間隔がこれより細かくなるときは、全体でなく中央を拡大する（px）/ below this pitch, show an enlarged center instead of the whole (px) */
     var FIELD_LABEL_WIDTH = 110;
@@ -1917,7 +1917,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             previewNoAngle: { ja: "プレビュー：角度は未反映", en: "Preview: angle not applied" },
             previewExact: { ja: "プレビュー：実行結果と同じ状態", en: "Preview: same as the result" },
             previewWhole: { ja: "プレビュー：オブジェクト全体", en: "Preview: whole object" },
-            previewCenter: { ja: "プレビュー：中央部分", en: "Preview: center only" }
+            previewCenter: { ja: "プレビュー：中央を拡大表示", en: "Preview: center, enlarged" }
         },
         tooltip: {
             source: {
@@ -4881,7 +4881,9 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         var patternPanel = columnsGroup.add("panel", undefined, getLabel("panel.pattern"));
         setupPanel(patternPanel);
         var sourceRowGroup = patternPanel.add("group");
-        setupRow(sourceRowGroup, "left", 6);
+        /* 縦を "center" にすると、パネルが右の列に合わせて伸びたとき、余りが上にも付く（見本とプレビューの行も同じ）
+           With "center", the spare height of the stretched panel would also go above the row */
+        setupRow(sourceRowGroup, ["left", "top"], 6);
         sourceRowGroup.add("statictext", undefined, labelText("fieldLabel.source"));
         var sourceDropdown = sourceRowGroup.add("dropdownlist", undefined, []);
         sourceDropdown.preferredSize.width = SOURCE_LIST_WIDTH;
@@ -5481,7 +5483,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         var selectedIndex = 0;
 
         var pickerRowGroup = parent.add("group");
-        setupRow(pickerRowGroup, "left", SAMPLE_CELL_SPACING);
+        setupRow(pickerRowGroup, ["left", "top"], SAMPLE_CELL_SPACING);
         var gridGroup = pickerRowGroup.add("group");
         gridGroup.orientation = "column";
         gridGroup.spacing = SAMPLE_CELL_SPACING;
@@ -5508,7 +5510,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             strokeThumbnailRect(canvasGraphics, 0, 0, canvasWidth, canvasHeight, frameColor);
         });
         var previewRowGroup = parent.add("group");
-        setupRow(previewRowGroup, "fill", 6);
+        setupRow(previewRowGroup, ["fill", "top"], 6);
         var previewText = previewRowGroup.add("statictext", undefined, "");
         previewText.alignment = ["fill", "center"];
         var renderButton = previewRowGroup.add("button", undefined, getLabel("button.renderPreview"));
