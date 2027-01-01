@@ -16,7 +16,7 @@ Name=選択したオブジェクトの中にパターンを敷き詰める
 Name[en]=Fill the selected objects with a pattern
 Author=Masahiro Takano (@swwwitch)
 Target-App=Illustrator
-Version=1.11.3
+Version=1.11.4
 Release-Date=2026-12-31
 Tags=effect,効果
 X-com.swwwitch-Script-Name=AiPatternFill
@@ -78,7 +78,7 @@ var SCRIPT_META = readScriptMeta();
 /* SCRIPTMETA の写し。helpers/sync-scriptmeta.py が SCRIPTMETA から書く（手で直さない）
    A copy of SCRIPTMETA written by helpers/sync-scriptmeta.py; do not edit by hand */
 var SCRIPT_META_COPY = {
-    "Version": "1.11.3",
+    "Version": "1.11.4",
     "Name": "選択したオブジェクトの中にパターンを敷き詰める",
     "X-com.swwwitch-Script-Name": "AiPatternFill",
     "X-com.swwwitch-Updated": "2027-01-02",
@@ -1933,7 +1933,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
 
     var LABELS = {
         dialog: {
-            title: { ja: "オブジェクトの中にパターンを敷き詰め", en: "Pattern Fill" }
+            title: { ja: "パターンメーカー", en: "Pattern Maker" }
         },
         panel: {
             pattern: { ja: "パターン", en: "Pattern" },

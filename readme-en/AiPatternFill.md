@@ -178,6 +178,7 @@ Basic Pattern Settings and Dot Settings change for symbols.
 
 ### Update History
 
+- v1.11.4 (2027-01-02) Renamed the dialog box to "Pattern Maker"
 - v1.11.3 (2027-01-02) Fixed the polygon sample not changing to Honeycomb when an earlier Shape choice was saved
 - v1.11.2 (2027-01-02) Restored the Dots (Hexagon) sample. The polygon sample is now Honeycomb by default; choose triangles, hexagons or diamonds in Shape or by Option-clicking the sample
 - v1.11.1 (2027-01-02) Made the dialog faster: samples are computed again only when a related value changes, and confetti is computed faster. The confetti sample no longer reflects the width-to-gap ratio
