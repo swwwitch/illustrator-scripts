@@ -64,7 +64,7 @@ To change the pattern, select the resulting group (or object) and run the script
 
 #### Dot Settings (when a dot pattern is selected)
 
-- Layout: Grid, Staggered, Brick by Row, Brick by Column, Hexagon or Random. It is linked with the selected sample, so you can choose in either place. Staggered, Brick by Row, Brick by Column and Hexagon have no sample and are available only here. The layout carries over when you switch the source to Symbols
+- Layout: Grid, Staggered, Brick by Row, Brick by Column, Hexagon or Random. It is linked with the selected sample, so you can choose in either place. Staggered, Brick by Row and Brick by Column have no sample and are available only here. The layout carries over when you switch the source to Symbols
 - Gradient: changes the dot size gradually from 0% to 100% across the object (100% is the given diameter), toward the right, left, bottom or top. With a margin, it runs across the area inside it. The dots stay in place. Not used for symbols
 - Size jitter: varies the dot size. Dots shrink from the given diameter by up to this percentage (0-90%)
 - Density: share of the randomly placed dots to keep. Used only by Dots (Random)
@@ -102,7 +102,7 @@ Shown in the same place as Dot Settings.
 
 Shown in the same place as Dot Settings.
 
-- Shape: triangles, hexagons or diamonds. They share one sample, which changes to the chosen shape. Option-clicking the sample switches to the next shape
+- Shape: honeycomb, triangles, hexagons or diamonds. They share one sample, which changes to the chosen shape. Option-clicking the sample switches to the next shape
 - Size jitter: varies the size of the polygons. They shrink from the given size by up to this percentage (0-90%)
 - Density: share of the polygons to keep. The rest are removed at random without changing the arrangement
 - Reshuffle: draws new sizes and a new choice of polygons to remove
@@ -178,6 +178,7 @@ Basic Pattern Settings and Dot Settings change for symbols.
 
 ### Update History
 
+- v1.11.2 (2027-01-02) Restored the Dots (Hexagon) sample. The polygon sample is now Honeycomb by default; choose triangles, hexagons or diamonds in Shape or by Option-clicking the sample
 - v1.11.1 (2027-01-02) Made the dialog faster: samples are computed again only when a related value changes, and confetti is computed faster. The confetti sample no longer reflects the width-to-gap ratio
 - v1.11.0 (2027-01-02) Confetti is now scattered more evenly. Added Confetti (Detailed), which uses shorter strips and more of them with the same width and gap; choose it in Shape or by Option-clicking the sample. The Dots (Hexagon) sample is replaced by Honeycomb, formerly Hexagons (Honeycomb) in the polygon Shape menu; choose Dots (Hexagon) in Layout
 - v1.10.0 (2027-01-02) Added Gradient for dots and for horizontal, vertical and diagonal lines, which changes the dot size or the line width from 0% to 100% across the object in one of four directions. Added Confetti to the basic patterns, which scatters short strips at random angles; Size jitter varies their length. Added Hexagons (Honeycomb) to the polygons, a mesh of hexagons drawn with lines. Removed Dots (Brick by Column) from the pattern samples; choose it in Layout. Pattern is now set to Expand by default. The menu beside Angle is now only as wide as its arrow and attached to the field. Half in Fit to edges now cuts the cells at the edges of grid lines in half. Removed Octagons from the polygons. Pattern fills now get a Transform effect (100%, patterns only), so they can be adjusted later
