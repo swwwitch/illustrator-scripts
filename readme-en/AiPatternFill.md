@@ -178,6 +178,7 @@ Basic Pattern Settings and Dot Settings change for symbols.
 
 ### Update History
 
+- v1.11.3 (2027-01-02) Fixed the polygon sample not changing to Honeycomb when an earlier Shape choice was saved
 - v1.11.2 (2027-01-02) Restored the Dots (Hexagon) sample. The polygon sample is now Honeycomb by default; choose triangles, hexagons or diamonds in Shape or by Option-clicking the sample
 - v1.11.1 (2027-01-02) Made the dialog faster: samples are computed again only when a related value changes, and confetti is computed faster. The confetti sample no longer reflects the width-to-gap ratio
 - v1.11.0 (2027-01-02) Confetti is now scattered more evenly. Added Confetti (Detailed), which uses shorter strips and more of them with the same width and gap; choose it in Shape or by Option-clicking the sample. The Dots (Hexagon) sample is replaced by Honeycomb, formerly Hexagons (Honeycomb) in the polygon Shape menu; choose Dots (Hexagon) in Layout

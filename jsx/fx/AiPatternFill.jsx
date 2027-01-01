@@ -16,7 +16,7 @@ Name=選択したオブジェクトの中にパターンを敷き詰める
 Name[en]=Fill the selected objects with a pattern
 Author=Masahiro Takano (@swwwitch)
 Target-App=Illustrator
-Version=1.11.2
+Version=1.11.3
 Release-Date=2026-12-31
 Tags=effect,効果
 X-com.swwwitch-Script-Name=AiPatternFill
@@ -78,7 +78,7 @@ var SCRIPT_META = readScriptMeta();
 /* SCRIPTMETA の写し。helpers/sync-scriptmeta.py が SCRIPTMETA から書く（手で直さない）
    A copy of SCRIPTMETA written by helpers/sync-scriptmeta.py; do not edit by hand */
 var SCRIPT_META_COPY = {
-    "Version": "1.11.2",
+    "Version": "1.11.3",
     "Name": "選択したオブジェクトの中にパターンを敷き詰める",
     "X-com.swwwitch-Script-Name": "AiPatternFill",
     "X-com.swwwitch-Updated": "2027-01-02",
@@ -3133,7 +3133,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
      * @property {string} waveKey - 波線の［形］で選んでいるもの（BASIC_PATTERNS の group が "wave" の key）
      * @property {string} gridKey - 方眼の［形］で選んでいるもの（BASIC_PATTERNS の group が "grid" の key）
      * @property {string} confettiKey - コンフェッティの［形］で選んでいるもの（BASIC_PATTERNS の group が "confetti" の key）
-     * @property {string} polygonKey - ［形］で選んでいる図形（BASIC_PATTERNS の group が "polygon" の key）
+     * @property {string} polygonShapeKey - ［形］で選んでいる図形（BASIC_PATTERNS の group が "polygon" の key）。v1.11.2 までの polygonKey は、初期値が違うので引き継がない
      * @property {string} symbolLayout - シンボルの並べ方（BASIC_PATTERNS のドットの key）。基本パターンのドットを選ぶと、その並べ方になる
      * @property {string} backgroundName - 基本パターンの背景色（スウォッチ名）。空なら変更しない、NO_BACKGROUND なら塗りなし
      * @property {string} previewBackdrop - プレビューの背景（PREVIEW_BACKDROPS の key）
@@ -3160,7 +3160,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         }
 
         return {
-            sourceKey: "basic", patternName: "", lineKey: DEFAULT_LINE, waveKey: DEFAULT_WAVE, gridKey: DEFAULT_GRID, confettiKey: DEFAULT_CONFETTI, polygonKey: DEFAULT_POLYGON, scale: DEFAULT_SCALE, angle: DEFAULT_ANGLE,
+            sourceKey: "basic", patternName: "", lineKey: DEFAULT_LINE, waveKey: DEFAULT_WAVE, gridKey: DEFAULT_GRID, confettiKey: DEFAULT_CONFETTI, polygonShapeKey: DEFAULT_POLYGON, scale: DEFAULT_SCALE, angle: DEFAULT_ANGLE,
             basicSizePt: toDefaultLength(DEFAULT_BASIC_SIZE_MM), basicGapPt: toDefaultLength(DEFAULT_BASIC_GAP_MM),
             basicGapYPt: toDefaultLength(DEFAULT_BASIC_GAP_MM), marginPt: toDefaultLength(DEFAULT_MARGIN_MM),
             matchesGap: DEFAULT_MATCHES_GAP, linksPitch: DEFAULT_LINKS_PITCH, sizeJitter: DEFAULT_SIZE_JITTER, sizeGradient: DEFAULT_SIZE_GRADIENT, density: DEFAULT_DENSITY,
@@ -6148,7 +6148,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             wave: addVariantMenu("wave", "basicPattern.", getLabel("tooltip.wave"), settings.waveKey),
             grid: addVariantMenu("grid", "basicPattern.", getLabel("tooltip.grid"), settings.gridKey),
             confetti: addVariantMenu("confetti", "basicPattern.", getLabel("tooltip.confetti"), settings.confettiKey),
-            polygon: addVariantMenu("polygon", "basicPattern.", getLabel("tooltip.polygon"), settings.polygonKey)
+            polygon: addVariantMenu("polygon", "basicPattern.", getLabel("tooltip.polygon"), settings.polygonShapeKey)
         };
         var gradientRowGroup = dotPanel.add("group");
         setupRow(gradientRowGroup, "left", 6);
@@ -6506,7 +6506,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             settings.waveKey = getVariantKey("wave");
             settings.gridKey = getVariantKey("grid");
             settings.confettiKey = getVariantKey("confetti");
-            settings.polygonKey = getVariantKey("polygon");
+            settings.polygonShapeKey = getVariantKey("polygon");
             settings.basicSizePt = readLength(sizeInput, defaultSettings.basicSizePt);
             settings.basicGapPt = readLength(gapInput, defaultSettings.basicGapPt);
             settings.matchesGap = matchCheckbox.value;
