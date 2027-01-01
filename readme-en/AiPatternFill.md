@@ -15,8 +15,9 @@ You can keep the original objects and place the pattern directly in front of the
 
 ### Features
 
-- Four kinds of sources
-  - Basic patterns: dots (grid, staggered, brick by row, brick by column, hexagon, random), diagonal lines (rising or falling), horizontal lines, vertical lines, wavy lines, zigzag, concentric circles, seigaiha, checkerboard, grid lines, grid lines with open corners, weave, ajiro, herringbone, gingham, triangles, hexagons, honeycomb, diamonds, fish scales, confetti, detailed confetti and confetti with round caps, with size, gap, color and background
+- Five kinds of sources
+  - Basic patterns: dots (grid, staggered, brick by row, brick by column, hexagon, random), diagonal lines (rising or falling), horizontal lines, vertical lines, wavy lines, zigzag, concentric circles, checkerboard, grid lines, grid lines with open corners, weave, herringbone, gingham, triangles, hexagons, honeycomb, diamonds, fish scales, confetti, detailed confetti and confetti with round caps, with size, gap, color and background
+  - Japanese patterns: seigaiha, shippo, shippo (filled), asanoha, kikko, tsumiki, bishamon kikko, kagome, sayagata, raimon, ajiro, higaki, sankuzushi, hishi, irekobishi, waribishi, matsukawabishi, nami, tatewaku, fundo, fundo (filled), juji, kanoko, houndstooth, uroko, kazaguruma and yagasuri
   - Symbols: pick one symbol of the current document and arrange it in a grid, staggered, brick by row, brick by column, hexagon or random layout
   - Libraries: the pattern libraries bundled with Illustrator, including the classic ones
   - Pattern swatches of open documents
@@ -28,7 +29,7 @@ You can keep the original objects and place the pattern directly in front of the
 - Set the scale, angle and margin (a negative margin extends the pattern beyond the object)
 - Optionally expand the pattern to regular paths, with nothing outside the shape and no overlaps
 - Apply the pattern to the original object or to a copy
-- Optionally make evenly spaced dots, lines, waves, zigzags, grid lines, the weave, ajiro, herringbone, seigaiha, the honeycomb, the checkerboard and the gingham into a pattern swatch
+- Optionally make evenly spaced dots, lines, waves, zigzags, grid lines, the weave, herringbone, the honeycomb, the checkerboard, the gingham and all Japanese patterns into a pattern swatch
 - Fill several objects at once
 - Running the script again replaces the previous pattern (with Apply to set to Copy, it adds another in front of it)
 - Lengths follow Illustrator's ruler units
@@ -56,7 +57,7 @@ To change the pattern, select the resulting group (or object) and run the script
   - Half: lines, dots, squares, triangles, hexagons, diamonds or fish scales are cut in half at the edges (their centers fall on the edges). For grid lines, the cells at the edges are cut in half
   - Whole (default): they touch the edges without being cut. For the gingham, the edges fall in the middle of the blank squares, so every side looks the same. For waves and zigzags, the top and bottom edges fall midway between two lines
   - Lines, dots, triangles, hexagons, diamonds and fish scales keep their shape and size; only the gap changes (for lines with Same as width on, the width changes too, so that both stay equal). Waves and zigzags keep their width, while the wave size and gap change so that the left and right edges meet a crest or trough. Grid lines and the honeycomb keep their width, and their cells stay as square or as regular as possible
-  - The checkerboard and gingham, and triangles, hexagons, diamonds and fish scales with no gap, leave no space to adjust, so their count and size change to keep their proportions as close as possible to the original. Seigaiha, ajiro and herringbone are adjusted in the same way
+  - The checkerboard and gingham, and triangles, hexagons, diamonds and fish scales with no gap, leave no space to adjust, so their count and size change to keep their proportions as close as possible to the original. Herringbone and the Japanese patterns are adjusted in the same way, without changing the line width
   - Half, and any fit of the gingham, ignores Remove Shapes Cut by the Edge
 - Remove Shapes Cut by the Edge: when on (default), only the dots, checkerboard and gingham squares, triangles, hexagons, diamonds or fish scales that fit completely inside the object's shape (inside the margin, if any) are placed. When off, those crossing the edge are kept and cropped by the shape. Not used for lines or library and document patterns
 - Color: a solid swatch of the document. The default is black. Global and spot colors stay linked to their swatches. The light squares of the gingham are 50% of this color. In the weave, the holes between the threads get this color and the threads lighter tones of it (the background is hidden). Grouped swatches are listed under the name of their group
@@ -86,11 +87,20 @@ Shown in the same place as Dot Settings.
 - Gradient: changes the line width gradually from 0% to 100% across the object (100% is the given width). Across the lines, each line gets its own width; along the lines, each one becomes a wedge. The lines are made as filled paths
 - Direction (diagonal lines only): rising or falling. They share one sample, which changes to the chosen direction. Option-clicking the sample also switches it
 
-#### Wave Settings (when wavy lines, zigzag, concentric circles or seigaiha are selected)
+#### Japanese Patterns (when the source is Japanese Patterns)
+
+- This category follows Basic Patterns in the source menu and has 27 patterns
+  - seigaiha, shippo, shippo (filled), asanoha, kikko, tsumiki, bishamon kikko, kagome, sayagata, raimon, ajiro, higaki, sankuzushi, hishi, irekobishi, waribishi, matsukawabishi, nami, tatewaku, fundo, fundo (filled), juji, kanoko, houndstooth, uroko, kazaguruma and yagasuri
+- Size, gap, color, background, angle, margin, Fit to edges and Convert work as they do for the basic patterns
+- Width is the width of the lines or strips, and Gap the space between them. The size of the repeat follows from both
+- Shippo (filled), fundo (filled), houndstooth, uroko, kazaguruma and yagasuri are sized by the width of a unit and do not use the gap
+- Shippo (filled) has two tones: petals in one direction use 50% of the selected color
+
+#### Wave Settings (when wavy lines, zigzag or concentric circles are selected)
 
 Shown in the same place as Dot Settings.
 
-- Shape: wavy lines, zigzag, concentric circles or seigaiha. Concentric circles spread from the center of the object. Fit to edges adjusts their gap to the shorter side (the outside of a circle meets the edge with Whole, the middle of its line with Half). Angle and pattern swatches are not available for them. Seigaiha places rows of triple circles, each partly hidden by those in front; Width is the line width and the gap the space between lines (a circle is 6 times their sum across). They share one sample, which changes to the chosen shape. Option-clicking the sample also switches it
+- Shape: wavy lines, zigzag or concentric circles. Concentric circles spread from the center of the object. Fit to edges adjusts their gap to the shorter side (the outside of a circle meets the edge with Whole, the middle of its line with Half). Angle and pattern swatches are not available for them. Seigaiha places rows of triple circles, each partly hidden by those in front; Width is the line width and the gap the space between lines (a circle is 6 times their sum across). They share one sample, which changes to the chosen shape. Option-clicking the sample also switches it
 
 #### Grid Settings (when the grid lines are selected)
 
@@ -98,11 +108,11 @@ Shown in the same place as Dot Settings.
 
 - Shape: Grid Lines or Grid Lines (Open Corners). Open Corners stops the lines short of each crossing (not when the gap is 0). They share one sample, which changes to the chosen shape. Option-clicking the sample also switches it
 
-#### Gingham Settings (when the gingham, weave, ajiro or herringbone is selected)
+#### Gingham Settings (when the gingham, weave or herringbone is selected)
 
 Shown in the same place as Dot Settings.
 
-- Shape: gingham, weave, ajiro or herringbone. Weave is a plain weave whose threads alternate over and under; Width is the width of a thread, and Horizontal gap the space between threads. Ajiro interlocks horizontal and vertical strips, each shifted by one step (a strip is about 3 times the width plus the gap). Herringbone splits 45-degree lines into columns that alternate in direction. They share one sample, which changes to the chosen shape. Option-clicking the sample also switches it
+- Shape: gingham, weave or herringbone. Weave is a plain weave whose threads alternate over and under; Width is the width of a thread, and Horizontal gap the space between threads. Herringbone splits 45-degree lines into columns that alternate in direction. They share one sample, which changes to the chosen shape. Option-clicking the sample also switches it
 
 #### Polygon Settings (when a polygon is selected)
 
@@ -125,7 +135,7 @@ Basic Pattern Settings and Dot Settings change for symbols.
 
 #### Options
 
-- Scale: scales only the pattern (1-1000%). Not used for the basic patterns or symbols
+- Scale: scales only the pattern (1-1000%). The menu beside it offers 25%, 50%, 100%, 150% and 200%. Not used for the basic patterns, the Japanese patterns or symbols
 - Angle: rotates only the pattern. The menu beside it offers 45°, 90° and 180°. For diagonal lines it is added to their 45 degrees. Not used by Dots (Random). Symbols rotate together with their arrangement (in the Random layout, only the symbols rotate)
 - Margin: space between the object's edge and the pattern. The pattern fills the shape moved inward by this width, following ellipses and rounded corners too. A negative value moves the shape outward, so the pattern extends beyond the object; it is then always applied to a copy
 - Pattern: how the pattern is converted. Choose one of the following
@@ -134,7 +144,7 @@ Basic Pattern Settings and Dot Settings change for symbols.
     - Pathfinder Crop cuts off everything outside the object's shape, so there is no clipping mask, and the paths of the gingham do not overlap
     - For symbols, breaks the links and leaves the objects inside. Those crossing the edge get a clipping mask instead of Crop, which would remove strokes
   - Swatch: instead of placing separate shapes, adds one repeat to the swatches as a pattern and fills a path in the object's shape with it
-    - Available for dots (except random, and with no size jitter or gradient), lines (with no gradient), waves, zigzags, grid lines, the weave, ajiro, herringbone, seigaiha, the honeycomb, the checkerboard and the gingham
+    - Available for dots (except random, and with no size jitter or gradient), lines (with no gradient), waves, zigzags, grid lines, the weave, herringbone, the honeycomb, the checkerboard, the gingham and all Japanese patterns
     - While another pattern is selected, the choice switches to None
     - Fit to edges, Angle and Margin work the same as with separate shapes
     - Shapes crossing the edge are cut there. Remove Shapes Cut by the Edge is not used
@@ -161,7 +171,7 @@ Basic Pattern Settings and Dot Settings change for symbols.
 - Works on paths and compound paths. Text, images, lines, clipping paths, guides and locked or hidden objects are skipped. Create outlines before filling text.
 - With nothing selected, a rectangle the size of the current artboard (no fill or stroke) is made at the back of the current layer and filled. This does not work while the current layer is locked or hidden. To reach into the bleed, set a negative Margin.
 - When a group is selected, each path inside it is filled.
-- A sample shows an area of about 42 mm square at 100%. It does not reflect the scale and angle. Samples of lines, the weave, ajiro, herringbone, seigaiha, triangles, hexagons, diamonds and fish scales (size-to-gap ratio and color) and the checkerboard and gingham (color only) are schematic. The confetti sample reflects only size jitter, density and color. Samples of dots reflect every setting except the margin and overflow. Samples of symbols show only the symbol and the background.
+- A sample shows an area of about 42 mm square at 100%. It does not reflect the scale and angle. Samples of lines, the weave, herringbone, the Japanese patterns, triangles, hexagons, diamonds and fish scales (size-to-gap ratio and color) and the checkerboard and gingham (color only) are schematic. The confetti sample reflects only size jitter, density and color. Samples of dots reflect every setting except the margin and overflow. Samples of symbols show only the symbol and the background.
 - Library samples are made the first time you choose the library and kept in `~/Library/Application Support/AiPatternFill/samples`, so they appear at once from then on.
 - With several objects selected, the preview shows the shape of the first one.
 - When the pattern is too fine to see as a whole, the preview enlarges the center. Exact positions (or the arrangement, for random) may then differ from the result.
@@ -185,6 +195,7 @@ Basic Pattern Settings and Dot Settings change for symbols.
 
 ### Update History
 
+- v1.17.0 (2027-01-02) Added a Japanese Patterns category to the source menu, with 27 patterns: seigaiha, shippo, shippo (filled), asanoha, kikko, tsumiki, bishamon kikko, kagome, sayagata, raimon, ajiro, higaki, sankuzushi, hishi, irekobishi, waribishi, matsukawabishi, nami, tatewaku, fundo, fundo (filled), juji, kanoko, houndstooth, uroko, kazaguruma and yagasuri. Seigaiha and Ajiro moved there from Shape in the basic patterns. Added a menu beside Scale that offers 25%, 50%, 100%, 150% and 200%
 - v1.16.0 (2027-01-02) Added Seigaiha (rows of overlapping triple circles, in Shape for the waves), Ajiro (interlocking strips) and Herringbone (diagonal lines that change direction in every column, both in Shape for the gingham), and Fish Scales (in Shape for the polygons). Option-clicking the sample also switches to them
 - v1.15.0 (2027-01-02) Added Concentric Circles to Shape for the waves (circles spreading from the center of the object). Option-clicking the sample also switches to it
 - v1.14.0 (2027-01-02) Added Confetti (Round Caps), whose strips have rounded ends. Choose it in Shape for the confetti, or by Option-clicking the sample
