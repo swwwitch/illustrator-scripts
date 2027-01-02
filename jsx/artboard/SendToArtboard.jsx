@@ -16,7 +16,7 @@ Name=選択したオブジェクトを別のアートボードに複製・移動
 Name[en]=Duplicate or move selected objects to another artboard
 Author=Masahiro Takano (@swwwitch)
 Target-App=Illustrator
-Version=1.4.1
+Version=1.5.0
 Release-Date=2027-01-02
 Tags=artboard,アートボード
 X-com.swwwitch-Script-Name=SendToArtboard
@@ -77,7 +77,7 @@ var SCRIPT_META = readScriptMeta();
 /* SCRIPTMETA の写し。helpers/sync-scriptmeta.py が SCRIPTMETA から書く（手で直さない）
    A copy of SCRIPTMETA written by helpers/sync-scriptmeta.py; do not edit by hand */
 var SCRIPT_META_COPY = {
-    "Version": "1.4.1",
+    "Version": "1.5.0",
     "Name": "選択したオブジェクトを別のアートボードに複製・移動",
     "X-com.swwwitch-Script-Name": "SendToArtboard",
     "X-com.swwwitch-Updated": "2027-01-02",
@@ -127,11 +127,13 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     var MAP_SIZE = [320, 240];          /* アートボードの配置図の最小の幅と高さ（px）。高さは左の列に合わせて伸びる / minimum size of the artboard map; it stretches to the height of the left column */
     var ANCHOR_PANEL_WIDTH = 170;       /* ［アートボードの基準点］の最小幅（見出しが切れないように）/ minimum width, so that the panel title is not cut off */
     var MAP_INSET = 10;                 /* 配置図の枠とアートボードの間（px）/ gap between the map edge and the artboards */
+    var MAP_MAX_ITEMS = 500;            /* 配置図に描くオブジェクトの上限（多いと描き直しが遅い）/ max objects drawn in the map, to keep redraws fast */
     var MAP_NUMBER_SIZE = 11;           /* 配置図の番号の文字サイズ / font size of the numbers in the map */
     var TARGET_FRAME_WIDTH = 2;         /* 送り先の赤枠の太さ（px）/ width of the red frame */
     var MAP_COLORS = {
         backdrop: [0.55, 0.55, 0.55, 1],
         artboard: [1, 1, 1, 1],
+        newArtboard: [0.82, 0.82, 0.82, 1],  /* これから作るアートボード / the artboard to be created */
         outline: [0.35, 0.35, 0.35, 1],
         object: [0.72, 0.78, 0.88, 1],  /* 選択したオブジェクト / selected objects */
         number: [0.35, 0.35, 0.35, 1],
@@ -2463,7 +2465,11 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             newLast: { ja: "新規アートボード（最後）", en: "New artboard (last)" },
             newNext: { ja: "新規アートボード（現在の次）", en: "New artboard (after active)" }
         },
+        checkbox: {
+            wholeArtboard: { ja: "アートボードのすべて", en: "Everything on artboard" }
+        },
         tooltip: {
+            wholeArtboard: { ja: "選択にかかわらず、現在のアートボードにあるすべてのオブジェクトを対象にします（ロック・非表示のもの、ガイドは除く）", en: "Send every object on the active artboard, whatever is selected (except locked or hidden objects and guides)" },
             duplicate: { ja: "元のオブジェクトを残し、送り先のアートボードの同じ位置に複製します", en: "Keep the originals and place copies at the same position on the destination artboard" },
             move: { ja: "送り先のアートボードの同じ位置に移動します", en: "Move the objects to the same position on the destination artboard" },
             next: { ja: "オブジェクトのあるアートボードの、1つ次に送ります（［アートボード］パネルの並び順）", en: "Send each object to the artboard after its own, in the order of the Artboards panel" },
@@ -2472,7 +2478,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             all: { ja: "オブジェクトのあるアートボード以外の、すべてのアートボードに複製します", en: "Duplicate the objects to every artboard other than their own" },
             newLast: { ja: "オブジェクトのあるアートボードと同じ大きさのアートボードを、並びの最後に作り、そこに送ります", en: "Create an artboard of the same size at the end of the layout and send the objects to it" },
             newNext: { ja: "現在のアートボードの次に同じ大きさのアートボードを作り、そこに送ります。後ろのアートボードは、アートワークと一緒にずれます", en: "Create an artboard right after the active one and send the objects to it. The artboards after it move back together with their artwork" },
-            map: { ja: "アートボードの配置です。送り先を赤枠で、選択したオブジェクトを青みのグレーで示します。クリックで送り先を指定、shift＋クリックで追加・解除", en: "The artboard layout. Destinations are framed in red and the selected objects are shown in blue-gray. Click to choose the destination; Shift-click to add or remove one" },
+            map: { ja: "アートボードの配置です。送り先を赤枠で、対象のオブジェクトを青みのグレーで示します。新規アートボードはグレーで塗ります。クリックで送り先を指定、shift＋クリックで追加・解除", en: "The artboard layout. Destinations are framed in red and the objects to send are shown in blue-gray. A new artboard is filled with gray. Click to choose the destination; Shift-click to add or remove one" },
             anchor: { ja: "大きさの異なるアートボードに送るとき、アートボードのどこからの距離を保つか", en: "Which point of the artboard to keep the distance from when the artboards differ in size" }
         },
         button: {
@@ -2482,6 +2488,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         alert: {
             noDocument: { ja: "ドキュメントを開いてください。", en: "Please open a document." },
             noSelection: { ja: "オブジェクトを選択してください。", en: "Please select one or more objects." },
+            emptyArtboard: { ja: "現在のアートボードに、対象のオブジェクトがありません。", en: "There are no objects to send on the active artboard." },
             noDestination: { ja: "送り先のアートボードがなく、新規アートボードを作るスペースもありません。", en: "There is no other artboard, and no room for a new one." },
             alreadyThere: { ja: "選択したオブジェクトは、すでに指定したアートボードにあります。", en: "The selected objects are already on the specified artboard." },
             skippedEdge: {
@@ -2523,6 +2530,8 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     /**
      * ダイアログと配置図で使う、選択とアートボードの情報
      * @typedef {Object} TransferContext
+     * @property {PageItem[]} items - 対象のオブジェクト
+     * @property {Object} availability - findAvailableDestinations() の結果
      * @property {number[][]} artboardRects - いまあるアートボードの範囲
      * @property {Object} insertPlans - 新規アートボードの計画（newLast / newNext）。作れないものは null
      * @property {number[]} sourceIndexes - オブジェクトごとの、いまあるアートボードの番号
@@ -3478,11 +3487,11 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     }
 
     /**
-     * アートボードの配置図を描く。送り先のアートボードは赤枠で囲む
+     * アートボードの配置図を描く。送り先のアートボードは赤枠で囲み、これから作るアートボードはグレーで塗る
      * @param {ScriptUIGraphics} canvasGraphics - 描画先
      * @param {number} canvasWidth - 幅（px）
      * @param {number} canvasHeight - 高さ（px）
-     * @param {{artboardRects: number[][], itemBounds: number[][], targetIndexes: Object}} mapData - アートボードの範囲、選択したオブジェクトの境界、送り先の番号（キー）
+     * @param {{artboardRects: number[][], itemBounds: number[][], targetIndexes: Object, newIndex: number}} mapData - アートボードの範囲、対象のオブジェクトの境界、送り先の番号（キー）、新規アートボードの番号（なければ -1）
      * @returns {void}
      */
     function drawArtboardMap(canvasGraphics, canvasWidth, canvasHeight, mapData) {
@@ -3492,9 +3501,11 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         fillThumbnailRect(canvasGraphics, 0, 0, canvasWidth, canvasHeight, MAP_COLORS.backdrop);
         for (i = 0; i < mapData.artboardRects.length; i++) {
             mapRect = toMapRect(mapData.artboardRects[i]);
-            fillThumbnailRect(canvasGraphics, mapRect[0], mapRect[1], mapRect[2], mapRect[3], MAP_COLORS.artboard);
+            fillThumbnailRect(canvasGraphics, mapRect[0], mapRect[1], mapRect[2], mapRect[3],
+                i === mapData.newIndex ? MAP_COLORS.newArtboard : MAP_COLORS.artboard);
         }
-        for (i = 0; i < mapData.itemBounds.length; i++) {
+        var drawnItemCount = Math.min(mapData.itemBounds.length, MAP_MAX_ITEMS);
+        for (i = 0; i < drawnItemCount; i++) {
             mapRect = toMapRect(mapData.itemBounds[i]);
             /* アートボードの外にあるオブジェクトが、配置図からはみ出さないように切り詰める / clip objects that reach beyond the map */
             var clippedLeft = Math.max(0, mapRect[0]);
@@ -3649,14 +3660,16 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     /**
      * ダイアログを表示し、選んだ設定を返す
      * @param {Document} doc - 対象ドキュメント
-     * @param {TransferContext} context - 選択とアートボードの情報
-     * @param {Object} availability - findAvailableDestinations() の結果
-     * @returns {TransferSettings|null} 設定。キャンセル時は null
+     * @param {TransferContext|null} selectionContext - 選択したオブジェクトの情報。選択がなければ null
+     * @param {function(): (TransferContext|null)} getArtboardContext - 現在のアートボードのすべてのオブジェクトの情報を返す関数。対象がなければ null
+     * @returns {{context: TransferContext, transferSettings: TransferSettings}|null} 対象と設定。キャンセル時は null
      */
-    function showDialog(doc, context, availability) {
+    function showDialog(doc, selectionContext, getArtboardContext) {
+        /* 選択がなければ、現在のアートボードのすべてを対象にする / with nothing selected, send everything on the active artboard */
+        var context = selectionContext || getArtboardContext();
         var settingsStore = createSettingsStore(SCRIPT_NAME, "persistent");
         var savedSettings = settingsStore.load(DEFAULT_SETTINGS);
-        var initialDestination = pickInitialDestination(savedSettings.destination, availability);
+        var initialDestination = pickInitialDestination(savedSettings.destination, context.availability);
 
         var dialog = new Window("dialog", getLabel("dialog.title"));
         setupWindow(dialog);
@@ -3682,8 +3695,12 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         /* 処理パネル / Action panel */
         var modePanel = topRow.add("panel", undefined, getLabel("panel.transferMode"));
         setupPanel(modePanel, 6);
-        var duplicateRadio = addRadio(modePanel, "duplicate");
         var moveRadio = addRadio(modePanel, "move");
+        var duplicateRadio = addRadio(modePanel, "duplicate");
+        var wholeArtboardCheckbox = modePanel.add("checkbox", undefined, getLabel("checkbox.wholeArtboard"));
+        wholeArtboardCheckbox.helpTip = getLabel("tooltip.wholeArtboard");
+        wholeArtboardCheckbox.value = !selectionContext;
+        wholeArtboardCheckbox.enabled = !!selectionContext;
         var chosenMode = savedSettings.transferMode; /* 選んだ処理。複数に送る間は複製に固定し、送り先が1つになったら戻す / the chosen action, restored once there is a single destination again */
         duplicateRadio.onClick = function () { chosenMode = "duplicate"; };
         moveRadio.onClick = function () { chosenMode = "move"; };
@@ -3700,7 +3717,6 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         for (var i = 0; i < destinationKeys.length; i++) {
             var destinationKey = destinationKeys[i];
             var destinationRadio = addRadio(destinationPanel, destinationKey);
-            destinationRadio.enabled = availability[destinationKey];
             destinationRadio.value = (destinationKey === initialDestination);
             destinationRadios[destinationKey] = destinationRadio;
             if (destinationKey === "specified") artboardDropdown = addArtboardDropdown(destinationPanel, doc, context.sourceIndexes[0]);
@@ -3730,6 +3746,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
          */
         function syncControls() {
             var isMultiple = isMultipleDestination(readSettings());
+            for (var key in destinationRadios) destinationRadios[key].enabled = context.availability[key];
             artboardDropdown.enabled = destinationRadios.specified.value;
             moveRadio.enabled = !isMultiple;
             moveRadio.value = !isMultiple && chosenMode === "move";
@@ -3763,6 +3780,29 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             redrawThumbnailCanvas(mapCanvas);
         }
 
+        /**
+         * ［アートボードのすべて］に合わせて対象を切り替え、送れなくなった送り先は選び直す
+         * @returns {void}
+         */
+        function switchTarget() {
+            var nextContext = wholeArtboardCheckbox.value ? getArtboardContext() : selectionContext;
+            if (!nextContext) {
+                wholeArtboardCheckbox.value = false;
+                alert(getLabel("alert.emptyArtboard"));
+                return;
+            }
+            context = nextContext;
+            var destination = pickInitialDestination(readSettings().destination, context.availability);
+            for (var key in destinationRadios) destinationRadios[key].value = (key === destination);
+            /* 指定したアートボードに、対象がすべてあるときは、隣に替える / move on to a neighbor when the chosen artboard already holds everything */
+            if (specifiedIndexes.length === 1 && !pickSpecifiedIndexes(context, readSettings(), specifiedIndexes[0], false)) {
+                specifiedIndexes = [pickNeighborIndex(context.sourceIndexes[0], context.artboardRects.length)];
+                artboardDropdown.selection = specifiedIndexes[0];
+            }
+            refresh();
+        }
+
+        wholeArtboardCheckbox.onClick = switchTarget;
         artboardDropdown.onChange = function () {
             /* 複数を指定して未選択にしたときは何もしない / nothing to do when several artboards cleared the list */
             if (!artboardDropdown.selection) return;
@@ -3795,6 +3835,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         addKeyShortcuts(dialog, {
             "D": duplicateRadio,
             "M": moveRadio,
+            "E": wholeArtboardCheckbox,
             "N": destinationRadios.next,
             "P": destinationRadios.previous,
             "S": destinationRadios.specified,
@@ -3814,7 +3855,17 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             destination: transferSettings.destination,
             anchorName: transferSettings.anchorName
         });
-        return transferSettings;
+        return { context: context, transferSettings: transferSettings };
+    }
+
+    /**
+     * 隣のアートボードの番号を返す（次。なければ前）
+     * @param {number} sourceIndex - もとのアートボードの番号
+     * @param {number} artboardCount - アートボードの数
+     * @returns {number} 番号
+     */
+    function pickNeighborIndex(sourceIndex, artboardCount) {
+        return (sourceIndex < artboardCount - 1) ? sourceIndex + 1 : Math.max(0, sourceIndex - 1);
     }
 
     /**
@@ -3834,7 +3885,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         var artboardDropdown = artboardRow.add("dropdownlist", undefined, artboardTitles);
         artboardDropdown.preferredSize.width = ARTBOARD_DROPDOWN_WIDTH;
         artboardDropdown.helpTip = getLabel("tooltip.specified");
-        artboardDropdown.selection = (sourceIndex < artboardCount - 1) ? sourceIndex + 1 : Math.max(0, sourceIndex - 1);
+        artboardDropdown.selection = pickNeighborIndex(sourceIndex, artboardCount);
         return artboardDropdown;
     }
 
@@ -3858,53 +3909,117 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     }
 
     /**
-     * 送り先をダイアログで選び、複製または移動する
+     * 現在のアートボードにあるオブジェクトを集める（最上位だけ。ロック・非表示のもの、ガイドは除く）
      * @param {Document} doc - 対象ドキュメント
-     * @param {PageItem[]} selectedItems - 選択したオブジェクト
-     * @returns {void}
+     * @param {number[][]} artboardRects - アートボードの範囲
+     * @param {number} activeIndex - 現在のアートボードの番号
+     * @returns {PageItem[]} オブジェクト（前面から）
      */
-    function runTransfer(doc, selectedItems) {
-        var artboardRects = readArtboardRects(doc);
+    function collectArtboardItems(doc, artboardRects, activeIndex) {
+        var artboardItems = [];
+        for (var i = 0; i < doc.pageItems.length; i++) {
+            var item = doc.pageItems[i];
+            /* グループの中身は、親と一緒に動く / children move with their group */
+            if (item.parent.typename !== "Layer" || item.locked || item.hidden || item.guides) continue;
+            if (!isLayerEditable(item.parent)) continue;
+            if (findArtboardIndex(getItemBounds(item), artboardRects, -1) === activeIndex) artboardItems.push(item);
+        }
+        return artboardItems;
+    }
+
+    /**
+     * レイヤーと親のレイヤーが、すべて表示中でロックされていないかを返す
+     * @param {Layer} layer - 対象のレイヤー
+     * @returns {boolean} 編集できるなら true
+     */
+    function isLayerEditable(layer) {
+        for (var node = layer; node && node.typename === "Layer"; node = node.parent) {
+            if (node.locked || !node.visible) return false;
+        }
+        return true;
+    }
+
+    /**
+     * 対象のオブジェクトから、ダイアログに渡す情報をまとめる
+     * @param {PageItem[]} items - 対象のオブジェクト（1つ以上）
+     * @param {number[][]} artboardRects - アートボードの範囲
+     * @param {number} activeIndex - 現在のアートボードの番号
+     * @param {number[]} canvasRect - カンバスの範囲
+     * @returns {TransferContext} 対象とアートボードの情報
+     */
+    function buildTransferContext(items, artboardRects, activeIndex, canvasRect) {
         var itemBounds = [];
-        for (var i = 0; i < selectedItems.length; i++) itemBounds.push(getItemBounds(selectedItems[i]));
-        var activeIndex = doc.artboards.getActiveArtboardIndex();
+        for (var i = 0; i < items.length; i++) itemBounds.push(getItemBounds(items[i]));
         var sourceIndexes = findSourceIndexes(itemBounds, artboardRects, activeIndex);
-        var canvasRect = measureCanvasRect(doc);
         var referenceRect = artboardRects[sourceIndexes[0]];
         var insertPlans = {
             newLast: planLastArtboard(artboardRects, referenceRect, canvasRect),
             newNext: planNewArtboard(artboardRects, activeIndex + 1, referenceRect, canvasRect)
         };
-        var availability = findAvailableDestinations(sourceIndexes, artboardRects.length, insertPlans);
-        if (!availability.specified && !availability.newLast) {
+        return {
+            items: items,
+            artboardRects: artboardRects,
+            insertPlans: insertPlans,
+            sourceIndexes: sourceIndexes,
+            itemBounds: itemBounds,
+            availability: findAvailableDestinations(sourceIndexes, artboardRects.length, insertPlans)
+        };
+    }
+
+    /**
+     * 対象と送り先をダイアログで選び、複製または移動する
+     * @param {Document} doc - 対象ドキュメント
+     * @param {PageItem[]} selectedItems - 選択したオブジェクト（なければ空）
+     * @returns {void}
+     */
+    function runTransfer(doc, selectedItems) {
+        var artboardRects = readArtboardRects(doc);
+        var activeIndex = doc.artboards.getActiveArtboardIndex();
+        var canvasRect = measureCanvasRect(doc);
+        var artboardContext = null;
+        var isCollected = false;
+
+        /* オブジェクトが多いと集めるのに時間がかかるので、必要になったときに1度だけ集める / collecting can be slow, so do it once and only when needed */
+        function getArtboardContext() {
+            if (!isCollected) {
+                isCollected = true;
+                var artboardItems = collectArtboardItems(doc, artboardRects, activeIndex);
+                if (artboardItems.length > 0) artboardContext = buildTransferContext(artboardItems, artboardRects, activeIndex, canvasRect);
+            }
+            return artboardContext;
+        }
+
+        var selectionContext = (selectedItems.length > 0) ? buildTransferContext(selectedItems, artboardRects, activeIndex, canvasRect) : null;
+        var initialContext = selectionContext || getArtboardContext();
+        if (!initialContext) {
+            alert(getLabel("alert.noSelection"));
+            return;
+        }
+        if (!initialContext.availability.specified && !initialContext.availability.newLast) {
             alert(getLabel("alert.noDestination"));
             return;
         }
 
-        var context = {
-            artboardRects: artboardRects,
-            insertPlans: insertPlans,
-            sourceIndexes: sourceIndexes,
-            itemBounds: itemBounds
-        };
-        var transferSettings = showDialog(doc, context, availability);
-        if (!transferSettings) return;
+        var dialogResult = showDialog(doc, selectionContext, getArtboardContext);
+        if (!dialogResult) return;
+        var context = dialogResult.context;
+        var transferSettings = dialogResult.transferSettings;
 
         var artboardView = buildArtboardView(context, transferSettings.destination);
-        var transferEntries = planTransfer(selectedItems, artboardView, transferSettings);
+        var transferEntries = planTransfer(context.items, artboardView, transferSettings);
         /* 次・前は送れるときだけ選べるので、空になるのは指定のときだけ / only a specified artboard can leave nothing to send */
         if (transferEntries.length === 0) {
             alert(getLabel("alert.alreadyThere"));
             return;
         }
         if (artboardView.newIndex >= 0) {
-            insertNewArtboard(doc, insertPlans[transferSettings.destination]);
+            insertNewArtboard(doc, context.insertPlans[transferSettings.destination]);
             correctTransferOffsets(transferEntries, artboardView.itemBounds);
         }
         applyTransfer(doc, transferEntries, transferSettings);
 
         /* 複数に送るときは、どのオブジェクトにも送り先が1つ以上あるので、残るものはない / with several destinations every object has at least one, so none is skipped */
-        var skippedCount = selectedItems.length - transferEntries.length;
+        var skippedCount = context.items.length - transferEntries.length;
         if (skippedCount > 0) {
             app.redraw();
             var skippedKey = (transferSettings.destination === "specified") ? "alert.skippedSame" : "alert.skippedEdge";
@@ -3924,7 +4039,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         var doc = app.activeDocument;
         /* 文字の編集中の選択は TextRange なので使わない / a text-editing selection is a TextRange, not page items */
         var selectedItems = doc.selection;
-        if (!(selectedItems instanceof Array) || selectedItems.length === 0) {
+        if (!(selectedItems instanceof Array)) {
             alert(getLabel("alert.noSelection"));
             return;
         }

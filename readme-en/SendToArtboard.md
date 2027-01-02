@@ -14,14 +14,15 @@ Duplicates or moves the selected objects to the same position on the next, previ
 
 ### Main Features
 
-- Choose Duplicate or Move in the dialog box
+- Choose Move or Duplicate in the dialog box
+- Everything on artboard sends every object on the active artboard
 - Send to the Next artboard, the Previous artboard, a Specified artboard, All other artboards, New artboard (last) or New artboard (after active)
 - Click an artboard in the map to choose it as the destination. Shift-click to choose several
 - All other artboards duplicates the objects to every artboard other than their own
 - New artboards are the same size as the one the objects are on, and follow the direction, spacing and column count of the current layout
   - New artboard (last) continues the layout
   - New artboard (after active) is inserted after the active artboard. The artboards after it move back together with their artwork
-- Shows the artboard layout in the dialog box, with the destination artboards framed in red (and the positions of the selected objects)
+- Shows the artboard layout in the dialog box, with the destination artboards framed in red (and the positions of the objects to send). An artboard that is about to be created is filled with gray
 - The action, the destination and the artboard reference point are remembered (the number of the specified artboard is not)
 - Choose with Artboard Reference Point which of nine points on the artboard the position is measured from (top left by default), so a page number at the bottom right, for example, stays in place on artboards of other sizes
 - Choose the action and the destination with the keyboard
@@ -30,7 +31,7 @@ Duplicates or moves the selected objects to the same position on the next, previ
 
 ### How to Use
 
-1. Select the objects
+1. Select the objects (with nothing selected, everything on the active artboard is sent)
 2. Run the script and choose the Action and the Destination
 3. Check the destination framed in red and click OK
 
@@ -40,7 +41,8 @@ These keys choose the action and the destination.
 
 | Key | Item |
 |---|---|
-| D / M | Duplicate / Move |
+| M / D | Move / Duplicate |
+| E | Everything on artboard |
 | N / P | Next artboard / Previous artboard |
 | S | Specified artboard |
 | A | All other artboards |
@@ -49,6 +51,7 @@ These keys choose the action and the destination.
 
 ### Notes
 
+- Everything on artboard leaves out locked and hidden objects and guides. An object that spans several artboards belongs to the one its center is on. This setting is not remembered
 - "Next" and "Previous" follow the order in the Artboards panel
 - Objects with no destination (next from the last artboard, previous from the first) are left as they are; the script does not wrap around
 - When sending to several artboards, Move is not available, and the current artboard stays the same afterward
@@ -62,6 +65,7 @@ These keys choose the action and the destination.
 
 ### Update History
 
+- v1.5.0 (2027-01-02): Added Everything on artboard, which sends every object on the active artboard; the script now also runs with nothing selected. Move now comes before Duplicate. A new artboard is filled with gray in the layout
 - v1.4.1 (2027-01-02): Renamed New artboard (after the active artboard) to New artboard (after active)
 - v1.4.0 (2027-01-02): Split New artboard into New artboard (last) and New artboard (after the active artboard). New artboards now follow the direction, spacing and column count of the current layout
 - v1.3.1 (2027-01-02): Renamed Position Measured From to Artboard Reference Point
