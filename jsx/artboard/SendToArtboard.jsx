@@ -16,7 +16,7 @@ Name=選択したオブジェクトを別のアートボードに複製・移動
 Name[en]=Duplicate or move selected objects to another artboard
 Author=Masahiro Takano (@swwwitch)
 Target-App=Illustrator
-Version=1.3.0
+Version=1.3.1
 Release-Date=2027-01-02
 Tags=artboard,アートボード
 X-com.swwwitch-Script-Name=SendToArtboard
@@ -77,7 +77,7 @@ var SCRIPT_META = readScriptMeta();
 /* SCRIPTMETA の写し。helpers/sync-scriptmeta.py が SCRIPTMETA から書く（手で直さない）
    A copy of SCRIPTMETA written by helpers/sync-scriptmeta.py; do not edit by hand */
 var SCRIPT_META_COPY = {
-    "Version": "1.3.0",
+    "Version": "1.3.1",
     "Name": "選択したオブジェクトを別のアートボードに複製・移動",
     "X-com.swwwitch-Script-Name": "SendToArtboard",
     "X-com.swwwitch-Updated": "2027-01-02",
@@ -113,7 +113,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     /* ダイアログの初期値（2回目からは前回の値）/ Initial dialog value; the last used value is kept */
     var DEFAULT_SETTINGS = {
         transferMode: "duplicate",  /* "duplicate"（複製）/ "move"（移動） */
-        anchorName: "topLeft",      /* 位置の基準（ANCHOR_WIDGET_NAMES の名前）/ reference point for the position */
+        anchorName: "topLeft",      /* アートボードの基準点（ANCHOR_WIDGET_NAMES の名前）/ reference point for the position */
         destination: "next"         /* "next"（次）/ "previous"（前）/ "specified"（指定）/ "all"（ほかのすべてのアートボード）/ "new"（新規） */
     };
 
@@ -125,6 +125,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
 
     var ARTBOARD_DROPDOWN_WIDTH = 180;  /* アートボードの一覧の幅（長い名前でダイアログを広げない）/ fixed width, so a long name cannot widen the dialog */
     var MAP_SIZE = [320, 240];          /* アートボードの配置図の最小の幅と高さ（px）。高さは左の列に合わせて伸びる / minimum size of the artboard map; it stretches to the height of the left column */
+    var ANCHOR_PANEL_WIDTH = 170;       /* ［アートボードの基準点］の最小幅（見出しが切れないように）/ minimum width, so that the panel title is not cut off */
     var MAP_INSET = 10;                 /* 配置図の枠とアートボードの間（px）/ gap between the map edge and the artboards */
     var MAP_NUMBER_SIZE = 11;           /* 配置図の番号の文字サイズ / font size of the numbers in the map */
     var TARGET_FRAME_WIDTH = 2;         /* 送り先の赤枠の太さ（px）/ width of the red frame */
@@ -2450,7 +2451,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         panel: {
             transferMode: { ja: "処理", en: "Action" },
             destination: { ja: "送り先", en: "Destination" },
-            anchor: { ja: "位置の基準", en: "Position Measured From" }
+            anchor: { ja: "アートボードの基準点", en: "Artboard Reference Point" }
         },
         radio: {
             duplicate: { ja: "複製", en: "Duplicate" },
@@ -2513,7 +2514,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
      * @property {string} transferMode - "duplicate"（複製）/ "move"（移動）
      * @property {string} destination - "next"（次）/ "previous"（前）/ "specified"（指定）/ "all"（ほかのすべてのアートボード）/ "new"（新規）
      * @property {number[]} specifiedIndexes - 指定したアートボードの番号（1つ以上）
-     * @property {string} anchorName - 位置の基準（"topLeft" など）
+     * @property {string} anchorName - アートボードの基準点（"topLeft" など）
      */
 
     /**
@@ -2954,7 +2955,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         leftColumn.alignChildren = ["fill", "top"];
         leftColumn.spacing = WINDOW_SPACING;
 
-        /* 処理と位置の基準は横に並べ、高さをそろえる / action and reference point side by side, with equal heights */
+        /* 処理とアートボードの基準点は横に並べ、高さをそろえる / action and reference point side by side, with equal heights */
         var topRow = leftColumn.add("group");
         topRow.orientation = "row";
         topRow.alignChildren = ["fill", "fill"];
@@ -2997,9 +2998,10 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         mapCanvas.alignment = ["fill", "fill"];
         mapCanvas.helpTip = getLabel("tooltip.map");
 
-        /* 位置の基準パネル / Reference point panel */
+        /* アートボードの基準点パネル / Reference point panel */
         var anchorPanel = topRow.add("panel", undefined, getLabel("panel.anchor"));
         setupPanel(anchorPanel);
+        anchorPanel.minimumSize.width = ANCHOR_PANEL_WIDTH;
         var anchorWidget = addAnchorWidget(anchorPanel, savedSettings.anchorName);
         anchorWidget.alignment = ["center", "top"];
         anchorWidget.helpTip = getLabel("tooltip.anchor");

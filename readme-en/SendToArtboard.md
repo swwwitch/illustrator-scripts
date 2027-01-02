@@ -20,8 +20,8 @@ Duplicates or moves the selected objects to the same position on the next, previ
 - All other artboards duplicates the objects to every artboard other than their own
 - New artboard creates an artboard the same size as the one the objects are on, to the right of all artboards (or below them if there is no room)
 - Shows the artboard layout in the dialog box, with the destination artboards framed in red (and the positions of the selected objects)
-- The action, the destination and the reference point are remembered (the number of the specified artboard is not)
-- Choose which of nine points on the artboard the position is measured from (top left by default), so a page number at the bottom right, for example, stays in place on artboards of other sizes
+- The action, the destination and the artboard reference point are remembered (the number of the specified artboard is not)
+- Choose with Artboard Reference Point which of nine points on the artboard the position is measured from (top left by default), so a page number at the bottom right, for example, stays in place on artboards of other sizes
 - Choose the action and the destination with the keyboard
 - When objects on several artboards are selected, each goes to the artboard after (or before) its own
 - The duplicated or moved objects are selected afterward, so running the script again continues to the following (or preceding) artboard
@@ -57,6 +57,7 @@ These keys choose the action and the destination.
 
 ### Update History
 
+- v1.3.1 (2027-01-02): Renamed Position Measured From to Artboard Reference Point
 - v1.3.0 (2027-01-02): Destinations can be chosen by clicking the map (Shift-click for several). Added the reference point and keyboard selection. Renamed All artboards to All other artboards. Duplicate and Move are stacked vertically again
 - v1.2.0 (2027-01-02): Added All artboards as a destination
 - v1.1.0 (2027-01-02): Added Previous artboard, Specified artboard and New artboard as destinations. The dialog box now shows the artboard layout with the destinations framed in red. Duplicate and Move now sit side by side. Renamed the file from DuplicateToNextArtboard to SendToArtboard
