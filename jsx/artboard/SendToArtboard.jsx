@@ -16,11 +16,11 @@ Name=選択したオブジェクトを別のアートボードに複製・移動
 Name[en]=Duplicate or move selected objects to another artboard
 Author=Masahiro Takano (@swwwitch)
 Target-App=Illustrator
-Version=1.6.1
-Release-Date=2027-01-02
+Version=1.7.0
+Release-Date=2027-01-03
 Tags=artboard,アートボード
 X-com.swwwitch-Script-Name=SendToArtboard
-X-com.swwwitch-Updated=2027-01-02
+X-com.swwwitch-Updated=2027-01-03
 X-com.swwwitch-README-JA=https://github.com/swwwitch/illustrator-scripts/blob/master/readme-ja/SendToArtboard.md
 X-com.swwwitch-README-EN=https://github.com/swwwitch/illustrator-scripts/blob/master/readme-en/SendToArtboard.md
 X-com.swwwitch-Article-URL=https://note.com/dtp_tranist/n/n82696afa0acd
@@ -78,10 +78,10 @@ var SCRIPT_META = readScriptMeta();
 /* SCRIPTMETA の写し。helpers/sync-scriptmeta.py が SCRIPTMETA から書く（手で直さない）
    A copy of SCRIPTMETA written by helpers/sync-scriptmeta.py; do not edit by hand */
 var SCRIPT_META_COPY = {
-    "Version": "1.6.1",
+    "Version": "1.7.0",
     "Name": "選択したオブジェクトを別のアートボードに複製・移動",
     "X-com.swwwitch-Script-Name": "SendToArtboard",
-    "X-com.swwwitch-Updated": "2027-01-02",
+    "X-com.swwwitch-Updated": "2027-01-03",
     "X-com.swwwitch-README-JA": "https://github.com/swwwitch/illustrator-scripts/blob/master/readme-ja/SendToArtboard.md",
     "X-com.swwwitch-README-EN": "https://github.com/swwwitch/illustrator-scripts/blob/master/readme-en/SendToArtboard.md",
     "X-com.swwwitch-Article-URL": "https://note.com/dtp_tranist/n/n82696afa0acd",
@@ -116,7 +116,8 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     var DEFAULT_SETTINGS = {
         transferMode: "duplicate",  /* "duplicate"（複製）/ "move"（移動） */
         anchorName: "topLeft",      /* アートボードの基準点（ANCHOR_WIDGET_NAMES の名前）/ reference point for the position */
-        destination: "next"         /* "next"（次）/ "previous"（前）/ "specified"（指定）/ "all"（ほかのすべてのアートボード）/ "newLast"（新規、最後）/ "newRight"（新規、オブジェクトのあるアートボードの右）/ "newBelow"（新規、オブジェクトのあるアートボードの下） */
+        destination: "next",        /* "next"（次）/ "previous"（前）/ "specified"（指定）/ "all"（ほかのすべてのアートボード）/ "newLast"（新規、最後）/ "newRight"（新規、オブジェクトのあるアートボードの右）/ "newBelow"（新規、オブジェクトのあるアートボードの下） */
+        showsCanvasFrame: true      /* カンバスの送り先のアートボードに赤枠を表示する / show red frames around the destination artboards on the canvas */
     };
 
     /* 送り先の分け方。ダイアログに並べる順 / destinations by group, in the order shown in the dialog */
@@ -126,6 +127,15 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     };
 
     var NEW_ARTBOARD_GAP = 20;      /* 新規アートボードとの間隔（pt）。アートボードが2つ以上あるときは、いまの並びの間隔に合わせる / gap before the new artboard (pt); with two or more artboards the current spacing is used */
+
+    /* カンバスに表示する赤枠 / red frames shown on the canvas */
+    var CANVAS_FRAME = {
+        layerName: "SendToArtboard Preview",  /* 枠を描く一時レイヤーの名前 / name of the temporary layer */
+        strokeWidth: 10,                      /* 線幅（pt）/ stroke width (pt) */
+        opacity: 50,                          /* 不透明度（%）/ opacity (%) */
+        rgb: [255, 0, 0],
+        cmyk: [0, 100, 100, 0]
+    };
 
     // =========================================
     // レイアウト / Layout
@@ -2478,9 +2488,11 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             newBelow: { ja: "下", en: "Below" }
         },
         checkbox: {
-            wholeArtboard: { ja: "すべて", en: "All" }
+            wholeArtboard: { ja: "すべて", en: "All" },
+            canvasFrame: { ja: "カンバスに赤枠を表示", en: "Show red frames on canvas" }
         },
         tooltip: {
+            canvasFrame: { ja: "送り先のアートボードを、カンバス上でも赤枠で囲みます。枠はダイアログボックスを閉じると消えます", en: "Also frame the destination artboards in red on the canvas. The frames go away when the dialog box closes" },
             wholeArtboard: { ja: "選択にかかわらず、現在のアートボードにあるすべてのオブジェクトを対象にします（ロック・非表示のもの、ガイドは除く）", en: "Send every object on the active artboard, whatever is selected (except locked or hidden objects and guides)" },
             duplicate: { ja: "元のオブジェクトを残し、送り先のアートボードの同じ位置に複製します", en: "Keep the originals and place copies at the same position on the destination artboard" },
             move: { ja: "送り先のアートボードの同じ位置に移動します", en: "Move the objects to the same position on the destination artboard" },
@@ -3692,6 +3704,97 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     }
 
     // =========================================
+    // カンバスの赤枠 / Red frames on the canvas
+    // =========================================
+
+    /**
+     * 赤枠の色を作る（ドキュメントのカラーモードに合わせる）
+     * @param {Document} doc - 対象ドキュメント
+     * @returns {RGBColor|CMYKColor} 線の色
+     */
+    function createCanvasFrameColor(doc) {
+        var frameColor;
+        if (doc.documentColorSpace === DocumentColorSpace.CMYK) {
+            frameColor = new CMYKColor();
+            frameColor.cyan = CANVAS_FRAME.cmyk[0];
+            frameColor.magenta = CANVAS_FRAME.cmyk[1];
+            frameColor.yellow = CANVAS_FRAME.cmyk[2];
+            frameColor.black = CANVAS_FRAME.cmyk[3];
+        } else {
+            frameColor = new RGBColor();
+            frameColor.red = CANVAS_FRAME.rgb[0];
+            frameColor.green = CANVAS_FRAME.rgb[1];
+            frameColor.blue = CANVAS_FRAME.rgb[2];
+        }
+        return frameColor;
+    }
+
+    /**
+     * 送り先のアートボードを囲む赤枠を用意する（最上位の一時レイヤーに描き、消すときはレイヤーごと消す）
+     * @param {Document} doc - 対象ドキュメント
+     * @returns {{show: function(Object): void, remove: function(): void, close: function(): void}} 赤枠の操作。show には buildMapData() の結果を渡す。ダイアログを閉じたら close を呼ぶ
+     */
+    function createCanvasFrames(doc) {
+        var savedActiveLayer = doc.activeLayer;
+        var savedSelection = doc.selection;
+        var frameColor = createCanvasFrameColor(doc);
+        var frameLayer = null;
+        var undoStepCount = 0;  /* 枠の表示・消去で増えた取り消しの段数 / undo steps added by the frames */
+
+        /* 1回の表示・消去を、取り消しの1段として確定する / commit one change as one undo step */
+        function commitStep() {
+            app.redraw();
+            undoStepCount++;
+        }
+
+        /* 枠を描き直す / redraw the frames */
+        function show(mapData) {
+            /* 実行前の未確定の変更を、枠の段に混ぜない / keep earlier pending changes out of the frame steps */
+            if (undoStepCount === 0) app.redraw();
+            if (!frameLayer) {
+                frameLayer = doc.layers.add();
+                frameLayer.name = CANVAS_FRAME.layerName;
+                frameLayer.zOrder(ZOrderMethod.BRINGTOFRONT);
+            }
+            for (var i = frameLayer.pathItems.length - 1; i >= 0; i--) frameLayer.pathItems[i].remove();
+            for (var j = 0; j < mapData.artboardRects.length; j++) {
+                if (!mapData.targetIndexes[j]) continue;
+                var rect = mapData.artboardRects[j];
+                var frame = frameLayer.pathItems.rectangle(rect[1], rect[0], rect[2] - rect[0], rect[1] - rect[3]);
+                frame.filled = false;
+                frame.stroked = true;
+                frame.strokeColor = frameColor;
+                frame.strokeWidth = CANVAS_FRAME.strokeWidth;
+                frame.strokeDashes = [];
+                frame.opacity = CANVAS_FRAME.opacity;
+            }
+            commitStep();
+        }
+
+        /* レイヤーごと消し、アクティブレイヤーと選択を戻す / remove the layer and restore the active layer and selection */
+        function remove() {
+            if (!frameLayer) return;
+            frameLayer.remove();
+            frameLayer = null;
+            doc.activeLayer = savedActiveLayer;
+            doc.selection = savedSelection;
+            commitStep();
+        }
+
+        /* 枠の段をすべて取り消し、⌘Z で枠が戻らないようにする / undo every frame step so that Cmd+Z never brings the frames back */
+        function close() {
+            if (undoStepCount === 0) return;
+            remove();
+            for (; undoStepCount > 0; undoStepCount--) app.undo();
+            doc.activeLayer = savedActiveLayer;
+            doc.selection = savedSelection;
+            app.redraw();
+        }
+
+        return { show: show, remove: remove, close: close };
+    }
+
+    // =========================================
     // ダイアログ / Dialog
     // =========================================
 
@@ -3845,6 +3948,13 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         addDestinationRow(destinationPanel, DESTINATION_GROUPS.newArtboard, destinationRadios);
         selectDestination(initialDestination);
 
+        /* カンバスの赤枠 / Red frames on the canvas */
+        var canvasFrames = createCanvasFrames(doc);
+        var canvasFrameCheckbox = leftColumn.add("checkbox", undefined, getLabel("checkbox.canvasFrame"));
+        canvasFrameCheckbox.helpTip = getLabel("tooltip.canvasFrame");
+        canvasFrameCheckbox.value = savedSettings.showsCanvasFrame;
+        canvasFrameCheckbox.onClick = updateCanvasFrames;
+
         var specifiedIndexes = [artboardDropdown.selection.index]; /* 指定したアートボード。複数のとき、一覧は未選択にする / chosen artboards; the list shows nothing when there are several */
 
         /* アートボードの配置図 / Artboard map */
@@ -3950,12 +4060,22 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         }
 
         /**
-         * 送り先に合わせて、ほかの項目と配置図の赤枠を更新する
+         * チェックボックスと送り先に合わせて、カンバスの赤枠を描き直すか消す
+         * @returns {void}
+         */
+        function updateCanvasFrames() {
+            if (canvasFrameCheckbox.value) canvasFrames.show(buildMapData(context, readSettings()));
+            else canvasFrames.remove();
+        }
+
+        /**
+         * 送り先に合わせて、ほかの項目と、配置図とカンバスの赤枠を更新する
          * @returns {void}
          */
         function refresh() {
             syncControls();
             redrawThumbnailCanvas(mapCanvas);
+            updateCanvasFrames();
         }
 
         /**
@@ -3963,9 +4083,12 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
          * @returns {void}
          */
         function switchTarget() {
+            /* 赤枠が［すべて］の対象に入らないよう、集める前に消す / remove the frames first so that they are not collected */
+            canvasFrames.remove();
             var nextContext = wholeArtboardCheckbox.value ? getArtboardContext() : selectionContext;
             if (!nextContext) {
                 wholeArtboardCheckbox.value = false;
+                updateCanvasFrames();
                 alert(getLabel("alert.emptyArtboard"));
                 return;
             }
@@ -4050,7 +4173,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         buttonRow.rightGroup.add("button", undefined, getLabel("button.ok"), { name: "ok" });
         alignRightOnlyButtonRow(buttonRow);
 
-        var shortcutMap = { "D": duplicateRadio, "M": moveRadio, "E": wholeArtboardCheckbox };
+        var shortcutMap = { "D": duplicateRadio, "M": moveRadio, "E": wholeArtboardCheckbox, "F": canvasFrameCheckbox };
         addDestinationKey("N", "next");
         addDestinationKey("P", "previous");
         addDestinationKey("S", "specified");
@@ -4062,14 +4185,22 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
 
         addVersionFooter(dialog);
         prepareDialogWindow(dialog, SCRIPT_NAME);
-        if (dialog.show() !== 1) return null;
+        var dialogResult;
+        try {
+            updateCanvasFrames();
+            dialogResult = dialog.show();
+        } finally {
+            canvasFrames.close();
+        }
+        if (dialogResult !== 1) return null;
 
         var transferSettings = readSettings();
         /* アートボードの番号はドキュメントごとに異なるので覚えない / the artboard number depends on the document, so it is not kept */
         settingsStore.save({
             transferMode: chosenMode,
             destination: transferSettings.destination,
-            anchorName: transferSettings.anchorName
+            anchorName: transferSettings.anchorName,
+            showsCanvasFrame: canvasFrameCheckbox.value
         });
         return { context: context, transferSettings: transferSettings };
     }
