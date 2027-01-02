@@ -50,6 +50,7 @@
 
 ### Update History
 
+- v1.5.17 (2027-01-02): Fixed the script name and version at the bottom left of the window, and "DTP Transit" at the bottom right, not being shown
 - v1.5.16 (2026-12-30): Shows an alert and quits when opened in an app other than Illustrator (shared part added)
 - v1.0 (2025-08-14): Initial release
 - v1.1 (2025-08-15): Added delete option in CANDIDATES to remember after loading

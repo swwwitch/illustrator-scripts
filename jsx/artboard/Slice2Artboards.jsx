@@ -16,11 +16,11 @@ Name=画像を分割してアートボード化
 Name[en]=Split an image into a grid and turn the pieces into artboards
 Author=Masahiro Takano (@swwwitch)
 Target-App=Illustrator
-Version=1.8.5
+Version=1.8.6
 Release-Date=2025-07-10
 Tags=artboard,アートボード
 X-com.swwwitch-Script-Name=Slice2Artboards
-X-com.swwwitch-Updated=2026-12-30
+X-com.swwwitch-Updated=2027-01-02
 X-com.swwwitch-README-JA=https://github.com/swwwitch/illustrator-scripts/blob/master/readme-ja/Slice2Artboards.md
 X-com.swwwitch-README-EN=https://github.com/swwwitch/illustrator-scripts/blob/master/readme-en/Slice2Artboards.md
 X-com.swwwitch-Source-URL=https://github.com/swwwitch/illustrator-scripts/blob/master/jsx/artboard/Slice2Artboards.jsx
@@ -79,10 +79,10 @@ var SCRIPT_META = readScriptMeta();
 /* SCRIPTMETA の写し。helpers/sync-scriptmeta.py が SCRIPTMETA から書く（手で直さない）
    A copy of SCRIPTMETA written by helpers/sync-scriptmeta.py; do not edit by hand */
 var SCRIPT_META_COPY = {
-    "Version": "1.8.5",
+    "Version": "1.8.6",
     "Name": "画像を分割してアートボード化",
     "X-com.swwwitch-Script-Name": "Slice2Artboards",
-    "X-com.swwwitch-Updated": "2026-12-30",
+    "X-com.swwwitch-Updated": "2027-01-02",
     "X-com.swwwitch-README-JA": "https://github.com/swwwitch/illustrator-scripts/blob/master/readme-ja/Slice2Artboards.md",
     "X-com.swwwitch-README-EN": "https://github.com/swwwitch/illustrator-scripts/blob/master/readme-en/Slice2Artboards.md",
     "X-com.swwwitch-Source-URL": "https://github.com/swwwitch/illustrator-scripts/blob/master/jsx/artboard/Slice2Artboards.jsx"
@@ -2849,6 +2849,8 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         syncArtboardEnabled();
         updateThumbnail();
 
+        /* フッターは、ウィンドウの大きさを決めるレイアウトより前に足す（後だと表示されない） / Add the footer before the layout that fixes the window size, or it will not show */
+        addVersionFooter(dialog);
         dialog.layout.layout(true);
 
         /* 入力内容をまとめて取り出す / Collect the entered values */
@@ -2981,7 +2983,6 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             size: sourceSize || getSelectionUnionSize(selection),
             fileName: getFileNameWithoutExtension(doc)
         });
-        addVersionFooter(dialog.window);
         prepareDialogWindow(dialog.window, SCRIPT_NAME);
         if (dialog.window.show() !== 1) return;
 

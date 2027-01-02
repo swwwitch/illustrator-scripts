@@ -202,6 +202,7 @@ The active Illustrator document. The output is always .ai. When a non-.ai docume
 
 ### Changelog
 
+- v1.3.25 (2027-01-02) Fixed the footer (script name, version, and "DTP Transit") not being shown when the dialog opens in version-number-only mode
 - v1.3.24 (2026-12-30) Shows an alert and quits when opened in an app other than Illustrator (shared part added)
 - v1.0 (2026-05-27) Initial release
 - v1.3.5 (2026-07-12) Fixed mergeFragmentedText so it no longer folds recognized segments (page/date/status/version) back into the title (only text values are merged). When an existing pageNN is detected, the sequence is forced on over the preset. The sequence starting candidate is now "existing + 1", and never falls below the existing number even if the folder scan fails. Right-aligned the labels in the "Filename Settings" panel. Hardened loadPrefs to strip trailing line endings from CRLF-saved prefs. moveToTrash now cleans up the trashed copy if removing the original fails, preventing duplicates. Documented that the leading token is always base (a leading date stays base) and that the version default is "None". Renamed internal variables/functions to more self-explanatory names (no behavior change). Updated the overview comments to match the current implementation.

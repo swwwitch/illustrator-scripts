@@ -16,11 +16,11 @@ Name=縦横を自動判定して指定間隔で分布
 Name[en]=Lay out and distribute with an auto-detected direction
 Author=Masahiro Takano (@swwwitch)
 Target-App=Illustrator
-Version=1.3.16
+Version=1.3.17
 Release-Date=2026-02-26
 Tags=alignment,整列
 X-com.swwwitch-Script-Name=SmartAlignDistribute
-X-com.swwwitch-Updated=2026-12-30
+X-com.swwwitch-Updated=2027-01-02
 X-com.swwwitch-README-JA=https://github.com/swwwitch/illustrator-scripts/blob/master/readme-ja/SmartAlignDistribute.md
 X-com.swwwitch-README-EN=https://github.com/swwwitch/illustrator-scripts/blob/master/readme-en/SmartAlignDistribute.md
 X-com.swwwitch-Article-URL=https://note.com/dtp_tranist/n/na3c45cea09b7
@@ -80,10 +80,10 @@ var SCRIPT_META = readScriptMeta();
 /* SCRIPTMETA の写し。helpers/sync-scriptmeta.py が SCRIPTMETA から書く（手で直さない）
    A copy of SCRIPTMETA written by helpers/sync-scriptmeta.py; do not edit by hand */
 var SCRIPT_META_COPY = {
-    "Version": "1.3.16",
+    "Version": "1.3.17",
     "Name": "縦横を自動判定して指定間隔で分布",
     "X-com.swwwitch-Script-Name": "SmartAlignDistribute",
-    "X-com.swwwitch-Updated": "2026-12-30",
+    "X-com.swwwitch-Updated": "2027-01-02",
     "X-com.swwwitch-README-JA": "https://github.com/swwwitch/illustrator-scripts/blob/master/readme-ja/SmartAlignDistribute.md",
     "X-com.swwwitch-README-EN": "https://github.com/swwwitch/illustrator-scripts/blob/master/readme-en/SmartAlignDistribute.md",
     "X-com.swwwitch-Article-URL": "https://note.com/dtp_tranist/n/na3c45cea09b7",
@@ -3398,11 +3398,12 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         };
 
         /* 初期化 / Init */
+        /* フッターは、ウィンドウの大きさを決めるレイアウトより前に足す（後だと表示されない） / Add the footer before the layout that fixes the window size, or it will not show */
+        addVersionFooter(alignDialog);
         syncAlignUI();
         requestPreviewUpdate();
         spacingInput.active = true;
 
-        addVersionFooter(alignDialog);
         prepareDialogWindow(alignDialog, SCRIPT_NAME);
         var dialogResult = alignDialog.show();
         try { if (previewTaskId) app.cancelTask(previewTaskId); } catch (e) { }

@@ -16,11 +16,11 @@ Name=アートボード・シンボル・レイヤー名を一括リネーム
 Name[en]=Batch rename and reorder artboards, symbols and layers
 Author=Masahiro Takano (@swwwitch)
 Target-App=Illustrator
-Version=1.6.14
+Version=1.6.15
 Release-Date=2025-05-09
 Tags=misc,その他
 X-com.swwwitch-Script-Name=SmartRenamer
-X-com.swwwitch-Updated=2026-12-30
+X-com.swwwitch-Updated=2027-01-02
 X-com.swwwitch-README-JA=https://github.com/swwwitch/illustrator-scripts/blob/master/readme-ja/SmartRenamer.md
 X-com.swwwitch-README-EN=https://github.com/swwwitch/illustrator-scripts/blob/master/readme-en/SmartRenamer.md
 X-com.swwwitch-Article-URL=https://note.com/dtp_tranist/n/n2db43c753c0b
@@ -80,10 +80,10 @@ var SCRIPT_META = readScriptMeta();
 /* SCRIPTMETA の写し。helpers/sync-scriptmeta.py が SCRIPTMETA から書く（手で直さない）
    A copy of SCRIPTMETA written by helpers/sync-scriptmeta.py; do not edit by hand */
 var SCRIPT_META_COPY = {
-    "Version": "1.6.14",
+    "Version": "1.6.15",
     "Name": "アートボード・シンボル・レイヤー名を一括リネーム",
     "X-com.swwwitch-Script-Name": "SmartRenamer",
-    "X-com.swwwitch-Updated": "2026-12-30",
+    "X-com.swwwitch-Updated": "2027-01-02",
     "X-com.swwwitch-README-JA": "https://github.com/swwwitch/illustrator-scripts/blob/master/readme-ja/SmartRenamer.md",
     "X-com.swwwitch-README-EN": "https://github.com/swwwitch/illustrator-scripts/blob/master/readme-en/SmartRenamer.md",
     "X-com.swwwitch-Article-URL": "https://note.com/dtp_tranist/n/n2db43c753c0b",
@@ -2499,6 +2499,8 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         itemTypeSymbolRadio.value = (DEFAULT_ITEM_TYPE === "symbol");
         itemTypeLayerRadio.value = (DEFAULT_ITEM_TYPE === "layer");
         itemTypeGraphicStyleRadio.value = (DEFAULT_ITEM_TYPE === "graphicstyle");
+        /* フッターは、ウィンドウの大きさを決めるレイアウトより前に足す（後だと表示されない） / Add the footer before the layout that fixes the window size, or it will not show */
+        addVersionFooter(renameDialog);
         setItemType(DEFAULT_ITEM_TYPE);
 
         return {
@@ -2849,7 +2851,6 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         var dialogUI = createRenameDialog(doc);
         bindDialogEvents(dialogUI, doc);
 
-        addVersionFooter(dialogUI.dialog);
         prepareDialogWindow(dialogUI.dialog, SCRIPT_NAME);
         if (dialogUI.dialog.show() !== 1) return null;
 

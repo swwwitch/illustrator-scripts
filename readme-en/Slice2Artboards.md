@@ -50,6 +50,7 @@ https://github.com/swwwitch/illustrator-scripts/blob/master/jsx/mask/ResizeClipM
 
 ### Change Log
 
+- v1.8.6 (2027-01-02): Fixed the script name and version at the bottom left of the window, and "DTP Transit" at the bottom right, not being shown
 - v1.8.5 (2026-12-30): Shows an alert and quits when opened in an app other than Illustrator (shared part added)
 - v1.0 (20250710): Initial version
 - v1.1 (20250710): Added artboard conversion and options

@@ -16,11 +16,11 @@ Name=ファイル名を変更して保存
 Name[en]=Rename and Save
 Author=Masahiro Takano (@swwwitch)
 Target-App=Illustrator
-Version=1.3.24
+Version=1.3.25
 Release-Date=2026-05-27
 Tags=document,ドキュメント
 X-com.swwwitch-Script-Name=AiFileNameManager
-X-com.swwwitch-Updated=2026-12-30
+X-com.swwwitch-Updated=2027-01-02
 X-com.swwwitch-README-JA=https://github.com/swwwitch/illustrator-scripts/blob/master/readme-ja/AiFileNameManager.md
 X-com.swwwitch-README-EN=https://github.com/swwwitch/illustrator-scripts/blob/master/readme-en/AiFileNameManager.md
 X-com.swwwitch-Article-URL=https://note.com/dtp_tranist/n/nc88dd887eb1c
@@ -80,10 +80,10 @@ var SCRIPT_META = readScriptMeta();
 /* SCRIPTMETA の写し。helpers/sync-scriptmeta.py が SCRIPTMETA から書く（手で直さない）
    A copy of SCRIPTMETA written by helpers/sync-scriptmeta.py; do not edit by hand */
 var SCRIPT_META_COPY = {
-    "Version": "1.3.24",
+    "Version": "1.3.25",
     "Name": "ファイル名を変更して保存",
     "X-com.swwwitch-Script-Name": "AiFileNameManager",
-    "X-com.swwwitch-Updated": "2026-12-30",
+    "X-com.swwwitch-Updated": "2027-01-02",
     "X-com.swwwitch-README-JA": "https://github.com/swwwitch/illustrator-scripts/blob/master/readme-ja/AiFileNameManager.md",
     "X-com.swwwitch-README-EN": "https://github.com/swwwitch/illustrator-scripts/blob/master/readme-en/AiFileNameManager.md",
     "X-com.swwwitch-Article-URL": "https://note.com/dtp_tranist/n/nc88dd887eb1c",
@@ -4173,6 +4173,8 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         alignRightOnlyButtonRow(buttonRow);
 
         // 初期モードが「バージョンのみ」のときは該当 UI を隠した状態で表示
+        /* フッターは、ウィンドウの大きさを決めるレイアウトより前に足す（後だと表示されない） / Add the footer before the layout that fixes the window size, or it will not show */
+        addVersionFooter(dialog);
         if (opMode.isVersionOnly()) syncOpModeVisibility();
 
         return {
@@ -4207,7 +4209,6 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         if (!targetFolder) return; // キャンセル
 
         var dialogUI = createDialog(segments, documentInfo.currentName, prefs, documentInfo.parentFolderName, documentInfo.grandparentFolderName, targetFolder, isNativeDocument(documentInfo));
-        addVersionFooter(dialogUI.dialog);
         prepareDialogWindow(dialogUI.dialog, SCRIPT_NAME);
         if (dialogUI.dialog.show() !== 1) return; // キャンセル
 

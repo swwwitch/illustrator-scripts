@@ -24,6 +24,7 @@ Redistributes stacked objects evenly along the horizontal axis. A simplified ver
 
 ### Update History
 
+- v1.1.16 (2027-01-02) Fixed the script name and version at the bottom left of the window, and "DTP Transit" at the bottom right, not being shown
 - v1.1.15 (2026-12-30) Shows an alert and quits when opened in an app other than Illustrator (shared part added)
 - v1.1.14 (2026-12-27) Fixed the letter-key shortcuts not working in the dialog (shared part updated)
 - v1.1.13 (2026-12-09) The stepper buttons are no longer redrawn before the dialog appears, which could slow down opening it (shared part updated)

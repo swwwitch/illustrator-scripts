@@ -16,11 +16,11 @@ Name=テキストに吹き出しのしっぽ付きの下線・囲みを描く
 Name[en]=Draw an underline or box with a speech-bubble tail around text
 Author=Masahiro Takano (@swwwitch)
 Target-App=Illustrator
-Version=1.2.6
+Version=1.2.7
 Release-Date=2026-11-02
 Tags=text,テキスト
 X-com.swwwitch-Script-Name=SpeechBubbleMaker
-X-com.swwwitch-Updated=2026-12-30
+X-com.swwwitch-Updated=2027-01-02
 X-com.swwwitch-README-JA=https://github.com/swwwitch/illustrator-scripts/blob/master/readme-ja/SpeechBubbleMaker.md
 X-com.swwwitch-README-EN=https://github.com/swwwitch/illustrator-scripts/blob/master/readme-en/SpeechBubbleMaker.md
 X-com.swwwitch-Article-URL=https://note.com/dtp_tranist/n/n8849614c960c
@@ -80,10 +80,10 @@ var SCRIPT_META = readScriptMeta();
 /* SCRIPTMETA の写し。helpers/sync-scriptmeta.py が SCRIPTMETA から書く（手で直さない）
    A copy of SCRIPTMETA written by helpers/sync-scriptmeta.py; do not edit by hand */
 var SCRIPT_META_COPY = {
-    "Version": "1.2.6",
+    "Version": "1.2.7",
     "Name": "テキストに吹き出しのしっぽ付きの下線・囲みを描く",
     "X-com.swwwitch-Script-Name": "SpeechBubbleMaker",
-    "X-com.swwwitch-Updated": "2026-12-30",
+    "X-com.swwwitch-Updated": "2027-01-02",
     "X-com.swwwitch-README-JA": "https://github.com/swwwitch/illustrator-scripts/blob/master/readme-ja/SpeechBubbleMaker.md",
     "X-com.swwwitch-README-EN": "https://github.com/swwwitch/illustrator-scripts/blob/master/readme-en/SpeechBubbleMaker.md",
     "X-com.swwwitch-Article-URL": "https://note.com/dtp_tranist/n/n8849614c960c",
@@ -5994,8 +5994,9 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         /* 開く前にプレビューを描いておく / draw the preview before the dialog opens */
         if (previewCheckbox.value) drawPreview();
 
-        alignColumnBottoms([{ column: leftColumn, lastPanel: textOptionControls.panel }, { column: lineControls.panel, lastPanel: lineControls.panel }]);
+        /* フッターは、ウィンドウの大きさを決めるレイアウトより前に足す（後だと表示されない） / Add the footer before the layout that fixes the window size, or it will not show */
         addVersionFooter(bubbleDialog);
+        alignColumnBottoms([{ column: leftColumn, lastPanel: textOptionControls.panel }, { column: lineControls.panel, lastPanel: lineControls.panel }]);
         prepareDialogWindow(bubbleDialog, SCRIPT_NAME);
         var dialogResult = bubbleDialog.show();
         var dialogSettings = readDialogSettings();

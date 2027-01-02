@@ -16,11 +16,11 @@ Name=メモ入力パレット
 Name[en]=A floating memo palette
 Author=Masahiro Takano (@swwwitch)
 Target-App=Illustrator
-Version=1.1.17
+Version=1.1.18
 Release-Date=2026-06-15
 Tags=text,テキスト
 X-com.swwwitch-Script-Name=AiMemoPalette
-X-com.swwwitch-Updated=2026-12-30
+X-com.swwwitch-Updated=2027-01-02
 X-com.swwwitch-README-JA=https://github.com/swwwitch/illustrator-scripts/blob/master/readme-ja/AiMemoPalette.md
 X-com.swwwitch-README-EN=https://github.com/swwwitch/illustrator-scripts/blob/master/readme-en/AiMemoPalette.md
 X-com.swwwitch-Article-URL=https://note.com/dtp_tranist/n/n41e91e4b1a09
@@ -80,10 +80,10 @@ var SCRIPT_META = readScriptMeta();
 /* SCRIPTMETA の写し。helpers/sync-scriptmeta.py が SCRIPTMETA から書く（手で直さない）
    A copy of SCRIPTMETA written by helpers/sync-scriptmeta.py; do not edit by hand */
 var SCRIPT_META_COPY = {
-    "Version": "1.1.17",
+    "Version": "1.1.18",
     "Name": "メモ入力パレット",
     "X-com.swwwitch-Script-Name": "AiMemoPalette",
-    "X-com.swwwitch-Updated": "2026-12-30",
+    "X-com.swwwitch-Updated": "2027-01-02",
     "X-com.swwwitch-README-JA": "https://github.com/swwwitch/illustrator-scripts/blob/master/readme-ja/AiMemoPalette.md",
     "X-com.swwwitch-README-EN": "https://github.com/swwwitch/illustrator-scripts/blob/master/readme-en/AiMemoPalette.md",
     "X-com.swwwitch-Article-URL": "https://note.com/dtp_tranist/n/n41e91e4b1a09",
@@ -1597,6 +1597,8 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     btnClear.helpTip = getLabel(LABELS.tooltip.clear);
 
     /* レイアウトとリサイズ / Layout and resize */
+    /* フッターは、ウィンドウの大きさを決めるレイアウトより前に足す（後だと表示されない） / Add the footer before the layout that fixes the window size, or it will not show */
+    addVersionFooter(memoPalette);
     memoPalette.layout.layout(true);
     memoPalette.onResize = function () {
         memoPalette.layout.resize();
@@ -1789,7 +1791,6 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
 
     /* 表示（既存位置がない場合のみ中央）/ Show the palette (center only when no saved position) */
     if (!initialPaletteBounds) memoPalette.center();
-    addVersionFooter(memoPalette);
     memoPalette.show();
 
     // =========================================

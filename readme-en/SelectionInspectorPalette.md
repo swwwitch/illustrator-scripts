@@ -121,6 +121,7 @@ Enter is deliberately unassigned, because it conflicts with editing notes.
 
 ## Changelog
 
+- v1.8.1 (2027-01-02) Fixed the script name and version at the bottom left of the window, and "DTP Transit" at the bottom right, not being shown
 - v1.8.0 (2027-01-02) Added Top-Level Groups to the Groups panel (nested groups are not counted). Fixed the window growing very tall when many objects were selected (the Notes tab shows 10 fields at a time and scrolls; the 100-field limit is gone). Fixed the embedded image count always being 0. Fixed long numbers and some English labels being cut off. Exported files are now always UTF-8
 - v1.7.17 (2026-12-30) Fixed the forced line break count always being 0
 - v1.7.16 (2026-12-30) Shows an alert and quits when opened in an app other than Illustrator (shared part added)

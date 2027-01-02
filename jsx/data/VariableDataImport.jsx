@@ -16,11 +16,11 @@ Name=CSVのデータをテンプレートに流し込むデータ結合
 Name[en]=Merge CSV/TSV data into an Illustrator template
 Author=Masahiro Takano (@swwwitch)
 Target-App=Illustrator
-Version=1.6.13
+Version=1.6.14
 Release-Date=2026-01-22
 Tags=data,データ
 X-com.swwwitch-Script-Name=VariableDataImport
-X-com.swwwitch-Updated=2026-12-30
+X-com.swwwitch-Updated=2027-01-02
 X-com.swwwitch-README-JA=https://github.com/swwwitch/illustrator-scripts/blob/master/readme-ja/VariableDataImport.md
 X-com.swwwitch-README-EN=https://github.com/swwwitch/illustrator-scripts/blob/master/readme-en/VariableDataImport.md
 X-com.swwwitch-Article-URL=https://note.com/dtp_tranist/n/n741c9f28d0fd
@@ -80,10 +80,10 @@ var SCRIPT_META = readScriptMeta();
 /* SCRIPTMETA の写し。helpers/sync-scriptmeta.py が SCRIPTMETA から書く（手で直さない）
    A copy of SCRIPTMETA written by helpers/sync-scriptmeta.py; do not edit by hand */
 var SCRIPT_META_COPY = {
-    "Version": "1.6.13",
+    "Version": "1.6.14",
     "Name": "CSVのデータをテンプレートに流し込むデータ結合",
     "X-com.swwwitch-Script-Name": "VariableDataImport",
-    "X-com.swwwitch-Updated": "2026-12-30",
+    "X-com.swwwitch-Updated": "2027-01-02",
     "X-com.swwwitch-README-JA": "https://github.com/swwwitch/illustrator-scripts/blob/master/readme-ja/VariableDataImport.md",
     "X-com.swwwitch-README-EN": "https://github.com/swwwitch/illustrator-scripts/blob/master/readme-en/VariableDataImport.md",
     "X-com.swwwitch-Article-URL": "https://note.com/dtp_tranist/n/n741c9f28d0fd",
@@ -3445,6 +3445,8 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
 
         autoMatchRadio.onClick = applyMappingMode;
         manualMappingRadio.onClick = applyMappingMode;
+        /* フッターは、ウィンドウの大きさを決めるレイアウトより前に足す（後だと表示されない） / Add the footer before the layout that fixes the window size, or it will not show */
+        addVersionFooter(mainDialog);
         applyMappingMode();
 
         /**
@@ -3778,7 +3780,6 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         };
 
         alignRightOnlyButtonRow(buttonRow);
-        addVersionFooter(mainDialog);
         prepareDialogWindow(mainDialog, SCRIPT_NAME);
         mainDialog.show();
     }

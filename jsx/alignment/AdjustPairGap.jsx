@@ -16,11 +16,11 @@ Name=基準にする側を決めて、間隔と位置をそろえる
 Name[en]=Set the gap and position from a side you fix
 Author=Masahiro Takano (@swwwitch)
 Target-App=Illustrator
-Version=1.4.17
+Version=1.4.18
 Release-Date=2026-06-08
 Tags=alignment,整列
 X-com.swwwitch-Script-Name=AdjustPairGap
-X-com.swwwitch-Updated=2026-12-30
+X-com.swwwitch-Updated=2027-01-02
 X-com.swwwitch-README-JA=https://github.com/swwwitch/illustrator-scripts/blob/master/readme-ja/AdjustPairGap.md
 X-com.swwwitch-README-EN=https://github.com/swwwitch/illustrator-scripts/blob/master/readme-en/AdjustPairGap.md
 X-com.swwwitch-Article-URL=https://note.com/dtp_tranist/n/nc8fab19d8164
@@ -82,10 +82,10 @@ var SCRIPT_META = readScriptMeta();
 /* SCRIPTMETA の写し。helpers/sync-scriptmeta.py が SCRIPTMETA から書く（手で直さない）
    A copy of SCRIPTMETA written by helpers/sync-scriptmeta.py; do not edit by hand */
 var SCRIPT_META_COPY = {
-    "Version": "1.4.17",
+    "Version": "1.4.18",
     "Name": "基準にする側を決めて、間隔と位置をそろえる",
     "X-com.swwwitch-Script-Name": "AdjustPairGap",
-    "X-com.swwwitch-Updated": "2026-12-30",
+    "X-com.swwwitch-Updated": "2027-01-02",
     "X-com.swwwitch-README-JA": "https://github.com/swwwitch/illustrator-scripts/blob/master/readme-ja/AdjustPairGap.md",
     "X-com.swwwitch-README-EN": "https://github.com/swwwitch/illustrator-scripts/blob/master/readme-en/AdjustPairGap.md",
     "X-com.swwwitch-Article-URL": "https://note.com/dtp_tranist/n/nc8fab19d8164",
@@ -3300,6 +3300,8 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         settingsDialog.cancelElement = btnCancel;
 
         // 上下2段の左右の列幅をそろえる（全コントロールを追加してから）/ Line up the columns of both rows
+        /* フッターは、ウィンドウの大きさを決めるレイアウトより前に足す（後だと表示されない） / Add the footer before the layout that fixes the window size, or it will not show */
+        addVersionFooter(settingsDialog);
         matchColumnWidths(settingsDialog, [[modeRefs.panel, fixedSideRefs.panel], [gapRefs.panel, marginRefs.panel]]);
 
         return {
@@ -5226,7 +5228,6 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
                 refreshPreview();
             };
 
-            addVersionFooter(settingsDialog);
             prepareDialogWindow(settingsDialog, SCRIPT_NAME);
             var isAccepted = (settingsDialog.show() === 1);
             if (isAccepted) {

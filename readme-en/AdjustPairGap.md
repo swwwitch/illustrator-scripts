@@ -107,6 +107,7 @@ https://note.com/dtp_tranist/n/nc8fab19d8164
 
 ### Update History
 
+- v1.4.18 (2027-01-02): Fixed the script name and version at the bottom left of the window, and "DTP Transit" at the bottom right, not being shown
 - v1.4.17 (2026-12-30): Shows an alert and quits when opened in an app other than Illustrator (shared part added)
 - v1.0.0 (20260608): Initial release (auto pair detection, preview bounds, arrow-key stepping)
 - v1.1.0 (20260609): Added group mode

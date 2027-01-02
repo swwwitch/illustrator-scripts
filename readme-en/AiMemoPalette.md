@@ -84,6 +84,7 @@ https://note.com/nice_lotus120/n/n6291a432b30d
 
 ### Change log
 
+- v1.1.18 (2027-01-02) Fixed the script name and version at the bottom left of the window, and "DTP Transit" at the bottom right, not being shown
 - v1.1.17 (2026-12-30) Shows an alert and quits when opened in an app other than Illustrator (shared part added)
 - v1.1.16 (2026-12-15) The source (footer and file name) is now the document active when saving, not the one active at launch. Clear now empties the memo in the same palette instead of restarting the script
 - v1.1.15 (2026-12-15) Saving to the Desktop no longer overwrites a file saved the same day (the time is added to the name). Clicking Load while editing with the Type tool now reads that text frame. Reading the clipboard now works with a locked or hidden layer and leaves no layer created by pasting. Reading symbols no longer leaves the temporary layer behind on failure, and restores the active layer and the selection. Fixed a double click on Load adding the same text twice. Reworked how the texts are put in order

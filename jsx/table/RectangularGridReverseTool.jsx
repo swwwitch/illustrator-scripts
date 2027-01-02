@@ -16,11 +16,11 @@ Name=水平線・垂直線を長方形グリッドとして再構成
 Name[en]=Rebuild horizontal and vertical lines into a grid
 Author=Masahiro Takano (@swwwitch)
 Target-App=Illustrator
-Version=1.4.5
+Version=1.4.6
 Release-Date=2026-04-27
 Tags=table,表
 X-com.swwwitch-Script-Name=RectangularGridReverseTool
-X-com.swwwitch-Updated=2026-12-30
+X-com.swwwitch-Updated=2027-01-02
 X-com.swwwitch-README-JA=https://github.com/swwwitch/illustrator-scripts/blob/master/readme-ja/RectangularGridReverseTool.md
 X-com.swwwitch-README-EN=https://github.com/swwwitch/illustrator-scripts/blob/master/readme-en/RectangularGridReverseTool.md
 X-com.swwwitch-Article-URL=https://note.com/dtp_tranist/n/n4f290b420561
@@ -80,10 +80,10 @@ var SCRIPT_META = readScriptMeta();
 /* SCRIPTMETA の写し。helpers/sync-scriptmeta.py が SCRIPTMETA から書く（手で直さない）
    A copy of SCRIPTMETA written by helpers/sync-scriptmeta.py; do not edit by hand */
 var SCRIPT_META_COPY = {
-    "Version": "1.4.5",
+    "Version": "1.4.6",
     "Name": "水平線・垂直線を長方形グリッドとして再構成",
     "X-com.swwwitch-Script-Name": "RectangularGridReverseTool",
-    "X-com.swwwitch-Updated": "2026-12-30",
+    "X-com.swwwitch-Updated": "2027-01-02",
     "X-com.swwwitch-README-JA": "https://github.com/swwwitch/illustrator-scripts/blob/master/readme-ja/RectangularGridReverseTool.md",
     "X-com.swwwitch-README-EN": "https://github.com/swwwitch/illustrator-scripts/blob/master/readme-en/RectangularGridReverseTool.md",
     "X-com.swwwitch-Article-URL": "https://note.com/dtp_tranist/n/n4f290b420561",
@@ -4396,6 +4396,8 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         bindOptionDialogEvents(dialogControls, refreshPreview);
         bindSimpleModeEvents(dialogControls, refreshPreview);
         bindModeEvents(dialogControls, refreshPreview);
+        /* フッターは、ウィンドウの大きさを決めるレイアウトより前に足す（後だと表示されない） / Add the footer before the layout that fixes the window size, or it will not show */
+        addVersionFooter(dialogControls.optionDialog);
         measureModeDialogSizes(dialogControls);
 
         /* 簡易モードはプレビュー ON で開く。表示前はチェックボックスの値を読み戻せないので、初期値から適用する
@@ -4409,7 +4411,6 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             app.redraw();
         }
 
-        addVersionFooter(dialogControls.optionDialog);
         prepareDialogWindow(dialogControls.optionDialog, SCRIPT_NAME);
         var dialogResult = dialogControls.optionDialog.show();
         var dialogOptions = (dialogResult === 1) ? readOptionDialogState(dialogControls) : null;

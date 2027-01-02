@@ -16,11 +16,11 @@ Name=AIファイルからグラフィックスタイルを取り込む
 Name[en]=Import graphic styles from an AI file
 Author=Masahiro Takano (@swwwitch)
 Target-App=Illustrator
-Version=1.8.4
+Version=1.8.5
 Release-Date=2025-08-14
 Tags=style,スタイル
 X-com.swwwitch-Script-Name=ImportGraphicStyles
-X-com.swwwitch-Updated=2026-12-30
+X-com.swwwitch-Updated=2027-01-02
 X-com.swwwitch-README-JA=https://github.com/swwwitch/illustrator-scripts/blob/master/readme-ja/ImportGraphicStyles.md
 X-com.swwwitch-README-EN=https://github.com/swwwitch/illustrator-scripts/blob/master/readme-en/ImportGraphicStyles.md
 X-com.swwwitch-Article-URL=https://note.com/dtp_tranist/n/n0b929db4a4ad
@@ -80,10 +80,10 @@ var SCRIPT_META = readScriptMeta();
 /* SCRIPTMETA の写し。helpers/sync-scriptmeta.py が SCRIPTMETA から書く（手で直さない）
    A copy of SCRIPTMETA written by helpers/sync-scriptmeta.py; do not edit by hand */
 var SCRIPT_META_COPY = {
-    "Version": "1.8.4",
+    "Version": "1.8.5",
     "Name": "AIファイルからグラフィックスタイルを取り込む",
     "X-com.swwwitch-Script-Name": "ImportGraphicStyles",
-    "X-com.swwwitch-Updated": "2026-12-30",
+    "X-com.swwwitch-Updated": "2027-01-02",
     "X-com.swwwitch-README-JA": "https://github.com/swwwitch/illustrator-scripts/blob/master/readme-ja/ImportGraphicStyles.md",
     "X-com.swwwitch-README-EN": "https://github.com/swwwitch/illustrator-scripts/blob/master/readme-en/ImportGraphicStyles.md",
     "X-com.swwwitch-Article-URL": "https://note.com/dtp_tranist/n/n0b929db4a4ad",
@@ -2084,10 +2084,11 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         });
 
         refreshSourceFileText();
+        /* フッターは、ウィンドウの大きさを決めるレイアウトより前に足す（後だと表示されない） / Add the footer before the layout that fixes the window size, or it will not show */
+        addVersionFooter(styleDialog);
         rebuildStyleRadios();
 
         alignRightOnlyButtonRow(buttonRow);
-        addVersionFooter(styleDialog);
         prepareDialogWindow(styleDialog, SCRIPT_NAME);
         if (styleDialog.show() !== 1) return null;
         for (var k = 0; k < styleRadios.length; k++) {
