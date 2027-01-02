@@ -1,5 +1,11 @@
 # Change Log
 
+## 20270103
+
+### 修正
+
+- [グリッドの各セル中央にオブジェクトを配置](readme-ja/SmartObjectDistributor.md) v3.9.5：［長方形で残す］で繰り返し実行すると、前回のセルが消えずに重なっていく問題を修正。クリップグループを、隠れている部分も含めて測っていたため、セルの中央からずれる問題を修正。前回のセルの長方形だけを選択して実行したときは、知らせて終了するように変更。「cell-background」レイヤーに置いた、セル以外のオブジェクトは削除しないように変更。行数・列数に小数を入力すると、確定時に整数へそろえるように変更
+
 ## 20270102
 
 ### 新しいスクリプトを追加
@@ -319,6 +325,10 @@
 - 基本情報の変数をやめ、SCRIPTMETA を getScriptMetaValue() で直接読む形に変更（419本）。共通部品 ScriptMeta v1.1.0 が用意する変数は設定の保存名に使う SCRIPT_NAME だけになり、SCRIPT_VERSION・SCRIPT_README_JA などの9つを削除。共通部品 VersionFooter v1.4.0（249本）は SCRIPTMETA の項目を直接読む（getScriptMetaValue() の無いスクリプトでは従来の SCRIPT_* を読む）。ログやプリセットの見出しで SCRIPT_VERSION を使っていた箇所は "v" + getScriptMetaValue("Version") に置き換え
 - ウインドウのタイトルにバージョンを入れていた21本（AiAlignToArtboardPalette・SmartVerticalAlign・ArtboardNavigatorPalette・InvoiceFromClipboard・ExpandGradient・MakeRectangleFromGuides・NewGuideMaker・SetTemplateLayer・ImageLinkManager・ResizeClipMask・TrimWithBreakLine・AiCommandPrefLookup・DuplicateInGridPlus・SmartCalendarMaker・PreferenceManager-unit・ViewToggles・LaurelWreathMaker・TableMaker・tabularize・AdjustTextScaleBaseline・SplitTextToArtboards）：タイトルからバージョンを外し、共通部品 VersionFooter（と UITheme）を入れて左下にスクリプト名とバージョンを表示（各パッチ+1）
 - [線を2色の破線グラフにする](readme-ja/StrokeGraph.md) v1.1.1：「アクセントの%」を「アクセントの割合」に改名（項目名の幅を広げた）。［方向反転］のチェックボックスの左端を線幅の入力欄にそろえ、線幅との間にアキを入れた。カラーの値の欄を 180px から 150px に狭め、ダイアログボックスの右の空きを詰めた
+
+### 修正
+
+- [グリッドの各セル中央にオブジェクトを配置](readme-ja/SmartObjectDistributor.md) v3.9.1：［最背面のオブジェクト］を、ドキュメント全体の最背面ではなく、選択の中でいちばん背面のオブジェクトにするように変更（選択外のオブジェクトや入れ子の中のオブジェクトが枠になり、選択がすべてセルに並んでしまう問題を修正）。［アイテムの基準位置］のウィジェットをパネルの左右中央に配置
 
 ## 20261121
 
