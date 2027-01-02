@@ -16,7 +16,7 @@ Name=選択したオブジェクトを別のアートボードに複製・移動
 Name[en]=Duplicate or move selected objects to another artboard
 Author=Masahiro Takano (@swwwitch)
 Target-App=Illustrator
-Version=1.4.0
+Version=1.4.1
 Release-Date=2027-01-02
 Tags=artboard,アートボード
 X-com.swwwitch-Script-Name=SendToArtboard
@@ -77,7 +77,7 @@ var SCRIPT_META = readScriptMeta();
 /* SCRIPTMETA の写し。helpers/sync-scriptmeta.py が SCRIPTMETA から書く（手で直さない）
    A copy of SCRIPTMETA written by helpers/sync-scriptmeta.py; do not edit by hand */
 var SCRIPT_META_COPY = {
-    "Version": "1.4.0",
+    "Version": "1.4.1",
     "Name": "選択したオブジェクトを別のアートボードに複製・移動",
     "X-com.swwwitch-Script-Name": "SendToArtboard",
     "X-com.swwwitch-Updated": "2027-01-02",
@@ -2461,7 +2461,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             specified: { ja: "アートボードを指定", en: "Specified artboard" },
             all: { ja: "ほかのすべてのアートボード", en: "All other artboards" },
             newLast: { ja: "新規アートボード（最後）", en: "New artboard (last)" },
-            newNext: { ja: "新規アートボード（選択しているアートボードの次）", en: "New artboard (after the active artboard)" }
+            newNext: { ja: "新規アートボード（現在の次）", en: "New artboard (after active)" }
         },
         tooltip: {
             duplicate: { ja: "元のオブジェクトを残し、送り先のアートボードの同じ位置に複製します", en: "Keep the originals and place copies at the same position on the destination artboard" },
