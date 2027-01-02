@@ -35,6 +35,7 @@ Normalizes Illustrator artwork that came from Excel so that it is easier to work
 
 ### Update History
 
+- v1.2.14 (2027-01-02) The main dialog now also shows the script name and version at the bottom left and "DTP Transit" at the bottom right
 - v1.2.13 (2026-12-30) Shows an alert and quits when opened in an app other than Illustrator (shared part added)
 - v1.1.0 (2026-04-30)
 - v1.2.0 (2026-09-27): Added stepper buttons to the number fields. The arrow keys now share the steppers' logic (to the next whole number; Shift to the next multiple of ten)

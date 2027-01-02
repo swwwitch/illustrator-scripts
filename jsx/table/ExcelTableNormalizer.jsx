@@ -16,11 +16,11 @@ Name=Excel由来のデータを表組みとして整形
 Name[en]=Normalize Excel artwork into a usable table
 Author=Masahiro Takano (@swwwitch)
 Target-App=Illustrator
-Version=1.2.13
+Version=1.2.14
 Release-Date=2026-04-30
 Tags=table,表
 X-com.swwwitch-Script-Name=ExcelTableNormalizer
-X-com.swwwitch-Updated=2026-12-30
+X-com.swwwitch-Updated=2027-01-02
 X-com.swwwitch-README-JA=https://github.com/swwwitch/illustrator-scripts/blob/master/readme-ja/ExcelTableNormalizer.md
 X-com.swwwitch-README-EN=https://github.com/swwwitch/illustrator-scripts/blob/master/readme-en/ExcelTableNormalizer.md
 X-com.swwwitch-Source-URL=https://github.com/swwwitch/illustrator-scripts/blob/master/jsx/table/ExcelTableNormalizer.jsx
@@ -79,10 +79,10 @@ var SCRIPT_META = readScriptMeta();
 /* SCRIPTMETA の写し。helpers/sync-scriptmeta.py が SCRIPTMETA から書く（手で直さない）
    A copy of SCRIPTMETA written by helpers/sync-scriptmeta.py; do not edit by hand */
 var SCRIPT_META_COPY = {
-    "Version": "1.2.13",
+    "Version": "1.2.14",
     "Name": "Excel由来のデータを表組みとして整形",
     "X-com.swwwitch-Script-Name": "ExcelTableNormalizer",
-    "X-com.swwwitch-Updated": "2026-12-30",
+    "X-com.swwwitch-Updated": "2027-01-02",
     "X-com.swwwitch-README-JA": "https://github.com/swwwitch/illustrator-scripts/blob/master/readme-ja/ExcelTableNormalizer.md",
     "X-com.swwwitch-README-EN": "https://github.com/swwwitch/illustrator-scripts/blob/master/readme-en/ExcelTableNormalizer.md",
     "X-com.swwwitch-Source-URL": "https://github.com/swwwitch/illustrator-scripts/blob/master/jsx/table/ExcelTableNormalizer.jsx"
@@ -2072,6 +2072,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
                 executeRelease(normalizeOptions);
             });
         };
+        addVersionFooter(dialogControls.mainDialog);
         prepareDialogWindow(dialogControls.mainDialog, SCRIPT_NAME);
         dialogControls.mainDialog.show();
     }
