@@ -10,12 +10,13 @@
 
 ### Overview
 
-Duplicates or moves the selected objects to the same position on the next, previous, a specified or a new artboard.
+Duplicates or moves the selected objects to the same position on the next, previous or a specified artboard, all artboards, or a new one.
 
 ### Main Features
 
 - Choose Duplicate or Move in the dialog box
-- Send to the Next artboard, the Previous artboard, a Specified artboard (chosen from a list of numbers and names) or a New artboard
+- Send to the Next artboard, the Previous artboard, a Specified artboard (chosen from a list of numbers and names), All artboards or a New artboard
+- All artboards duplicates the objects to every artboard other than their own
 - New artboard creates an artboard the same size as the one the objects are on, to the right of all artboards (or below them if there is no room)
 - Shows the artboard layout in the dialog box, with the destination artboards framed in red (and the positions of the selected objects)
 - The action and the destination are remembered (the number of the specified artboard is not)
@@ -33,6 +34,7 @@ Duplicates or moves the selected objects to the same position on the next, previ
 
 - "Next" and "Previous" follow the order in the Artboards panel
 - Objects with no destination (next from the last artboard, previous from the first) are left as they are; the script does not wrap around
+- With All artboards, Move is not available, and the current artboard stays the same afterward
 - Objects already on the specified artboard are left as they are
 - With New artboard, objects selected on several artboards all go to one new artboard, sized after the artboard of the first (frontmost) selected object
 - Change the gap before the new artboard (20 pt by default) with `NEW_ARTBOARD_GAP` at the top of the script
@@ -41,5 +43,6 @@ Duplicates or moves the selected objects to the same position on the next, previ
 
 ### Update History
 
+- v1.2.0 (2027-01-02): Added All artboards as a destination
 - v1.1.0 (2027-01-02): Added Previous artboard, Specified artboard and New artboard as destinations. The dialog box now shows the artboard layout with the destinations framed in red. Duplicate and Move now sit side by side. Renamed the file from DuplicateToNextArtboard to SendToArtboard
 - v1.0.0 (2027-01-02): Initial version

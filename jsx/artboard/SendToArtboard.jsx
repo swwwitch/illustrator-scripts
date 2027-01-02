@@ -16,7 +16,7 @@ Name=選択したオブジェクトを別のアートボードに複製・移動
 Name[en]=Duplicate or move selected objects to another artboard
 Author=Masahiro Takano (@swwwitch)
 Target-App=Illustrator
-Version=1.1.0
+Version=1.2.0
 Release-Date=2027-01-02
 Tags=artboard,アートボード
 X-com.swwwitch-Script-Name=SendToArtboard
@@ -26,9 +26,9 @@ X-com.swwwitch-README-EN=https://github.com/swwwitch/illustrator-scripts/blob/ma
 X-com.swwwitch-Source-URL=https://github.com/swwwitch/illustrator-scripts/blob/master/jsx/artboard/SendToArtboard.jsx
 Description-BEGIN
 [ja]
-選択したオブジェクトを、次・前・指定したアートボード、または新規アートボードの同じ位置に複製、または移動します。
+選択したオブジェクトを、次・前・指定したアートボード、すべてのアートボード、または新規アートボードの同じ位置に複製、または移動します。
 [en]
-Duplicates or moves the selected objects to the same position on the next, previous, a specified or a new artboard.
+Duplicates or moves the selected objects to the same position on the next, previous or a specified artboard, all artboards, or a new one.
 Description-END
 SCRIPTMETA-END
 */
@@ -77,7 +77,7 @@ var SCRIPT_META = readScriptMeta();
 /* SCRIPTMETA の写し。helpers/sync-scriptmeta.py が SCRIPTMETA から書く（手で直さない）
    A copy of SCRIPTMETA written by helpers/sync-scriptmeta.py; do not edit by hand */
 var SCRIPT_META_COPY = {
-    "Version": "1.1.0",
+    "Version": "1.2.0",
     "Name": "選択したオブジェクトを別のアートボードに複製・移動",
     "X-com.swwwitch-Script-Name": "SendToArtboard",
     "X-com.swwwitch-Updated": "2027-01-02",
@@ -113,7 +113,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     /* ダイアログの初期値（2回目からは前回の値）/ Initial dialog value; the last used value is kept */
     var DEFAULT_SETTINGS = {
         transferMode: "duplicate",  /* "duplicate"（複製）/ "move"（移動） */
-        destination: "next"         /* "next"（次）/ "previous"（前）/ "specified"（指定）/ "new"（新規） */
+        destination: "next"         /* "next"（次）/ "previous"（前）/ "specified"（指定）/ "all"（すべて）/ "new"（新規） */
     };
 
     var NEW_ARTBOARD_GAP = 20;      /* 新規アートボードと、いまあるアートボードの間隔（pt）/ gap between the new artboard and the existing ones */
@@ -1904,6 +1904,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             next: { ja: "次のアートボード", en: "Next artboard" },
             previous: { ja: "前のアートボード", en: "Previous artboard" },
             specified: { ja: "アートボードを指定", en: "Specified artboard" },
+            all: { ja: "すべてのアートボード", en: "All artboards" },
             "new": { ja: "新規アートボード", en: "New artboard" }
         },
         tooltip: {
@@ -1912,6 +1913,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             next: { ja: "オブジェクトのあるアートボードの、1つ次に送ります（［アートボード］パネルの並び順）", en: "Send each object to the artboard after its own, in the order of the Artboards panel" },
             previous: { ja: "オブジェクトのあるアートボードの、1つ前に送ります（［アートボード］パネルの並び順）", en: "Send each object to the artboard before its own, in the order of the Artboards panel" },
             specified: { ja: "一覧で選んだアートボードに送ります", en: "Send the objects to the artboard chosen in the list" },
+            all: { ja: "オブジェクトのあるアートボード以外の、すべてのアートボードに複製します（移動はできません）", en: "Duplicate the objects to every artboard other than their own (Move is not available)" },
             "new": { ja: "オブジェクトのあるアートボードと同じ大きさのアートボードを右端（入らなければ下端）に作り、そこに送ります", en: "Create an artboard of the same size at the far right (or at the bottom if there is no room) and send the objects to it" },
             map: { ja: "アートボードの配置です。送り先を赤枠で、選択したオブジェクトを青みのグレーで示します", en: "The artboard layout. Destinations are framed in red and the selected objects are shown in blue-gray" }
         },
@@ -1954,7 +1956,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
      * ダイアログの設定
      * @typedef {Object} TransferSettings
      * @property {string} transferMode - "duplicate"（複製）/ "move"（移動）
-     * @property {string} destination - "next"（次）/ "previous"（前）/ "specified"（指定）/ "new"（新規）
+     * @property {string} destination - "next"（次）/ "previous"（前）/ "specified"（指定）/ "all"（すべて）/ "new"（新規）
      * @property {number} specifiedIndex - 指定したアートボードの番号
      */
 
@@ -2034,19 +2036,26 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     }
 
     /**
-     * 送り先のアートボードの番号を求める
+     * 送り先のアートボードの番号をすべて求める（2つ以上になるのは「すべて」のときだけ）
      * @param {number} sourceIndex - いまあるアートボードの番号
      * @param {TransferSettings} transferSettings - ダイアログの設定
      * @param {number} artboardCount - アートボードの数（新規アートボードに送るときは、最後に足したそれも含む）
-     * @returns {number} 番号。送り先がない、またはいまと同じなら -1
+     * @returns {number[]} 番号の一覧。送り先がない、またはいまと同じなら空
      */
-    function getTargetIndex(sourceIndex, transferSettings, artboardCount) {
+    function getTargetIndexes(sourceIndex, transferSettings, artboardCount) {
+        if (transferSettings.destination === "all") {
+            var otherIndexes = [];
+            for (var i = 0; i < artboardCount; i++) {
+                if (i !== sourceIndex) otherIndexes.push(i);
+            }
+            return otherIndexes;
+        }
         var targetIndex = transferSettings.specifiedIndex;
         if (transferSettings.destination === "next") targetIndex = sourceIndex + 1;
         if (transferSettings.destination === "previous") targetIndex = sourceIndex - 1;
         if (transferSettings.destination === "new") targetIndex = artboardCount - 1;
-        if (targetIndex < 0 || targetIndex >= artboardCount || targetIndex === sourceIndex) return -1;
-        return targetIndex;
+        if (targetIndex < 0 || targetIndex >= artboardCount || targetIndex === sourceIndex) return [];
+        return [targetIndex];
     }
 
     /**
@@ -2093,15 +2102,17 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         var transferEntries = [];
         for (var i = 0; i < selectedItems.length; i++) {
             var sourceRect = artboardRects[sourceIndexes[i]];
-            var targetIndex = getTargetIndex(sourceIndexes[i], transferSettings, artboardRects.length);
-            if (targetIndex < 0) continue;
-            /* アートボードの左上からの位置を保つ / keep the distance from the artboard's top-left corner */
-            transferEntries.push({
-                item: selectedItems[i],
-                targetIndex: targetIndex,
-                dx: artboardRects[targetIndex][0] - sourceRect[0],
-                dy: artboardRects[targetIndex][1] - sourceRect[1]
-            });
+            var targetIndexes = getTargetIndexes(sourceIndexes[i], transferSettings, artboardRects.length);
+            for (var j = 0; j < targetIndexes.length; j++) {
+                var targetRect = artboardRects[targetIndexes[j]];
+                /* アートボードの左上からの位置を保つ / keep the distance from the artboard's top-left corner */
+                transferEntries.push({
+                    item: selectedItems[i],
+                    targetIndex: targetIndexes[j],
+                    dx: targetRect[0] - sourceRect[0],
+                    dy: targetRect[1] - sourceRect[1]
+                });
+            }
         }
         return transferEntries;
     }
@@ -2114,10 +2125,11 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
      * オブジェクトを複製、または移動し、結果を選択する
      * @param {Document} doc - 対象ドキュメント
      * @param {TransferEntry[]} transferEntries - 送り先の一覧
-     * @param {boolean} isDuplicate - 複製するなら true、移動するなら false
+     * @param {TransferSettings} transferSettings - ダイアログの設定
      * @returns {void}
      */
-    function applyTransfer(doc, transferEntries, isDuplicate) {
+    function applyTransfer(doc, transferEntries, transferSettings) {
+        var isDuplicate = (transferSettings.transferMode === "duplicate");
         var transferredItems = [];
         for (var i = 0; i < transferEntries.length; i++) {
             var entry = transferEntries[i];
@@ -2127,7 +2139,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             transferredItems.push(targetItem);
         }
         /* 続けて実行すると、さらに次（前）のアートボードへ進む / running again continues to the following (or preceding) artboard */
-        doc.artboards.setActiveArtboardIndex(transferEntries[0].targetIndex);
+        if (transferSettings.destination !== "all") doc.artboards.setActiveArtboardIndex(transferEntries[0].targetIndex);
         doc.selection = transferredItems;
     }
 
@@ -2252,8 +2264,8 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         if (transferSettings.destination === "new") artboardRects = artboardRects.concat([context.newRect]);
         var targetIndexes = {};
         for (var i = 0; i < context.sourceIndexes.length; i++) {
-            var targetIndex = getTargetIndex(context.sourceIndexes[i], transferSettings, artboardRects.length);
-            if (targetIndex >= 0) targetIndexes[targetIndex] = true;
+            var itemTargets = getTargetIndexes(context.sourceIndexes[i], transferSettings, artboardRects.length);
+            for (var j = 0; j < itemTargets.length; j++) targetIndexes[itemTargets[j]] = true;
         }
         return { artboardRects: artboardRects, itemBounds: context.itemBounds, targetIndexes: targetIndexes };
     }
@@ -2282,7 +2294,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
      * @returns {Object} 送り先の名前をキーにした真偽値
      */
     function findAvailableDestinations(sourceIndexes, artboardCount, canAddArtboard) {
-        var availability = { next: false, previous: false, specified: artboardCount > 1, "new": canAddArtboard };
+        var availability = { next: false, previous: false, specified: artboardCount > 1, all: artboardCount > 1, "new": canAddArtboard };
         for (var i = 0; i < sourceIndexes.length; i++) {
             if (sourceIndexes[i] < artboardCount - 1) availability.next = true;
             if (sourceIndexes[i] > 0) availability.previous = true;
@@ -2326,9 +2338,9 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         setupRow(modeRow, "left");
         var duplicateRadio = addRadio(modeRow, "duplicate");
         var moveRadio = addRadio(modeRow, "move");
-        var isMoveInitially = (savedSettings.transferMode === "move");
-        duplicateRadio.value = !isMoveInitially;
-        moveRadio.value = isMoveInitially;
+        var chosenMode = savedSettings.transferMode; /* 選んだ処理。「すべて」の間は複製に固定し、ほかの送り先に替えたら戻す / the chosen action, restored after All artboards forces Duplicate */
+        duplicateRadio.onClick = function () { chosenMode = "duplicate"; };
+        moveRadio.onClick = function () { chosenMode = "move"; };
 
         /* 送り先パネル / Destination panel */
         var destinationPanel = dialog.add("panel", undefined, getLabel("panel.destination"));
@@ -2338,7 +2350,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
            The list sits right below its radio button; the radios share one parent so they stay exclusive */
         var destinationRadios = {};
         var artboardDropdown = null;
-        var destinationKeys = ["next", "previous", "specified", "new"];
+        var destinationKeys = ["next", "previous", "specified", "all", "new"];
         for (var i = 0; i < destinationKeys.length; i++) {
             var destinationKey = destinationKeys[i];
             var destinationRadio = addRadio(destinationPanel, destinationKey);
@@ -2347,7 +2359,19 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             destinationRadios[destinationKey] = destinationRadio;
             if (destinationKey === "specified") artboardDropdown = addArtboardDropdown(destinationPanel, doc, context.sourceIndexes[0]);
         }
-        artboardDropdown.enabled = (initialDestination === "specified");
+
+        /**
+         * 送り先に合わせて、一覧と［移動］の有効・無効を切り替える（1つのオブジェクトを複数のアートボードへは移動できない）
+         * @returns {void}
+         */
+        function syncControls() {
+            var isAll = destinationRadios.all.value;
+            artboardDropdown.enabled = destinationRadios.specified.value;
+            moveRadio.enabled = !isAll;
+            moveRadio.value = !isAll && chosenMode === "move";
+            duplicateRadio.value = !moveRadio.value;
+        }
+        syncControls();
 
         /**
          * ダイアログの今の設定を読む
@@ -2372,11 +2396,11 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         mapCanvas.helpTip = getLabel("tooltip.map");
 
         /**
-         * 送り先に合わせて、一覧の有効・無効と配置図の赤枠を更新する
+         * 送り先に合わせて、ほかの項目と配置図の赤枠を更新する
          * @returns {void}
          */
         function refresh() {
-            artboardDropdown.enabled = destinationRadios.specified.value;
+            syncControls();
             redrawThumbnailCanvas(mapCanvas);
         }
 
@@ -2396,7 +2420,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         var transferSettings = readSettings();
         /* アートボードの番号はドキュメントごとに異なるので覚えない / the artboard number depends on the document, so it is not kept */
         settingsStore.save({
-            transferMode: transferSettings.transferMode,
+            transferMode: chosenMode,
             destination: transferSettings.destination
         });
         return transferSettings;
@@ -2460,8 +2484,9 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             return;
         }
         if (transferSettings.destination === "new") doc.artboards.add(newRect);
-        applyTransfer(doc, transferEntries, transferSettings.transferMode === "duplicate");
+        applyTransfer(doc, transferEntries, transferSettings);
 
+        /* 「すべて」では1つのオブジェクトに複数の送り先があり、残るものはない / All artboards gives each object several destinations and skips none */
         var skippedCount = selectedItems.length - transferEntries.length;
         if (skippedCount > 0) {
             app.redraw();
