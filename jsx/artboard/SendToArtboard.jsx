@@ -16,7 +16,7 @@ Name=選択したオブジェクトを別のアートボードに複製・移動
 Name[en]=Duplicate or move selected objects to another artboard
 Author=Masahiro Takano (@swwwitch)
 Target-App=Illustrator
-Version=1.6.0
+Version=1.6.1
 Release-Date=2027-01-02
 Tags=artboard,アートボード
 X-com.swwwitch-Script-Name=SendToArtboard
@@ -77,7 +77,7 @@ var SCRIPT_META = readScriptMeta();
 /* SCRIPTMETA の写し。helpers/sync-scriptmeta.py が SCRIPTMETA から書く（手で直さない）
    A copy of SCRIPTMETA written by helpers/sync-scriptmeta.py; do not edit by hand */
 var SCRIPT_META_COPY = {
-    "Version": "1.6.0",
+    "Version": "1.6.1",
     "Name": "選択したオブジェクトを別のアートボードに複製・移動",
     "X-com.swwwitch-Script-Name": "SendToArtboard",
     "X-com.swwwitch-Updated": "2027-01-02",
@@ -114,7 +114,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     var DEFAULT_SETTINGS = {
         transferMode: "duplicate",  /* "duplicate"（複製）/ "move"（移動） */
         anchorName: "topLeft",      /* アートボードの基準点（ANCHOR_WIDGET_NAMES の名前）/ reference point for the position */
-        destination: "next"         /* "next"（次）/ "previous"（前）/ "specified"（指定）/ "all"（ほかのすべてのアートボード）/ "newLast"（新規、最後）/ "newRight"（新規、現在のアートボードの右）/ "newBelow"（新規、現在のアートボードの下） */
+        destination: "next"         /* "next"（次）/ "previous"（前）/ "specified"（指定）/ "all"（ほかのすべてのアートボード）/ "newLast"（新規、最後）/ "newRight"（新規、オブジェクトのあるアートボードの右）/ "newBelow"（新規、オブジェクトのあるアートボードの下） */
     };
 
     /* 送り先の分け方。ダイアログに並べる順 / destinations by group, in the order shown in the dialog */
@@ -2489,8 +2489,8 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             specified: { ja: "一覧、または配置図で選んだアートボードに送ります", en: "Send the objects to the artboards chosen in the list or in the map" },
             all: { ja: "オブジェクトのあるアートボード以外の、すべてのアートボードに複製します", en: "Duplicate the objects to every artboard other than their own" },
             newLast: { ja: "オブジェクトのあるアートボードと同じ大きさのアートボードを、並びの最後に作り、そこに送ります", en: "Create an artboard of the same size at the end of the layout and send the objects to it" },
-            newRight: { ja: "現在のアートボードの右に新規アートボードを作り、そこに送ります。場所が空いていなければ、右にあるアートボードをアートワークと一緒にずらします", en: "Create an artboard to the right of the active one and send the objects to it. If there is no room, the artboards on the right move over together with their artwork" },
-            newBelow: { ja: "現在のアートボードの真下に新規アートボードを作り、そこに送ります。場所が空いていなければ、下にあるアートボードをアートワークと一緒にずらします", en: "Create an artboard directly below the active one and send the objects to it. If there is no room, the artboards below move down together with their artwork" },
+            newRight: { ja: "オブジェクトのあるアートボードの右に新規アートボードを作り、そこに送ります。場所が空いていなければ、右にあるアートボードをアートワークと一緒にずらします", en: "Create an artboard to the right of the one the objects are on and send the objects to it. If there is no room, the artboards on the right move over together with their artwork" },
+            newBelow: { ja: "オブジェクトのあるアートボードの真下に新規アートボードを作り、そこに送ります。場所が空いていなければ、下にあるアートボードをアートワークと一緒にずらします", en: "Create an artboard directly below the one the objects are on and send the objects to it. If there is no room, the artboards below move down together with their artwork" },
             map: { ja: "アートボードの配置です。送り先を赤枠で、対象のオブジェクトを青みのグレーで示します。新規アートボードはグレーで塗ります。クリックで送り先を指定、shift＋クリックで追加・解除", en: "The artboard layout. Destinations are framed in red and the objects to send are shown in blue-gray. A new artboard is filled with gray. Click to choose the destination; Shift-click to add or remove one" },
             anchor: { ja: "大きさの異なるアートボードに送るとき、アートボードのどこからの距離を保つか", en: "Which point of the artboard to keep the distance from when the artboards differ in size" }
         },
@@ -2535,7 +2535,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
      * ダイアログの設定
      * @typedef {Object} TransferSettings
      * @property {string} transferMode - "duplicate"（複製）/ "move"（移動）
-     * @property {string} destination - "next"（次）/ "previous"（前）/ "specified"（指定）/ "all"（ほかのすべてのアートボード）/ "newLast"（新規、最後）/ "newRight"（新規、現在のアートボードの右）/ "newBelow"（新規、現在のアートボードの下）
+     * @property {string} destination - "next"（次）/ "previous"（前）/ "specified"（指定）/ "all"（ほかのすべてのアートボード）/ "newLast"（新規、最後）/ "newRight"（新規、オブジェクトのあるアートボードの右）/ "newBelow"（新規、オブジェクトのあるアートボードの下）
      * @property {number[]} specifiedIndexes - 指定したアートボードの番号（1つ以上）
      * @property {string} anchorName - アートボードの基準点（"topLeft" など）
      */
@@ -3037,23 +3037,23 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     }
 
     /**
-     * 現在のアートボードの右か下に新規アートボードを入れる計画を立てる。場所がなければ、その先にあるものをずらす
+     * オブジェクトのあるアートボードの右か下に新規アートボードを入れる計画を立てる。場所がなければ、その先にあるものをずらす
      * @param {number[][]} artboardRects - いまあるアートボードの範囲
-     * @param {number} activeIndex - 現在のアートボードの番号
+     * @param {number} sourceIndex - オブジェクトのあるアートボードの番号
      * @param {number} axisIndex - 0=右 / 1=下
      * @param {number[]} referenceRect - 大きさの元にするアートボードの範囲
      * @param {number[]} canvasRect - カンバスの範囲
      * @returns {InsertPlan|null} 計画。カンバスに入らなければ null
      */
-    function planAdjacentArtboard(artboardRects, activeIndex, axisIndex, referenceRect, canvasRect) {
+    function planAdjacentArtboard(artboardRects, sourceIndex, axisIndex, referenceRect, canvasRect) {
         if (artboardRects.length >= MAX_ARTBOARD_COUNT) return null;
         var insertPlan = {
             existingRects: artboardRects,
             originalCount: artboardRects.length,
             addCount: 1,
-            insertIndex: activeIndex + 1,
+            insertIndex: sourceIndex + 1,
             referenceRect: referenceRect,
-            spacingPt: measureAdjacentSpacing(artboardRects, activeIndex, axisIndex, getArtboardSizeOnAxis(referenceRect, axisIndex)),
+            spacingPt: measureAdjacentSpacing(artboardRects, sourceIndex, axisIndex, getArtboardSizeOnAxis(referenceRect, axisIndex)),
             /* 右は x が増える向き、下は y が減る向き / right is +x, below is -y */
             artboardGrid: {
                 primaryAxis: axisIndex,
@@ -3068,17 +3068,17 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     }
 
     /**
-     * 右か下に入れるときの間隔を求める。現在のアートボードの隣との間隔、なければ先頭のアートボードの隣との間隔、それもなければ並び全体の間隔
+     * 右か下に入れるときの間隔を求める。オブジェクトのあるアートボードの隣との間隔、なければ先頭のアートボードの隣との間隔、それもなければ並び全体の間隔
      * 新規アートボードが入るほど離れているものは、間隔ではなく空きとみなす（離れた位置に作らず、すぐ隣に置く）
      * @param {number[][]} artboardRects - いまあるアートボードの範囲
-     * @param {number} activeIndex - 現在のアートボードの番号
+     * @param {number} sourceIndex - オブジェクトのあるアートボードの番号
      * @param {number} axisIndex - 0=左右 / 1=上下
      * @param {number} newLength - 新規アートボードの幅か高さ（pt）
      * @returns {number} 間隔（pt、0以上）
      */
-    function measureAdjacentSpacing(artboardRects, activeIndex, axisIndex, newLength) {
+    function measureAdjacentSpacing(artboardRects, sourceIndex, axisIndex, newLength) {
         var candidateGaps = [
-            findNearestGap(artboardRects, activeIndex, axisIndex),
+            findNearestGap(artboardRects, sourceIndex, axisIndex),
             findNearestGap(artboardRects, 0, axisIndex),
             measureArtboardSpacing(artboardRects)
         ];
@@ -4168,8 +4168,8 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         var referenceRect = artboardRects[sourceIndexes[0]];
         var insertPlans = {
             newLast: planLastArtboard(artboardRects, referenceRect, canvasRect),
-            newRight: planAdjacentArtboard(artboardRects, activeIndex, 0, referenceRect, canvasRect),
-            newBelow: planAdjacentArtboard(artboardRects, activeIndex, 1, referenceRect, canvasRect)
+            newRight: planAdjacentArtboard(artboardRects, sourceIndexes[0], 0, referenceRect, canvasRect),
+            newBelow: planAdjacentArtboard(artboardRects, sourceIndexes[0], 1, referenceRect, canvasRect)
         };
         return {
             items: items,
