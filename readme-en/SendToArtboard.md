@@ -10,17 +10,19 @@
 
 ### Overview
 
-Duplicates or moves the selected objects to the same position on the next, previous or a specified artboard, all artboards, or a new one.
+Duplicates or moves the selected objects to the same position on the next, previous or specified artboards, all other artboards, or a new one.
 
 ### Main Features
 
 - Choose Duplicate or Move in the dialog box
-- Send to the Next artboard, the Previous artboard, a Specified artboard (chosen from a list of numbers and names), All artboards or a New artboard
-- All artboards duplicates the objects to every artboard other than their own
+- Send to the Next artboard, the Previous artboard, a Specified artboard, All other artboards or a New artboard
+- Click an artboard in the map to choose it as the destination. Shift-click to choose several
+- All other artboards duplicates the objects to every artboard other than their own
 - New artboard creates an artboard the same size as the one the objects are on, to the right of all artboards (or below them if there is no room)
 - Shows the artboard layout in the dialog box, with the destination artboards framed in red (and the positions of the selected objects)
-- The action and the destination are remembered (the number of the specified artboard is not)
-- Keeps the distance from the artboard's top-left corner
+- The action, the destination and the reference point are remembered (the number of the specified artboard is not)
+- Choose which of nine points on the artboard the position is measured from (top left by default), so a page number at the bottom right, for example, stays in place on artboards of other sizes
+- Choose the action and the destination with the keyboard
 - When objects on several artboards are selected, each goes to the artboard after (or before) its own
 - The duplicated or moved objects are selected afterward, so running the script again continues to the following (or preceding) artboard
 
@@ -30,11 +32,23 @@ Duplicates or moves the selected objects to the same position on the next, previ
 2. Run the script and choose the Action and the Destination
 3. Check the destination framed in red and click OK
 
+### Options
+
+These keys choose the action and the destination.
+
+| Key | Item |
+|---|---|
+| D / M | Duplicate / Move |
+| N / P | Next artboard / Previous artboard |
+| S | Specified artboard |
+| A | All other artboards |
+| W | New artboard |
+
 ### Notes
 
 - "Next" and "Previous" follow the order in the Artboards panel
 - Objects with no destination (next from the last artboard, previous from the first) are left as they are; the script does not wrap around
-- With All artboards, Move is not available, and the current artboard stays the same afterward
+- When sending to several artboards, Move is not available, and the current artboard stays the same afterward
 - Objects already on the specified artboard are left as they are
 - With New artboard, objects selected on several artboards all go to one new artboard, sized after the artboard of the first (frontmost) selected object
 - Change the gap before the new artboard (20 pt by default) with `NEW_ARTBOARD_GAP` at the top of the script
@@ -43,6 +57,7 @@ Duplicates or moves the selected objects to the same position on the next, previ
 
 ### Update History
 
+- v1.3.0 (2027-01-02): Destinations can be chosen by clicking the map (Shift-click for several). Added the reference point and keyboard selection. Renamed All artboards to All other artboards. Duplicate and Move are stacked vertically again
 - v1.2.0 (2027-01-02): Added All artboards as a destination
 - v1.1.0 (2027-01-02): Added Previous artboard, Specified artboard and New artboard as destinations. The dialog box now shows the artboard layout with the destinations framed in red. Duplicate and Move now sit side by side. Renamed the file from DuplicateToNextArtboard to SendToArtboard
 - v1.0.0 (2027-01-02): Initial version
