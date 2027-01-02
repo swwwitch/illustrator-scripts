@@ -16,7 +16,7 @@ Name=選択したオブジェクトの中にパターンを敷き詰める
 Name[en]=Fill the selected objects with a pattern
 Author=Masahiro Takano (@swwwitch)
 Target-App=Illustrator
-Version=1.18.0
+Version=1.19.0
 Release-Date=2026-12-31
 Tags=effect,効果
 X-com.swwwitch-Script-Name=AiPatternFill
@@ -172,6 +172,9 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     var WEAVE_SHADE_TONE = 0.4;           /* 織り目の、下にもぐる糸の濃さ / tone of the threads going under */
     var WEAVE_MIN_SHADE_RATIO = 0.15;     /* 下にもぐる部分の長さの下限（太さに対する割合）/ shortest length of the part going under, relative to the width */
     var SEIGAIHA_RING_COUNT = 3;          /* 青海波の、円1つあたりの線の数 / lines in each circle of the seigaiha */
+    var SAMEKOMON_RING_COUNT = 6;         /* 鮫小紋の、扇形1つあたりの点の列の数 / rows of dots in each fan of the samekomon */
+    var TSUMIKI_STRIPE_COUNT = 4;         /* 積木（縞）の、1面の縞の数 / stripes on each face of the striped tsumiki */
+    var KAGOME_DOUBLE_ROW_RATIO = 5;      /* 籠目（二重線）の帯の間隔（線の間隔に対する比率）/ strip spacing of the double-line kagome, relative to the line pitch */
     var AJIRO_LENGTH_RATIO = 3;           /* 網代の帯の長さ（太さ＋間隔に対する倍率）/ length of an ajiro strip, in widths plus gaps */
     var HERRINGBONE_COLUMN_RATIO = 2;     /* ヘリンボーンの列の幅（線の縦の間隔に対する倍率）/ column width of the herringbone, relative to the vertical pitch of its lines */
     var MOTIF_CURVE_STEPS = 8;            /* ヘリンボーン・和柄の曲線1区間を折れ線に分ける数（画面に描くとき）/ line segments per curve of the motifs on screen */
@@ -224,17 +227,26 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         /* 和柄。参照元のメニューで、別のカテゴリにする / Japanese patterns, a category of their own in the source menu */
         { key: "seigaiha", shape: "seigaiha", category: "japanese", isMotif: true, baseAngle: 0 },
         { key: "scale", shape: "scale", category: "japanese", isMotif: true, baseAngle: 0 },
+        { key: "samekomon", shape: "samekomon", category: "japanese", isMotif: true, baseAngle: 0 },
+        { key: "amime", shape: "amime", category: "japanese", isMotif: true, baseAngle: 0 },
         { key: "shippo", shape: "shippo", category: "japanese", isMotif: true, baseAngle: 0 },
         { key: "shippoFill", shape: "shippoFill", category: "japanese", isMotif: true, baseAngle: 0, ignoresGap: true },
         { key: "asanoha", shape: "asanoha", category: "japanese", isMotif: true, baseAngle: 0 },
         { key: "kikko", shape: "kikko", category: "japanese", isMotif: true, baseAngle: 0 },
+        { key: "kikkoFill", shape: "kikkoFill", category: "japanese", isMotif: true, baseAngle: 0, ignoresGap: true },
+        { key: "komochiKikko", shape: "komochiKikko", category: "japanese", isMotif: true, baseAngle: 0 },
         { key: "tsumiki", shape: "tsumiki", category: "japanese", isMotif: true, baseAngle: 0 },
+        { key: "tsumikiStripe", shape: "tsumikiStripe", category: "japanese", isMotif: true, baseAngle: 0 },
         { key: "bishamon", shape: "bishamon", category: "japanese", isMotif: true, baseAngle: 0 },
         { key: "kagome", shape: "kagome", category: "japanese", isMotif: true, baseAngle: 0 },
+        { key: "kagomeLine", shape: "kagomeLine", category: "japanese", isMotif: true, baseAngle: 0 },
+        { key: "kagomeDouble", shape: "kagomeDouble", category: "japanese", isMotif: true, baseAngle: 0 },
         { key: "sayagata", shape: "sayagata", category: "japanese", isMotif: true, baseAngle: 0 },
+        { key: "koji", shape: "koji", category: "japanese", isMotif: true, baseAngle: 0 },
         { key: "raimon", shape: "raimon", category: "japanese", isMotif: true, baseAngle: 0 },
         { key: "ajiro", shape: "ajiro", category: "japanese", isMotif: true, baseAngle: 0 },
         { key: "higaki", shape: "higaki", category: "japanese", isMotif: true, baseAngle: 0 },
+        { key: "higakiLine", shape: "higakiLine", category: "japanese", isMotif: true, baseAngle: 0 },
         { key: "sankuzushi", shape: "sankuzushi", category: "japanese", isMotif: true, baseAngle: 0 },
         { key: "hishi", shape: "hishi", category: "japanese", isMotif: true, baseAngle: 0 },
         { key: "irekobishi", shape: "irekobishi", category: "japanese", isMotif: true, baseAngle: 0 },
@@ -246,11 +258,26 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         { key: "fundoFill", shape: "fundoFill", category: "japanese", isMotif: true, baseAngle: 0, ignoresGap: true },
         { key: "juji", shape: "juji", category: "japanese", isMotif: true, baseAngle: 0 },
         { key: "kanoko", shape: "kanoko", category: "japanese", isMotif: true, baseAngle: 0 },
+        { key: "kuginuki", shape: "kuginuki", category: "japanese", isMotif: true, baseAngle: 0, ignoresGap: true },
         { key: "houndstooth", shape: "houndstooth", category: "japanese", isMotif: true, baseAngle: 0, ignoresGap: true },
         { key: "uroko", shape: "uroko", category: "japanese", isMotif: true, baseAngle: 0, ignoresGap: true },
         { key: "kazaguruma", shape: "kazaguruma", category: "japanese", isMotif: true, baseAngle: 0, ignoresGap: true },
-        { key: "yagasuri", shape: "yagasuri", category: "japanese", isMotif: true, baseAngle: 0, ignoresGap: true }
+        { key: "yagasuri", shape: "yagasuri", category: "japanese", isMotif: true, baseAngle: 0, ignoresGap: true },
+        { key: "umebachi", shape: "umebachi", category: "japanese", isMotif: true, baseAngle: 0, ignoresGap: true },
+        { key: "sakura", shape: "sakura", category: "japanese", isMotif: true, baseAngle: 0, ignoresGap: true },
+        { key: "kiku", shape: "kiku", category: "japanese", isMotif: true, baseAngle: 0, ignoresGap: true }
     ];
+
+    /* 和柄の読み方。日本語の画面だけで、名前に添える / readings of the Japanese pattern names, shown only in the Japanese dialog */
+    var PATTERN_READINGS = {
+        seigaiha: "せいがいは", shippo: "しっぽう", shippoFill: "しっぽう", asanoha: "あさのは", kikko: "きっこう", kikkoFill: "きっこう",
+        komochiKikko: "こもちきっこう", tsumiki: "つみき", tsumikiStripe: "つみき", bishamon: "びしゃもんきっこう", kagome: "かごめ", kagomeLine: "かごめ",
+        kagomeDouble: "かごめ", sayagata: "さやがた", koji: "こうじつなぎ", raimon: "らいもん", ajiro: "あじろ", higaki: "ひがき",
+        higakiLine: "ひがき", sankuzushi: "さんくずし", hishi: "ひし", irekobishi: "いれこびし", waribishi: "わりびし", matsukawa: "まつかわびし",
+        nami: "なみ", tatewaku: "たてわく", fundo: "ふんどうつなぎ", fundoFill: "ふんどう", juji: "じゅうじつなぎ", kanoko: "かのこ",
+        kuginuki: "くぎぬき", houndstooth: "ちどりごうし", uroko: "うろこ", kazaguruma: "かざぐるま", yagasuri: "やがすり", samekomon: "さめこもん",
+        amime: "あみめ", umebachi: "うめばち", sakura: "さくら", kiku: "きく"
+    };
 
     // =========================================
     // 単位 / Units
@@ -2016,23 +2043,31 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             herringboneSize: { ja: "太さ", en: "Width" },
             shippoFillSize: { ja: "幅", en: "Width" },
             tsumikiSize: { ja: "太さ", en: "Width" },
+            tsumikiStripeSize: { ja: "太さ", en: "Width" },
             irekobishiSize: { ja: "太さ", en: "Width" },
             waribishiSize: { ja: "太さ", en: "Width" },
             matsukawaSize: { ja: "太さ", en: "Width" },
             fundoFillSize: { ja: "幅", en: "Width" },
             kanokoSize: { ja: "太さ", en: "Width" },
+            kuginukiSize: { ja: "幅", en: "Width" },
             urokoSize: { ja: "幅", en: "Width" },
             kazagurumaSize: { ja: "幅", en: "Width" },
             seigaihaSize: { ja: "太さ", en: "Width" },
             shippoSize: { ja: "太さ", en: "Width" },
             asanohaSize: { ja: "太さ", en: "Width" },
             kikkoSize: { ja: "太さ", en: "Width" },
+            kikkoFillSize: { ja: "幅", en: "Width" },
+            komochiKikkoSize: { ja: "太さ", en: "Width" },
             bishamonSize: { ja: "太さ", en: "Width" },
             kagomeSize: { ja: "太さ", en: "Width" },
+            kagomeLineSize: { ja: "太さ", en: "Width" },
+            kagomeDoubleSize: { ja: "太さ", en: "Width" },
             sayagataSize: { ja: "太さ", en: "Width" },
+            kojiSize: { ja: "太さ", en: "Width" },
             raimonSize: { ja: "太さ", en: "Width" },
             ajiroSize: { ja: "太さ", en: "Width" },
             higakiSize: { ja: "太さ", en: "Width" },
+            higakiLineSize: { ja: "太さ", en: "Width" },
             sankuzushiSize: { ja: "太さ", en: "Width" },
             hishiSize: { ja: "太さ", en: "Width" },
             namiSize: { ja: "太さ", en: "Width" },
@@ -2041,6 +2076,9 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             jujiSize: { ja: "太さ", en: "Width" },
             houndstoothSize: { ja: "幅", en: "Width" },
             yagasuriSize: { ja: "幅", en: "Width" },
+            umebachiSize: { ja: "幅", en: "Width" },
+            sakuraSize: { ja: "幅", en: "Width" },
+            kikuSize: { ja: "幅", en: "Width" },
             checkerSize: { ja: "マスの一辺", en: "Square side" },
             ginghamSize: { ja: "マスの一辺", en: "Square side" },
             triangleSize: { ja: "一辺", en: "Side" },
@@ -2048,6 +2086,8 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             hexagonSize: { ja: "幅", en: "Width" },
             diamondSize: { ja: "幅", en: "Width" },
             scaleSize: { ja: "幅", en: "Width" },
+            samekomonSize: { ja: "直径", en: "Diameter" },
+            amimeSize: { ja: "太さ", en: "Width" },
             confettiSize: { ja: "太さ", en: "Width" },
             polygon: { ja: "形", en: "Shape" },
             line: { ja: "向き", en: "Direction" },
@@ -2189,6 +2229,14 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             seigaihaMatchesGap: { ja: "太さと同じ", en: "Same as width" },
             shippoMatchesGap: { ja: "太さと同じ", en: "Same as width" },
             asanohaMatchesGap: { ja: "太さと同じ", en: "Same as width" },
+            samekomonMatchesGap: { ja: "直径と同じ", en: "Same as diameter" },
+            amimeMatchesGap: { ja: "太さと同じ", en: "Same as width" },
+            komochiKikkoMatchesGap: { ja: "太さと同じ", en: "Same as width" },
+            tsumikiStripeMatchesGap: { ja: "太さと同じ", en: "Same as width" },
+            kagomeLineMatchesGap: { ja: "太さと同じ", en: "Same as width" },
+            kagomeDoubleMatchesGap: { ja: "太さと同じ", en: "Same as width" },
+            kojiMatchesGap: { ja: "太さと同じ", en: "Same as width" },
+            higakiLineMatchesGap: { ja: "太さと同じ", en: "Same as width" },
             kikkoMatchesGap: { ja: "太さと同じ", en: "Same as width" },
             bishamonMatchesGap: { ja: "太さと同じ", en: "Same as width" },
             kagomeMatchesGap: { ja: "太さと同じ", en: "Same as width" },
@@ -2300,6 +2348,19 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             kanoko: { ja: "鹿の子", en: "Kanoko (Dappled)" },
             uroko: { ja: "鱗（三角）", en: "Uroko (Triangles)" },
             kazaguruma: { ja: "風車", en: "Kazaguruma (Pinwheels)" },
+            samekomon: { ja: "鮫小紋", en: "Same Komon (Shark Skin)" },
+            amime: { ja: "網目", en: "Amime (Fishing Net)" },
+            kikkoFill: { ja: "亀甲（塗り）", en: "Kikko (Filled)" },
+            komochiKikko: { ja: "子持ち亀甲", en: "Komochi Kikko (Nested Hexagons)" },
+            tsumikiStripe: { ja: "積木（縞）", en: "Tsumiki (Striped)" },
+            kagomeLine: { ja: "籠目（線）", en: "Kagome (Lines)" },
+            kagomeDouble: { ja: "籠目（二重線）", en: "Kagome (Double Lines)" },
+            koji: { ja: "工字つなぎ", en: "Koji (Linked I Shapes)" },
+            higakiLine: { ja: "檜垣（線）", en: "Higaki (Lines)" },
+            kuginuki: { ja: "釘抜", en: "Kuginuki (Nail Pullers)" },
+            umebachi: { ja: "梅鉢", en: "Umebachi (Plum Blossoms)" },
+            sakura: { ja: "桜", en: "Sakura (Cherry Blossoms)" },
+            kiku: { ja: "菊", en: "Kiku (Chrysanthemums)" },
             seigaiha: { ja: "青海波", en: "Seigaiha (Waves)" },
             shippo: { ja: "七宝", en: "Shippo (Circles)" },
             asanoha: { ja: "麻の葉", en: "Asanoha (Hemp Leaves)" },
@@ -4907,6 +4968,20 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     }
 
     /**
+     * ダイアログボックスに出すパターンの名前を返す。日本語では、和柄に読み方を添える（例：青海波（せいがいは）、七宝（しっぽう）・塗り）。
+     * 作ったオブジェクトやスウォッチの名前には、読み方を付けない
+     * @param {string} patternKey - BASIC_PATTERNS の key
+     * @returns {string} 名前
+     */
+    function getPatternDisplayName(patternKey) {
+        var name = getLabel("basicPattern." + patternKey);
+        var reading = PATTERN_READINGS[patternKey];
+        if (!reading || uiLang !== "ja") return name;
+        var parts = name.match(/^([^（]+)（(.+)）$/);
+        return parts ? parts[1] + "（" + reading + "）・" + parts[2] : name + "（" + reading + "）";
+    }
+
+    /**
      * くり返しの1つ分を敷き詰めるパターン（ヘリンボーン・和柄）か
      * @param {Object} basicPattern - BASIC_PATTERNS の1つ
      * @returns {boolean} どれかなら true
@@ -4930,7 +5005,9 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             seigaiha: createSeigaiha, ajiro: createAjiro, herringbone: createHerringbone, hishi: createHishi, asanoha: createAsanoha, nami: createNami,
             raimon: createRaimon, sankuzushi: createSankuzushi, kagome: createKagome, higaki: createHigaki, sayagata: createSayagata, houndstooth: createHoundstooth,
             yagasuri: createYagasuri, tatewaku: createTatewaku, kikko: createKikko, bishamon: createBishamon, juji: createJuji, shippo: createShippo, fundo: createFundo,
-            shippoFill: createShippoFill, tsumiki: createTsumiki, irekobishi: createIrekobishi, waribishi: createWaribishi, matsukawa: createMatsukawa, fundoFill: createFundoFill, kanoko: createKanoko, scale: createScale, uroko: createUroko, kazaguruma: createKazaguruma
+            shippoFill: createShippoFill, tsumiki: createTsumiki, irekobishi: createIrekobishi, waribishi: createWaribishi, matsukawa: createMatsukawa, fundoFill: createFundoFill, kanoko: createKanoko, scale: createScale, uroko: createUroko, kazaguruma: createKazaguruma,
+            samekomon: createSamekomon, amime: createAmime, kikkoFill: createKikkoFill, komochiKikko: createKomochiKikko, tsumikiStripe: createTsumikiStripe, kagomeLine: createKagomeLine, kagomeDouble: createKagomeDouble,
+            koji: createKoji, higakiLine: createHigakiLine, kuginuki: createKuginuki, umebachi: createUmebachi, sakura: createSakura, kiku: createKiku
         };
         return builders[basicPattern.shape]();
 
@@ -5129,7 +5206,16 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
 
         /* 籠目：3方向の帯が、交わるところごとに上下を入れ替える。下になる帯を、上の帯の手前で切る / strips in three directions that go over and under in turn; the one under is cut short of the one over it */
         function createKagome() {
-            var rowHeight = pitch * 2;
+            return makeKagome(pitch * 2, 0);
+        }
+
+        /* 籠目（二重線）：籠目の帯を、両側の線だけで描く / the strips of the kagome as two lines each */
+        function createKagomeDouble() {
+            return makeKagome(pitch * KAGOME_DOUBLE_ROW_RATIO, pitch);
+        }
+
+        /* lineOffset は、帯を2本の線で描くときの、線の中心どうしの距離。0 なら帯を塗る / lineOffset is the distance between the two lines of a strip, or 0 for solid strips */
+        function makeKagome(rowHeight, lineOffset) {
             var side = rowHeight / Math.sqrt(3);
             var right = [1, 0];
             var rising = [side, rowHeight];
@@ -5138,9 +5224,9 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             for (var row = 0; row < 2; row++) {
                 var x = row * side;
                 var y = row * rowHeight;
-                strands.push({ from: [x - side, y], to: [x + side, y], cut: falling });
-                strands.push({ from: [x, y], to: [x + side, y + rowHeight], cut: right });
-                strands.push({ from: [x + side / 2, y + rowHeight / 2], to: [x + side * 1.5, y - rowHeight / 2], cut: rising });
+                strands.push({ from: [x - side, y], to: [x + side, y], cut: falling, lineOffset: lineOffset });
+                strands.push({ from: [x, y], to: [x + side, y + rowHeight], cut: right, lineOffset: lineOffset });
+                strands.push({ from: [x + side / 2, y + rowHeight / 2], to: [x + side * 1.5, y - rowHeight / 2], cut: rising, lineOffset: lineOffset });
             }
             return makeMotif(side * 2, rowHeight * 2, side * 2, rowHeight, { strands: strands });
         }
@@ -5359,14 +5445,32 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
 
         /* 積木：正六角形の中に、三つまたの線を入れて立方体に見せる / hexagons with a three-armed line inside, like stacked cubes */
         function createTsumiki() {
-            var side = pitch * 2 / Math.sqrt(3);
-            var halfWidth = pitch;
+            return makeCubes(pitch, 1);
+        }
+
+        /* 積木（縞）：立方体の3つの面に、向きの異なる縞を入れる / cubes with stripes in a different direction on each face */
+        function createTsumikiStripe() {
+            return makeCubes(pitch * TSUMIKI_STRIPE_COUNT, TSUMIKI_STRIPE_COUNT);
+        }
+
+        function makeCubes(halfWidth, stripeCount) {
+            var side = halfWidth * 2 / Math.sqrt(3);
+            var arms = [[0, side], [halfWidth, -side / 2], [-halfWidth, -side / 2]];
             var strokes = [];
             for (var row = 0; row < 2; row++) {
                 var x = row * halfWidth;
                 var y = row * side * 1.5;
                 strokes.push([[x, y], [x, y + side]], [[x - halfWidth, y - side / 2], [x, y], [x + halfWidth, y - side / 2]]);
                 strokes.push([[x, y + side], [x + halfWidth, y + side / 2], [x + halfWidth * 2, y + side]], [[x + halfWidth, y + side / 2], [x + halfWidth, y - side / 2]]);
+                for (var face = 0; face < arms.length; face++) {
+                    var along = arms[face];
+                    var across = arms[(face + 1) % arms.length];
+                    for (var i = 1; i < stripeCount; i++) {
+                        var startX = x + across[0] * i / stripeCount;
+                        var startY = y + across[1] * i / stripeCount;
+                        strokes.push([[startX, startY], [startX + along[0], startY + along[1]]]);
+                    }
+                }
             }
             return makeMotif(halfWidth * 2, side * 3, halfWidth, side * 1.5, { strokes: strokes });
         }
@@ -5423,6 +5527,188 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             });
         }
 
+        function makeDisc(x, y, radius) {
+            var disc = makeArc(x, y, radius, 0, Math.PI * 2);
+            disc[0].left = disc.pop().left;
+            disc.isCurved = true;
+            return disc;
+        }
+
+        /* 中を抜いた図形。外側の輪郭に、逆回りの内側の輪郭をつなげる / a shape with a hole: the outer outline joined to the inner one in reverse */
+        function makeHollow(outer, inner) {
+            return outer.concat([outer[0], inner[0]], inner.slice(1).reverse(), [inner[0]]);
+        }
+
+        /* 左右が縦の辺の正六角形。inradius は中心から辺までの距離 / a regular hexagon with vertical sides; inradius is the distance from its center to a side */
+        function makeHexagon(x, y, inradius) {
+            return place([[0, 2], [-Math.sqrt(3), 1], [-Math.sqrt(3), -1], [0, -2], [Math.sqrt(3), -1], [Math.sqrt(3), 1]], inradius / Math.sqrt(3), x, y);
+        }
+
+        /* 図形を、1段ごとに半分ずらして並べる / rows of a figure, every other one shifted by half */
+        function makeStaggered(columnPitch, rowPitch, makeFigure) {
+            return makeMotif(columnPitch, rowPitch * 2, columnPitch / 2, rowPitch, { shapes: makeFigure(0, 0).concat(makeFigure(columnPitch / 2, rowPitch)) });
+        }
+
+        /* 鮫小紋：点を、青海波のように重ねた扇形に沿って並べる / dots along the arcs of overlapping fans, arranged like the seigaiha */
+        function createSamekomon() {
+            var radius = pitch * SAMEKOMON_RING_COUNT;
+            var fronts = [[-radius, -radius / 2], [radius, -radius / 2], [0, -radius]];
+            var shapes = [];
+            for (var ring = 0; ring < SAMEKOMON_RING_COUNT; ring++) {
+                var ringRadius = (ring + 0.5) * pitch;
+                var step = Math.PI / Math.max(1, Math.round(Math.PI * ringRadius / pitch));
+                for (var radians = ring % 2 === 0 ? 0 : step / 2; radians < Math.PI * 2 - EDGE_TOLERANCE; radians += step) {
+                    var x = Math.sin(radians) * ringRadius;
+                    var y = Math.cos(radians) * ringRadius;
+                    if (isHidden(x, y)) continue;
+                    shapes.push(makeDisc(x, y, size / 2), makeDisc(x + radius, y + radius / 2, size / 2));
+                }
+            }
+            return makeMotif(radius * 2, radius, radius, radius / 2, { shapes: shapes });
+
+            /* 手前の扇形に隠れる点は、はじめから描かない / dots behind the fans in front are never drawn */
+            function isHidden(x, y) {
+                for (var i = 0; i < fronts.length; i++) if (getDistance([x, y], fronts[i]) < radius + pitch * 0.2) return true;
+                return false;
+            }
+        }
+
+        /* 網目：山と谷が接する波線を、1段ごとに半分ずらす / wavy lines whose crests touch the troughs of the next */
+        function createAmime() {
+            var cellWidth = pitch * 3;
+            return makeMotif(cellWidth, cellWidth * 2, cellWidth / 2, cellWidth, { curves: [makeWave(0, 1), makeWave(cellWidth, -1)] });
+
+            function makeWave(y, side) {
+                return { start: -0.02, end: 1.02, steps: 12, at: function (t) { return [t * cellWidth, y + side * Math.cos(t * Math.PI * 2) * cellWidth / 2]; } };
+            }
+        }
+
+        /* 亀甲（塗り）：六角形を塗り、内側に細い線を抜く / filled hexagons with a thin blank line inside */
+        function createKikkoFill() {
+            return makeStaggered(size, size * Math.sqrt(3) / 2, function (x, y) {
+                return [makeHollow(makeHexagon(x, y, size * 0.46), makeHexagon(x, y, size * 0.4)), makeHexagon(x, y, size * 0.375)];
+            });
+        }
+
+        /* 子持ち亀甲：亀甲の中に、ひと回り小さい六角形を入れる / a smaller hexagon inside each cell of the kikko */
+        function createKomochiKikko() {
+            var width = pitch * 5;
+            var side = width / Math.sqrt(3);
+            var strokes = [];
+            for (var row = 0; row < 2; row++) {
+                var x = row * width / 2;
+                var y = row * side * 1.5;
+                strokes.push([[x, y], [x, y + side]], [[x - width / 2, y - side / 2], [x, y], [x + width / 2, y - side / 2]]);
+                /* 継ぎ目が角に来ないように、辺の途中から始める / starts in the middle of a side, to keep the corners clean */
+                var ring = makeHexagon(x + width / 2, y + side / 2, width / 2 - pitch);
+                var middle = [ring[5][0], y + side / 2];
+                strokes.push([middle].concat(ring.slice(5), ring.slice(0, 5), [[middle[0], middle[1]]]));
+            }
+            return makeMotif(width, side * 3, width / 2, side * 1.5, { strokes: strokes });
+        }
+
+        /* 籠目（線）：3方向の線を、3本が1点に集まらないようにずらす / lines in three directions, never three at one point */
+        function createKagomeLine() {
+            var rowHeight = pitch * 2;
+            var side = rowHeight / Math.sqrt(3);
+            return makeMotif(side * 2, rowHeight * 2, side * 2, rowHeight, {
+                lines: [
+                    { x: 0, y: 0, dx: 1, dy: 0, nextX: 0, nextY: rowHeight },
+                    { x: 0, y: 0, dx: side, dy: rowHeight, nextX: side * 2, nextY: 0 },
+                    { x: side, y: 0, dx: side, dy: -rowHeight, nextX: side * 2, nextY: 0 }
+                ]
+            });
+        }
+
+        /* 工字つなぎ：斜めにした「工」の字を、すき間をそろえて組む。[右上へ, 右下へ] の歩数で書く / slanted I shapes that interlock with even gaps; written in steps [up right, down right] */
+        function createKoji() {
+            var stepX = pitch * Math.sqrt(1 + SAYAGATA_SLOPE * SAYAGATA_SLOPE) / (SAYAGATA_SLOPE * 2);
+            var stepY = stepX * SAYAGATA_SLOPE;
+            var half = size / pitch / 2;
+            var quarter = [[half, 1.5 - half], [1 + half, 1.5 - half], [1 + half, 1.5 + half]];
+            var corners = quarter.concat(mapPoints(quarter, function (point) { return [-point[0], point[1]]; }).reverse());
+            corners = corners.concat(mapPoints(corners, function (point) { return [-point[0], -point[1]]; }));
+            return makeMotif(stepX * 4, stepY * 4, stepX * 2, stepY * 2, {
+                shapes: [mapPoints(corners, function (point) { return [(point[0] + point[1]) * stepX, (point[0] - point[1]) * stepY]; })]
+            });
+        }
+
+        /* 檜垣（線）：檜垣の板を、輪郭の線で描く。線が重ならないように、板ごとに2辺だけを描く / the boards of the higaki as outlines; only two sides of each, so that no line is drawn twice */
+        function createHigakiLine() {
+            var board = pitch * 2;
+            var paths = [[[0, 1], [0, 0], [2, 0]], [[0, -1], [0, -3], [1, -3]]];
+            var strokes = [];
+            for (var i = 0; i < paths.length; i++) {
+                strokes.push(mapPoints(paths[i], function (point) { return [(point[0] - point[1]) * board * Math.SQRT1_2, (point[0] + point[1]) * board * Math.SQRT1_2]; }));
+            }
+            return makeMotif(board * 2 * Math.SQRT2, board * Math.SQRT2, board * Math.SQRT2, board * Math.SQRT2, { strokes: strokes });
+        }
+
+        /* 釘抜：中を四角く抜いたひし形を縦に連ね、列の間に2本の線を引く / columns of squares with square holes, set on their corners, with two lines between the columns */
+        function createKuginuki() {
+            var half = size / 2;
+            var columnWidth = size * 1.4;
+            return makeMotif(columnWidth, size, columnWidth / 2, half, {
+                shapes: [
+                    makeHollow(makeRhombus(0, half, half, half), makeRhombus(0, half, half * 0.35, half * 0.35)),
+                    /* 上下を少し重ねて、境目に筋が見えないようにする / overlaps a little at both ends, so that no seam shows */
+                    makeStrip(columnWidth / 2 - size * 0.06, half, size * 0.03, half * 1.02), makeStrip(columnWidth / 2 + size * 0.06, half, size * 0.03, half * 1.02)
+                ]
+            });
+        }
+
+        /* 梅鉢：小さい円のまわりに、円を5つ並べる / five discs around a smaller one */
+        function createUmebachi() {
+            return makeStaggered(size * 1.5, size * 0.9, function (x, y) {
+                var discs = [makeDisc(x, y, size * 0.1)];
+                for (var i = 0; i < 5; i++) discs.push(makeDisc(x + Math.sin(i * Math.PI * 0.4) * size * 0.32, y + Math.cos(i * Math.PI * 0.4) * size * 0.32, size * 0.175));
+                return discs;
+            });
+        }
+
+        /* 桜：先の割れた花びらを5枚並べる / five notched petals */
+        function createSakura() {
+            /* 花びらの右半分。[x, y, 前のハンドル, 次のハンドル]（ハンドルは頂点からの差）/ the right half of a petal; handles are relative to the points */
+            var half = [[0, 0.05, null, [0.06, 0.05]], [0.19, 0.3, [0, -0.1], [0, 0.08]], [0.07, 0.5, [0.06, -0.03], null], [0, 0.42, null, null]];
+            return makeStaggered(size * 1.5, size * 0.9, function (x, y) { return makeFlower(half, 5, x, y); });
+        }
+
+        /* 菊：細い花びらを、小さい円のまわりに並べる / slim petals around a small disc */
+        function createKiku() {
+            var half = [[0, 0.13, null, [0.02, 0.02]], [0.08, 0.42, [-0.01, -0.1], [0.005, 0.05]], [0, 0.5, [0.045, 0], null]];
+            return makeStaggered(size * 1.4, size * 0.85, function (x, y) { return [makeDisc(x, y, size * 0.09)].concat(makeFlower(half, 12, x, y)); });
+        }
+
+        /* 花びらの右半分を左右対称に広げて1枚にし、中心のまわりに並べる / mirrors half a petal into a whole one, and sets copies around the center */
+        function makeFlower(half, petalCount, x, y) {
+            var petals = [];
+            for (var i = 0; i < petalCount; i++) {
+                var cosValue = Math.cos(i * Math.PI * 2 / petalCount);
+                var sinValue = Math.sin(i * Math.PI * 2 / petalCount);
+                var petal = [];
+                var j;
+                for (j = 0; j < half.length; j++) petal.push(makePoint(half[j], 1, cosValue, sinValue));
+                for (j = half.length - 2; j > 0; j--) petal.push(makePoint(half[j], -1, cosValue, sinValue));
+                petal[0].left = turn(-(half[0][3] ? half[0][3][0] : 0), half[0][1] + (half[0][3] ? half[0][3][1] : 0), cosValue, sinValue);
+                var tip = half[half.length - 1];
+                if (tip[2]) petal[half.length - 1].right = turn(-tip[2][0], tip[1] + tip[2][1], cosValue, sinValue);
+                petal.isCurved = true;
+                petals.push(petal);
+            }
+            return petals;
+
+            function turn(px, py, cosValue, sinValue) { return [x + (px * cosValue + py * sinValue) * size, y + (py * cosValue - px * sinValue) * size]; }
+
+            function makePoint(source, side, cosValue, sinValue) {
+                var point = turn(source[0] * side, source[1], cosValue, sinValue);
+                var before = side > 0 ? source[2] : source[3];
+                var after = side > 0 ? source[3] : source[2];
+                if (before) point.left = turn((source[0] + before[0]) * side, source[1] + before[1], cosValue, sinValue);
+                if (after) point.right = turn((source[0] + after[0]) * side, source[1] + after[1], cosValue, sinValue);
+                return point;
+            }
+        }
+
         /* 鹿の子：中に点のある四角い輪を、斜めに並べる / square rings with a dot inside, set diagonally */
         function createKanoko() {
             var half = pitch * Math.SQRT2;
@@ -5453,7 +5739,11 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         for (i = 0; i < motif.curves.length; i++) shapes.push(outlineCurve(motif.curves[i], scalePoint, size));
         for (i = 0; i < motif.strands.length; i++) {
             var strand = motif.strands[i];
-            shapes.push(outlineStrand(scalePoint(strand.from), scalePoint(strand.to), scalePoint(strand.cut), size, Math.min(size, gap) * KAGOME_CLEARANCE_RATIO));
+            var reach = strand.lineOffset / 2;
+            /* 2本の線で描く帯は、上を通る帯の線の中央まで伸ばす / strips drawn as two lines run to the middle of the line they meet */
+            if (reach > 0) {
+                for (var side = -1; side <= 1; side += 2) shapes.push(outlineStrand(scalePoint(strand.from), scalePoint(strand.to), scalePoint(strand.cut), reach * side - size / 2, reach * side + size / 2, reach));
+            } else shapes.push(outlineStrand(scalePoint(strand.from), scalePoint(strand.to), scalePoint(strand.cut), -size / 2, size / 2, size / 2 + Math.min(size, gap) * KAGOME_CLEARANCE_RATIO));
         }
         for (i = 0; i < motif.lines.length; i++) {
             var line = motif.lines[i];
@@ -5556,22 +5846,23 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
      * @param {Array<number>} from - 始点（上を通る帯の中心）
      * @param {Array<number>} to - 終点（同上）
      * @param {Array<number>} cut - 上を通る帯の向き
-     * @param {number} size - 太さ
-     * @param {number} clearance - 上を通る帯との間のアキ
+     * @param {number} rightEdge - 帯の中心線から、右の縁までの距離（左が正）
+     * @param {number} leftEdge - 帯の中心線から、左の縁までの距離（左が正）
+     * @param {number} clearance - 上を通る帯の中心線から、切り口までの距離
      * @returns {Array<Array<number>>} 四隅
      */
-    function outlineStrand(from, to, cut, size, clearance) {
+    function outlineStrand(from, to, cut, rightEdge, leftEdge, clearance) {
         var length = getDistance(from, to);
         var direction = [(to[0] - from[0]) / length, (to[1] - from[1]) / length];
         var normal = findNormal(from, to);
         var cutNormal = findNormal([0, 0], cut);
         var along = cutNormal[0] * direction[0] + cutNormal[1] * direction[1];
-        var skew = (cutNormal[0] * normal[0] + cutNormal[1] * normal[1]) / along * size / 2;
-        var inset = (size / 2 + clearance) / Math.abs(along);
-        function pointAt(base, distance, side) {
-            return [base[0] + direction[0] * distance + normal[0] * side * size / 2, base[1] + direction[1] * distance + normal[1] * side * size / 2];
+        var skew = (cutNormal[0] * normal[0] + cutNormal[1] * normal[1]) / along;
+        var inset = clearance / Math.abs(along);
+        function pointAt(base, distance, edge) {
+            return [base[0] + direction[0] * (distance - skew * edge) + normal[0] * edge, base[1] + direction[1] * (distance - skew * edge) + normal[1] * edge];
         }
-        return [pointAt(from, inset + skew, -1), pointAt(to, skew - inset, -1), pointAt(to, -inset - skew, 1), pointAt(from, inset - skew, 1)];
+        return [pointAt(from, inset, rightEdge), pointAt(to, -inset, rightEdge), pointAt(to, -inset, leftEdge), pointAt(from, inset, leftEdge)];
     }
 
     /**
@@ -7791,7 +8082,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
          */
         function applyVariantChoice() {
             if (isSwitchingVariant) return;
-            samplePicker.renamePattern(samplePicker.getSelectedIndex(), getLabel("basicPattern." + getSelectedPattern().key));
+            samplePicker.renamePattern(samplePicker.getSelectedIndex(), getPatternDisplayName(getSelectedPattern().key));
             refreshDots();
         }
 
@@ -8206,7 +8497,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
                     continue;
                 }
                 if (currentSource.patterns[i] === settings.patternName) selectedIndex = i;
-                displayNames.push(isBasic ? getLabel("basicPattern." + resolveVariant(findBasicPattern(currentSource.patterns[i])).key) : currentSource.patterns[i]);
+                displayNames.push(isBasic ? getPatternDisplayName(resolveVariant(findBasicPattern(currentSource.patterns[i])).key) : currentSource.patterns[i]);
                 if (isBasic) samples.push(createBasicSampleDrawer(findBasicPattern(currentSource.patterns[i])));
                 else samples.push(isSymbol ? createSymbolSampleDrawer(currentSource.samples[i]) : currentSource.samples[i]);
             }
