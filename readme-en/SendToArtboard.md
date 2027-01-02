@@ -15,10 +15,12 @@ Duplicates or moves the selected objects to the same position on the next, previ
 ### Main Features
 
 - Choose Duplicate or Move in the dialog box
-- Send to the Next artboard, the Previous artboard, a Specified artboard, All other artboards or a New artboard
+- Send to the Next artboard, the Previous artboard, a Specified artboard, All other artboards, New artboard (last) or New artboard (after the active artboard)
 - Click an artboard in the map to choose it as the destination. Shift-click to choose several
 - All other artboards duplicates the objects to every artboard other than their own
-- New artboard creates an artboard the same size as the one the objects are on, to the right of all artboards (or below them if there is no room)
+- New artboards are the same size as the one the objects are on, and follow the direction, spacing and column count of the current layout
+  - New artboard (last) continues the layout
+  - New artboard (after the active artboard) is inserted after the active artboard. The artboards after it move back together with their artwork
 - Shows the artboard layout in the dialog box, with the destination artboards framed in red (and the positions of the selected objects)
 - The action, the destination and the artboard reference point are remembered (the number of the specified artboard is not)
 - Choose with Artboard Reference Point which of nine points on the artboard the position is measured from (top left by default), so a page number at the bottom right, for example, stays in place on artboards of other sizes
@@ -42,7 +44,8 @@ These keys choose the action and the destination.
 | N / P | Next artboard / Previous artboard |
 | S | Specified artboard |
 | A | All other artboards |
-| W | New artboard |
+| W | New artboard (last) |
+| I | New artboard (after the active artboard) |
 
 ### Notes
 
@@ -50,13 +53,16 @@ These keys choose the action and the destination.
 - Objects with no destination (next from the last artboard, previous from the first) are left as they are; the script does not wrap around
 - When sending to several artboards, Move is not available, and the current artboard stays the same afterward
 - Objects already on the specified artboard are left as they are
-- With New artboard, objects selected on several artboards all go to one new artboard, sized after the artboard of the first (frontmost) selected object
-- Change the gap before the new artboard (20 pt by default) with `NEW_ARTBOARD_GAP` at the top of the script
+- When sending to a new artboard, objects selected on several artboards all go to one new artboard, sized after the artboard of the first (frontmost) selected object
+- With New artboard (after the active artboard), locked and hidden objects also move with their artboard. Objects outside every artboard stay where they are
+- A new artboard that does not fit on the canvas cannot be chosen. New artboard (last) goes to the right of or below all artboards when it does not fit in the layout
+- With a single artboard, change the gap (20 pt by default) with `NEW_ARTBOARD_GAP` at the top of the script
 - Objects outside every artboard are treated as being on the current artboard
 - Each copy goes on the same layer as its original, directly in front of it
 
 ### Update History
 
+- v1.4.0 (2027-01-02): Split New artboard into New artboard (last) and New artboard (after the active artboard). New artboards now follow the direction, spacing and column count of the current layout
 - v1.3.1 (2027-01-02): Renamed Position Measured From to Artboard Reference Point
 - v1.3.0 (2027-01-02): Destinations can be chosen by clicking the map (Shift-click for several). Added the reference point and keyboard selection. Renamed All artboards to All other artboards. Duplicate and Move are stacked vertically again
 - v1.2.0 (2027-01-02): Added All artboards as a destination
