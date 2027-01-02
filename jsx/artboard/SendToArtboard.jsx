@@ -23,6 +23,7 @@ X-com.swwwitch-Script-Name=SendToArtboard
 X-com.swwwitch-Updated=2027-01-02
 X-com.swwwitch-README-JA=https://github.com/swwwitch/illustrator-scripts/blob/master/readme-ja/SendToArtboard.md
 X-com.swwwitch-README-EN=https://github.com/swwwitch/illustrator-scripts/blob/master/readme-en/SendToArtboard.md
+X-com.swwwitch-Article-URL=https://note.com/dtp_tranist/n/n82696afa0acd
 X-com.swwwitch-Source-URL=https://github.com/swwwitch/illustrator-scripts/blob/master/jsx/artboard/SendToArtboard.jsx
 Description-BEGIN
 [ja]
@@ -83,6 +84,7 @@ var SCRIPT_META_COPY = {
     "X-com.swwwitch-Updated": "2027-01-02",
     "X-com.swwwitch-README-JA": "https://github.com/swwwitch/illustrator-scripts/blob/master/readme-ja/SendToArtboard.md",
     "X-com.swwwitch-README-EN": "https://github.com/swwwitch/illustrator-scripts/blob/master/readme-en/SendToArtboard.md",
+    "X-com.swwwitch-Article-URL": "https://note.com/dtp_tranist/n/n82696afa0acd",
     "X-com.swwwitch-Source-URL": "https://github.com/swwwitch/illustrator-scripts/blob/master/jsx/artboard/SendToArtboard.jsx"
 };
 

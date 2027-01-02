@@ -67,6 +67,10 @@ These keys choose each option.
 - Objects outside every artboard are treated as being on the current artboard
 - Each copy goes on the same layer as its original, directly in front of it
 
+### Article
+
+[Duplicate or move the selected objects to the same position on another artboard with an Illustrator script (Japanese)](https://note.com/dtp_tranist/n/n82696afa0acd)
+
 ### Update History
 
 - v1.6.1 (2027-01-02): Right and Below now place the new artboard next to the artboard the objects are on, not the active one
