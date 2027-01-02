@@ -15,7 +15,7 @@ Analyzes how the existing artboards are arranged in rows and columns and inserts
 ### Features
 
 - Method: empty artboard, or duplicate of the current one (default from `DEFAULT_ADD_METHOD`)
-- Position: after the current artboard, or at the end. Direction is right (horizontal) or down (vertical)
+- Position: after the current artboard (default), or at the end. Direction is right (horizontal) or down (vertical)
 - Count: available only for empty artboards
 - Spacing: estimated from the existing layout and shown in ruler units
 
@@ -27,9 +27,11 @@ Analyzes how the existing artboards are arranged in rows and columns and inserts
 
 ### Notes
 
+- When the direction differs from the existing layout, new artboards go directly below, or right next to, the base artboard (current or last). With After Current Artboard, if the spot is taken, the artboards beyond it move over together with their artwork
 
 ### Update History
 
+- v1.3.0 (2027-01-02) Insert Position now starts with After Current Artboard for blank artboards too (switching the method no longer changes it). When adding in a direction other than the existing layout's and the spot is taken, the artboards beyond it now move over so that the new one goes directly below (or right next to) the current artboard. Fixed new artboards still overlapping existing ones when sizes or gaps are mixed
 - v1.2.15 (2027-01-02) Fixed new artboards overlapping existing ones when sizes or gaps are mixed. When the result does not fit on the canvas, the script now says so without moving anything. Fixed the start of the second and later rows shifting when the spacing is changed with "Apply to Added Only". When adding in a direction other than the existing layout's and the spot is taken, the new artboard now moves on to the next free spot. Fixed objects that straddle a shared edge being moved twice when the spacing is 0. Direction now starts with the existing layout's direction. Positions no longer shift when the coordinate system is left set to the artboard
 - v1.2.14 (2026-12-30) Shows an alert and quits when opened in an app other than Illustrator (shared part added)
 - v1.1.1

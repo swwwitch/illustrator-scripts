@@ -16,7 +16,7 @@ Name=並びを引き継いでアートボードを追加
 Name[en]=Add artboards that follow the existing layout
 Author=Takeshi Umeda (noellabo)
 Target-App=Illustrator
-Version=1.2.15
+Version=1.3.0
 Release-Date=2026-04-15
 Tags=artboard,アートボード
 X-com.swwwitch-Script-Name=AddArtboardPlus
@@ -81,7 +81,7 @@ var SCRIPT_META = readScriptMeta();
 /* SCRIPTMETA の写し。helpers/sync-scriptmeta.py が SCRIPTMETA から書く（手で直さない）
    A copy of SCRIPTMETA written by helpers/sync-scriptmeta.py; do not edit by hand */
 var SCRIPT_META_COPY = {
-    "Version": "1.2.15",
+    "Version": "1.3.0",
     "Name": "並びを引き継いでアートボードを追加",
     "X-com.swwwitch-Script-Name": "AddArtboardPlus",
     "X-com.swwwitch-Updated": "2027-01-02",
@@ -1818,6 +1818,9 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     /* 座標が同じとみなす許容値（pt）。吸着させた辺でも 1e-12 程度ずれるため生比較しない
        Tolerance (pt) for treating coordinates as equal; snapped edges still differ by ~1e-12 */
     var COORDINATE_TOLERANCE_PT = 0.001;
+    /* 既存の並びが等間隔のグリッドとみなせる、位置・サイズのずれの許容値（pt）。メイン処理より前に置かないと未定義になる
+       Tolerance (pt) for treating the arrangement as an even grid; must be set before the main process runs */
+    var GRID_MATCH_TOLERANCE_PT = 0.5;
 
     /**
      * 2つの座標を許容値つきで同じとみなすか判定する
@@ -2203,12 +2206,12 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             insertAfterCurrent: { ja: 'アクティブなアートボードの次に挿入します（N）', en: 'Inserts after the active artboard (N)' },
             insertAtEnd: { ja: '最後のアートボードの次に追加します（E）', en: 'Adds after the last artboard (E)' },
             directionRight: {
-                ja: '既存の並びが横並びなら、行の折り返しを引き継ぎます。縦並びのときは直前のアートボードの右に置きます',
-                en: 'Follows the row wrapping when the existing artboards run horizontally; otherwise places them to the right of the previous artboard'
+                ja: '既存の並びが横並びなら、行の折り返しを引き継ぎます。縦並びのときは基準のアートボード（現在または末尾）の右に置き、［現在のアートボードの次］で場所がなければ、右にあるものをずらします',
+                en: 'Follows the row wrapping when the existing artboards run horizontally; otherwise places them to the right of the current (or last) artboard, moving the ones on the right over when adding after the current one'
             },
             directionDown: {
-                ja: '既存の並びが縦並びなら、列の折り返しを引き継ぎます。横並びのときは直前のアートボードの下に置きます',
-                en: 'Follows the column wrapping when the existing artboards run vertically; otherwise places them below the previous artboard'
+                ja: '既存の並びが縦並びなら、列の折り返しを引き継ぎます。横並びのときは基準のアートボード（現在または末尾）の真下に置き、［現在のアートボードの次］で場所がなければ、下にあるものをずらします',
+                en: 'Follows the column wrapping when the existing artboards run vertically; otherwise places them directly below the current (or last) artboard, moving the ones below down when adding after the current one'
             },
             scopeAddedOnly: {
                 ja: '既存のアートボードの間隔は変えず、追加したアートボードの前後だけを指定の間隔にします',
@@ -2314,16 +2317,13 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         var positionControls = addInsertPositionPanel(insertDialog);
 
         /* 追加方法に応じて UI を更新 / Update the UI according to the add method:
-            - 追加数は「空のアートボード」のときのみ有効 / Count is enabled only for blank artboards
-            - 追加位置の既定は 複製→現在の次 / 空→末尾 / Default position: duplicate → next, blank → end */
+            - 追加数は「空のアートボード」のときのみ有効 / Count is enabled only for blank artboards */
         function syncUIWithAddMethod() {
             var isBlank = methodControls.blankArtboardRadio.value;
             methodControls.addCountLabel.enabled = isBlank;
             methodControls.addCountInput.enabled = isBlank;
             methodControls.addCountInput.stepperGroup.enabled = isBlank;
             redrawSteppersIn(methodControls.addCountInput.stepperGroup);
-            positionControls.insertAfterCurrentRadio.value = !isBlank;
-            positionControls.insertAtEndRadio.value = isBlank;
         }
         methodControls.duplicateArtboardRadio.onClick = syncUIWithAddMethod;
         methodControls.blankArtboardRadio.onClick = syncUIWithAddMethod;
@@ -2412,6 +2412,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         insertAfterCurrentRadio.helpTip = getLabel(LABELS.tooltip.insertAfterCurrent);
         var insertAtEndRadio = insertPositionPanel.add('radiobutton', undefined, getLabel(LABELS.radio.insertAtEnd));
         insertAtEndRadio.helpTip = getLabel(LABELS.tooltip.insertAtEnd);
+        insertAfterCurrentRadio.value = true;
 
         /* 追加方向（右＝横並び / 下＝縦並び）/ Add direction (right = horizontal, down = vertical) */
         var directionGroup = insertPositionPanel.add('group');
@@ -2535,10 +2536,6 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             canvasTop - MAX_CANVAS_SIZE
         );
     }
-
-    /* 既存の並びが等間隔のグリッドとみなせる、位置・サイズのずれの許容値（pt）
-       Tolerance (pt) for treating the existing arrangement as an even grid */
-    var GRID_MATCH_TOLERANCE_PT = 0.5;
 
     /**
      * 先頭のアートボードを原点に、グリッド1セルあたりの移動量と列数を求める。
@@ -2750,11 +2747,13 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
      */
     function planArtboardLayout(insertPlan) {
         var artboardGrid = insertPlan.artboardGrid;
-        /* 並びを引き継げないときは、既存の並びを動かさない（別軸へ流し込むと崩れるため）
-           When the layout can't be inherited, leave the existing artboards alone */
+        /* 並びを引き継げないときは、折り返しの流し込みをしない（別軸へ流し込むと崩れるため）。
+           現在のアートボードの次に入れるときは、すぐ隣に置けるよう、その先の同じ行・列だけをずらす
+           When the layout can't be inherited, don't re-flow it; only shift what lies beyond the current artboard
+           in the same row or column, so the new ones go right next to it */
         if (!artboardGrid.canInheritLayout) {
-            var fixedRects = insertPlan.existingRects.slice(0);
-            return { existingRects: fixedRects, newRects: placeNewRectsInLine(insertPlan, fixedRects) };
+            var adjustedRects = insertPlan.insertAfterCurrent ? shiftRowAfterAnchor(insertPlan) : insertPlan.existingRects.slice(0);
+            return { existingRects: adjustedRects, newRects: placeNewRectsInLine(insertPlan, adjustedRects) };
         }
         if (artboardGrid.isEvenGrid) return planEvenGridLayout(insertPlan);
         return insertPlan.reflowFromHead ? planReflowedRows(insertPlan) : planMixedLayout(insertPlan);
@@ -3091,6 +3090,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             originalCount: originalCount,
             addCount: addCount,
             insertIndex: insertIndex,
+            insertAfterCurrent: insertSettings.insertAfterCurrent,
             referenceIndex: referenceIndex,
             referenceRect: existingRects[referenceIndex],
             existingRects: existingRects,
