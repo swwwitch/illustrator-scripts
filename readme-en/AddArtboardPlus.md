@@ -30,6 +30,7 @@ Analyzes how the existing artboards are arranged in rows and columns and inserts
 
 ### Update History
 
+- v1.2.15 (2027-01-02) Fixed new artboards overlapping existing ones when sizes or gaps are mixed. When the result does not fit on the canvas, the script now says so without moving anything. Fixed the start of the second and later rows shifting when the spacing is changed with "Apply to Added Only". When adding in a direction other than the existing layout's and the spot is taken, the new artboard now moves on to the next free spot. Fixed objects that straddle a shared edge being moved twice when the spacing is 0. Direction now starts with the existing layout's direction. Positions no longer shift when the coordinate system is left set to the artboard
 - v1.2.14 (2026-12-30) Shows an alert and quits when opened in an app other than Illustrator (shared part added)
 - v1.1.1
 - v1.1.2 (20260914) : Fixed the layout direction or column count being misdetected from tiny coordinate differences, artboards being placed using the rounded display value when the spacing was left unchanged, and the gap after inserted artboards keeping the old spacing in "Added artboards only" mode, and values being rounded on keys other than Up/Down. Negative spacing is now treated as 0

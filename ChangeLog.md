@@ -33,6 +33,7 @@
 
 ### 修正
 
+- [並びを引き継いでアートボードを追加](readme-ja/AddArtboardPlus.md) v1.2.15：サイズや間隔が混在する並びに追加すると、既存のアートボードに重なる問題を修正。カンバスに収まらないときは、何も動かさずに知らせるようにした。「追加分にのみ適用」で間隔を変えると、2行目以降の先頭がずれる問題を修正。既存の並びと異なる方向に追加する位置にすでにアートボードがあるときは、空いている位置まで進めて置くように変更。間隔が0のとき、境界をまたぐオブジェクトが2回動く問題を修正。［方向］の初期値を、既存の並びの向きに合わせた。座標の基準がアートボードになっていても、位置がずれないようにした
 - ウィンドウの左下のスクリプト名・バージョンと、右下の「DTP Transit」が表示されない問題を修正（13本：SmartRenamer、SelectionInspectorPalette、ImportGraphicStyles、ImportStyles、Slice2Artboards、RectangularGridReverseTool、AdjustPairGap、SmartAlignDistribute、SmartAlignAndTile-simple、SpeechBubbleMaker、AiMemoPalette、TextWithShapeToAreaType、VariableDataImport）
 - [ファイル名を変更して保存](readme-ja/AiFileNameManager.md) v1.3.25：「バージョン番号のみ」を選んだ状態で開くと、ウィンドウの左下のスクリプト名・バージョンと、右下の「DTP Transit」が表示されない問題を修正
 - [アートボード名を最前面のテキストや特定のレイヤーのテキストに設定](readme-ja/SmartArtboardRenamer.md) v1.5.18：ダイアログボックスの左下のスクリプト名・バージョンと、右下の「DTP Transit」が表示されない問題を修正

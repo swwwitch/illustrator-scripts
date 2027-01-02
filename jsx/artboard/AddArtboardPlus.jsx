@@ -16,12 +16,12 @@ Name=並びを引き継いでアートボードを追加
 Name[en]=Add artboards that follow the existing layout
 Author=Takeshi Umeda (noellabo)
 Target-App=Illustrator
-Version=1.2.14
+Version=1.2.15
 Release-Date=2026-04-15
 Tags=artboard,アートボード
 X-com.swwwitch-Script-Name=AddArtboardPlus
 X-com.swwwitch-Modified-By=Masahiro Takano (@swwwitch)
-X-com.swwwitch-Updated=2026-12-30
+X-com.swwwitch-Updated=2027-01-02
 X-com.swwwitch-README-JA=https://github.com/swwwitch/illustrator-scripts/blob/master/readme-ja/AddArtboardPlus.md
 X-com.swwwitch-README-EN=https://github.com/swwwitch/illustrator-scripts/blob/master/readme-en/AddArtboardPlus.md
 X-com.swwwitch-Article-URL=https://note.com/dtp_tranist/n/naf239a44b8ff
@@ -81,10 +81,10 @@ var SCRIPT_META = readScriptMeta();
 /* SCRIPTMETA の写し。helpers/sync-scriptmeta.py が SCRIPTMETA から書く（手で直さない）
    A copy of SCRIPTMETA written by helpers/sync-scriptmeta.py; do not edit by hand */
 var SCRIPT_META_COPY = {
-    "Version": "1.2.14",
+    "Version": "1.2.15",
     "Name": "並びを引き継いでアートボードを追加",
     "X-com.swwwitch-Script-Name": "AddArtboardPlus",
-    "X-com.swwwitch-Updated": "2026-12-30",
+    "X-com.swwwitch-Updated": "2027-01-02",
     "X-com.swwwitch-README-JA": "https://github.com/swwwitch/illustrator-scripts/blob/master/readme-ja/AddArtboardPlus.md",
     "X-com.swwwitch-README-EN": "https://github.com/swwwitch/illustrator-scripts/blob/master/readme-en/AddArtboardPlus.md",
     "X-com.swwwitch-Article-URL": "https://note.com/dtp_tranist/n/naf239a44b8ff",
@@ -2421,7 +2421,11 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         directionRightRadio.helpTip = getLabel(LABELS.tooltip.directionRight);
         var directionDownRadio = directionGroup.add('radiobutton', undefined, getLabel(LABELS.radio.directionDown));
         directionDownRadio.helpTip = getLabel(LABELS.tooltip.directionDown);
-        directionRightRadio.value = true;
+        /* 初期値は既存の並びの向き（1枚だけなら右）/ Start with the existing layout's direction (right when there is only one artboard) */
+        var isVerticalLayout = doc.artboards.length >= 2 &&
+            detectLayoutAxisIndex(doc.artboards[0].artboardRect, doc.artboards[1].artboardRect) === 1;
+        directionRightRadio.value = !isVerticalLayout;
+        directionDownRadio.value = isVerticalLayout;
 
         return {
             insertAfterCurrentRadio: insertAfterCurrentRadio,
@@ -2532,20 +2536,24 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         );
     }
 
+    /* 既存の並びが等間隔のグリッドとみなせる、位置・サイズのずれの許容値（pt）
+       Tolerance (pt) for treating the existing arrangement as an even grid */
+    var GRID_MATCH_TOLERANCE_PT = 0.5;
+
     /**
-     * 先頭のアートボードを原点に、グリッド1セルあたりの移動量・列数・行数を求める。
-     * 既存の並びが指定方向と一致するときだけ、ピッチと列数を引き継ぐ（canInheritLayout）。
-     * 一致しない・1枚のみのときはグリッドを使わず、挿入位置の直前を基準に並べる → getAnchoredPosition
-     * Build the grid anchored on the first artboard: step per cell, column count and row count.
-     * The pitch and column count are inherited only when the existing layout matches the chosen
-     * direction (canInheritLayout); otherwise new artboards are placed relative to the artboard
-     * just before the insert point → getAnchoredPosition
-     * @param {Artboards} artboards - ドキュメントのアートボード
+     * 先頭のアートボードを原点に、グリッド1セルあたりの移動量と列数を求める。
+     * 既存の並びが指定方向と一致するときだけ、並びを引き継ぐ（canInheritLayout）。
+     * サイズや間隔が混在する並びはグリッドで表せないので、isEvenGrid を false にする
+     * Build the grid anchored on the first artboard: step per cell and column count.
+     * The layout is inherited only when it matches the chosen direction (canInheritLayout).
+     * Mixed sizes or gaps don't fit a grid, so isEvenGrid is false for them
+     * @param {number[][]} existingRects - 既存のアートボードの範囲
      * @param {object} insertSettings - ダイアログで決めた挿入の設定
-     * @returns {object} originRect / primaryAxis / secondaryAxis / primarySign / gridStep / columnCount / rowCount / canInheritLayout
+     * @param {number[]} canvasRect - カンバスの範囲
+     * @returns {object} originRect / primaryAxis / secondaryAxis / primarySign / gridStep / columnCount / canInheritLayout / isEvenGrid
      */
-    function analyzeArtboardGrid(artboards, insertSettings) {
-        var originRect = artboards[0].artboardRect;
+    function analyzeArtboardGrid(existingRects, insertSettings, canvasRect) {
+        var originRect = existingRects[0];
         var primaryAxis = insertSettings.directionAxisIndex;
         var secondaryAxis = 1 - primaryAxis;
         var spacingPt = insertSettings.spacingPt;
@@ -2557,22 +2565,26 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             -(getArtboardSizeOnAxis(originRect, 1) + spacingPt)
         ];
         var columnCount = 0;
-        var canInheritLayout = (artboards.length >= 2) &&
-            (detectLayoutAxisIndex(originRect, artboards[1].artboardRect) === primaryAxis);
+        var isEvenGrid = false;
+        var canInheritLayout = (existingRects.length >= 2) &&
+            (detectLayoutAxisIndex(originRect, existingRects[1]) === primaryAxis);
 
         if (canInheritLayout) {
-            gridStep[primaryAxis] = artboards[1].artboardRect[primaryAxis] - originRect[primaryAxis];
+            var existingPitch = existingRects[1][primaryAxis] - originRect[primaryAxis];
+            /* 同じ位置に重なっているときは、既定の移動量のまま使う / Keep the default step when the two coincide */
+            var hasPitch = !isSameCoordinate(existingPitch, 0);
+            if (hasPitch) gridStep[primaryAxis] = existingPitch;
 
             // 副軸の座標が先頭と変わる最初のアートボードが次の行の先頭。そのインデックスが列数
             // The first artboard whose secondary coordinate differs starts the next row; its index is the column count
-            for (var i = 2; i < artboards.length; i++) {
-                var scannedRect = artboards[i].artboardRect;
-                if (!isSameCoordinate(originRect[secondaryAxis], scannedRect[secondaryAxis])) {
-                    gridStep[secondaryAxis] = scannedRect[secondaryAxis] - originRect[secondaryAxis];
+            for (var i = 2; i < existingRects.length; i++) {
+                if (!isSameCoordinate(originRect[secondaryAxis], existingRects[i][secondaryAxis])) {
+                    gridStep[secondaryAxis] = existingRects[i][secondaryAxis] - originRect[secondaryAxis];
                     columnCount = i;
                     break;
                 }
             }
+            isEvenGrid = hasPitch && matchesEvenGrid(existingRects, gridStep, columnCount || existingRects.length, primaryAxis);
 
             // 「すべてのアートボード」かつ手動間隔のときだけ、向きを保ったまま移動量を入力値で作り直す
             // （追加分のみのときは既存のピッチを保持）
@@ -2586,35 +2598,55 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             }
         }
 
-        var canvasRect = getLargestCanvasBounds();
-        var gridCellRect = [
-            originRect[0] + Math.abs(gridStep[0]),
-            originRect[1] - Math.abs(gridStep[1]),
-            originRect[0],
-            originRect[1]
-        ];
-
-        /**
-         * 進む向きの側のキャンバス端までに入るセル数を返す
-         * Number of cells that fit up to the canvas edge in the step direction
-         * @param {number} targetAxis - 0=横 / 1=縦
-         * @returns {number} セル数
-         */
-        function countCellsToCanvasEdge(targetAxis) {
-            var edgeIndex = (targetAxis ^ +(gridStep[targetAxis] < 0)) ? targetAxis : targetAxis + 2;
-            return Math.abs(Math.floor((canvasRect[edgeIndex] - gridCellRect[edgeIndex]) / gridStep[targetAxis]));
-        }
-
         return {
             originRect: originRect,
             primaryAxis: primaryAxis,
             secondaryAxis: secondaryAxis,
             primarySign: (gridStep[primaryAxis] < 0) ? -1 : 1,
+            secondarySign: (gridStep[secondaryAxis] < 0) ? -1 : 1,
             gridStep: gridStep,
-            columnCount: columnCount || countCellsToCanvasEdge(primaryAxis),
-            rowCount: countCellsToCanvasEdge(secondaryAxis),
-            canInheritLayout: canInheritLayout
+            columnCount: columnCount || countCellsToCanvasEdge(originRect, gridStep[primaryAxis], primaryAxis, canvasRect),
+            canInheritLayout: canInheritLayout,
+            isEvenGrid: isEvenGrid
         };
+    }
+
+    /**
+     * すべてのアートボードが同じサイズで、等間隔のグリッドに載っているかを返す
+     * @param {number[][]} existingRects - 既存のアートボードの範囲
+     * @param {number[]} gridStep - 1セルあたりの移動量 [x, y]
+     * @param {number} columnCount - 1行の枚数
+     * @param {number} primaryAxis - 0=横並び / 1=縦並び
+     * @returns {boolean} グリッドに載っていれば true
+     */
+    function matchesEvenGrid(existingRects, gridStep, columnCount, primaryAxis) {
+        var originRect = existingRects[0];
+        for (var i = 1; i < existingRects.length; i++) {
+            var cellIndexes = [];
+            cellIndexes[primaryAxis] = i % columnCount;
+            cellIndexes[1 - primaryAxis] = Math.floor(i / columnCount);
+            for (var axisIndex = 0; axisIndex < 2; axisIndex++) {
+                var cellOffset = cellIndexes[axisIndex] * gridStep[axisIndex];
+                if (Math.abs(existingRects[i][axisIndex] - originRect[axisIndex] - cellOffset) > GRID_MATCH_TOLERANCE_PT) return false;
+                if (Math.abs(existingRects[i][axisIndex + 2] - originRect[axisIndex + 2] - cellOffset) > GRID_MATCH_TOLERANCE_PT) return false;
+            }
+        }
+        return true;
+    }
+
+    /**
+     * 進む向きの側のキャンバス端までに入るセル数を返す（1以上）
+     * Number of cells (at least 1) that fit up to the canvas edge in the step direction
+     * @param {number[]} originRect - 先頭のアートボードの範囲
+     * @param {number} cellStep - 1セルあたりの移動量（向き付き）
+     * @param {number} targetAxis - 0=横 / 1=縦
+     * @param {number[]} canvasRect - カンバスの範囲
+     * @returns {number} セル数
+     */
+    function countCellsToCanvasEdge(originRect, cellStep, targetAxis, canvasRect) {
+        var flowSign = (cellStep < 0) ? -1 : 1;
+        var availableLength = getFlowSpan(canvasRect, targetAxis, flowSign).end - getFlowSpan(originRect, targetAxis, flowSign).start;
+        return Math.max(1, Math.floor(availableLength / Math.abs(cellStep)));
     }
 
     /**
@@ -2630,32 +2662,363 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         return [artboardGrid.originRect[0] + cellOffset[0], artboardGrid.originRect[1] + cellOffset[1]];
     }
 
+    // =========================================
+    // 範囲の計算 / Rect helpers
+    // =========================================
+
     /**
-     * グリッドを引き継げないとき（既存の並びが指定方向と違う／1枚のみ）の配置。
-     * 先頭ではなく挿入位置の直前のアートボードを基準に、指定方向へ (addedOrder+1) 枚目を置く。
-     * グリッドのインデックスをそのまま歩数に使うと、既存の並びと軸が違う場合に
-     * 実際の枚数分だけ離れた位置へ飛んでしまうため、こちらで実位置から積み上げる。
-     * Placement used when the grid can't be inherited (existing layout uses the other axis,
-     * or there is only one artboard). Anchors on the artboard just before the insert point
-     * instead of the first one, and steps along the chosen direction. Reusing the grid index
-     * as a step count would fling the new artboard away by the whole artboard count when the
-     * existing layout runs along the other axis, so build up from the real position instead.
-     * @param {object} insertPlan - buildInsertPlan() の戻り値
-     * @param {number[]} referenceRect - 新規アートボードのサイズの基準
-     * @param {number} addedOrder - 追加分の中での順番（0 始まり）
-     * @returns {number[]} 新規アートボードの左上 [x, y]
+     * 並びの進む向きを正とした座標で、範囲の始まりと終わりを返す
+     * Start and end of a rect in coordinates that increase along the flow direction
+     * @param {number[]} rect - 範囲 [左, 上, 右, 下]
+     * @param {number} axisIndex - 0=横 / 1=縦
+     * @param {number} flowSign - 座標が増える向きに進むなら 1、減る向きなら -1
+     * @returns {{start: number, end: number}} 始まりと終わり
      */
-    function getAnchoredPosition(insertPlan, referenceRect, addedOrder) {
+    function getFlowSpan(rect, axisIndex, flowSign) {
+        var edgeA = flowSign * rect[axisIndex];
+        var edgeB = flowSign * rect[axisIndex + 2];
+        return { start: Math.min(edgeA, edgeB), end: Math.max(edgeA, edgeB) };
+    }
+
+    /**
+     * 範囲をずらした写しを返す
+     * @param {number[]} rect - 範囲 [左, 上, 右, 下]
+     * @param {number} axisIndex - 0=横 / 1=縦
+     * @param {number} distance - ずらす量（pt、座標の向き）
+     * @returns {number[]} ずらした範囲
+     */
+    function offsetRectOnAxis(rect, axisIndex, distance) {
+        var movedRect = [rect[0], rect[1], rect[2], rect[3]];
+        movedRect[axisIndex] += distance;
+        movedRect[axisIndex + 2] += distance;
+        return movedRect;
+    }
+
+    /**
+     * 範囲の始まり（進む向きで見た手前の辺）を、指定の位置に合わせた写しを返す
+     * @param {number[]} rect - 範囲
+     * @param {number} axisIndex - 0=横 / 1=縦
+     * @param {number} flowSign - 進む向き（1 / -1）
+     * @param {number} flowStart - 合わせる位置（getFlowSpan() の座標）
+     * @returns {number[]} 動かした範囲
+     */
+    function moveRectToFlowStart(rect, axisIndex, flowSign, flowStart) {
+        return offsetRectOnAxis(rect, axisIndex, flowSign * (flowStart - getFlowSpan(rect, axisIndex, flowSign).start));
+    }
+
+    /**
+     * 2つの区間が重なるか（接するだけなら false）
+     * @param {{start: number, end: number}} spanA - 区間
+     * @param {{start: number, end: number}} spanB - 区間
+     * @returns {boolean} 重なるなら true
+     */
+    function spansOverlap(spanA, spanB) {
+        return Math.min(spanA.end, spanB.end) - Math.max(spanA.start, spanB.start) > COORDINATE_TOLERANCE_PT;
+    }
+
+    /**
+     * 2つの範囲が重なるか（接するだけなら false）
+     * @param {number[]} rectA - 範囲
+     * @param {number[]} rectB - 範囲
+     * @returns {boolean} 重なるなら true
+     */
+    function rectsOverlap(rectA, rectB) {
+        return spansOverlap(getFlowSpan(rectA, 0, 1), getFlowSpan(rectB, 0, 1)) &&
+            spansOverlap(getFlowSpan(rectA, 1, 1), getFlowSpan(rectB, 1, 1));
+    }
+
+    /**
+     * 範囲がカンバスに収まるか
+     * @param {number[]} rect - 範囲
+     * @param {number[]} canvasRect - カンバスの範囲
+     * @returns {boolean} 収まるなら true
+     */
+    function isInsideCanvas(rect, canvasRect) {
+        return rect[0] >= canvasRect[0] - COORDINATE_TOLERANCE_PT && rect[1] <= canvasRect[1] + COORDINATE_TOLERANCE_PT &&
+            rect[2] <= canvasRect[2] + COORDINATE_TOLERANCE_PT && rect[3] >= canvasRect[3] - COORDINATE_TOLERANCE_PT;
+    }
+
+    // =========================================
+    // 配置の計算 / Layout planning
+    // =========================================
+
+    /**
+     * 既存・新規すべてのアートボードの最終位置を求める（ドキュメントは変更しない）
+     * Work out the final rects of every artboard without touching the document
+     * @param {object} insertPlan - buildInsertPlan() で組み立て中の計画
+     * @returns {{existingRects: number[][], newRects: number[][]}} 最終位置
+     */
+    function planArtboardLayout(insertPlan) {
+        var artboardGrid = insertPlan.artboardGrid;
+        /* 並びを引き継げないときは、既存の並びを動かさない（別軸へ流し込むと崩れるため）
+           When the layout can't be inherited, leave the existing artboards alone */
+        if (!artboardGrid.canInheritLayout) {
+            var fixedRects = insertPlan.existingRects.slice(0);
+            return { existingRects: fixedRects, newRects: placeNewRectsInLine(insertPlan, fixedRects) };
+        }
+        if (artboardGrid.isEvenGrid) return planEvenGridLayout(insertPlan);
+        return insertPlan.reflowFromHead ? planReflowedRows(insertPlan) : planMixedLayout(insertPlan);
+    }
+
+    /**
+     * 等間隔のグリッドの配置。挿入位置以降を追加数のセル分だけ後ろへ送り、空いたセルに新規を置く
+     * Even grid: push the artboards after the insert point back and put the new ones in the freed cells
+     * @param {object} insertPlan - 挿入の計画
+     * @returns {{existingRects: number[][], newRects: number[][]}} 最終位置
+     */
+    function planEvenGridLayout(insertPlan) {
+        /**
+         * 範囲を、グリッドのセルの位置へ動かした写しを返す
+         * @param {number[]} rect - 範囲
+         * @param {number} gridIndex - グリッド上の通し番号
+         * @returns {number[]} 動かした範囲
+         */
+        function moveRectToCell(rect, gridIndex) {
+            var cellPosition = getGridCellPosition(insertPlan.artboardGrid, gridIndex);
+            cellPosition[insertPlan.artboardGrid.primaryAxis] += getAddedSpacingOffset(insertPlan, gridIndex);
+            return offsetRectOnAxis(offsetRectOnAxis(rect, 0, cellPosition[0] - rect[0]), 1, cellPosition[1] - rect[1]);
+        }
+
+        var movedRects = [];
+        for (var i = 0; i < insertPlan.originalCount; i++) {
+            var isTail = (i >= insertPlan.insertIndex);
+            var existingRect = insertPlan.existingRects[i];
+            if (isTail) movedRects.push(moveRectToCell(existingRect, i + insertPlan.addCount));
+            else movedRects.push(insertPlan.reflowFromHead ? moveRectToCell(existingRect, i) : existingRect);
+        }
+        var newRects = [];
+        for (var j = 0; j < insertPlan.addCount; j++) {
+            newRects.push(moveRectToCell(insertPlan.referenceRect, insertPlan.insertIndex + j));
+        }
+        return { existingRects: movedRects, newRects: newRects };
+    }
+
+    /**
+     * 「追加分にのみ適用」で間隔を変えたときに、セルを主軸方向へずらす量を返す。
+     * 同じ行の中で、新規に接する隙間の数だけずらす。行の先頭は動かさない
+     * Extra primary-axis offset in added-only mode: one step per gap touching a new artboard
+     * within the same row, so the head of every row stays aligned
+     * @param {object} insertPlan - 挿入の計画
+     * @param {number} gridIndex - グリッド上の通し番号（挿入後）
+     * @returns {number} ずらす量（pt、向き付き）
+     */
+    function getAddedSpacingOffset(insertPlan, gridIndex) {
+        if (insertPlan.addedOnlyStep === 0) return 0;
+        var rowHeadIndex = gridIndex - gridIndex % insertPlan.artboardGrid.columnCount;
+        /* 隙間 n は n-1 番と n 番の間。新規に接するのは insertIndex から insertIndex + addCount まで
+           Gap n lies between cells n-1 and n; those touching a new one run from insertIndex to insertIndex + addCount */
+        var firstGap = Math.max(rowHeadIndex + 1, insertPlan.insertIndex);
+        var lastGap = Math.min(gridIndex, insertPlan.insertIndex + insertPlan.addCount);
+        return Math.max(0, lastGap - firstGap + 1) * insertPlan.addedOnlyStep;
+    }
+
+    /**
+     * 基準の範囲の次に、間隔をあけて置く。すでにアートボードがあるときは、空いている位置まで進める
+     * Place a rect after the anchor with the spacing, moving on until the spot is free
+     * @param {object} insertPlan - 挿入の計画
+     * @param {number[]} anchorRect - 直前のアートボードの範囲
+     * @param {number[][]} occupiedRects - すでに使われている範囲
+     * @returns {number[]} 新規アートボードの範囲
+     */
+    function placeRectAfter(insertPlan, anchorRect, occupiedRects) {
+        var artboardGrid = insertPlan.artboardGrid;
+        var anchorEnd = getFlowSpan(anchorRect, artboardGrid.primaryAxis, artboardGrid.primarySign).end;
+        var alignedRect = offsetRectOnAxis(insertPlan.referenceRect, artboardGrid.secondaryAxis,
+            anchorRect[artboardGrid.secondaryAxis] - insertPlan.referenceRect[artboardGrid.secondaryAxis]);
+        return advanceRectToFreeSpot(insertPlan,
+            moveRectToFlowStart(alignedRect, artboardGrid.primaryAxis, artboardGrid.primarySign, anchorEnd + insertPlan.spacingPt),
+            occupiedRects);
+    }
+
+    /**
+     * ほかの範囲と重なるあいだ、重なった相手の次へ進める
+     * @param {object} insertPlan - 挿入の計画
+     * @param {number[]} rect - 置きたい範囲
+     * @param {number[][]} occupiedRects - すでに使われている範囲
+     * @returns {number[]} 重ならない範囲
+     */
+    function advanceRectToFreeSpot(insertPlan, rect, occupiedRects) {
+        var artboardGrid = insertPlan.artboardGrid;
+        var freeRect = rect;
+        var hasMoved = true;
+        while (hasMoved) {
+            hasMoved = false;
+            for (var i = 0; i < occupiedRects.length; i++) {
+                if (!rectsOverlap(freeRect, occupiedRects[i])) continue;
+                var blockerEnd = getFlowSpan(occupiedRects[i], artboardGrid.primaryAxis, artboardGrid.primarySign).end;
+                freeRect = moveRectToFlowStart(freeRect, artboardGrid.primaryAxis, artboardGrid.primarySign, blockerEnd + insertPlan.spacingPt);
+                hasMoved = true;
+            }
+        }
+        return freeRect;
+    }
+
+    /**
+     * 挿入位置の直前から、指定方向へ新規を順に並べる
+     * @param {object} insertPlan - 挿入の計画
+     * @param {number[][]} existingRects - 既存のアートボードの最終位置
+     * @returns {number[][]} 新規アートボードの範囲
+     */
+    function placeNewRectsInLine(insertPlan, existingRects) {
+        var occupiedRects = existingRects.slice(0);
+        var newRects = [];
+        var previousRect = existingRects[insertPlan.insertIndex - 1];
+        for (var i = 0; i < insertPlan.addCount; i++) {
+            previousRect = placeRectAfter(insertPlan, previousRect, occupiedRects);
+            newRects.push(previousRect);
+            occupiedRects.push(previousRect);
+        }
+        return newRects;
+    }
+
+    /**
+     * サイズや間隔が混在する並びの配置。実際のサイズから置き、途中に入れるときは同じ行の後続を必要な分だけずらす
+     * Mixed sizes or gaps: place from the real sizes; when inserting midway, shift the rest of the row just enough
+     * @param {object} insertPlan - 挿入の計画
+     * @returns {{existingRects: number[][], newRects: number[][]}} 最終位置
+     */
+    function planMixedLayout(insertPlan) {
+        if (insertPlan.insertIndex < insertPlan.originalCount) {
+            var shiftedRects = shiftRowAfterAnchor(insertPlan);
+            return { existingRects: shiftedRects, newRects: placeNewRectsInLine(insertPlan, shiftedRects) };
+        }
+
+        /* 末尾：複数行なら、1行目の枚数に達したところで折り返す / At the end: wrap at the first row's count when there are several rows */
+        var artboardGrid = insertPlan.artboardGrid;
+        var artboardRows = groupRectsIntoRows(insertPlan, insertPlan.existingRects);
+        var canWrap = (artboardRows.length > 1);
+        var lastRow = artboardRows[artboardRows.length - 1];
+        var rowLength = lastRow.rects.length;
+        var rowEnd = lastRow.secondarySpan.end;
+        var rowGap = canWrap ? Math.max(0, lastRow.secondarySpan.start - artboardRows[artboardRows.length - 2].secondarySpan.end) : 0;
+        var firstRowStart = getFlowSpan(insertPlan.existingRects[0], artboardGrid.primaryAxis, artboardGrid.primarySign).start;
+        var occupiedRects = insertPlan.existingRects.slice(0);
+        var previousRect = occupiedRects[occupiedRects.length - 1];
+        var newRects = [];
+        for (var i = 0; i < insertPlan.addCount; i++) {
+            if (canWrap && rowLength >= artboardRows[0].rects.length) {
+                var rowHeadRect = moveRectToFlowStart(insertPlan.referenceRect, artboardGrid.secondaryAxis, artboardGrid.secondarySign, rowEnd + rowGap);
+                rowHeadRect = moveRectToFlowStart(rowHeadRect, artboardGrid.primaryAxis, artboardGrid.primarySign, firstRowStart);
+                previousRect = advanceRectToFreeSpot(insertPlan, rowHeadRect, occupiedRects);
+                rowLength = 0;
+            } else {
+                previousRect = placeRectAfter(insertPlan, previousRect, occupiedRects);
+            }
+            rowLength++;
+            rowEnd = Math.max(rowEnd, getFlowSpan(previousRect, artboardGrid.secondaryAxis, artboardGrid.secondarySign).end);
+            newRects.push(previousRect);
+            occupiedRects.push(previousRect);
+        }
+        return { existingRects: insertPlan.existingRects.slice(0), newRects: newRects };
+    }
+
+    /**
+     * 挿入位置の直前より先にある同じ行のアートボードを、新規が入る分だけまとめてずらす
+     * Shift the artboards further along the anchor's row, together, to make room for the new ones
+     * @param {object} insertPlan - 挿入の計画
+     * @returns {number[][]} 既存のアートボードの最終位置
+     */
+    function shiftRowAfterAnchor(insertPlan) {
         var primaryAxis = insertPlan.artboardGrid.primaryAxis;
-        var spacingPt = insertPlan.spacingPt;
-        var anchorRect = insertPlan.artboards[insertPlan.insertIndex - 1].artboardRect;
-        // 1歩目はアンカーのサイズ、2枚目以降は新規アートボードのサイズで進む
-        // The first step uses the anchor's size; later ones use the new artboards' size
-        var primaryAdvance = getArtboardSizeOnAxis(anchorRect, primaryAxis) + spacingPt
-            + addedOrder * (getArtboardSizeOnAxis(referenceRect, primaryAxis) + spacingPt);
-        var anchoredPosition = [anchorRect[0], anchorRect[1]];
-        anchoredPosition[primaryAxis] += insertPlan.artboardGrid.primarySign * primaryAdvance;
-        return anchoredPosition;
+        var primarySign = insertPlan.artboardGrid.primarySign;
+        var secondaryAxis = insertPlan.artboardGrid.secondaryAxis;
+        var shiftedRects = insertPlan.existingRects.slice(0);
+        var anchorRect = shiftedRects[insertPlan.insertIndex - 1];
+        var anchorSpan = getFlowSpan(anchorRect, primaryAxis, primarySign);
+        var rowBand = getFlowSpan(anchorRect, secondaryAxis, 1);
+        var isInRow = [];
+        var nextStart = Infinity;
+
+        /* 帯に掛かるものを加えるたびに帯が広がるので、増えなくなるまで調べる（動かしたものが残りに重ならないようにする）
+           The band grows with each member, so repeat until nothing is added; moved ones then never hit the rest */
+        var hasGrown = true;
+        while (hasGrown) {
+            hasGrown = false;
+            for (var i = 0; i < shiftedRects.length; i++) {
+                if (isInRow[i]) continue;
+                var candidateSpan = getFlowSpan(shiftedRects[i], primaryAxis, primarySign);
+                var candidateBand = getFlowSpan(shiftedRects[i], secondaryAxis, 1);
+                if (candidateSpan.start <= anchorSpan.start + COORDINATE_TOLERANCE_PT || !spansOverlap(candidateBand, rowBand)) continue;
+                isInRow[i] = true;
+                hasGrown = true;
+                nextStart = Math.min(nextStart, candidateSpan.start);
+                rowBand = { start: Math.min(rowBand.start, candidateBand.start), end: Math.max(rowBand.end, candidateBand.end) };
+            }
+        }
+
+        var newLength = getArtboardSizeOnAxis(insertPlan.referenceRect, primaryAxis) + insertPlan.spacingPt;
+        var shiftDistance = anchorSpan.end + insertPlan.spacingPt + insertPlan.addCount * newLength - nextStart;
+        if (shiftDistance <= 0) return shiftedRects; /* すでに入る広さがある・後続がない / enough room already, or nothing follows */
+        for (var j = 0; j < shiftedRects.length; j++) {
+            if (isInRow[j]) shiftedRects[j] = offsetRectOnAxis(shiftedRects[j], primaryAxis, primarySign * shiftDistance);
+        }
+        return shiftedRects;
+    }
+
+    /**
+     * 番号順に見て、アートボードを行に分ける。副軸方向で行の帯に掛かり、直前より先にあるものを同じ行とみなす
+     * Split the rects, in index order, into rows
+     * @param {object} insertPlan - 挿入の計画
+     * @param {number[][]} rects - アートボードの範囲
+     * @returns {Array<{rects: number[][], indexes: number[], secondarySpan: {start: number, end: number}}>} 行
+     */
+    function groupRectsIntoRows(insertPlan, rects) {
+        var artboardGrid = insertPlan.artboardGrid;
+        var artboardRows = [];
+        var currentRow = null;
+        var previousStart = 0;
+        for (var i = 0; i < rects.length; i++) {
+            var primaryStart = getFlowSpan(rects[i], artboardGrid.primaryAxis, artboardGrid.primarySign).start;
+            var secondarySpan = getFlowSpan(rects[i], artboardGrid.secondaryAxis, artboardGrid.secondarySign);
+            if (currentRow && primaryStart > previousStart + COORDINATE_TOLERANCE_PT && spansOverlap(secondarySpan, currentRow.secondarySpan)) {
+                currentRow.secondarySpan = {
+                    start: Math.min(currentRow.secondarySpan.start, secondarySpan.start),
+                    end: Math.max(currentRow.secondarySpan.end, secondarySpan.end)
+                };
+            } else {
+                currentRow = { rects: [], indexes: [], secondarySpan: secondarySpan };
+                artboardRows.push(currentRow);
+            }
+            currentRow.rects.push(rects[i]);
+            currentRow.indexes.push(i);
+            previousStart = primaryStart;
+        }
+        return artboardRows;
+    }
+
+    /**
+     * サイズが混在する並びで「すべてに適用」のとき、行を保ったまま全体を指定の間隔で並べ直す
+     * Mixed sizes with scope = all: re-space every row, and the rows themselves, with the given spacing
+     * @param {object} insertPlan - 挿入の計画
+     * @returns {{existingRects: number[][], newRects: number[][]}} 最終位置
+     */
+    function planReflowedRows(insertPlan) {
+        var artboardGrid = insertPlan.artboardGrid;
+        /* 新規を仮に置いてから行に分け、行ごとに詰め直す / Place the new ones provisionally, split into rows, then re-space */
+        var provisionalLayout = planMixedLayout(insertPlan);
+        var orderedRects = provisionalLayout.existingRects.slice(0, insertPlan.insertIndex)
+            .concat(provisionalLayout.newRects, provisionalLayout.existingRects.slice(insertPlan.insertIndex));
+        var artboardRows = groupRectsIntoRows(insertPlan, orderedRects);
+
+        var rowStart = artboardRows[0].secondarySpan.start;
+        for (var i = 0; i < artboardRows.length; i++) {
+            var artboardRow = artboardRows[i];
+            var rowOffset = artboardGrid.secondarySign * (rowStart - artboardRow.secondarySpan.start);
+            var nextStart = getFlowSpan(artboardRow.rects[0], artboardGrid.primaryAxis, artboardGrid.primarySign).start;
+            for (var j = 0; j < artboardRow.rects.length; j++) {
+                var spacedRect = offsetRectOnAxis(artboardRow.rects[j], artboardGrid.secondaryAxis, rowOffset);
+                spacedRect = moveRectToFlowStart(spacedRect, artboardGrid.primaryAxis, artboardGrid.primarySign, nextStart);
+                nextStart = getFlowSpan(spacedRect, artboardGrid.primaryAxis, artboardGrid.primarySign).end + insertPlan.spacingPt;
+                orderedRects[artboardRow.indexes[j]] = spacedRect;
+            }
+            rowStart += artboardRow.secondarySpan.end - artboardRow.secondarySpan.start + insertPlan.spacingPt;
+        }
+
+        var tailIndex = insertPlan.insertIndex + insertPlan.addCount;
+        return {
+            existingRects: orderedRects.slice(0, insertPlan.insertIndex).concat(orderedRects.slice(tailIndex)),
+            newRects: orderedRects.slice(insertPlan.insertIndex, tailIndex)
+        };
     }
 
     // =========================================
@@ -2663,36 +3026,36 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     // =========================================
 
     /**
-     * 既存のアートボードをずらして新しいアートボードを挿入する
+     * 既存のアートボードをずらして新しいアートボードを挿入する。
+     * 座標系はアプリ全体の設定で、ほかのスクリプトが変えた値が残ることがあるため、処理中だけドキュメント基準にする
+     * The coordinate system is an app-wide setting other scripts may leave changed, so use the document's while working
      * @param {object} insertSettings - ダイアログで決めた挿入の設定
      * @returns {void}
      */
     function insertArtboardsWithShift(insertSettings) {
-        var insertPlan = buildInsertPlan(insertSettings);
-        if (!insertPlan) return;
+        var savedCoordinateSystem = app.coordinateSystem;
+        app.coordinateSystem = CoordinateSystem.DOCUMENTCOORDINATESYSTEM;
+        try {
+            var insertPlan = buildInsertPlan(insertSettings);
+            if (!insertPlan) return;
 
-        // 既存アートボードを最終位置へ移動して挿入スペースを空ける。
-        // グリッドを引き継げないときは既存の並びを動かさない（別軸のグリッドへ流し込むと
-        // 先頭は横並び・後続は縦並びのように崩れるため）
-        // Move existing artboards to their final positions to free the insert space.
-        // When the grid can't be inherited, leave the existing artboards alone — re-flowing them
-        // onto a grid that runs along the other axis would break the arrangement apart.
-        if (insertPlan.artboardGrid.canInheritLayout) {
             relayoutExistingArtboards(insertPlan);
-        }
-        addNewArtboards(insertPlan);
-        reorderAppendedArtboards(insertPlan);
+            addNewArtboards(insertPlan);
+            reorderAppendedArtboards(insertPlan);
 
-        // 最初に追加したアートボードを選択・アクティブにする
-        // Select and activate the first newly added artboard
-        doc.selection = null;
-        insertPlan.artboards.setActiveArtboardIndex(insertPlan.insertIndex);
+            // 最初に追加したアートボードを選択・アクティブにする
+            // Select and activate the first newly added artboard
+            doc.selection = null;
+            insertPlan.artboards.setActiveArtboardIndex(insertPlan.insertIndex);
+        } finally {
+            app.coordinateSystem = savedCoordinateSystem;
+        }
         app.redraw();
     }
 
     /**
-     * 挿入位置・基準アートボード・グリッド・移動量をまとめる。作成できないときは警告して null
-     * Gather the insert index, reference artboard, grid and offsets; alerts and returns null when it can't proceed
+     * 挿入位置・基準アートボード・全アートボードの最終位置をまとめる。作成できないときは警告して null
+     * Gather the insert index, reference artboard and final rects; alerts and returns null when it can't proceed
      * @param {object} insertSettings - ダイアログで決めた挿入の設定
      * @returns {object|null} 挿入の計画
      */
@@ -2707,11 +3070,10 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             return null;
         }
 
-        var artboardGrid = analyzeArtboardGrid(artboards, insertSettings);
-        if (originalCount + addCount > artboardGrid.columnCount * artboardGrid.rowCount) {
-            alert(getLabel(LABELS.alert.noSpace));
-            return null;
-        }
+        var existingRects = [];
+        for (var i = 0; i < originalCount; i++) existingRects.push(artboards[i].artboardRect);
+        var canvasRect = getLargestCanvasBounds();
+        var artboardGrid = analyzeArtboardGrid(existingRects, insertSettings, canvasRect);
 
         var activeArtboardIndex = artboards.getActiveArtboardIndex();
         var insertIndex = insertSettings.insertAfterCurrent ? activeArtboardIndex + 1 : originalCount;
@@ -2724,76 +3086,72 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         // end from producing an artboard sized or named like the first one in a mixed-size document.
         var referenceIndex = insertSettings.isDuplicateMode ? activeArtboardIndex : (insertIndex - 1);
 
-        // 追加分のみ：新規を (指定間隔 − 既存の間隔) ぶん主軸方向へずらす。既存の間隔はダイアログの推定値と同じ。
-        // 後続は新規の前後どちらの隙間も指定間隔になるよう (追加数 + 1) 回分ずらす。
-        // すべて：手動間隔のとき先頭も含めて新グリッドへ再配置（reflowFromHead）
-        // Added-only: nudge the new artboards by (spacing − existing gap), where the existing gap is the
-        // dialog's estimate; the tail moves (addCount + 1) times that so both gaps around the new ones match.
-        // All: with manual spacing, re-flow everything including the head onto the new grid (reflowFromHead)
-        var addedOnlyStep = (insertSettings.useManualSpacing && !insertSettings.applySpacingToAll)
-            ? artboardGrid.primarySign * (insertSettings.spacingPt - insertSettings.estimatedSpacingPt)
-            : 0;
-
-        return {
+        var insertPlan = {
             artboards: artboards,
             originalCount: originalCount,
             addCount: addCount,
             insertIndex: insertIndex,
             referenceIndex: referenceIndex,
+            referenceRect: existingRects[referenceIndex],
+            existingRects: existingRects,
             isDuplicateMode: insertSettings.isDuplicateMode,
             spacingPt: insertSettings.spacingPt,
             artboardGrid: artboardGrid,
-            reflowFromHead: insertSettings.useManualSpacing && insertSettings.applySpacingToAll && artboardGrid.canInheritLayout,
-            addedOnlyStep: addedOnlyStep,
-            tailPrimaryOffset: (addCount + 1) * addedOnlyStep
+            // すべて：手動間隔のとき先頭も含めて並べ直す / All: with manual spacing, re-flow everything including the head
+            reflowFromHead: insertSettings.useManualSpacing && insertSettings.applySpacingToAll,
+            // 追加分のみ：新規に接する隙間1つにつき (指定間隔 − 既存の間隔) ずらす。既存の間隔はダイアログの推定値と同じ
+            // Added-only: shift by (spacing − existing gap) per gap touching a new one; the existing gap is the dialog's estimate
+            addedOnlyStep: (insertSettings.useManualSpacing && !insertSettings.applySpacingToAll)
+                ? artboardGrid.primarySign * (insertSettings.spacingPt - insertSettings.estimatedSpacingPt)
+                : 0
         };
+
+        // 動かす前に、全体がカンバスに収まるかを確かめる（途中でエラーになると、崩れた状態で残るため）
+        // Check that everything fits on the canvas before moving anything; failing midway would leave a broken layout
+        insertPlan.finalLayout = planArtboardLayout(insertPlan);
+        var plannedRects = insertPlan.finalLayout.existingRects.concat(insertPlan.finalLayout.newRects);
+        for (var j = 0; j < plannedRects.length; j++) {
+            if (isInsideCanvas(plannedRects[j], canvasRect)) continue;
+            alert(getLabel(LABELS.alert.noSpace));
+            return null;
+        }
+        return insertPlan;
     }
 
     /**
      * 既存アートボードを最終位置へ移動し、アートワークも一緒に運ぶ。
-     * 挿入位置以降は addCount セル分だけ後ろへ（追加分のみモードでは tailPrimaryOffset を加算して
-     * 新規の間隔ぶんさらにずらす）。reflowFromHead=true（すべてモード）のときは先頭も新グリッドへ再配置。
-     * アイテムの帰属は移動前の位置でまとめて取得（スナップショット）してから動かすので、
-     * 移動順による取り違えが起きない。
+     * アイテムの帰属は移動前の位置でまとめて取得してから動かすので、移動順による取り違えが起きない。
      * Move existing artboards to their final positions, carrying their artwork.
-     * Artboards at/after the insert point move back by `addCount` cells (plus tailPrimaryOffset
-     * in added-only mode, to make room for the new spacing). When reflowFromHead is true (scope =
-     * all) the head is also re-flowed onto the new grid. Artwork assignment is snapshotted
-     * from the pre-move rects, so move order can't misassign items.
+     * Artwork assignment is snapshotted from the pre-move rects, so move order can't misassign items.
      * @param {object} insertPlan - buildInsertPlan() の戻り値
      * @returns {void}
      */
     function relayoutExistingArtboards(insertPlan) {
-        var artboards = insertPlan.artboards;
         var plannedMoves = [];
         for (var i = 0; i < insertPlan.originalCount; i++) {
-            var isTail = (i >= insertPlan.insertIndex);
-            if (!isTail && !insertPlan.reflowFromHead) continue;
-            var currentRect = artboards[i].artboardRect;
-            var targetPosition = getGridCellPosition(insertPlan.artboardGrid, isTail ? i + insertPlan.addCount : i);
-            if (isTail) targetPosition[insertPlan.artboardGrid.primaryAxis] += insertPlan.tailPrimaryOffset;
+            var currentRect = insertPlan.existingRects[i];
+            var finalRect = insertPlan.finalLayout.existingRects[i];
+            if (isSameCoordinate(currentRect[0], finalRect[0]) && isSameCoordinate(currentRect[1], finalRect[1])) continue;
             plannedMoves.push({
                 artboardIndex: i,
-                dx: targetPosition[0] - currentRect[0],
-                dy: targetPosition[1] - currentRect[1],
-                assignedItems: getItemsAssignedToArtboard(currentRect)
+                finalRect: finalRect,
+                dx: finalRect[0] - currentRect[0],
+                dy: finalRect[1] - currentRect[1]
             });
         }
+        if (plannedMoves.length === 0) return;
 
+        var itemsByArtboard = groupItemsByArtboard(insertPlan.existingRects);
         for (var j = 0; j < plannedMoves.length; j++) {
             var plannedMove = plannedMoves[j];
-            for (var k = 0; k < plannedMove.assignedItems.length; k++) {
-                var itemToMove = plannedMove.assignedItems[k];
+            var assignedItems = itemsByArtboard[plannedMove.artboardIndex];
+            for (var k = 0; k < assignedItems.length; k++) {
+                var itemToMove = assignedItems[k];
                 runWithItemUnlocked(itemToMove, function () {
                     itemToMove.translate(plannedMove.dx, plannedMove.dy);
                 });
             }
-            var movedArtboard = artboards[plannedMove.artboardIndex];
-            var rectBeforeMove = movedArtboard.artboardRect;
-            movedArtboard.artboardRect = [
-                rectBeforeMove[0] + plannedMove.dx, rectBeforeMove[1] + plannedMove.dy,
-                rectBeforeMove[2] + plannedMove.dx, rectBeforeMove[3] + plannedMove.dy
-            ];
+            insertPlan.artboards[plannedMove.artboardIndex].artboardRect = plannedMove.finalRect;
         }
     }
 
@@ -2804,33 +3162,17 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
      * @returns {void}
      */
     function addNewArtboards(insertPlan) {
-        var artboardGrid = insertPlan.artboardGrid;
         var addCount = insertPlan.addCount;
-        var referenceArtboard = insertPlan.artboards[insertPlan.referenceIndex];
-        var referenceRect = referenceArtboard.artboardRect;
-        var referenceName = referenceArtboard.name;
-        var newArtboardWidth = referenceRect[2] - referenceRect[0];
-        var newArtboardHeight = referenceRect[3] - referenceRect[1];
+        var referenceName = insertPlan.artboards[insertPlan.referenceIndex].name;
         var nameSuffix = insertPlan.isDuplicateMode ? NAME_SUFFIX_DUPLICATE : NAME_SUFFIX_BLANK;
 
         for (var i = 0; i < addCount; i++) {
-            var newPosition;
-            if (artboardGrid.canInheritLayout) {
-                // 追加分のみモードでは、各新規を指定間隔ぶん主軸方向へずらす
-                // In added-only mode each one is nudged along the primary axis by the new spacing
-                newPosition = getGridCellPosition(artboardGrid, insertPlan.insertIndex + i);
-                newPosition[artboardGrid.primaryAxis] += (i + 1) * insertPlan.addedOnlyStep;
-            } else {
-                newPosition = getAnchoredPosition(insertPlan, referenceRect, i);
-            }
-            var newArtboard = insertPlan.artboards.add([
-                newPosition[0], newPosition[1],
-                newPosition[0] + newArtboardWidth, newPosition[1] + newArtboardHeight
-            ]);
+            var newArtboard = insertPlan.artboards.add(insertPlan.finalLayout.newRects[i]);
             // 複数追加時は連番を付与 / Append a sequence number when adding multiple
             newArtboard.name = referenceName + nameSuffix + (addCount > 1 ? ' ' + (i + 1) : '');
             if (insertPlan.isDuplicateMode) {
-                duplicateArtboardContents(referenceRect, newArtboard.artboardRect);
+                /* 複製元も「すべてに適用」で動いていることがあるので、最終位置から写す / The source may have moved too, so copy from its final rect */
+                duplicateArtboardContents(insertPlan.finalLayout.existingRects[insertPlan.referenceIndex], newArtboard.artboardRect);
             }
         }
     }
@@ -2883,6 +3225,44 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     // =========================================
 
     /**
+     * 最上位のアイテムを、中心が載っているアートボードごとに分ける。
+     * 中心が境界線上にあるとき（間隔0の見開きなど）に2回動かさないよう、番号の小さい1枚だけに入れる
+     * Group top-level items by the artboard their center is on. An item centered on a shared edge
+     * goes to the lower-numbered artboard only, so it is never moved twice
+     * @param {number[][]} artboardRects - アートボードの範囲
+     * @returns {PageItem[][]} アートボードの番号 → アイテム
+     */
+    function groupItemsByArtboard(artboardRects) {
+        var itemsByArtboard = [];
+        for (var i = 0; i < artboardRects.length; i++) itemsByArtboard.push([]);
+        var pageItems = doc.pageItems;
+        for (var j = 0; j < pageItems.length; j++) {
+            var pageItem = pageItems[j];
+            if (pageItem.parent.typename !== 'Layer') continue;
+            var itemBounds = pageItem.geometricBounds;
+            for (var k = 0; k < artboardRects.length; k++) {
+                if (!isCenterOnArtboard(itemBounds, artboardRects[k])) continue;
+                itemsByArtboard[k].push(pageItem);
+                break;
+            }
+        }
+        return itemsByArtboard;
+    }
+
+    /**
+     * 範囲の中心がアートボードの上（境界線を含む）にあるかを返す
+     * @param {number[]} itemBounds - アイテムの範囲 [左, 上, 右, 下]
+     * @param {number[]} artboardRect - アートボードの範囲
+     * @returns {boolean} 載っていれば true
+     */
+    function isCenterOnArtboard(itemBounds, artboardRect) {
+        var centerX = (itemBounds[0] + itemBounds[2]) / 2;
+        var centerY = (itemBounds[1] + itemBounds[3]) / 2;
+        return centerX >= artboardRect[0] && centerX <= artboardRect[2] &&
+            centerY <= artboardRect[1] && centerY >= artboardRect[3];
+    }
+
+    /**
      * アートボード上のアイテムを収集する（中心がアートボード内にある最上位のアイテム）
      * doc.pageItems はグループ・複合パスの子まで再帰的に含むため、
      * 最上位（親がレイヤー）のアイテムのみを対象にする。
@@ -2900,13 +3280,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         for (var i = 0; i < pageItems.length; i++) {
             var pageItem = pageItems[i];
             if (pageItem.parent.typename !== 'Layer') continue;
-            var itemBounds = pageItem.geometricBounds;
-            var centerX = (itemBounds[0] + itemBounds[2]) / 2;
-            var centerY = (itemBounds[1] + itemBounds[3]) / 2;
-            if (centerX >= artboardRect[0] && centerX <= artboardRect[2] &&
-                centerY <= artboardRect[1] && centerY >= artboardRect[3]) {
-                assignedItems.push(pageItem);
-            }
+            if (isCenterOnArtboard(pageItem.geometricBounds, artboardRect)) assignedItems.push(pageItem);
         }
         return assignedItems;
     }
