@@ -15,56 +15,62 @@ Duplicates or moves the selected objects to the same position on the next, previ
 ### Main Features
 
 - Choose Move or Duplicate in the dialog box
-- All objects sends every object on the active artboard
-- Send to the Next artboard, the Previous artboard, a Specified artboard, All other artboards, New artboard (last) or New artboard (after active)
+- All sends every object on the active artboard
+- Choose Existing artboard or New artboard as the destination, then the detail below it
+  - Existing artboard: Next, Previous, All others or Specified
+  - New artboard: Last, Right or Below
 - Click an artboard in the map to choose it as the destination. Shift-click to choose several
-- All other artboards duplicates the objects to every artboard other than their own
-- New artboards are the same size as the one the objects are on, and follow the direction, spacing and column count of the current layout
-  - New artboard (last) continues the layout
-  - New artboard (after active) is inserted after the active artboard. The artboards after it move back together with their artwork
+- All others duplicates the objects to every artboard other than their own
+- New artboards are the same size as the one the objects are on
+  - Last continues the layout, following its direction, spacing and column count
+  - Right creates it to the right of the active artboard. If there is no room, the artboards on the right move over together with their artwork
+  - Below creates it directly below the active artboard, aligned to its left edge. If there is no room, the artboards below move down together with their artwork
 - Shows the artboard layout in the dialog box, with the destination artboards framed in red (and the positions of the objects to send). An artboard that is about to be created is filled with gray
-- The action, the destination and the artboard reference point are remembered (the number of the specified artboard is not)
+- Move or Duplicate, the destination and the artboard reference point are remembered (the number of the specified artboard is not)
 - Choose with Artboard Reference Point which of nine points on the artboard the position is measured from (top left by default), so a page number at the bottom right, for example, stays in place on artboards of other sizes
-- Choose the action and the destination with the keyboard
+- Choose Move or Duplicate, the destination and more with the keyboard
 - When objects on several artboards are selected, each goes to the artboard after (or before) its own
 - The duplicated or moved objects are selected afterward, so running the script again continues to the following (or preceding) artboard
 
 ### How to Use
 
 1. Select the objects (with nothing selected, everything on the active artboard is sent)
-2. Run the script and choose the Action and the Destination
+2. Run the script and choose the options under Objects and Destination
 3. Check the destination framed in red and click OK
 
 ### Options
 
-These keys choose the action and the destination.
+These keys choose each option.
 
 | Key | Item |
 |---|---|
 | M / D | Move / Duplicate |
-| E | All objects |
-| N / P | Next artboard / Previous artboard |
-| S | Specified artboard |
-| A | All other artboards |
-| W | New artboard (last) |
-| I | New artboard (after active) |
+| E | All |
+| N / P | Existing artboard: Next / Previous |
+| S | Existing artboard: Specified |
+| A | Existing artboard: All others |
+| W | New artboard: Last |
+| R / B | New artboard: Right / Below |
 
 ### Notes
 
-- All objects leaves out locked and hidden objects and guides. An object that spans several artboards belongs to the one its center is on. This setting is not remembered
+- All leaves out locked and hidden objects and guides. An object that spans several artboards belongs to the one its center is on. This setting is not remembered
 - "Next" and "Previous" follow the order in the Artboards panel
 - Objects with no destination (next from the last artboard, previous from the first) are left as they are; the script does not wrap around
 - When sending to several artboards, Move is not available, and the current artboard stays the same afterward
 - Objects already on the specified artboard are left as they are
 - When sending to a new artboard, objects selected on several artboards all go to one new artboard, sized after the artboard of the first (frontmost) selected object
-- With New artboard (after active), locked and hidden objects also move with their artboard. Objects outside every artboard stay where they are
-- A new artboard that does not fit on the canvas cannot be chosen. New artboard (last) goes to the right of or below all artboards when it does not fit in the layout
+- An artboard created with Right or Below comes right after the active one in the Artboards panel
+- When Right or Below moves other artboards, locked and hidden objects also move with their artboard. Objects outside every artboard stay where they are
+- A new artboard that does not fit on the canvas cannot be chosen. Last goes to the right of or below all artboards when it does not fit in the layout
 - With a single artboard, change the gap (20 pt by default) with `NEW_ARTBOARD_GAP` at the top of the script
 - Objects outside every artboard are treated as being on the current artboard
 - Each copy goes on the same layer as its original, directly in front of it
 
 ### Update History
 
+- v1.6.0 (2027-01-02): The new artboard can now be placed with Last, Right or Below (New artboard (after active) is gone). Destinations are now split into Existing artboard and New artboard, with the details below each. The Artboard Reference Point panel is now only as wide as it needs to be. Renamed Action to Objects, and All objects to All
+- v1.5.2 (2027-01-02): Shortened the Japanese label of Artboard Reference Point (no change in English)
 - v1.5.1 (2027-01-02): Shortened Everything on artboard to All objects
 - v1.5.0 (2027-01-02): Added Everything on artboard, which sends every object on the active artboard; the script now also runs with nothing selected. Move now comes before Duplicate. A new artboard is filled with gray in the layout
 - v1.4.1 (2027-01-02): Renamed New artboard (after the active artboard) to New artboard (after active)

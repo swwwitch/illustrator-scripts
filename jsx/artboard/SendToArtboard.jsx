@@ -16,7 +16,7 @@ Name=選択したオブジェクトを別のアートボードに複製・移動
 Name[en]=Duplicate or move selected objects to another artboard
 Author=Masahiro Takano (@swwwitch)
 Target-App=Illustrator
-Version=1.5.1
+Version=1.6.0
 Release-Date=2027-01-02
 Tags=artboard,アートボード
 X-com.swwwitch-Script-Name=SendToArtboard
@@ -77,7 +77,7 @@ var SCRIPT_META = readScriptMeta();
 /* SCRIPTMETA の写し。helpers/sync-scriptmeta.py が SCRIPTMETA から書く（手で直さない）
    A copy of SCRIPTMETA written by helpers/sync-scriptmeta.py; do not edit by hand */
 var SCRIPT_META_COPY = {
-    "Version": "1.5.1",
+    "Version": "1.6.0",
     "Name": "選択したオブジェクトを別のアートボードに複製・移動",
     "X-com.swwwitch-Script-Name": "SendToArtboard",
     "X-com.swwwitch-Updated": "2027-01-02",
@@ -114,7 +114,13 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     var DEFAULT_SETTINGS = {
         transferMode: "duplicate",  /* "duplicate"（複製）/ "move"（移動） */
         anchorName: "topLeft",      /* アートボードの基準点（ANCHOR_WIDGET_NAMES の名前）/ reference point for the position */
-        destination: "next"         /* "next"（次）/ "previous"（前）/ "specified"（指定）/ "all"（ほかのすべてのアートボード）/ "newLast"（新規、最後）/ "newNext"（新規、現在のアートボードの次） */
+        destination: "next"         /* "next"（次）/ "previous"（前）/ "specified"（指定）/ "all"（ほかのすべてのアートボード）/ "newLast"（新規、最後）/ "newRight"（新規、現在のアートボードの右）/ "newBelow"（新規、現在のアートボードの下） */
+    };
+
+    /* 送り先の分け方。ダイアログに並べる順 / destinations by group, in the order shown in the dialog */
+    var DESTINATION_GROUPS = {
+        existingArtboard: ["next", "previous", "all", "specified"],
+        newArtboard: ["newLast", "newRight", "newBelow"]
     };
 
     var NEW_ARTBOARD_GAP = 20;      /* 新規アートボードとの間隔（pt）。アートボードが2つ以上あるときは、いまの並びの間隔に合わせる / gap before the new artboard (pt); with two or more artboards the current spacing is used */
@@ -125,7 +131,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
 
     var ARTBOARD_DROPDOWN_WIDTH = 180;  /* アートボードの一覧の幅（長い名前でダイアログを広げない）/ fixed width, so a long name cannot widen the dialog */
     var MAP_SIZE = [320, 240];          /* アートボードの配置図の最小の幅と高さ（px）。高さは左の列に合わせて伸びる / minimum size of the artboard map; it stretches to the height of the left column */
-    var ANCHOR_PANEL_WIDTH = 170;       /* ［アートボードの基準点］の最小幅（見出しが切れないように）/ minimum width, so that the panel title is not cut off */
+    var ANCHOR_PANEL_WIDTH = { ja: 130, en: 170 };  /* ［アートボード基準］の最小幅（見出しが切れないように）/ minimum width, so that the panel title is not cut off */
     var MAP_INSET = 10;                 /* 配置図の枠とアートボードの間（px）/ gap between the map edge and the artboards */
     var MAP_MAX_ITEMS = 500;            /* 配置図に描くオブジェクトの上限（多いと描き直しが遅い）/ max objects drawn in the map, to keep redraws fast */
     var MAP_NUMBER_SIZE = 11;           /* 配置図の番号の文字サイズ / font size of the numbers in the map */
@@ -139,6 +145,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         number: [0.35, 0.35, 0.35, 1],
         target: [0.9, 0.1, 0.1, 1]      /* 送り先 / destination */
     };
+    var DESTINATION_RADIO_SPACING = 14;  /* 送り先の詳細のラジオボタンの間隔（px）/ gap between the destination radio buttons */
     var ARTBOARD_DROPDOWN_INDENT = 18;  /* ラジオボタンの文字にそろえる字下げ / indent matching the radio button text */
 
     // UIレイアウト（再利用パーツ） / UI layout (reusable)
@@ -2451,33 +2458,39 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             title: { ja: "別のアートボードに複製・移動", en: "Send to Another Artboard" }
         },
         panel: {
-            transferMode: { ja: "処理", en: "Action" },
+            transferMode: { ja: "オブジェクト", en: "Objects" },
             destination: { ja: "送り先", en: "Destination" },
-            anchor: { ja: "アートボードの基準点", en: "Artboard Reference Point" }
+            anchor: { ja: "アートボード基準", en: "Artboard Reference Point" }
         },
         radio: {
             duplicate: { ja: "複製", en: "Duplicate" },
             move: { ja: "移動", en: "Move" },
-            next: { ja: "次のアートボード", en: "Next artboard" },
-            previous: { ja: "前のアートボード", en: "Previous artboard" },
-            specified: { ja: "アートボードを指定", en: "Specified artboard" },
-            all: { ja: "ほかのすべてのアートボード", en: "All other artboards" },
-            newLast: { ja: "新規アートボード（最後）", en: "New artboard (last)" },
-            newNext: { ja: "新規アートボード（現在の次）", en: "New artboard (after active)" }
+            existingArtboard: { ja: "既存のアートボード", en: "Existing artboard" },
+            newArtboard: { ja: "新規アートボード", en: "New artboard" },
+            next: { ja: "次", en: "Next" },
+            previous: { ja: "前", en: "Previous" },
+            specified: { ja: "指定", en: "Specified" },
+            all: { ja: "ほかのすべて", en: "All others" },
+            newLast: { ja: "最後", en: "Last" },
+            newRight: { ja: "右", en: "Right" },
+            newBelow: { ja: "下", en: "Below" }
         },
         checkbox: {
-            wholeArtboard: { ja: "全オブジェクト", en: "All objects" }
+            wholeArtboard: { ja: "すべて", en: "All" }
         },
         tooltip: {
             wholeArtboard: { ja: "選択にかかわらず、現在のアートボードにあるすべてのオブジェクトを対象にします（ロック・非表示のもの、ガイドは除く）", en: "Send every object on the active artboard, whatever is selected (except locked or hidden objects and guides)" },
             duplicate: { ja: "元のオブジェクトを残し、送り先のアートボードの同じ位置に複製します", en: "Keep the originals and place copies at the same position on the destination artboard" },
             move: { ja: "送り先のアートボードの同じ位置に移動します", en: "Move the objects to the same position on the destination artboard" },
+            existingArtboard: { ja: "いまあるアートボードに送ります", en: "Send the objects to artboards that already exist" },
+            newArtboard: { ja: "オブジェクトのあるアートボードと同じ大きさのアートボードを作り、そこに送ります", en: "Create an artboard of the same size as the one the objects are on and send the objects to it" },
             next: { ja: "オブジェクトのあるアートボードの、1つ次に送ります（［アートボード］パネルの並び順）", en: "Send each object to the artboard after its own, in the order of the Artboards panel" },
             previous: { ja: "オブジェクトのあるアートボードの、1つ前に送ります（［アートボード］パネルの並び順）", en: "Send each object to the artboard before its own, in the order of the Artboards panel" },
             specified: { ja: "一覧、または配置図で選んだアートボードに送ります", en: "Send the objects to the artboards chosen in the list or in the map" },
             all: { ja: "オブジェクトのあるアートボード以外の、すべてのアートボードに複製します", en: "Duplicate the objects to every artboard other than their own" },
             newLast: { ja: "オブジェクトのあるアートボードと同じ大きさのアートボードを、並びの最後に作り、そこに送ります", en: "Create an artboard of the same size at the end of the layout and send the objects to it" },
-            newNext: { ja: "現在のアートボードの次に同じ大きさのアートボードを作り、そこに送ります。後ろのアートボードは、アートワークと一緒にずれます", en: "Create an artboard right after the active one and send the objects to it. The artboards after it move back together with their artwork" },
+            newRight: { ja: "現在のアートボードの右に新規アートボードを作り、そこに送ります。場所が空いていなければ、右にあるアートボードをアートワークと一緒にずらします", en: "Create an artboard to the right of the active one and send the objects to it. If there is no room, the artboards on the right move over together with their artwork" },
+            newBelow: { ja: "現在のアートボードの真下に新規アートボードを作り、そこに送ります。場所が空いていなければ、下にあるアートボードをアートワークと一緒にずらします", en: "Create an artboard directly below the active one and send the objects to it. If there is no room, the artboards below move down together with their artwork" },
             map: { ja: "アートボードの配置です。送り先を赤枠で、対象のオブジェクトを青みのグレーで示します。新規アートボードはグレーで塗ります。クリックで送り先を指定、shift＋クリックで追加・解除", en: "The artboard layout. Destinations are framed in red and the objects to send are shown in blue-gray. A new artboard is filled with gray. Click to choose the destination; Shift-click to add or remove one" },
             anchor: { ja: "大きさの異なるアートボードに送るとき、アートボードのどこからの距離を保つか", en: "Which point of the artboard to keep the distance from when the artboards differ in size" }
         },
@@ -2522,7 +2535,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
      * ダイアログの設定
      * @typedef {Object} TransferSettings
      * @property {string} transferMode - "duplicate"（複製）/ "move"（移動）
-     * @property {string} destination - "next"（次）/ "previous"（前）/ "specified"（指定）/ "all"（ほかのすべてのアートボード）/ "newLast"（新規、最後）/ "newNext"（新規、現在のアートボードの次）
+     * @property {string} destination - "next"（次）/ "previous"（前）/ "specified"（指定）/ "all"（ほかのすべてのアートボード）/ "newLast"（新規、最後）/ "newRight"（新規、現在のアートボードの右）/ "newBelow"（新規、現在のアートボードの下）
      * @property {number[]} specifiedIndexes - 指定したアートボードの番号（1つ以上）
      * @property {string} anchorName - アートボードの基準点（"topLeft" など）
      */
@@ -2533,7 +2546,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
      * @property {PageItem[]} items - 対象のオブジェクト
      * @property {Object} availability - findAvailableDestinations() の結果
      * @property {number[][]} artboardRects - いまあるアートボードの範囲
-     * @property {Object} insertPlans - 新規アートボードの計画（newLast / newNext）。作れないものは null
+     * @property {Object} insertPlans - 新規アートボードの計画（newLast / newRight / newBelow）。作れないものは null
      * @property {number[]} sourceIndexes - オブジェクトごとの、いまあるアートボードの番号
      * @property {number[][]} itemBounds - オブジェクトごとの境界
      */
@@ -2667,7 +2680,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     }
 
     /**
-     * 送る直前のアートボードの様子（新規アートボードに送るときは、それを足して後ろをずらしたあと）
+     * 送る直前のアートボードの様子（新規アートボードに送るときは、それを足して、ほかをずらしたあと）
      * @typedef {Object} ArtboardView
      * @property {number[][]} artboardRects - アートボードの範囲
      * @property {number[]} sourceIndexes - オブジェクトごとの、いまあるアートボードの番号
@@ -2979,21 +2992,20 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
      */
 
     /**
-     * 新規アートボードの挿入の計画を立てる（ドキュメントは変更しない）
+     * 並びの続きに新規アートボードを足す計画を立てる（ドキュメントは変更しない）
      * @param {number[][]} artboardRects - いまあるアートボードの範囲
-     * @param {number} insertIndex - 新規アートボードの番号
      * @param {number[]} referenceRect - 大きさの元にするアートボードの範囲
      * @param {number[]} canvasRect - カンバスの範囲
      * @returns {InsertPlan|null} 計画。カンバスに入らなければ null
      */
-    function planNewArtboard(artboardRects, insertIndex, referenceRect, canvasRect) {
+    function planNextInLayout(artboardRects, referenceRect, canvasRect) {
         if (artboardRects.length >= MAX_ARTBOARD_COUNT) return null;
         var spacingPt = measureArtboardSpacing(artboardRects);
         var insertPlan = {
             existingRects: artboardRects,
             originalCount: artboardRects.length,
             addCount: 1,
-            insertIndex: insertIndex,
+            insertIndex: artboardRects.length,
             referenceRect: referenceRect,
             spacingPt: spacingPt,
             artboardGrid: analyzeArtboardGrid(artboardRects, spacingPt, canvasRect)
@@ -3006,12 +3018,94 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             insertPlan.finalLayout = planMixedLayout(insertPlan);
         }
 
-        /* カンバスの外に置くと Illustrator が落ちることがあるので、先に確かめる / check first: going off the canvas can crash Illustrator */
-        var plannedRects = insertPlan.finalLayout.existingRects.concat(insertPlan.finalLayout.newRects);
+        return isLayoutInsideCanvas(insertPlan.finalLayout, canvasRect) ? insertPlan : null;
+    }
+
+    /**
+     * 追加したあとのアートボードが、すべてカンバスに入るかを返す
+     * カンバスの外に置くと Illustrator が落ちることがあるので、先に確かめる / check first: going off the canvas can crash Illustrator
+     * @param {{existingRects: number[][], newRects: number[][]}} finalLayout - 追加したあとの範囲
+     * @param {number[]} canvasRect - カンバスの範囲
+     * @returns {boolean} すべて入るなら true
+     */
+    function isLayoutInsideCanvas(finalLayout, canvasRect) {
+        var plannedRects = finalLayout.existingRects.concat(finalLayout.newRects);
         for (var i = 0; i < plannedRects.length; i++) {
-            if (!isInsideCanvas(plannedRects[i], canvasRect)) return null;
+            if (!isInsideCanvas(plannedRects[i], canvasRect)) return false;
         }
-        return insertPlan;
+        return true;
+    }
+
+    /**
+     * 現在のアートボードの右か下に新規アートボードを入れる計画を立てる。場所がなければ、その先にあるものをずらす
+     * @param {number[][]} artboardRects - いまあるアートボードの範囲
+     * @param {number} activeIndex - 現在のアートボードの番号
+     * @param {number} axisIndex - 0=右 / 1=下
+     * @param {number[]} referenceRect - 大きさの元にするアートボードの範囲
+     * @param {number[]} canvasRect - カンバスの範囲
+     * @returns {InsertPlan|null} 計画。カンバスに入らなければ null
+     */
+    function planAdjacentArtboard(artboardRects, activeIndex, axisIndex, referenceRect, canvasRect) {
+        if (artboardRects.length >= MAX_ARTBOARD_COUNT) return null;
+        var insertPlan = {
+            existingRects: artboardRects,
+            originalCount: artboardRects.length,
+            addCount: 1,
+            insertIndex: activeIndex + 1,
+            referenceRect: referenceRect,
+            spacingPt: measureAdjacentSpacing(artboardRects, activeIndex, axisIndex, getArtboardSizeOnAxis(referenceRect, axisIndex)),
+            /* 右は x が増える向き、下は y が減る向き / right is +x, below is -y */
+            artboardGrid: {
+                primaryAxis: axisIndex,
+                secondaryAxis: 1 - axisIndex,
+                primarySign: (axisIndex === 0) ? 1 : -1,
+                secondarySign: (axisIndex === 0) ? -1 : 1
+            }
+        };
+        var shiftedRects = shiftRowAfterAnchor(insertPlan);
+        insertPlan.finalLayout = { existingRects: shiftedRects, newRects: placeNewRectsInLine(insertPlan, shiftedRects) };
+        return isLayoutInsideCanvas(insertPlan.finalLayout, canvasRect) ? insertPlan : null;
+    }
+
+    /**
+     * 右か下に入れるときの間隔を求める。現在のアートボードの隣との間隔、なければ先頭のアートボードの隣との間隔、それもなければ並び全体の間隔
+     * 新規アートボードが入るほど離れているものは、間隔ではなく空きとみなす（離れた位置に作らず、すぐ隣に置く）
+     * @param {number[][]} artboardRects - いまあるアートボードの範囲
+     * @param {number} activeIndex - 現在のアートボードの番号
+     * @param {number} axisIndex - 0=左右 / 1=上下
+     * @param {number} newLength - 新規アートボードの幅か高さ（pt）
+     * @returns {number} 間隔（pt、0以上）
+     */
+    function measureAdjacentSpacing(artboardRects, activeIndex, axisIndex, newLength) {
+        var candidateGaps = [
+            findNearestGap(artboardRects, activeIndex, axisIndex),
+            findNearestGap(artboardRects, 0, axisIndex),
+            measureArtboardSpacing(artboardRects)
+        ];
+        for (var i = 0; i < candidateGaps.length; i++) {
+            if (candidateGaps[i] !== null && candidateGaps[i] < newLength) return candidateGaps[i];
+        }
+        return NEW_ARTBOARD_GAP;
+    }
+
+    /**
+     * アートボードと、左右（上下）の最も近いアートボードとの間隔を求める
+     * @param {number[][]} artboardRects - いまあるアートボードの範囲
+     * @param {number} artboardIndex - 調べるアートボードの番号
+     * @param {number} axisIndex - 0=左右 / 1=上下
+     * @returns {number|null} 間隔（pt、0以上）。隣がなければ null
+     */
+    function findNearestGap(artboardRects, artboardIndex, axisIndex) {
+        var baseSpan = getFlowSpan(artboardRects[artboardIndex], axisIndex, 1);
+        var baseBand = getFlowSpan(artboardRects[artboardIndex], 1 - axisIndex, 1);
+        var nearestGap = null;
+        for (var i = 0; i < artboardRects.length; i++) {
+            if (i === artboardIndex || !spansOverlap(getFlowSpan(artboardRects[i], 1 - axisIndex, 1), baseBand)) continue;
+            var neighborSpan = getFlowSpan(artboardRects[i], axisIndex, 1);
+            var gap = Math.max(neighborSpan.start - baseSpan.end, baseSpan.start - neighborSpan.end);
+            if (gap >= 0 && (nearestGap === null || gap < nearestGap)) nearestGap = gap;
+        }
+        return nearestGap;
     }
 
     /**
@@ -3022,7 +3116,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
      * @returns {InsertPlan|null} 計画。カンバスに入らなければ null
      */
     function planLastArtboard(artboardRects, referenceRect, canvasRect) {
-        var insertPlan = planNewArtboard(artboardRects, artboardRects.length, referenceRect, canvasRect);
+        var insertPlan = planNextInLayout(artboardRects, referenceRect, canvasRect);
         if (insertPlan) return insertPlan;
         var outerRect = findOuterArtboardRect(artboardRects, referenceRect, canvasRect);
         if (!outerRect) return null;
@@ -3048,8 +3142,8 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     }
 
     /**
-     * 等間隔のグリッドの配置。挿入位置以降を追加数のセル分だけ後ろへ送り、空いたセルに新規を置く
-     * Even grid: push the artboards after the insert point back and put the new ones in the freed cells
+     * 等間隔のグリッドの配置。続きのセルに新規を置く
+     * Even grid: put the new ones in the next cells
      * @param {object} insertPlan - 挿入の計画
      * @returns {{existingRects: number[][], newRects: number[][]}} 最終位置
      */
@@ -3065,18 +3159,11 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             return offsetRectOnAxis(offsetRectOnAxis(rect, 0, cellPosition[0] - rect[0]), 1, cellPosition[1] - rect[1]);
         }
 
-        var movedRects = [];
-        for (var i = 0; i < insertPlan.originalCount; i++) {
-            var isTail = (i >= insertPlan.insertIndex);
-            var existingRect = insertPlan.existingRects[i];
-            if (isTail) movedRects.push(moveRectToCell(existingRect, i + insertPlan.addCount));
-            else movedRects.push(existingRect);
-        }
         var newRects = [];
         for (var j = 0; j < insertPlan.addCount; j++) {
             newRects.push(moveRectToCell(insertPlan.referenceRect, insertPlan.insertIndex + j));
         }
-        return { existingRects: movedRects, newRects: newRects };
+        return { existingRects: insertPlan.existingRects, newRects: newRects };
     }
 
     /**
@@ -3139,18 +3226,13 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     }
 
     /**
-     * サイズや間隔が混在する並びの配置。実際のサイズから置き、途中に入れるときは同じ行の後続を必要な分だけずらす
-     * Mixed sizes or gaps: place from the real sizes; when inserting midway, shift the rest of the row just enough
+     * サイズや間隔が混在する並びの配置。実際のサイズから、並びの続きに置く
+     * Mixed sizes or gaps: continue the layout from the real sizes
      * @param {object} insertPlan - 挿入の計画
      * @returns {{existingRects: number[][], newRects: number[][]}} 最終位置
      */
     function planMixedLayout(insertPlan) {
-        if (insertPlan.insertIndex < insertPlan.originalCount) {
-            var shiftedRects = shiftRowAfterAnchor(insertPlan);
-            return { existingRects: shiftedRects, newRects: placeNewRectsInLine(insertPlan, shiftedRects) };
-        }
-
-        /* 末尾：複数行なら、1行目の枚数に達したところで折り返す / At the end: wrap at the first row's count when there are several rows */
+        /* 複数行なら、1行目の枚数に達したところで折り返す / Wrap at the first row's count when there are several rows */
         var artboardGrid = insertPlan.artboardGrid;
         var artboardRows = groupRectsIntoRows(insertPlan, insertPlan.existingRects);
         var canWrap = (artboardRows.length > 1);
@@ -3192,7 +3274,11 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         var shiftedRects = insertPlan.existingRects.slice(0);
         var anchorRect = shiftedRects[insertPlan.insertIndex - 1];
         var anchorSpan = getFlowSpan(anchorRect, primaryAxis, primarySign);
+        /* 新規のほうが幅・高さが大きいこともあるので、帯は新規が占める範囲まで広げる / the new artboard may be larger than the anchor, so the band covers it too */
         var rowBand = getFlowSpan(anchorRect, secondaryAxis, 1);
+        var newBand = getFlowSpan(offsetRectOnAxis(insertPlan.referenceRect, secondaryAxis,
+            anchorRect[secondaryAxis] - insertPlan.referenceRect[secondaryAxis]), secondaryAxis, 1);
+        rowBand = { start: Math.min(rowBand.start, newBand.start), end: Math.max(rowBand.end, newBand.end) };
         var isInRow = [];
         var nextStart = Infinity;
 
@@ -3258,9 +3344,9 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     // =========================================
 
     /**
-     * 後ろのアートボードをアートワークごとずらし、新規アートボードを追加して番号を並べ替える
+     * 計画に合わせてアートボードをアートワークごとずらし、新規アートボードを追加して番号を並べ替える
      * @param {Document} doc - 対象ドキュメント
-     * @param {InsertPlan} insertPlan - planNewArtboard() の結果
+     * @param {InsertPlan} insertPlan - planNextInLayout() / planAdjacentArtboard() の結果
      * @returns {void}
      */
     function insertNewArtboard(doc, insertPlan) {
@@ -3277,7 +3363,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     /**
      * いまあるアートボードを計画の位置へ、載っているアートワークと一緒に動かす
      * @param {Document} doc - 対象ドキュメント
-     * @param {InsertPlan} insertPlan - planNewArtboard() の結果
+     * @param {InsertPlan} insertPlan - planNextInLayout() / planAdjacentArtboard() の結果
      * @returns {void}
      */
     function moveExistingArtboards(doc, insertPlan) {
@@ -3620,10 +3706,42 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     }
 
     /**
+     * 送り先の詳細のラジオボタンを、字下げして横に並べる行を追加する
+     * @param {Panel} parentPanel - 追加先
+     * @param {string[]} rowDestinations - 並べる送り先
+     * @param {Object} destinationRadios - 送り先の名前 → ラジオボタンの表。ここに書き足す
+     * @returns {void}
+     */
+    function addDestinationRow(parentPanel, rowDestinations, destinationRadios) {
+        var radioRow = parentPanel.add("group");
+        radioRow.orientation = "row";
+        radioRow.alignment = ["left", "top"];
+        radioRow.margins = [ARTBOARD_DROPDOWN_INDENT, 0, 0, 0];
+        radioRow.spacing = DESTINATION_RADIO_SPACING;
+        for (var i = 0; i < rowDestinations.length; i++) {
+            destinationRadios[rowDestinations[i]] = addRadio(radioRow, rowDestinations[i]);
+        }
+    }
+
+    /**
+     * 送り先が、既存と新規のどちらに入るかを返す
+     * @param {string} destination - 送り先
+     * @returns {string} DESTINATION_GROUPS のキー
+     */
+    function findDestinationGroup(destination) {
+        for (var groupKey in DESTINATION_GROUPS) {
+            for (var i = 0; i < DESTINATION_GROUPS[groupKey].length; i++) {
+                if (DESTINATION_GROUPS[groupKey][i] === destination) return groupKey;
+            }
+        }
+        return "existingArtboard";
+    }
+
+    /**
      * 選べる送り先を調べる（次・前は、そちらに送れるオブジェクトが1つでもあれば選べる）
      * @param {number[]} sourceIndexes - オブジェクトごとの、いまあるアートボードの番号
      * @param {number} artboardCount - アートボードの数
-     * @param {Object} insertPlans - 新規アートボードの計画（newLast / newNext）。作れないものは null
+     * @param {Object} insertPlans - 新規アートボードの計画（newLast / newRight / newBelow）。作れないものは null
      * @returns {Object} 送り先の名前をキーにした真偽値
      */
     function findAvailableDestinations(sourceIndexes, artboardCount, insertPlans) {
@@ -3633,7 +3751,8 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             specified: artboardCount > 1,
             all: artboardCount > 1,
             newLast: insertPlans.newLast !== null,
-            newNext: insertPlans.newNext !== null
+            newRight: insertPlans.newRight !== null,
+            newBelow: insertPlans.newBelow !== null
         };
         for (var i = 0; i < sourceIndexes.length; i++) {
             if (sourceIndexes[i] < artboardCount - 1) availability.next = true;
@@ -3649,8 +3768,9 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
      * @returns {string} 送り先の名前
      */
     function pickInitialDestination(savedDestination, availability) {
-        /* "new" は v1.3.1 までの名前 / "new" was the name up to v1.3.1 */
-        var candidates = [savedDestination === "new" ? "newLast" : savedDestination, "next", "previous", "newLast"];
+        /* "new" は v1.3.1 まで、"newNext" は v1.5.2 までの名前 / names used up to v1.3.1 and v1.5.2 */
+        var renamedDestinations = { "new": "newLast", "newNext": "newRight" };
+        var candidates = [renamedDestinations[savedDestination] || savedDestination, "next", "previous", "newLast"];
         for (var i = 0; i < candidates.length; i++) {
             if (availability[candidates[i]]) return candidates[i];
         }
@@ -3686,15 +3806,17 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         leftColumn.alignChildren = ["fill", "top"];
         leftColumn.spacing = WINDOW_SPACING;
 
-        /* 処理とアートボードの基準点は横に並べ、高さをそろえる / action and reference point side by side, with equal heights */
+        /* オブジェクトとアートボード基準は横に並べ、高さだけそろえる。幅は、基準を内容に合わせ、残りをオブジェクトに使う
+           Side by side with equal heights only; the reference point keeps its own width and the objects panel takes the rest */
         var topRow = leftColumn.add("group");
         topRow.orientation = "row";
-        topRow.alignChildren = ["fill", "fill"];
+        topRow.alignChildren = ["left", "fill"];
         topRow.spacing = COLUMN_SPACING;
 
-        /* 処理パネル / Action panel */
+        /* オブジェクトパネル / Objects panel */
         var modePanel = topRow.add("panel", undefined, getLabel("panel.transferMode"));
         setupPanel(modePanel, 6);
+        modePanel.alignment = ["fill", "fill"];
         var moveRadio = addRadio(modePanel, "move");
         var duplicateRadio = addRadio(modePanel, "duplicate");
         var wholeArtboardCheckbox = modePanel.add("checkbox", undefined, getLabel("checkbox.wholeArtboard"));
@@ -3709,18 +3831,17 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         var destinationPanel = leftColumn.add("panel", undefined, getLabel("panel.destination"));
         setupPanel(destinationPanel, 6);
 
-        /* アートボードの一覧は［アートボードを指定］のすぐ下に置き、ラジオボタンは1つのパネルの直下に並べて排他にする
-           The list sits right below its radio button; the radios share one parent so they stay exclusive */
+        /* 既存か新規かを選び、その下で詳細を選ぶ。選んでいないほうの詳細はディム表示にする
+           Pick existing or new first, then the detail below it; the details of the other group are dimmed */
         var destinationRadios = {};
-        var artboardDropdown = null;
-        var destinationKeys = ["next", "previous", "specified", "all", "newLast", "newNext"];
-        for (var i = 0; i < destinationKeys.length; i++) {
-            var destinationKey = destinationKeys[i];
-            var destinationRadio = addRadio(destinationPanel, destinationKey);
-            destinationRadio.value = (destinationKey === initialDestination);
-            destinationRadios[destinationKey] = destinationRadio;
-            if (destinationKey === "specified") artboardDropdown = addArtboardDropdown(destinationPanel, doc, context.sourceIndexes[0]);
-        }
+        var groupRadios = {};
+        groupRadios.existingArtboard = addRadio(destinationPanel, "existingArtboard");
+        addDestinationRow(destinationPanel, ["next", "previous", "all"], destinationRadios);
+        addDestinationRow(destinationPanel, ["specified"], destinationRadios);
+        var artboardDropdown = addArtboardDropdown(destinationPanel, doc, context.sourceIndexes[0]);
+        groupRadios.newArtboard = addRadio(destinationPanel, "newArtboard");
+        addDestinationRow(destinationPanel, DESTINATION_GROUPS.newArtboard, destinationRadios);
+        selectDestination(initialDestination);
 
         var specifiedIndexes = [artboardDropdown.selection.index]; /* 指定したアートボード。複数のとき、一覧は未選択にする / chosen artboards; the list shows nothing when there are several */
 
@@ -3732,10 +3853,11 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         mapCanvas.alignment = ["fill", "fill"];
         mapCanvas.helpTip = getLabel("tooltip.map");
 
-        /* アートボードの基準点パネル / Reference point panel */
+        /* アートボード基準パネル / Reference point panel */
         var anchorPanel = topRow.add("panel", undefined, getLabel("panel.anchor"));
         setupPanel(anchorPanel);
-        anchorPanel.minimumSize.width = ANCHOR_PANEL_WIDTH;
+        anchorPanel.alignment = ["right", "fill"];
+        anchorPanel.minimumSize.width = ANCHOR_PANEL_WIDTH[uiLang] || ANCHOR_PANEL_WIDTH.en;
         var anchorWidget = addAnchorWidget(anchorPanel, savedSettings.anchorName);
         anchorWidget.alignment = ["center", "top"];
         anchorWidget.helpTip = getLabel("tooltip.anchor");
@@ -3745,12 +3867,66 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
          * @returns {void}
          */
         function syncControls() {
+            for (var groupKey in groupRadios) syncDestinationGroup(groupKey);
+            artboardDropdown.enabled = groupRadios.existingArtboard.value && destinationRadios.specified.value;
             var isMultiple = isMultipleDestination(readSettings());
-            for (var key in destinationRadios) destinationRadios[key].enabled = context.availability[key];
-            artboardDropdown.enabled = destinationRadios.specified.value;
             moveRadio.enabled = !isMultiple;
             moveRadio.value = !isMultiple && chosenMode === "move";
             duplicateRadio.value = !moveRadio.value;
+        }
+
+        /**
+         * 既存・新規の一方について、詳細の有効・無効を切り替える。選んでいた詳細に送れなければ、送れる最初のものに替える
+         * @param {string} groupKey - DESTINATION_GROUPS のキー
+         * @returns {void}
+         */
+        function syncDestinationGroup(groupKey) {
+            var groupDestinations = DESTINATION_GROUPS[groupKey];
+            var firstAvailable = null;
+            var hasValidChoice = false;
+            for (var i = 0; i < groupDestinations.length; i++) {
+                var destination = groupDestinations[i];
+                var isAvailable = context.availability[destination];
+                destinationRadios[destination].enabled = isAvailable && groupRadios[groupKey].value;
+                if (!isAvailable) continue;
+                if (firstAvailable === null) firstAvailable = destination;
+                if (destinationRadios[destination].value) hasValidChoice = true;
+            }
+            groupRadios[groupKey].enabled = (firstAvailable !== null);
+            if (!hasValidChoice) selectInGroup(groupKey, firstAvailable);
+        }
+
+        /**
+         * 既存・新規の一方の中で、詳細を1つだけ選んだ状態にする
+         * @param {string} groupKey - DESTINATION_GROUPS のキー
+         * @param {string|null} selectedKey - 選ぶ送り先。null なら、どれも選ばない
+         * @returns {void}
+         */
+        function selectInGroup(groupKey, selectedKey) {
+            var groupDestinations = DESTINATION_GROUPS[groupKey];
+            for (var i = 0; i < groupDestinations.length; i++) {
+                destinationRadios[groupDestinations[i]].value = (groupDestinations[i] === selectedKey);
+            }
+        }
+
+        /**
+         * 既存・新規のどちらか1つだけを選んだ状態にする
+         * @param {string} selectedGroup - DESTINATION_GROUPS のキー
+         * @returns {void}
+         */
+        function selectGroup(selectedGroup) {
+            for (var groupKey in groupRadios) groupRadios[groupKey].value = (groupKey === selectedGroup);
+        }
+
+        /**
+         * 送り先を選んだ状態にする（既存・新規の選択も合わせる。もう一方の詳細は、選んだまま残す）
+         * @param {string} selectedKey - 選ぶ送り先
+         * @returns {void}
+         */
+        function selectDestination(selectedKey) {
+            var selectedGroup = findDestinationGroup(selectedKey);
+            selectGroup(selectedGroup);
+            selectInGroup(selectedGroup, selectedKey);
         }
         syncControls();
 
@@ -3761,7 +3937,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         function readSettings() {
             var destination = "next";
             for (var key in destinationRadios) {
-                if (destinationRadios[key].value) destination = key;
+                if (groupRadios[findDestinationGroup(key)].value && destinationRadios[key].value) destination = key;
             }
             return {
                 transferMode: moveRadio.value ? "move" : "duplicate",
@@ -3781,7 +3957,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         }
 
         /**
-         * ［全オブジェクト］に合わせて対象を切り替え、送れなくなった送り先は選び直す
+         * ［すべて］に合わせて対象を切り替え、送れなくなった送り先は選び直す
          * @returns {void}
          */
         function switchTarget() {
@@ -3793,7 +3969,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             }
             context = nextContext;
             var destination = pickInitialDestination(readSettings().destination, context.availability);
-            for (var key in destinationRadios) destinationRadios[key].value = (key === destination);
+            selectDestination(destination);
             /* 指定したアートボードに、対象がすべてあるときは、隣に替える / move on to a neighbor when the chosen artboard already holds everything */
             if (specifiedIndexes.length === 1 && !pickSpecifiedIndexes(context, readSettings(), specifiedIndexes[0], false)) {
                 specifiedIndexes = [pickNeighborIndex(context.sourceIndexes[0], context.artboardRects.length)];
@@ -3820,11 +3996,51 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             var pickedIndexes = pickSpecifiedIndexes(context, currentSettings, clickedIndex, isToggle);
             if (!pickedIndexes) return;
             specifiedIndexes = pickedIndexes;
-            for (var key in destinationRadios) destinationRadios[key].value = (key === "specified");
+            selectDestination("specified");
             artboardDropdown.selection = (pickedIndexes.length === 1) ? pickedIndexes[0] : null;
             refresh();
         });
-        for (var radioKey in destinationRadios) destinationRadios[radioKey].onClick = refresh;
+        /**
+         * 送り先のキーを、既存・新規のどちらを選んでいても使えるようにする（詳細はディム表示のことがあるので、関数で受ける）
+         * @param {string} keyName - キー
+         * @param {string} destination - 送り先
+         * @returns {void}
+         */
+        function addDestinationKey(keyName, destination) {
+            shortcutMap[keyName] = function () {
+                if (!context.availability[destination]) return;
+                selectDestination(destination);
+                refresh();
+            };
+            appendKeyShortcutToTip(destinationRadios[destination], normalizeKeyShortcutSpec(keyName));
+        }
+
+        /**
+         * 詳細のラジオボタンを押したときに、ほかの詳細を外す（行が分かれていると自動では排他にならない）
+         * @param {string} destination - 送り先
+         * @returns {void}
+         */
+        function bindDestinationRadio(destination) {
+            destinationRadios[destination].onClick = function () {
+                selectDestination(destination);
+                refresh();
+            };
+        }
+        for (var radioKey in destinationRadios) bindDestinationRadio(radioKey);
+
+        /**
+         * 既存・新規のラジオボタンを押したときに、もう一方を外す
+         * （間にほかのコントロールがあると、親が同じでも自動では排他にならない / radios are only exclusive when nothing sits between them）
+         * @param {string} selectedGroup - DESTINATION_GROUPS のキー
+         * @returns {void}
+         */
+        function bindGroupRadio(selectedGroup) {
+            groupRadios[selectedGroup].onClick = function () {
+                selectGroup(selectedGroup);
+                refresh();
+            };
+        }
+        for (var groupRadioKey in groupRadios) bindGroupRadio(groupRadioKey);
 
         /* ボタン / Buttons */
         var buttonRow = addButtonRow(dialog);
@@ -3832,17 +4048,15 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         buttonRow.rightGroup.add("button", undefined, getLabel("button.ok"), { name: "ok" });
         alignRightOnlyButtonRow(buttonRow);
 
-        addKeyShortcuts(dialog, {
-            "D": duplicateRadio,
-            "M": moveRadio,
-            "E": wholeArtboardCheckbox,
-            "N": destinationRadios.next,
-            "P": destinationRadios.previous,
-            "S": destinationRadios.specified,
-            "A": destinationRadios.all,
-            "W": destinationRadios.newLast,
-            "I": destinationRadios.newNext
-        }, { showInTip: true });
+        var shortcutMap = { "D": duplicateRadio, "M": moveRadio, "E": wholeArtboardCheckbox };
+        addDestinationKey("N", "next");
+        addDestinationKey("P", "previous");
+        addDestinationKey("S", "specified");
+        addDestinationKey("A", "all");
+        addDestinationKey("W", "newLast");
+        addDestinationKey("R", "newRight");
+        addDestinationKey("B", "newBelow");
+        addKeyShortcuts(dialog, shortcutMap, { showInTip: true });
 
         addVersionFooter(dialog);
         prepareDialogWindow(dialog, SCRIPT_NAME);
@@ -3954,7 +4168,8 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         var referenceRect = artboardRects[sourceIndexes[0]];
         var insertPlans = {
             newLast: planLastArtboard(artboardRects, referenceRect, canvasRect),
-            newNext: planNewArtboard(artboardRects, activeIndex + 1, referenceRect, canvasRect)
+            newRight: planAdjacentArtboard(artboardRects, activeIndex, 0, referenceRect, canvasRect),
+            newBelow: planAdjacentArtboard(artboardRects, activeIndex, 1, referenceRect, canvasRect)
         };
         return {
             items: items,
