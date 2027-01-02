@@ -16,7 +16,7 @@ You can keep the original objects and place the pattern directly in front of the
 ### Features
 
 - Five kinds of sources
-  - Basic patterns: dots (grid, staggered, brick by row, brick by column, hexagon, random), diagonal lines (rising or falling), horizontal lines, vertical lines, wavy lines, zigzag, concentric circles, checkerboard, grid lines, grid lines with open corners, weave, herringbone, gingham, triangles, hexagons, honeycomb, diamonds, confetti, detailed confetti and confetti with round caps, with size, gap, color and background
+  - Basic patterns: dots (grid, staggered, brick by row, brick by column, hexagon, random), diagonal lines (rising or falling), horizontal lines, vertical lines, wavy lines, zigzag, concentric circles, checkerboard, grid lines, grid lines with filled cells, grid lines with open corners, weave, herringbone, gingham, triangles, hexagons, honeycomb, diamonds, confetti, detailed confetti and confetti with round caps, with size, gap, color and background
   - Japanese patterns: seigaiha, fish scales, shippo, shippo (filled), asanoha, kikko, tsumiki, bishamon kikko, kagome, sayagata, raimon, ajiro, higaki, sankuzushi, hishi, irekobishi, waribishi, matsukawabishi, nami, tatewaku, fundo, fundo (filled), juji, kanoko, houndstooth, uroko, kazaguruma, yagasuri, samekomon (shark skin), amime (fishing net), kikko (filled), komochi kikko, tsumiki (striped), kagome (lines), kagome (double lines), koji, higaki (lines), kuginuki, umebachi, sakura, kiku, kikko (with flowers), kumi kikko and tomoe
   - Libraries: the pattern libraries bundled with Illustrator, including the classic ones
   - Symbols (in Document): pick one symbol of the current document and arrange it in a grid, staggered, brick by row, brick by column, hexagon or random layout
@@ -108,7 +108,7 @@ Shown in the same place as Dot Settings.
 
 Shown in the same place as Dot Settings.
 
-- Shape: Grid Lines or Grid Lines (Open Corners). Open Corners stops the lines short of each crossing (not when the gap is 0). They share one sample, which changes to the chosen shape. Option-clicking the sample also switches it
+- Shape: Grid Lines, Grid Lines (2) or Grid Lines (Open Corners). Grid Lines (2) also fills the cells, at 20% of the color, as paths separate from the lines. Open Corners stops the lines short of each crossing (not when the gap is 0). They share one sample, which changes to the chosen shape. Option-clicking the sample also switches it
 
 #### Gingham Settings (when the gingham, weave or herringbone is selected)
 
@@ -197,6 +197,7 @@ Basic Pattern Settings and Dot Settings change for symbols.
 
 ### Update History
 
+- v1.21.0 (2027-01-02) Added Grid Lines (2) to the basic patterns: besides the lines, it fills the cells with a light tone, as paths separate from the lines. Choose it in Shape for the grid, or Option-click the sample
 - v1.20.0 (2027-01-02) Added three Japanese patterns, for a total of 44: kikko (with flowers), kumi kikko and tomoe
 - v1.19.0 (2027-01-02) Added 13 Japanese patterns, for a total of 41: samekomon (shark skin), amime (fishing net), kikko (filled), komochi kikko, tsumiki (striped), kagome (lines), kagome (double lines), koji, higaki (lines), kuginuki, umebachi, sakura and kiku. The Japanese dialog now shows how to read their names
 - v1.18.0 (2027-01-02) Moved Fish Scales from the basic patterns (Shape for polygons) to Japanese Patterns, where it can also be made into a pattern swatch; Jitter, Density and Remove Shapes Cut by the Edge no longer apply to it. Sped up the preview when switching patterns, above all for fish scales, waves, zigzags, concentric circles, gingham, triangles, hexagons, honeycomb, diamonds, checkerboard, weave and open grids. Changing the color or the background no longer recalculates the shapes
