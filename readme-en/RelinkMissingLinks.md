@@ -30,6 +30,7 @@ Detects missing linked images and relinks them automatically from a folder you c
 
 ### Update History
 
+- v1.4.17 (2027-01-02) The main dialog now also shows the script name and version at the bottom left and "DTP Transit" at the bottom right
 - v1.4.16 (2026-12-30) Shows an alert and quits when opened in an app other than Illustrator (shared part added)
 - v1.4 (2025-08-02)
 - v1.4.3 (2026-09-28): The dialog now reopens where it was last closed and moves sideways to avoid covering the selection; opacity unified at 97%

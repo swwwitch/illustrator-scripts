@@ -50,6 +50,7 @@
 
 ### Update History
 
+- v1.4.3 (2027-01-02) The dialog now shows the script name and version at the bottom left and "DTP Transit" at the bottom right
 - v1.4.2 (2026-12-30) Shows an alert and quits when opened in an app other than Illustrator (shared part added)
 - v1.4.1 (2026-12-02) The version, the README and other links, and the name used for saved settings now keep working even when the SCRIPTMETA block at the top is removed for redistribution (shared part updated)
 - v1.4.0 (2026-10-16) Renamed from ColorNumberByWidth. Added Draw Spaces to the Spaces panel. When off, no space rectangles are drawn and the panel's other settings are dimmed

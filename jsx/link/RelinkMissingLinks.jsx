@@ -16,11 +16,11 @@ Name=リンク切れの画像を同名ファイルで自動再リンク
 Name[en]=Relink missing images from a chosen folder
 Author=Masahiro Takano (@swwwitch)
 Target-App=Illustrator
-Version=1.4.16
+Version=1.4.17
 Release-Date=2025-07-18
 Tags=link,リンク
 X-com.swwwitch-Script-Name=RelinkMissingLinks
-X-com.swwwitch-Updated=2026-12-30
+X-com.swwwitch-Updated=2027-01-02
 X-com.swwwitch-README-JA=https://github.com/swwwitch/illustrator-scripts/blob/master/readme-ja/RelinkMissingLinks.md
 X-com.swwwitch-README-EN=https://github.com/swwwitch/illustrator-scripts/blob/master/readme-en/RelinkMissingLinks.md
 X-com.swwwitch-Source-URL=https://github.com/swwwitch/illustrator-scripts/blob/master/jsx/link/RelinkMissingLinks.jsx
@@ -77,10 +77,10 @@ var SCRIPT_META = readScriptMeta();
 /* SCRIPTMETA の写し。helpers/sync-scriptmeta.py が SCRIPTMETA から書く（手で直さない）
    A copy of SCRIPTMETA written by helpers/sync-scriptmeta.py; do not edit by hand */
 var SCRIPT_META_COPY = {
-    "Version": "1.4.16",
+    "Version": "1.4.17",
     "Name": "リンク切れの画像を同名ファイルで自動再リンク",
     "X-com.swwwitch-Script-Name": "RelinkMissingLinks",
-    "X-com.swwwitch-Updated": "2026-12-30",
+    "X-com.swwwitch-Updated": "2027-01-02",
     "X-com.swwwitch-README-JA": "https://github.com/swwwitch/illustrator-scripts/blob/master/readme-ja/RelinkMissingLinks.md",
     "X-com.swwwitch-README-EN": "https://github.com/swwwitch/illustrator-scripts/blob/master/readme-en/RelinkMissingLinks.md",
     "X-com.swwwitch-Source-URL": "https://github.com/swwwitch/illustrator-scripts/blob/master/jsx/link/RelinkMissingLinks.jsx"
@@ -1539,6 +1539,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         var btnRelink = buttonRow.rightGroup.add("button", undefined, getLabel("button.relink"), { name: "ok" });
         alignRightOnlyButtonRow(buttonRow);
 
+        addVersionFooter(dialog);
         prepareDialogWindow(dialog, SCRIPT_NAME);
         var targetFolder = showUntilValidFolder(dialog, folderPathInput);
         if (!targetFolder) return null;

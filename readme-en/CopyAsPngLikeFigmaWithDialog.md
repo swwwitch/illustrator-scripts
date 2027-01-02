@@ -31,6 +31,7 @@
 
 ### Update History
 
+- v1.1.9 (2027-01-02): The dialog now shows the script name and version at the bottom left and "DTP Transit" at the bottom right
 - v1.1.8 (2026-12-30): Shows an alert and quits when opened in an app other than Illustrator (shared part added)
 - v1.0.0 (20250502): Initial version
 - v1.0.1 (20250603): Refined labels and scaling adjustments

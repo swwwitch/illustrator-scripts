@@ -34,6 +34,7 @@
 
 ### 修正
 
+- メインのダイアログボックスに、左下のスクリプト名・バージョンと、右下の「DTP Transit」を表示するようにした（17本：SwapNearestItemWithDialogbox v1.0.11、DeleteOutsideArtboard v1.4.13、CopyAsPngLikeFigmaWithDialog v1.1.9、ApplyDocumentFonts v1.1.14、FontSampler v1.0.12、FontWeightPicker v1.1.4、TypefaceSampler v1.4.17、SmartLayerManage v1.0.17、EditCornerRadius v1.5.12、SmartObjectSorter v0.1.12、SortTextByColumn v1.0.21、CopyTextAttributesToClipboard v1.3.14、AdjustBaselineVerticalCenter v1.0.18、ColorCharactersByWidth v1.4.3、段落スタイル v1.0.11、ApplyFontWithFontsize v1.3.18、RelinkMissingLinks v1.4.17）
 - [Excel由来のデータを表組みとして整形](readme-ja/ExcelTableNormalizer.md) v1.2.14：メインのダイアログボックスにも、左下にスクリプト名・バージョン、右下に「DTP Transit」を表示するようにした
 - [並びを引き継いでアートボードを追加](readme-ja/AddArtboardPlus.md) v1.2.15：サイズや間隔が混在する並びに追加すると、既存のアートボードに重なる問題を修正。カンバスに収まらないときは、何も動かさずに知らせるようにした。「追加分にのみ適用」で間隔を変えると、2行目以降の先頭がずれる問題を修正。既存の並びと異なる方向に追加する位置にすでにアートボードがあるときは、空いている位置まで進めて置くように変更。間隔が0のとき、境界をまたぐオブジェクトが2回動く問題を修正。［方向］の初期値を、既存の並びの向きに合わせた。座標の基準がアートボードになっていても、位置がずれないようにした
 - ウィンドウの左下のスクリプト名・バージョンと、右下の「DTP Transit」が表示されない問題を修正（13本：SmartRenamer、SelectionInspectorPalette、ImportGraphicStyles、ImportStyles、Slice2Artboards、RectangularGridReverseTool、AdjustPairGap、SmartAlignDistribute、SmartAlignAndTile-simple、SpeechBubbleMaker、AiMemoPalette、TextWithShapeToAreaType、VariableDataImport）

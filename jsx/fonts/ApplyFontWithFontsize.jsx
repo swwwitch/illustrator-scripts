@@ -16,11 +16,11 @@ Name=行のテキストをフォント名（＋サイズ・行送り）とみな
 Name[en]=Apply each line as a font name, size and leading
 Author=Masahiro Takano (@swwwitch)
 Target-App=Illustrator
-Version=1.3.17
+Version=1.3.18
 Release-Date=2026-06-06
 Tags=font,フォント
 X-com.swwwitch-Script-Name=ApplyFontWithFontsize
-X-com.swwwitch-Updated=2026-12-30
+X-com.swwwitch-Updated=2027-01-02
 X-com.swwwitch-README-JA=https://github.com/swwwitch/illustrator-scripts/blob/master/readme-ja/ApplyFontWithFontsize.md
 X-com.swwwitch-README-EN=https://github.com/swwwitch/illustrator-scripts/blob/master/readme-en/ApplyFontWithFontsize.md
 X-com.swwwitch-Article-URL=https://note.com/dtp_tranist/n/n33d152e73f35
@@ -80,10 +80,10 @@ var SCRIPT_META = readScriptMeta();
 /* SCRIPTMETA の写し。helpers/sync-scriptmeta.py が SCRIPTMETA から書く（手で直さない）
    A copy of SCRIPTMETA written by helpers/sync-scriptmeta.py; do not edit by hand */
 var SCRIPT_META_COPY = {
-    "Version": "1.3.17",
+    "Version": "1.3.18",
     "Name": "行のテキストをフォント名（＋サイズ・行送り）とみなして行単位で適用",
     "X-com.swwwitch-Script-Name": "ApplyFontWithFontsize",
-    "X-com.swwwitch-Updated": "2026-12-30",
+    "X-com.swwwitch-Updated": "2027-01-02",
     "X-com.swwwitch-README-JA": "https://github.com/swwwitch/illustrator-scripts/blob/master/readme-ja/ApplyFontWithFontsize.md",
     "X-com.swwwitch-README-EN": "https://github.com/swwwitch/illustrator-scripts/blob/master/readme-en/ApplyFontWithFontsize.md",
     "X-com.swwwitch-Article-URL": "https://note.com/dtp_tranist/n/n33d152e73f35",
@@ -2469,6 +2469,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
 
         /* 「適用」=1 /「スキップ」=2（閉じるを含む）/「終了」=3 */
         /* 開くたびに呼ぶ。2回目からは選択範囲を測り直すだけ / Call on every show; later calls only re-measure the selection */
+        addVersionFooter(fontPicker.dialog);
         prepareDialogWindow(fontPicker.dialog, SCRIPT_NAME);
         var dialogResult = fontPicker.dialog.show();
 

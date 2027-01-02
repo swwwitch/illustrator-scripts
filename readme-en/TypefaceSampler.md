@@ -106,6 +106,7 @@ If nothing is checked in a group, that filter is ignored. When both groups have 
 
 ### Update History
 
+- v1.4.17 (2027-01-02): The dialog now shows the script name and version at the bottom left and "DTP Transit" at the bottom right
 - v1.4.16 (2026-12-30): Shows an alert and quits when opened in an app other than Illustrator (shared part added)
 - v1.0.0 (20250420): Initial version
 - v1.3.0 (20250508): Improved evaluation logic and filter features
