@@ -16,11 +16,11 @@ Name=テキスト数・アンカー数・リンク切れを点検
 Name[en]=Inspect text, anchor and missing-link counts
 Author=Masahiro Takano (@swwwitch)
 Target-App=Illustrator
-Version=1.7.17
+Version=1.8.0
 Release-Date=2025-08-06
 Tags=misc,その他
 X-com.swwwitch-Script-Name=SelectionInspectorPalette
-X-com.swwwitch-Updated=2026-12-30
+X-com.swwwitch-Updated=2027-01-02
 X-com.swwwitch-README-JA=https://github.com/swwwitch/illustrator-scripts/blob/master/readme-ja/SelectionInspectorPalette.md
 X-com.swwwitch-README-EN=https://github.com/swwwitch/illustrator-scripts/blob/master/readme-en/SelectionInspectorPalette.md
 X-com.swwwitch-Article-URL=https://note.com/dtp_tranist/n/nefcb1ce828ce
@@ -80,10 +80,10 @@ var SCRIPT_META = readScriptMeta();
 /* SCRIPTMETA の写し。helpers/sync-scriptmeta.py が SCRIPTMETA から書く（手で直さない）
    A copy of SCRIPTMETA written by helpers/sync-scriptmeta.py; do not edit by hand */
 var SCRIPT_META_COPY = {
-    "Version": "1.7.17",
+    "Version": "1.8.0",
     "Name": "テキスト数・アンカー数・リンク切れを点検",
     "X-com.swwwitch-Script-Name": "SelectionInspectorPalette",
-    "X-com.swwwitch-Updated": "2026-12-30",
+    "X-com.swwwitch-Updated": "2027-01-02",
     "X-com.swwwitch-README-JA": "https://github.com/swwwitch/illustrator-scripts/blob/master/readme-ja/SelectionInspectorPalette.md",
     "X-com.swwwitch-README-EN": "https://github.com/swwwitch/illustrator-scripts/blob/master/readme-en/SelectionInspectorPalette.md",
     "X-com.swwwitch-Article-URL": "https://note.com/dtp_tranist/n/nefcb1ce828ce",
@@ -946,13 +946,16 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
 
     // バージョン表示（再利用パーツ）ここまで / End of the reusable version footer
 
-    var LABEL_WIDTH_LEFT = 100;               /* 左カラムの項目名の幅 / Label width, left column */
-    var LABEL_WIDTH_RIGHT = 130;              /* 右カラムの項目名の幅 / Label width, right column */
-    var VALUE_WIDTH = 90;                     /* 値の幅 / Value width */
-    var VIEW_MARGINS = [10, 15, 10, 10];      /* 表示切り替え（情報／メモ）の各ビューの余白 / Margins of the Info / Notes views */
+    var LABEL_WIDTH_LEFT = { ja: 88, en: 125 };    /* 左カラムの項目名の幅（言語別）/ Label width, left column */
+    var LABEL_WIDTH_RIGHT = { ja: 126, en: 150 };  /* 右カラムの項目名の幅（言語別）/ Label width, right column */
+    var VALUE_WIDTH_LEFT = 103;               /* 左カラムの値の幅（「12345 / 12345」が入る）/ Value width, left column */
+    var VALUE_WIDTH_RIGHT = 120;              /* 右カラムの値の幅（「123456 / 123456」が入る）/ Value width, right column */
+    var VIEW_MARGINS = [0, 15, 0, 10];        /* 表示切り替え（情報／メモ）の各ビューの余白 / Margins of the Info / Notes views */
     var MEMO_PREVIEW_SIZE = [160, 50];        /* 情報タブのメモ表示の寸法 / Note preview size on the Info tab */
     var MEMO_FIELD_SIZE = [340, 44];          /* メモタブの入力欄の寸法 / Note field size on the Notes tab */
-    var MEMO_ROW_LIMIT = 100;                 /* メモタブに入力欄を作る上限（多いと組み立てで固まる）/ Most note fields built on the Notes tab; more would freeze the palette */
+    var MEMO_VISIBLE_ROWS = 10;               /* メモタブに一度に見せる入力欄の数（超えた分はスクロール。情報タブより高くしない）/ Note fields shown at once; the rest scroll. Keep it no taller than the Info tab */
+    var MEMO_ROW_SPACING = 10;                /* メモタブの入力欄の間隔 / Gap between note fields */
+    var MEMO_SCROLLBAR_WIDTH = 16;            /* メモタブのスクロールバーの幅 / Scroll bar width on the Notes tab */
     var PALETTE_OPACITY = 0.97;               /* パレットの不透明度 / Palette opacity */
     var BRIDGE_TIMEOUT_SECONDS = 300;         /* 集計の応答を待つ秒数（大きなドキュメント向け）/ Seconds to wait for the count, for large documents */
 
@@ -1291,6 +1294,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             embed: { ja: "埋め込み", en: "Embedded Images" },
             broken: { ja: "リンク切れ", en: "Broken Links" },
             group: { ja: "グループ", en: "Groups" },
+            topGroup: { ja: "最上位のグループ", en: "Top-Level Groups" },
             clipGroup: { ja: "クリップグループ", en: "Clipping Groups" },
             opacityLt100: { ja: "不透明度<100", en: "Opacity < 100" },
             blendNotNormal: { ja: "描画モード≠通常", en: "Blend Mode != Normal" },
@@ -1315,8 +1319,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
                 ja: "複数のメモがあります。\n「メモ」タブで確認",
                 en: "Multiple notes found.\nSee the \"Notes\" tab."
             },
-            none: { ja: "選択オブジェクトがありません", en: "No objects selected" },
-            more: { ja: "ほかの %1 件は表示していません", en: "%1 more object(s) not shown" }
+            none: { ja: "選択オブジェクトがありません", en: "No objects selected" }
         },
         status: {
             ready: { ja: "準備完了", en: "Ready" },
@@ -1355,6 +1358,10 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             handles: {
                 ja: "アンカーポイントから伸びている方向線の数です",
                 en: "Number of direction handles that stick out of their anchor points"
+            },
+            topGroup: {
+                ja: "ほかのグループに入っていないグループの数です（グループ内のグループは数えません）",
+                en: "Number of groups that are not inside another group (nested groups are not counted)"
             },
             rulerGuides: {
                 ja: "どのアートボードの幅・高さよりも長い水平／垂直のガイドです",
@@ -1410,6 +1417,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         ],
         group: [
             { label: "group", key: "group" },
+            { label: "topGroup", key: "topGroup", tip: "topGroup" },
             { label: "clipGroup", key: "clip" }
         ],
         transparency: [
@@ -1651,13 +1659,16 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             wkAddText(pageItem, tally.text);
         } else if (itemType === "GroupItem") {
             tally.group++;
+            /* 親がグループでなければ最上位 / Top level unless the parent is a group */
+            if (pageItem.parent.typename !== "GroupItem") { tally.topGroup++; }
             if (pageItem.clipped) { tally.clip++; }
             if (!isFlat) {
                 var childItems = pageItem.pageItems;
                 var childCount = childItems.length;
                 for (var k = 0; k < childCount; k++) { wkTallyOneItem(childItems[k], tally, artboardSides, false, progress); }
             }
-        } else if (itemType === "PlacedItem") {
+        } else if (itemType === "PlacedItem" || itemType === "RasterItem") {
+            /* 埋め込んだ画像は RasterItem になる / Embedded images are RasterItems */
             if (pageItem.embedded) { tally.embed++; }
             else {
                 tally.linked++;
@@ -1672,7 +1683,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     function wkTallyItems(pageItems, artboardSides, isFlat, progress) {
         var tally = {
             cpath: 0, cshape: 0, opacity: 0, blend: 0, ruler: 0, abguide: 0, otherguide: 0,
-            linked: 0, embed: 0, broken: 0, group: 0, clip: 0,
+            linked: 0, embed: 0, broken: 0, group: 0, topGroup: 0, clip: 0,
             path: { pathCount: 0, anchorCount: 0, handleCount: 0, openPath: 0, closedPath: 0 },
             text: { textCount: 0, charCount: 0, paraCount: 0, forcedBreakCount: 0, pointText: 0, areaText: 0, pathText: 0 }
         };
@@ -1801,6 +1812,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         wkPushPair(resultPairs, "embed", selTally.embed, allTally.embed);
         wkPushPair(resultPairs, "broken", selTally.broken, allTally.broken);
         wkPushPair(resultPairs, "group", selTally.group, allTally.group);
+        wkPushPair(resultPairs, "topGroup", selTally.topGroup, allTally.topGroup);
         wkPushPair(resultPairs, "clip", selTally.clip, allTally.clip);
         wkPushPair(resultPairs, "opacity", selTally.opacity, allTally.opacity);
         wkPushPair(resultPairs, "blend", selTally.blend, allTally.blend);
@@ -1966,6 +1978,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             reportPath = reportStem + "-" + serialNumber + ".txt";
             reportFile = new File(reportPath);
         }
+        reportFile.encoding = "UTF-8"; /* メモや「≠」が文字化けしないように / keeps notes and symbols intact */
         if (!reportFile.open("w")) return null;
 
         reportFile.writeln(getLabel('report.title'));
@@ -2002,9 +2015,10 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
      * @param {Panel} statPanel - 追加先のパネル
      * @param {Object} statRow - STAT_ROWS の1行
      * @param {number} labelWidth - 項目名の幅
+     * @param {number} valueWidth - 値の幅
      * @returns {StaticText} 値を表示する statictext
      */
-    function addStatRow(statPanel, statRow, labelWidth) {
+    function addStatRow(statPanel, statRow, labelWidth, valueWidth) {
         var rowGroup = statPanel.add("group");
         rowGroup.orientation = "row";
         var rowLabel = rowGroup.add("statictext", undefined, labelText('fieldLabel.' + statRow.label));
@@ -2012,7 +2026,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         rowLabel.preferredSize.width = labelWidth;
         if (statRow.tip) rowLabel.helpTip = getLabel('tooltip.' + statRow.tip);
         var valueText = rowGroup.add("statictext", undefined, "-");
-        valueText.preferredSize.width = VALUE_WIDTH;
+        valueText.preferredSize.width = valueWidth;
         valueText.helpTip = getLabel('tooltip.statValue');
         return valueText;
     }
@@ -2046,7 +2060,8 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             var columnGroup = twoColGroup.add("group");
             columnGroup.orientation = "column";
             columnGroup.alignChildren = ["fill", "top"];
-            var labelWidth = (columnIndex === 0) ? LABEL_WIDTH_LEFT : LABEL_WIDTH_RIGHT;
+            var labelWidth = ((columnIndex === 0) ? LABEL_WIDTH_LEFT : LABEL_WIDTH_RIGHT)[uiLang];
+            var valueWidth = (columnIndex === 0) ? VALUE_WIDTH_LEFT : VALUE_WIDTH_RIGHT;
 
             for (var panelIndex = 0; panelIndex < PALETTE_COLUMNS[columnIndex].length; panelIndex++) {
                 var panelKey = PALETTE_COLUMNS[columnIndex][panelIndex];
@@ -2058,11 +2073,129 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
                 }
                 var statRows = STAT_ROWS[panelKey];
                 for (var i = 0; i < statRows.length; i++) {
-                    valueTexts[statRows[i].label] = addStatRow(statPanel, statRows[i], labelWidth);
+                    valueTexts[statRows[i].label] = addStatRow(statPanel, statRows[i], labelWidth, valueWidth);
                 }
             }
         }
         return { valueTexts: valueTexts, memoPreview: memoPreview };
+    }
+
+    /**
+     * メモタブ（選択オブジェクトごとの入力欄と［適用］ボタン）を組み立てる。
+     * 行は MEMO_VISIBLE_ROWS 個だけ作って使い回し、スクロールで中身を入れ替える（行を増やすとウィンドウが縦に伸びるため）
+     * @param {Group} memoTab - メモタブのグループ（stack）
+     * @param {Function} onApply - ［適用］を押したときに呼ぶ関数（番号, メモ）
+     * @returns {{setNotes: Function, focusFirst: Function, updateVisibility: Function}} メモの差し替え、先頭の入力欄へのフォーカス、表示の切り替え
+     */
+    function buildMemoList(memoTab, onApply) {
+        var noteTexts = [];     /* 全件のメモ（編集中の内容も含む）/ every note, including unapplied edits */
+        var scrollOffset = 0;   /* 先頭の行に出している番号 / index shown in the first row */
+        var memoRows = [];
+
+        var emptyText = memoTab.add("statictext", undefined, getLabel('memo.none'));
+
+        var listRow = memoTab.add("group");
+        listRow.orientation = "row";
+        listRow.alignChildren = ["fill", "top"];
+        var rowsColumn = listRow.add("group");
+        rowsColumn.orientation = "column";
+        rowsColumn.alignChildren = ["fill", "top"];
+        rowsColumn.spacing = MEMO_ROW_SPACING;
+
+        for (var i = 0; i < MEMO_VISIBLE_ROWS; i++) { memoRows.push(addMemoRow(i)); }
+
+        var memoScrollbar = listRow.add("scrollbar", undefined, 0, 0, 0);
+        memoScrollbar.preferredSize.width = MEMO_SCROLLBAR_WIDTH;
+        memoScrollbar.alignment = ["right", "fill"];
+        memoScrollbar.stepdelta = 1;
+        memoScrollbar.jumpdelta = MEMO_VISIBLE_ROWS;
+        memoScrollbar.onChanging = memoScrollbar.onChange = function () {
+            var newOffset = Math.round(memoScrollbar.value);
+            if (newOffset === scrollOffset) return;
+            keepEditedNotes();
+            scrollOffset = newOffset;
+            showRows();
+        };
+
+        /**
+         * 入力欄と［適用］ボタンの行を1つ足す
+         * @param {number} rowIndex - 上からの行番号
+         * @returns {{rowGroup: Group, memoField: EditText}} 追加した行
+         */
+        function addMemoRow(rowIndex) {
+            var rowGroup = rowsColumn.add("group");
+            rowGroup.orientation = "row";
+            rowGroup.alignChildren = ["fill", "center"];
+            var memoField = rowGroup.add("edittext", undefined, "", { multiline: true });
+            memoField.preferredSize = MEMO_FIELD_SIZE;
+            var btnApply = rowGroup.add("button", undefined, getLabel('button.applyMemo'));
+            btnApply.helpTip = getLabel('tooltip.applyMemo');
+            btnApply.onClick = function () { onApply(scrollOffset + rowIndex, memoField.text); };
+            return { rowGroup: rowGroup, memoField: memoField };
+        }
+
+        /**
+         * 見えている行の入力内容を控える（スクロールで消えないように）
+         * @returns {void}
+         */
+        function keepEditedNotes() {
+            for (var i = 0; i < memoRows.length && scrollOffset + i < noteTexts.length; i++) {
+                noteTexts[scrollOffset + i] = memoRows[i].memoField.text;
+            }
+        }
+
+        /**
+         * 今のスクロール位置のメモを各行に表示する
+         * @returns {void}
+         */
+        function showRows() {
+            for (var i = 0; i < memoRows.length; i++) {
+                var hasNote = (scrollOffset + i < noteTexts.length);
+                memoRows[i].memoField.text = hasNote ? noteTexts[scrollOffset + i] : "";
+            }
+            /* タブを開いていないあいだは触らない（開いたときに switchView() が呼ぶ）/ Left alone while the tab is hidden; switchView() calls it on opening */
+            if (memoTab.visible) updateVisibility();
+        }
+
+        /**
+         * 使わない行・スクロールバー・「選択オブジェクトがありません」の表示を切り替える
+         * @returns {void}
+         */
+        function updateVisibility() {
+            for (var i = 0; i < memoRows.length; i++) {
+                memoRows[i].rowGroup.visible = (scrollOffset + i < noteTexts.length);
+            }
+            memoScrollbar.visible = (noteTexts.length > MEMO_VISIBLE_ROWS);
+            emptyText.visible = (noteTexts.length === 0);
+        }
+
+        /**
+         * メモを差し替える
+         * @param {string[]} newNotes - 選択オブジェクトのメモ（並べ替え済み）
+         * @param {boolean} keepScroll - スクロール位置を保つなら true
+         * @returns {void}
+         */
+        function setNotes(newNotes, keepScroll) {
+            noteTexts = newNotes.slice(0);
+            var maxOffset = Math.max(0, noteTexts.length - MEMO_VISIBLE_ROWS);
+            scrollOffset = keepScroll ? Math.min(scrollOffset, maxOffset) : 0;
+            memoScrollbar.maxvalue = maxOffset;
+            memoScrollbar.value = scrollOffset;
+            showRows();
+        }
+
+        /**
+         * 先頭の入力欄にフォーカスする（メモが無ければ何もしない）
+         * @returns {void}
+         */
+        function focusFirst() {
+            if (noteTexts.length === 0) return;
+            /* 表示前はフォーカスできない / cannot take focus before the palette is shown */
+            try { memoRows[0].memoField.active = true; } catch (e) {}
+        }
+
+        setNotes([], false);
+        return { setNotes: setNotes, focusFirst: focusFirst, updateVisibility: updateVisibility };
     }
 
     /**
@@ -2118,7 +2251,6 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         var inspectorPalette = new Window("palette", getLabel('dialog.title'), undefined, { resizeable: false });
         setupWindow(inspectorPalette);
 
-        var memoFields = [];
         /* メモ欄を読んだときにメインエンジンが控えた番号（0 は控えなし）/ Token of the record made when the note fields were read (0 = none) */
         var loadedMemoToken = 0;
 
@@ -2145,7 +2277,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         infoTab.margins = VIEW_MARGINS;
 
         var memoTab = stackWrap.add("group");
-        memoTab.orientation = "column";
+        memoTab.orientation = "stack";
         memoTab.alignChildren = ["fill", "top"];
         memoTab.margins = VIEW_MARGINS;
         memoTab.visible = false;
@@ -2154,6 +2286,9 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         var infoParts = buildInfoTab(infoTab);
         var valueTexts = infoParts.valueTexts;
         var memoPreview = infoParts.memoPreview;
+
+        /* メモタブ / Notes tab */
+        var memoList = buildMemoList(memoTab, function (itemIndex, noteText) { applyMemo(itemIndex, noteText); });
 
         /* ステータス / Status line */
         var statusText = inspectorPalette.add("statictext", undefined, getLabel('status.ready'));
@@ -2165,6 +2300,19 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
          * @returns {void}
          */
         function setStatus(statusMessage) { statusText.text = statusMessage; }
+
+        /**
+         * callMainEngine() が失敗していたら、その内容をステータス行に表示する
+         * @param {string} response - callMainEngine() の戻り値
+         * @returns {boolean} 失敗を表示したら true
+         */
+        function showCallError(response) {
+            if (response.indexOf("ERR:") !== 0) return false;
+            if (response === "ERR:BUSY") setStatus(getLabel('status.busy'));
+            else if (response === "ERR:TIMEOUT") setStatus(getLabel('status.timeout'));
+            else setStatus(labelValueText('status.error', response.substring(4)));
+            return true;
+        }
 
         /**
          * タブの中身が変わったあとにレイアウトを組み直す
@@ -2188,6 +2336,8 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             infoTab.visible = showInfo;
             memoTab.visible = !showInfo;
             relayout();
+            /* 親を表示すると中の部品もすべて表示に変わるので、隠す行を隠し直す / Showing the parent shows every child, so hide the unused rows again */
+            if (!showInfo) memoList.updateVisibility();
         }
 
         /**
@@ -2196,69 +2346,30 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
          */
         function showMemoView() {
             switchView("memo");
-            try { if (memoFields.length > 0) { memoFields[0].active = true; } } catch (e) {}
+            memoList.focusFirst();
         }
 
         /**
          * 情報タブのメモ欄を更新する（1件ならその内容、複数なら案内）
-         * @param {string[]} memoList - 選択オブジェクトのメモ
+         * @param {string[]} noteTexts - 選択オブジェクトのメモ
          * @returns {void}
          */
-        function updateMemoPreview(memoList) {
-            var nonEmptyNotes = collectNonEmptyNotes(memoList);
+        function updateMemoPreview(noteTexts) {
+            var nonEmptyNotes = collectNonEmptyNotes(noteTexts);
             memoPreview.text = (nonEmptyNotes.length === 1) ? nonEmptyNotes[0] : (nonEmptyNotes.length > 1 ? getLabel('memo.multiple') : "");
         }
 
         /**
-         * メモタブを作り直す（選択オブジェクトごとに入力欄と［適用］ボタン）
-         * @param {string[]} memoList - 選択オブジェクトのメモ（並べ替え済み）
-         * @returns {void}
-         */
-        function rebuildMemo(memoList) {
-            while (memoTab.children.length > 0) {
-                try { memoTab.remove(memoTab.children[0]); } catch (e) { break; }
-            }
-            memoFields = [];
-
-            if (!memoList || memoList.length === 0) {
-                memoTab.add("statictext", undefined, getLabel('memo.none'));
-                relayout();
-                return;
-            }
-
-            /* 入力欄は MEMO_ROW_LIMIT 件まで。残りは件数だけ出す / Build fields up to MEMO_ROW_LIMIT; show only the count of the rest */
-            var shownCount = Math.min(memoList.length, MEMO_ROW_LIMIT);
-            for (var i = 0; i < shownCount; i++) {
-                (function (itemIndex, noteText) {
-                    var memoRow = memoTab.add("group");
-                    memoRow.orientation = "row";
-                    memoRow.alignChildren = ["fill", "center"];
-                    var memoField = memoRow.add("edittext", undefined, noteText, { multiline: true });
-                    memoField.preferredSize = MEMO_FIELD_SIZE;
-                    memoFields.push(memoField);
-                    var btnApply = memoRow.add("button", undefined, getLabel('button.applyMemo'));
-                    btnApply.helpTip = getLabel('tooltip.applyMemo');
-                    btnApply.onClick = function () { applyMemo(itemIndex, memoField.text); };
-                })(i, memoList[i]);
-            }
-            if (memoList.length > shownCount) {
-                memoTab.add("statictext", undefined, getLabel('memo.more', [memoList.length - shownCount]));
-            }
-            relayout();
-        }
-
-        /**
          * メインエンジンで集計し直し、パレットに反映する（メモ欄の対象もメインエンジンに控え直す）
+         * @param {boolean} [keepMemoScroll] - true ならメモタブのスクロール位置を保つ
          * @returns {boolean} 集計を反映できたら true
          */
-        function refresh() {
+        function refresh(keepMemoScroll) {
             setStatus(getLabel('status.busy'));
             var response = callMainEngine("wkCollect(\"" + encodeURIComponent(getLabel('status.counting')) + "\",true)");
 
-            if (response === "ERR:BUSY") { setStatus(getLabel('status.busy')); return false; }
-            if (response === null || response === "ERR:TIMEOUT") { setStatus(getLabel('status.timeout')); return false; }
-            if (response === "NODOC") { setStatus(getLabel('status.noDoc')); clearStatValues(valueTexts); updateMemoPreview([]); loadedMemoToken = 0; rebuildMemo([]); return false; }
-            if (response.indexOf("ERR:") === 0) { setStatus(labelValueText('status.error', response.substring(4))); return false; }
+            if (response === "NODOC") { setStatus(getLabel('status.noDoc')); clearStatValues(valueTexts); updateMemoPreview([]); loadedMemoToken = 0; memoList.setNotes([], false); return false; }
+            if (showCallError(response)) return false;
 
             var collected = parseCollect(response);
             if (!collected) { setStatus(getLabel('status.error')); return false; }
@@ -2266,7 +2377,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             applyStatValues(valueTexts, collected.map);
             updateMemoPreview(collected.memoList);
             loadedMemoToken = parseInt(collected.map.memoToken, 10) || 0;
-            rebuildMemo(collected.memoList);
+            memoList.setNotes(collected.memoList, keepMemoScroll === true);
 
             var selectedCount = parseInt(collected.map.selCount, 10) || 0;
             if (selectedCount > 0) {
@@ -2287,10 +2398,10 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         function applyMemo(itemIndex, noteText) {
             setStatus(getLabel('status.busy'));
             var response = callMainEngine("wkApplyMemo(" + loadedMemoToken + "," + itemIndex + ",\"" + encodeURIComponent(noteText) + "\")");
-            if (response === "OK") { setStatus(getLabel('status.memoApplied')); refresh(); }
+            if (response === "OK") { setStatus(getLabel('status.memoApplied')); refresh(true); }
             else if (response === "NODOC") { setStatus(getLabel('status.noDoc')); }
             else if (response === "STALE") { if (refresh()) { setStatus(getLabel('status.memoStale')); } }
-            else { setStatus(labelValueText('status.error', response)); }
+            else if (!showCallError(response)) { setStatus(getLabel('status.error')); }
         }
 
         /**
@@ -2301,8 +2412,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             setStatus(getLabel('status.busy'));
             var response = callMainEngine("wkCollect(\"" + encodeURIComponent(getLabel('status.counting')) + "\",false)");
             if (response === "NODOC") { setStatus(getLabel('status.noDoc')); return; }
-            if (response === null || response === "ERR:TIMEOUT") { setStatus(getLabel('status.timeout')); return; }
-            if (typeof response === "string" && response.indexOf("ERR:") === 0) { setStatus(labelValueText('status.error', response.substring(4))); return; }
+            if (showCallError(response)) return;
 
             var collected = parseCollect(response);
             if (!collected) { setStatus(getLabel('status.error')); return; }
@@ -2340,7 +2450,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         btnRefresh.helpTip = getLabel('tooltip.refresh') + "\n" + getLabel('tooltip.esc');
 
         btnExport.onClick = exportReport;
-        btnRefresh.onClick = refresh;
+        btnRefresh.onClick = function () { refresh(); };
 
         infoRadio.onClick = function () { switchView("info"); };
         memoRadio.onClick = showMemoView;

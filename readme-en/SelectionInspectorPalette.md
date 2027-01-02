@@ -44,7 +44,7 @@ The palette has two columns.
 
 | Panel | Rows |
 | --- | --- |
-| Groups | Groups, clipping groups |
+| Groups | Groups, top-level groups, clipping groups |
 | Transparency | Opacity < 100, blend mode != Normal |
 | Paths | Paths, open paths, closed paths, anchor points, handles, compound paths, compound shapes |
 | Guides | Ruler guides, artboard guides, other guides |
@@ -57,9 +57,11 @@ A few rules are worth knowing.
 
 - **Object count (All)** includes the contents of groups and compound paths.
 - **Selection stats** are counted recursively inside groups, so selecting a single group still counts the text, paths, images, groups and so on within it.
+- **Top-level groups** are groups that are not inside another group. Nested groups are not counted; clipping groups are included.
 - **Guides** (paths with `guides=true`) are excluded from the path stats; they are counted separately in the Guides panel.
 - **Line breaks** is the number of newline characters in the text contents.
 - **Handles** counts direction lines that sit away from their anchor point (up to two per anchor).
+- **Embedded** counts the images embedded in the document, including artwork rasterized in Illustrator.
 - **Broken links** are linked images whose file is missing. They are also included in the linked count.
 - **Compound shapes** are detected as `PluginItem`s whose name contains "Compound Shape".
 
@@ -79,7 +81,7 @@ Guides made from shapes, and anything else that isn't a two-point path, fall int
 
 The Notes tab edits the note (Attributes panel note field) of each selected object.
 
-- One field per selected object (up to the first 100; the rest are shown only as a count).
+- One field per selected object; scroll to see more than 10.
 - Fields are ordered by position: top to bottom, then left to right at the same height.
 - Apply writes the note to that object and recounts automatically.
 
@@ -110,7 +112,7 @@ Enter is deliberately unassigned, because it conflicts with editing notes.
 - Because the palette runs in its own engine (`#targetengine`), it cannot touch the document directly. Counting and note writing are delegated to the main engine via BridgeTalk.
 - Selection changes are not detected automatically — press Refresh (Cmd+R).
 - With no document open, the status line says so and every value shows "-".
-- If Illustrator doesn't answer within 10 seconds, the status line reports "No response from Illustrator".
+- If Illustrator doesn't answer within 300 seconds, the status line reports "No response from Illustrator".
 - The palette position is kept for the current Illustrator session only and resets on restart.
 
 ## Article
@@ -119,6 +121,7 @@ Enter is deliberately unassigned, because it conflicts with editing notes.
 
 ## Changelog
 
+- v1.8.0 (2027-01-02) Added Top-Level Groups to the Groups panel (nested groups are not counted). Fixed the window growing very tall when many objects were selected (the Notes tab shows 10 fields at a time and scrolls; the 100-field limit is gone). Fixed the embedded image count always being 0. Fixed long numbers and some English labels being cut off. Exported files are now always UTF-8
 - v1.7.17 (2026-12-30) Fixed the forced line break count always being 0
 - v1.7.16 (2026-12-30) Shows an alert and quits when opened in an app other than Illustrator (shared part added)
 - v1.7.15 (2026-12-15) Selecting a group now also counts the links, embedded images, transparency, groups and so on inside it (before, only paths and text). Fixed an error when counting while editing text (it now counts the whole document as with no selection). Export no longer overwrites a file with the same name; it adds a serial number. The Notes tab now shows up to the first 100 fields (selecting thousands of objects froze the palette)
