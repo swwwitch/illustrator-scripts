@@ -90,7 +90,8 @@ Run it with nothing or a single object selected, and it imports images first, th
 - Backmost Object uses the backmost of the selected objects (such as a background rectangle) as the frame, and that object is excluded from the objects to place. Unselected objects are never used.
 - With Prioritize Gutter on, the cells are sized to the widest and tallest objects (after resizing) and the gutter is the gap between objects. The leftover space goes to the margin and the grid is centered in the area, so the margin is at least the value set (cells never grow beyond the size the margin and gutter allow). With it off, the margin and gutter are taken exactly and the cells get the rest.
 - Objects beyond the number of cells are parked where they overlap neither other objects nor artboards.
-- Any existing "cell-background" layer is hidden while the dialog is open and removed when you click OK, which clears the result of the previous run. Cancel restores its original visibility.
+- Cell rectangles from a previous run on the "cell-background" layer are hidden while the dialog box is open and removed when you click OK, which clears the previous result. Other objects on that layer are kept (a rectangle with no stroke counts as a cell and is removed). Cancel shows the cells again. Cells from a previous run are never arranged, even when selected.
+- Clip groups are measured by their mask; the hidden parts are not included.
 - Don't Keep leaves no cell rectangles (the preview shows the cells as guides). Switching the mask from None to Cell or Image sets Cell Handling to Don't Keep (switching between Cell and Image does not). Since the mask starts as Cell, Cell Handling starts as Don't Keep.
 - With Don't Keep, Convert to Guides or Convert to Artboards, the cell color is fixed to No Fill.
 - Up to 100 rows and 100 columns, and up to 1000 cells. Out-of-range values are clamped when the field commits.
@@ -120,6 +121,7 @@ Run the script with nothing or a single object selected, and it first imports im
 
 ## Changelog
 
+- v3.9.5 (2027-01-03) Fixed cells from previous runs piling up when running repeatedly with Keep as Rectangles. Fixed clip groups landing off-center because their hidden parts were measured too. Running with only cells from a previous run selected now shows an alert and quits. Objects other than cells on the "cell-background" layer are no longer removed. Decimals typed for rows or columns are now rounded down to whole numbers when committed
 - v3.9.4 (2026-12-30) Shows an alert and quits when opened in an app other than Illustrator (shared part added)
 - v3.9.3 (2026-12-09) The stepper buttons are no longer redrawn before the dialog appears, which could slow down opening it (shared part updated)
 - v3.9.2 (2026-12-02) The version, the README and other links, and the name used for saved settings now keep working even when the SCRIPTMETA block at the top is removed for redistribution (shared part updated)

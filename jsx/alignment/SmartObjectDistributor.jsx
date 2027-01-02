@@ -16,11 +16,11 @@ Name=グリッドの各セル中央にオブジェクトを配置
 Name[en]=Place objects at the center of each grid cell
 Author=Masahiro Takano (@swwwitch)
 Target-App=Illustrator
-Version=3.9.4
+Version=3.9.5
 Release-Date=2025-05-20
 Tags=alignment,整列
 X-com.swwwitch-Script-Name=SmartObjectDistributor
-X-com.swwwitch-Updated=2026-12-30
+X-com.swwwitch-Updated=2027-01-03
 X-com.swwwitch-README-JA=https://github.com/swwwitch/illustrator-scripts/blob/master/readme-ja/SmartObjectDistributor.md
 X-com.swwwitch-README-EN=https://github.com/swwwitch/illustrator-scripts/blob/master/readme-en/SmartObjectDistributor.md
 X-com.swwwitch-Article-URL=https://note.com/dtp_tranist/n/na3c45cea09b7
@@ -80,10 +80,10 @@ var SCRIPT_META = readScriptMeta();
 /* SCRIPTMETA の写し。helpers/sync-scriptmeta.py が SCRIPTMETA から書く（手で直さない）
    A copy of SCRIPTMETA written by helpers/sync-scriptmeta.py; do not edit by hand */
 var SCRIPT_META_COPY = {
-    "Version": "3.9.4",
+    "Version": "3.9.5",
     "Name": "グリッドの各セル中央にオブジェクトを配置",
     "X-com.swwwitch-Script-Name": "SmartObjectDistributor",
-    "X-com.swwwitch-Updated": "2026-12-30",
+    "X-com.swwwitch-Updated": "2027-01-03",
     "X-com.swwwitch-README-JA": "https://github.com/swwwitch/illustrator-scripts/blob/master/readme-ja/SmartObjectDistributor.md",
     "X-com.swwwitch-README-EN": "https://github.com/swwwitch/illustrator-scripts/blob/master/readme-en/SmartObjectDistributor.md",
     "X-com.swwwitch-Article-URL": "https://note.com/dtp_tranist/n/na3c45cea09b7",
@@ -2956,6 +2956,10 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         alert: {
             noDocument: { ja: "ドキュメントを開いてください。", en: "Please open a document." },
             noSelection: { ja: "オブジェクトが選択されていません。", en: "No objects selected." },
+            onlyPreviousCells: {
+                ja: "選択されているのは、前回作成したセルの長方形だけです。配置するオブジェクトを選択してください。",
+                en: "Only cell rectangles from a previous run are selected. Select the objects to arrange."
+            },
             invalidGrid: {
                 ja: "この設定ではグリッドを作れません。行数・列数・セル間隔・マージンを見直してください。",
                 en: "These settings cannot form a grid. Check the rows, columns, gutter, and margin."
@@ -3043,7 +3047,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         }
 
         for (var i = 0; i < pageItems.length; i++) {
-            var bounds = pageItems[i].visibleBounds;
+            var bounds = getItemVisibleBounds(pageItems[i]);
             if (!rectsOverlap(bounds, avoidArea, 0)) continue;
 
             var dx = (avoidArea[2] - bounds[0]) + CONFIG.parkingStep;
@@ -3157,6 +3161,417 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         return bestDivision;
     }
 
+    // 選択の収集と境界（再利用パーツ） / Selection items and bounds (reusable)
+
+    /* 座標を同じと見なす許容値（pt） / Tolerance for treating coordinates as equal, in points */
+    var SELECTION_ITEMS_TOLERANCE = 0.001;
+
+    /**
+     * 選択やコレクションを、オブジェクトの配列にそろえる
+     * TextRange・PathItem は length を持つので、typename で1個か集まりかを見分ける
+     * @param {*} source - doc.selection、配列、DOM のコレクション、または単独のオブジェクト
+     * @returns {Array} オブジェクトの配列（空なら []）
+     */
+    function normalizeSelectionItems(source) {
+        var items = [];
+        if (!source) return items;
+        var typeName = "";
+        try { typeName = source.typename || ""; } catch (e) { /* 読めない種類 / unreadable kind */ }
+        /* 単数形の typename は1個（PageItems などのコレクションは s で終わる）
+           A singular typename is one object (collections such as PageItems end in s) */
+        if (typeName && !/s$/.test(typeName)) return [source];
+        if (typeof source.length !== "number") return items;
+        for (var i = 0; i < source.length; i++) items.push(source[i]);
+        return items;
+    }
+
+    /**
+     * 文字カーソルの選択（TextRange）を、それを含むテキストフレームに読み替える
+     * @param {TextRange} textRange - 文字の範囲
+     * @returns {TextFrame|null} テキストフレーム（たどれなければ null）
+     */
+    function resolveTextRangeFrame(textRange) {
+        var current = textRange;
+        /* parent をたどる（深さは念のため制限） / Walk up the parents, with a safety limit */
+        for (var depth = 0; depth < 10 && current; depth++) {
+            try {
+                if (current.typename === "TextFrame") return current;
+                current = current.parent;
+            } catch (e) {
+                break;
+            }
+        }
+        /* ストーリーの先頭フレームで代用する / Fall back to the first frame of the story */
+        try {
+            var storyFrames = textRange.story.textFrames;
+            if (storyFrames.length > 0) return storyFrames[0];
+        } catch (e2) { /* ストーリーを持たない / no story */ }
+        return null;
+    }
+
+    /**
+     * 選択から条件に合うオブジェクトを集める（グループ・レイヤーを再帰でたどり、重複は除く）
+     * 条件に合ったオブジェクトの中へは進まない
+     * @param {*} source - doc.selection、配列、コレクション、または単独のオブジェクト
+     * @param {Object} [options] - 収集の設定
+     * @param {function(PageItem): boolean} [options.accept] - 集める条件（既定はグループ・レイヤー以外すべて）
+     * @param {boolean} [options.enterGroups] - グループの中をたどる（既定 true）
+     * @param {boolean} [options.enterClipGroups] - クリップグループの中をたどる（既定は enterGroups と同じ）
+     * @param {boolean} [options.enterCompoundPaths] - 複合パスの中のパスをたどる（既定 false）
+     * @param {boolean} [options.textRangeToFrame] - 文字の選択をテキストフレームに読み替える（既定 true）
+     * @param {boolean} [options.skipLocked] - ロックされたものを中ごと外す（既定 false）
+     * @param {boolean} [options.skipHidden] - 非表示のものを中ごと外す（既定 false）
+     * @param {boolean} [options.skipClipMasks] - クリッピングマスクを外す（既定 false）
+     * @param {boolean} [options.skipGuides] - ガイドを外す（既定 false）
+     * @param {boolean} [options.unique] - 同じ参照を1回だけにする（既定 true。数千件で遅ければ false）
+     * @returns {Array} 集めたオブジェクト（前面→背面の順）
+     */
+    function collectSelectionItems(source, options) {
+        var opts = options || {};
+        var enterGroups = (opts.enterGroups !== false);
+        var enterClipGroups = (opts.enterClipGroups === undefined) ? enterGroups : (opts.enterClipGroups === true);
+        var accept = opts.accept || function (item) {
+            return item.typename !== "GroupItem" && item.typename !== "Layer";
+        };
+        var collected = [];
+
+        /**
+         * 集めた配列に加える（unique のときは同じ参照を足さない）
+         * @param {PageItem} item - 加えるオブジェクト
+         * @returns {void}
+         */
+        function pushItem(item) {
+            if (opts.unique !== false) {
+                for (var k = 0; k < collected.length; k++) {
+                    if (collected[k] === item) return;
+                }
+            }
+            collected.push(item);
+        }
+
+        /**
+         * 設定に従って外すオブジェクトか判定する
+         * @param {PageItem} item - 判定するオブジェクト
+         * @returns {boolean} 外すなら true
+         */
+        function isSkipped(item) {
+            try {
+                if (item.typename === "Layer") {
+                    if (opts.skipLocked && item.locked) return true;
+                    if (opts.skipHidden && !item.visible) return true;
+                    return false;
+                }
+                if (opts.skipLocked && item.locked) return true;
+                if (opts.skipHidden && item.hidden) return true;
+                if (opts.skipGuides && item.guides === true) return true;
+                if (opts.skipClipMasks && isClipMaskItem(item)) return true;
+            } catch (e) {
+                /* 読めないプロパティは「外さない」に倒す / Unreadable properties do not exclude */
+            }
+            return false;
+        }
+
+        /**
+         * 1件をたどって集める
+         * @param {PageItem} item - 対象のオブジェクト
+         * @returns {void}
+         */
+        function visit(item) {
+            if (!item) return;
+            var typeName = "";
+            try { typeName = item.typename; } catch (e) { return; }
+
+            if (typeName === "TextRange" || typeName === "InsertionPoint") {
+                if (opts.textRangeToFrame === false) {
+                    if (accept(item)) pushItem(item);
+                    return;
+                }
+                visit(resolveTextRangeFrame(item));
+                return;
+            }
+            if (isSkipped(item)) return;
+            if (accept(item)) {
+                pushItem(item);
+                return;
+            }
+
+            var children = null;
+            if (typeName === "GroupItem") {
+                var isClipped = false;
+                try { isClipped = (item.clipped === true); } catch (e2) { }
+                if (isClipped ? enterClipGroups : enterGroups) children = item.pageItems;
+            } else if (typeName === "CompoundPathItem") {
+                if (opts.enterCompoundPaths) children = item.pathItems;
+            } else if (typeName === "Layer") {
+                /* 重なり順はサブレイヤーとページアイテムで別々なので、ページアイテム→サブレイヤーの順にする
+                   Page items and sublayers stack separately; visit page items first, then sublayers */
+                walk(item.pageItems);
+                walk(item.layers);
+                return;
+            }
+            if (children) walk(children);
+        }
+
+        /**
+         * 集まりの各要素をたどる
+         * @param {*} list - 配列またはコレクション
+         * @returns {void}
+         */
+        function walk(list) {
+            var listItems = normalizeSelectionItems(list);
+            for (var i = 0; i < listItems.length; i++) visit(listItems[i]);
+        }
+
+        walk(source);
+        return collected;
+    }
+
+    /**
+     * テキストフレームの種類を "point" / "area" / "path" で返す
+     * @param {TextFrame} textFrame - テキストフレーム
+     * @returns {string} 種類のキー（判定できなければ ""）
+     */
+    function getTextFrameKindKey(textFrame) {
+        try {
+            if (textFrame.kind === TextType.POINTTEXT) return "point";
+            if (textFrame.kind === TextType.AREATEXT) return "area";
+            if (textFrame.kind === TextType.PATHTEXT) return "path";
+        } catch (e) { /* kind を読めない / kind is unreadable */ }
+        return "";
+    }
+
+    /**
+     * 選択からテキストフレームを集める（グループの中・文字カーソルの選択を含む）
+     * @param {*} source - doc.selection など
+     * @param {Object} [options] - collectSelectionItems と同じ設定に加えて次を受ける
+     * @param {string[]} [options.kinds] - 集める種類（"point" / "area" / "path"。既定はすべて）
+     * @returns {TextFrame[]} テキストフレーム（前面→背面の順）
+     */
+    function collectSelectionTextFrames(source, options) {
+        var opts = {};
+        var sourceOptions = options || {};
+        for (var key in sourceOptions) {
+            if (sourceOptions.hasOwnProperty(key)) opts[key] = sourceOptions[key];
+        }
+        var kindFilter = null;
+        if (opts.kinds && opts.kinds.length) {
+            kindFilter = {};
+            for (var i = 0; i < opts.kinds.length; i++) kindFilter[opts.kinds[i]] = true;
+        }
+        opts.accept = function (item) {
+            if (item.typename !== "TextFrame") return false;
+            return !kindFilter || kindFilter[getTextFrameKindKey(item)] === true;
+        };
+        /* 種類で外したテキストは中をたどらない（accept が false でも子は無い） / Text frames have no children to walk */
+        return collectSelectionItems(source, opts);
+    }
+
+    /**
+     * 選択からパスを集める（グループの中を含む）
+     * @param {*} source - doc.selection など
+     * @param {Object} [options] - collectSelectionItems と同じ設定に加えて次を受ける
+     * @param {string} [options.compoundPaths] - 複合パスの扱い。"children"（中のパス、既定）/ "whole"（複合パスごと）/ "skip"（外す）
+     * @returns {Array} PathItem（"whole" のときは CompoundPathItem も）の配列
+     */
+    function collectSelectionPathItems(source, options) {
+        var opts = {};
+        var sourceOptions = options || {};
+        for (var key in sourceOptions) {
+            if (sourceOptions.hasOwnProperty(key)) opts[key] = sourceOptions[key];
+        }
+        var compoundMode = opts.compoundPaths || "children";
+        opts.enterCompoundPaths = (compoundMode === "children");
+        opts.accept = function (item) {
+            if (item.typename === "PathItem") return true;
+            return compoundMode === "whole" && item.typename === "CompoundPathItem";
+        };
+        return collectSelectionItems(source, opts);
+    }
+
+    /**
+     * クリッピングマスク（クリップグループの型）か判定する
+     * パスは clipping、複合パスは中の先頭パスの clipping、テキストは clipping が無いので「クリップグループの先頭」で見る
+     * @param {PageItem} item - 判定するオブジェクト
+     * @returns {boolean} マスクなら true
+     */
+    function isClipMaskItem(item) {
+        try {
+            if (item.typename === "PathItem") return item.clipping === true;
+            if (item.typename === "CompoundPathItem") {
+                return item.pathItems.length > 0 && item.pathItems[0].clipping === true;
+            }
+            if (item.typename === "TextFrame") {
+                var parentGroup = item.parent;
+                return parentGroup.typename === "GroupItem" && parentGroup.clipped === true &&
+                    parentGroup.pageItems.length > 0 && parentGroup.pageItems[0] === item;
+            }
+        } catch (e) { /* 読めない種類はマスクではない / unreadable kinds are not masks */ }
+        return false;
+    }
+
+    /**
+     * クリップグループの型（マスク）を返す
+     * フラグで探し、見つからなければ先頭（pageItems[0]）を返す（型は常に最前面。テキストの型はフラグを持たない）
+     * @param {GroupItem} groupItem - 対象のグループ
+     * @returns {PageItem|null} マスク（クリップグループでなければ null）
+     */
+    function getClipMaskItem(groupItem) {
+        try {
+            if (!groupItem || groupItem.typename !== "GroupItem" || groupItem.clipped !== true) return null;
+            var groupChildren = groupItem.pageItems;
+            if (groupChildren.length === 0) return null;
+            for (var i = 0; i < groupChildren.length; i++) {
+                var childType = groupChildren[i].typename;
+                if ((childType === "PathItem" || childType === "CompoundPathItem") && isClipMaskItem(groupChildren[i])) {
+                    return groupChildren[i];
+                }
+            }
+            return groupChildren[0];
+        } catch (e) {
+            return null;
+        }
+    }
+
+    /**
+     * グループの中（入れ子を含む）にクリップグループがあるか判定する
+     * @param {GroupItem} groupItem - 対象のグループ
+     * @returns {boolean} あれば true
+     */
+    function hasClippedDescendant(groupItem) {
+        try {
+            var groupChildren = groupItem.pageItems;
+            for (var i = 0; i < groupChildren.length; i++) {
+                if (groupChildren[i].typename !== "GroupItem") continue;
+                if (groupChildren[i].clipped === true || hasClippedDescendant(groupChildren[i])) return true;
+            }
+        } catch (e) { /* 中を読めない / cannot read the children */ }
+        return false;
+    }
+
+    /**
+     * 環境設定の［プレビュー境界を使用］を読む
+     * @returns {boolean} オンなら true（読めなければ false）
+     */
+    function readUsePreviewBoundsPreference() {
+        try {
+            return app.preferences.getBooleanPreference("includeStrokeInBounds");
+        } catch (e) {
+            return false;
+        }
+    }
+
+    /**
+     * 見た目どおりの境界を返す。クリップグループはマスクの境界、
+     * 中にクリップグループを含むグループは子の境界を合わせたもの（隠れた部分を含めない）
+     * @param {PageItem} item - 対象のオブジェクト
+     * @param {boolean} [usePreviewBounds] - true で visibleBounds、false で geometricBounds（省略時は環境設定に従う）
+     * @returns {number[]|null} [左, 上, 右, 下] の新しい配列（測れなければ null）
+     */
+    function getClipAwareBounds(item, usePreviewBounds) {
+        var usePreview = (usePreviewBounds === undefined || usePreviewBounds === null) ?
+            readUsePreviewBoundsPreference() : (usePreviewBounds === true);
+        try {
+            var measuredItem = item;
+            if (item.typename === "GroupItem") {
+                var maskItem = getClipMaskItem(item);
+                if (maskItem) {
+                    measuredItem = maskItem;
+                } else if (hasClippedDescendant(item)) {
+                    /* グループ自体の効果（影など）の広がりは含まれなくなる
+                       This leaves out the reach of effects applied to the group itself (drop shadows etc.) */
+                    var childBounds = getClipAwareUnionBounds(filterMeasurableChildren(item.pageItems), usePreview);
+                    if (childBounds) return childBounds;
+                }
+            }
+            var bounds = usePreview ? measuredItem.visibleBounds : measuredItem.geometricBounds;
+            return [bounds[0], bounds[1], bounds[2], bounds[3]];
+        } catch (e) {
+            return null;
+        }
+    }
+
+    /**
+     * 境界の計算に入れる子だけを残す（非表示とガイドを外す）
+     * @param {*} childList - 子のコレクション
+     * @returns {Array} 残した子
+     */
+    function filterMeasurableChildren(childList) {
+        var childItems = normalizeSelectionItems(childList);
+        var measurable = [];
+        for (var i = 0; i < childItems.length; i++) {
+            try {
+                if (childItems[i].hidden === true || childItems[i].guides === true) continue;
+            } catch (e) { /* 読めなければ残す / keep when unreadable */ }
+            measurable.push(childItems[i]);
+        }
+        return measurable;
+    }
+
+    /**
+     * 複数のオブジェクトを囲む外接範囲を返す（クリップグループはマスクで測る）
+     * @param {*} items - オブジェクトの配列・コレクション・選択
+     * @param {boolean} [usePreviewBounds] - true で visibleBounds、false で geometricBounds（省略時は環境設定に従う）
+     * @returns {number[]|null} [左, 上, 右, 下]（測れるものが無ければ null）
+     */
+    function getClipAwareUnionBounds(items, usePreviewBounds) {
+        var usePreview = (usePreviewBounds === undefined || usePreviewBounds === null) ?
+            readUsePreviewBoundsPreference() : (usePreviewBounds === true);
+        var itemList = normalizeSelectionItems(items);
+        var unionBounds = null;
+        for (var i = 0; i < itemList.length; i++) {
+            var itemBounds = getClipAwareBounds(itemList[i], usePreview);
+            if (!itemBounds) continue;
+            if (!unionBounds) {
+                unionBounds = itemBounds;
+                continue;
+            }
+            if (itemBounds[0] < unionBounds[0]) unionBounds[0] = itemBounds[0];
+            if (itemBounds[1] > unionBounds[1]) unionBounds[1] = itemBounds[1];
+            if (itemBounds[2] > unionBounds[2]) unionBounds[2] = itemBounds[2];
+            if (itemBounds[3] < unionBounds[3]) unionBounds[3] = itemBounds[3];
+        }
+        return unionBounds;
+    }
+
+    /**
+     * 2つの座標を許容値つきで比べる
+     * @param {number} valueA - 座標A（pt）
+     * @param {number} valueB - 座標B（pt）
+     * @param {number} [tolerance] - 許容値（pt、既定は SELECTION_ITEMS_TOLERANCE）
+     * @returns {boolean} 差が許容値以下なら true
+     */
+    function isNearlySameCoordinate(valueA, valueB, tolerance) {
+        var limit = (typeof tolerance === "number") ? tolerance : SELECTION_ITEMS_TOLERANCE;
+        return Math.abs(valueA - valueB) <= limit;
+    }
+
+    /**
+     * 2つの境界を許容値つきで比べる
+     * @param {number[]} boundsA - [左, 上, 右, 下]
+     * @param {number[]} boundsB - [左, 上, 右, 下]
+     * @param {number} [tolerance] - 許容値（pt、既定は SELECTION_ITEMS_TOLERANCE）
+     * @returns {boolean} 4辺とも許容値以内なら true
+     */
+    function areBoundsNearlyEqual(boundsA, boundsB, tolerance) {
+        if (!boundsA || !boundsB) return false;
+        for (var i = 0; i < 4; i++) {
+            if (!isNearlySameCoordinate(boundsA[i], boundsB[i], tolerance)) return false;
+        }
+        return true;
+    }
+
+    // 選択の収集と境界（再利用パーツ）ここまで / End of the reusable selection items and bounds
+
+    /**
+     * 配置・リサイズで使う見た目の境界を返します（クリップグループはマスクで測る）。/ Return the visible bounds, measuring clip groups by their mask.
+     *
+     * @param {PageItem} pageItem - 対象のオブジェクト。
+     * @returns {number[]} [左, 上, 右, 下]。
+     */
+    function getItemVisibleBounds(pageItem) {
+        return getClipAwareBounds(pageItem, true) || pageItem.visibleBounds;
+    }
+
     // =========================================
     // レイヤー操作 / Layer helpers
     // =========================================
@@ -3189,6 +3604,8 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         if (!foundLayer) return;
         try {
             foundLayer.locked = false;
+            /* 非表示のレイヤーは削除できない / A hidden layer cannot be removed */
+            foundLayer.visible = true;
             foundLayer.remove();
         } catch (e) {
             /* ドキュメントに残る最後のレイヤーなどは削除できない。そのときは残す / The last layer of a document cannot be removed; leave it */
@@ -3215,19 +3632,97 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     }
 
     /**
-     * ロック中でも失敗しないようにレイヤーの表示状態を切り替えます。/ Toggle a layer without failing on locks.
+     * このスクリプトが描いたセルの長方形（線のない長方形のパス）か判定します。/ Tell whether an item is a cell rectangle drawn by this script.
      *
-     * @param {Layer|null} layer - 対象のレイヤー。null なら何もしません。
-     * @param {boolean} visible - 表示する場合は true。
+     * @param {PageItem} pageItem - 「cell-background」レイヤーにあるオブジェクト。
+     * @returns {boolean} セルの長方形なら true。
+     */
+    function isCellRectangle(pageItem) {
+        if (pageItem.typename !== "PathItem" || !pageItem.closed || pageItem.stroked || pageItem.clipping) return false;
+        if (pageItem.pathPoints.length !== 4) return false;
+        /* 円やひし形も4点なので、面積が幅×高さと同じかどうかで長方形を見分ける / Circles and diamonds have four points too; only a rectangle fills its bounds */
+        var boundsArea = pageItem.width * pageItem.height;
+        return Math.abs(Math.abs(pageItem.area) - boundsArea) <= boundsArea * 0.001;
+    }
+
+    /**
+     * セル描画レイヤーにあるセルの長方形を返します（同じレイヤーのほかのオブジェクトは含めない）。/ List the cell rectangles on the cell layer.
+     *
+     * @param {Document} doc - 対象ドキュメント。
+     * @returns {Array<PathItem>} セルの長方形。レイヤーが無ければ空の配列。
+     */
+    function listCellRectangles(doc) {
+        var cellLayer = findLayerByName(doc, CONFIG.cellLayerName);
+        var cellRectangles = [];
+        for (var i = 0; cellLayer && i < cellLayer.pathItems.length; i++) {
+            if (isCellRectangle(cellLayer.pathItems[i])) cellRectangles.push(cellLayer.pathItems[i]);
+        }
+        return cellRectangles;
+    }
+
+    /**
+     * 選択から、前回のセルの長方形を除いて返します（前回のセルは配置の対象にしない）。/ Return the selection without cells from a previous run.
+     *
+     * @param {Array<PageItem>} selectionItems - 選択中のオブジェクト。
+     * @returns {Array<PageItem>} 配置の対象になるオブジェクト（順序は保つ）。
+     */
+    function excludePreviousCells(selectionItems) {
+        var remainingItems = [];
+        for (var i = 0; i < selectionItems.length; i++) {
+            if (isCellRectangle(selectionItems[i]) && selectionItems[i].layer.name === CONFIG.cellLayerName) continue;
+            remainingItems.push(selectionItems[i]);
+        }
+        return remainingItems;
+    }
+
+    /**
+     * 前回のセルの長方形の表示を切り替えます（レイヤーのロックは元に戻す）。/ Show or hide the previous cells, keeping the layer's lock state.
+     *
+     * @param {Document} doc - 対象ドキュメント。
+     * @param {Array<PathItem>} cellRectangles - 前回のセルの長方形。
+     * @param {boolean} hidden - 隠す場合は true。
      * @returns {void}
      */
-    function setLayerVisible(layer, visible) {
-        if (!layer) return;
-        try {
-            layer.visible = visible;
-        } catch (e) {
-            /* 親レイヤーがロックされていると例外になる。表示は変えずに続ける / Throws under a locked parent layer; keep going */
+    function setPreviousCellsHidden(doc, cellRectangles, hidden) {
+        if (cellRectangles.length === 0) return;
+        var cellLayer = findLayerByName(doc, CONFIG.cellLayerName);
+        var wasLocked = cellLayer.locked;
+        cellLayer.locked = false;
+        for (var i = 0; i < cellRectangles.length; i++) setItemHidden(cellRectangles[i], hidden);
+        cellLayer.locked = wasLocked;
+    }
+
+    /**
+     * 前回のセルの長方形を削除し、空になったレイヤーも削除します。/ Remove the previous cells, and their layer once it is empty.
+     * ユーザーが同じレイヤーに置いたオブジェクトは残します。
+     *
+     * @param {Document} doc - 対象ドキュメント。
+     * @param {Array<PathItem>} cellRectangles - 前回のセルの長方形。
+     * @returns {void}
+     */
+    function removePreviousCells(doc, cellRectangles) {
+        var cellLayer = findLayerByName(doc, CONFIG.cellLayerName);
+        if (!cellLayer) return;
+        var wasLocked = cellLayer.locked;
+        var wasVisible = cellLayer.visible;
+        /* ロック・非表示のレイヤーの中は削除できない / Nothing can be removed from a locked or hidden layer */
+        cellLayer.locked = false;
+        cellLayer.visible = true;
+        for (var i = 0; i < cellRectangles.length; i++) {
+            try {
+                cellRectangles[i].locked = false;
+                cellRectangles[i].hidden = false;
+                cellRectangles[i].remove();
+            } catch (e) {
+                /* 消せない1つは残して続ける / Leave one that cannot be removed and go on */
+            }
         }
+        if (cellLayer.pageItems.length === 0 && cellLayer.layers.length === 0) {
+            removeLayerByName(doc, CONFIG.cellLayerName);
+            return;
+        }
+        cellLayer.visible = wasVisible;
+        cellLayer.locked = wasLocked;
     }
 
     /**
@@ -3249,13 +3744,11 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
      * セル描画レイヤーの長方形を選択します。/ Select the rectangles on the cell layer.
      *
      * @param {Document} doc - 対象ドキュメント。
-     * @returns {boolean} 選択できた場合は true。レイヤーが無い場合は false。
+     * @returns {boolean} 選択できた場合は true。セルが無い場合は false。
      */
     function selectCellRectangles(doc) {
-        var cellLayer = findLayerByName(doc, CONFIG.cellLayerName);
-        if (!cellLayer) return false;
-        var cellItems = [];
-        for (var i = 0; i < cellLayer.pathItems.length; i++) cellItems.push(cellLayer.pathItems[i]);
+        var cellItems = listCellRectangles(doc);
+        if (cellItems.length === 0) return false;
         doc.selection = cellItems;
         return true;
     }
@@ -3405,7 +3898,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         var maxWidth = 0;
         var maxHeight = 0;
         for (var i = 0; i < pageItems.length; i++) {
-            var bounds = pageItems[i].visibleBounds;
+            var bounds = getItemVisibleBounds(pageItems[i]);
             maxWidth = Math.max(maxWidth, bounds[2] - bounds[0]);
             maxHeight = Math.max(maxHeight, bounds[1] - bounds[3]);
         }
@@ -3671,7 +4164,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         var placeCount = Math.min(pageItems.length, cellRects.length);
         for (var i = 0; i < placeCount; i++) {
             var cellPoint = getAnchorPointOnBounds(cellRects[i], anchorIndex);
-            var itemPoint = getAnchorPointOnBounds(pageItems[i].visibleBounds, anchorIndex);
+            var itemPoint = getAnchorPointOnBounds(getItemVisibleBounds(pageItems[i]), anchorIndex);
             pageItems[i].translate(cellPoint[0] - itemPoint[0], cellPoint[1] - itemPoint[1]);
         }
     }
@@ -3683,7 +4176,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
 
     /**
      * マスクに使う矩形を返します。/ Return the rectangles used as masks.
-     * ［セル］ではセルの矩形、［画像］では配置後のオブジェクトの visibleBounds（切り抜かれる部分はない）。
+     * ［セル］ではセルの矩形、［画像］では配置後のオブジェクトの見た目の境界（切り抜かれる部分はない）。
      *
      * @param {Array<PageItem>} pageItems - セルに入れたオブジェクト（配置順。配置とリサイズのあと）。
      * @param {Array<number[]>} cellRects - セルの矩形（埋める順。placeItemsInCells() に渡したもの）。
@@ -3694,7 +4187,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         var maskCount = Math.min(pageItems.length, cellRects.length);
         var maskRects = [];
         for (var i = 0; i < maskCount; i++) {
-            maskRects.push((maskMode === MASK_MODE_ITEM) ? pageItems[i].visibleBounds : cellRects[i]);
+            maskRects.push((maskMode === MASK_MODE_ITEM) ? getItemVisibleBounds(pageItems[i]) : cellRects[i]);
         }
         return maskRects;
     }
@@ -3770,7 +4263,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
 
     /**
      * リサイズの倍率（1 で等倍）をオブジェクトごとに求めます。/ Compute a uniform scale factor per object.
-     * 大きさは配置と同じ visibleBounds で測ります。
+     * 大きさは配置と同じ見た目の境界で測ります。
      *
      * @param {Array<PageItem>} pageItems - セルに入れるオブジェクト。
      * @param {GridMetrics} gridMetrics - グリッドの寸法。
@@ -3785,7 +4278,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
 
         var sizes = [];
         for (var i = 0; i < pageItems.length; i++) {
-            var bounds = pageItems[i].visibleBounds;
+            var bounds = getItemVisibleBounds(pageItems[i]);
             sizes.push({ width: bounds[2] - bounds[0], height: bounds[1] - bounds[3] });
         }
 
@@ -3853,7 +4346,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     function computeCoverScalePct(pageItems, gridMetrics) {
         var coverFactor = -Infinity;
         for (var i = 0; i < pageItems.length; i++) {
-            var bounds = pageItems[i].visibleBounds;
+            var bounds = getItemVisibleBounds(pageItems[i]);
             var width = bounds[2] - bounds[0];
             var height = bounds[1] - bounds[3];
             if (width <= 0 || height <= 0) continue;
@@ -4584,7 +5077,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
      * @param {function(): void} onCommit - 値を変えたあとに呼ぶ処理。
      * @returns {void}
      */
-    function enableNumericField(inputField, minValue, maxValue, onCommit) {
+    function enableNumericField(inputField, minValue, maxValue, onCommit, isInteger) {
         /** 入力欄を書き換えている最中か（onChange の再入を防ぐ） / Guard against re-entering onChange. */
         var isNormalizing = false;
 
@@ -4595,7 +5088,8 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
          * @returns {number} 範囲内に収めた値。
          */
         function clampValue(value) {
-            var clamped = Math.max(minValue, value);
+            /* 整数の欄は readCount() と同じく小数を切り捨てる / Integer fields drop decimals, as readCount() does */
+            var clamped = Math.max(minValue, isInteger ? Math.floor(value) : value);
             return (maxValue === null) ? clamped : Math.min(maxValue, clamped);
         }
 
@@ -5480,19 +5974,23 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         var doc = app.activeDocument;
         var launchContext = launchOptions || {};
 
-        /* 前回実行時のセル描画レイヤーは、OK を押すまで消さずに隠しておく。
-           ここで削除するとキャンセルしても戻せない
-           Hide the cell layer from a previous run instead of deleting it, so Cancel can restore it */
-        var previousCellLayer = findLayerByName(doc, CONFIG.cellLayerName);
-        var wasPreviousCellLayerVisible = previousCellLayer ? previousCellLayer.visible : false;
-        setLayerVisible(previousCellLayer, false);
-
         /* 以後の計算は「ダイアログ起動時点のアクティブアートボード」を基準に固定 / Fix the base to the artboard active at launch */
         var baseArtboardIndex = doc.artboards.getActiveArtboardIndex();
         var baseArtboardRect = doc.artboards[baseArtboardIndex].artboardRect;
 
         /* 選択内容はダイアログ起動時に固定する（順序も保持）/ Freeze the selection (and its order) at launch */
-        var placeableItems = copyItemsExcept(launchContext.items || doc.selection, null);
+        var placeableItems = excludePreviousCells(launchContext.items || doc.selection);
+
+        /* 前回のセルは、OK を押すまで消さずに隠しておく（ここで削除するとキャンセルしても戻せない）。
+           隠すと選択が外れるので、選択を控えたあとで隠す
+           Hide the cells from a previous run instead of deleting them, so Cancel can restore them.
+           Hiding deselects them, so do it after the selection is captured */
+        var previousCells = [];
+        var allPreviousCells = listCellRectangles(doc);
+        for (var cellIndex = 0; cellIndex < allPreviousCells.length; cellIndex++) {
+            if (!allPreviousCells[cellIndex].hidden) previousCells.push(allPreviousCells[cellIndex]);
+        }
+        setPreviousCellsHidden(doc, previousCells, true);
 
         /* 枠の候補は選択の中の最背面。画像を読み込んだときは使わない / The frame candidate is the backmost selected object; never for imported images */
         var backmostItem = launchContext.artboardOnly ? null : findBackmostSelectedItem(placeableItems);
@@ -5638,7 +6136,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
          * @returns {number[]} 配置先の矩形 [左, 上, 右, 下]。
          */
         function getTargetRect() {
-            if (placementUI.backmostRadio.value && backmostItem) return backmostItem.geometricBounds;
+            if (placementUI.backmostRadio.value && backmostItem) return getClipAwareBounds(backmostItem, false) || backmostItem.geometricBounds;
             if (doc.artboards.length > baseArtboardIndex) return doc.artboards[baseArtboardIndex].artboardRect;
             return baseArtboardRect;
         }
@@ -5892,8 +6390,8 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             }
 
             /* 行数・列数は 1 以上、上限はグリッドが成立する範囲まで / Rows and columns stay within a workable grid */
-            enableNumericField(divisionUI.rowCountInput, 1, CONFIG.maxDivision, handleDivisionChange);
-            enableNumericField(divisionUI.columnCountInput, 1, CONFIG.maxDivision, handleDivisionChange);
+            enableNumericField(divisionUI.rowCountInput, 1, CONFIG.maxDivision, handleDivisionChange, true);
+            enableNumericField(divisionUI.columnCountInput, 1, CONFIG.maxDivision, handleDivisionChange, true);
             /* 間隔・マージンは負にしない（配置先の外へはみ出す）/ Gutter and margin never go negative */
             enableNumericField(divisionUI.gutterInput, 0, null, updatePreview);
             enableNumericField(divisionUI.marginInput, 0, null, updatePreview);
@@ -6187,9 +6685,8 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             /* プレビューの複製を消し、元のオブジェクトを表示に戻してから本番処理へ / Drop the preview copies and show the originals before the real run */
             clearPreview();
 
-            /* 前回実行時のセル描画レイヤーは、実際に描き直すこの時点で捨てる
-               Discard the previous run's cell layer only now that we are really redrawing */
-            removeLayerByName(doc, CONFIG.cellLayerName);
+            /* 前回のセルは、実際に描き直すこの時点で捨てる / Discard the previous cells only now that we are really redrawing */
+            removePreviousCells(doc, allPreviousCells);
 
             var renderedGridMetrics = renderDistribution(false);
             /* アートボードは、実際に使ったグリッドのセルから作る（1枚ずつの失敗は createArtboardsFromCells() の中で飛ばす）
@@ -6223,8 +6720,8 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             clearPreview();
             /* ［画面にフィット］で変えた表示を戻す / Undo Fit to Window */
             FitViewToItems.restoreView(initialViewState, doc);
-            /* 起動時に隠した前回のセル描画レイヤーを元へ戻す / Restore the cell layer hidden at launch */
-            setLayerVisible(previousCellLayer, wasPreviousCellLayerVisible);
+            /* 起動時に隠した前回のセルを元へ戻す / Show the previous cells hidden at launch */
+            setPreviousCellsHidden(doc, previousCells, false);
             /* 読み込んだ画像は取り除く / Remove the imported images */
             if (launchContext.removeItemsOnCancel) {
                 /* このスクリプトが配置したばかりで、ロックも非表示もない / Placed by this script just now; never locked or hidden */
@@ -6589,6 +7086,8 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         alert(getLabel(LABELS.alert.noDocument));
     } else if (countSelectedObjects(app.activeDocument) < 2) {
         placeImagesThenDistribute();
+    } else if (excludePreviousCells(app.activeDocument.selection).length === 0) {
+        alert(getLabel(LABELS.alert.onlyPreviousCells));
     } else {
         showDistributeDialog();
     }
