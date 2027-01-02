@@ -266,6 +266,7 @@ After release, we continue to fix bugs and make adjustments through daily use.
 - [Delete Objects Outside Artboards](readme-en/DeleteOutsideArtboard.md)
 - [Fit artboard size to your objects](readme-en/FitArtboardWithMargin.md)
 - [Extend objects at the artboard edge to the bleed](readme-en/ExtendToBleed.md)
+- [Duplicate or move selected objects to the next artboard](readme-en/DuplicateToNextArtboard.md)
 - [Splits selected image or objects into grid pieces usin…](readme-en/Slice2Artboards.md)
 - [Align selected objects to nine reference points on each artboard](readme-en/AlignToArtboards.md)
 - [Rearrange artboards into a grid based on their names](readme-en/GridArrangeArtboards.md)

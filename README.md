@@ -267,6 +267,7 @@ Adobe Illustratorでのデザイン制作に役立つスクリプト集です。
 - [アートボード外のオブジェクトを削除](readme-ja/DeleteOutsideArtboard.md)
 - [オブジェクトに合わせてアートボードのサイズを調整](readme-ja/FitArtboardWithMargin.md)
 - [アートボードの端にあるオブジェクトを裁ち落としまで伸ばす](readme-ja/ExtendToBleed.md)
+- [選択したオブジェクトを次のアートボードに複製・移動](readme-ja/DuplicateToNextArtboard.md)
 - [画像を分割してアートボード化](readme-ja/Slice2Artboards.md)
 - [アートボードサイズ変更](readme-ja/AiArtboardScaler.md)
 - [アートボードナビゲーター](readme-ja/ArtboardNavigatorPalette.md)
