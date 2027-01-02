@@ -28,8 +28,8 @@ Set these in the "User Settings" block at the top of the script.
 
 | Variable | Values | Meaning |
 |---|---|---|
-| `STEP_SIGN` | `1` / `-1` | `1` to increase, `-1` to decrease |
-| `STEP_MULTIPLIER` | `1` / `5` / `10` | Step multiplier (x1, x5, x10) |
+| `SW_STEP_SIGN` | `1` / `-1` | `1` to increase, `-1` to decrease |
+| `SW_STEP_MULTIPLIER` | `1` / `5` / `10` | Step multiplier (x1, x5, x10) |
 | `FONT_SIZE_STEP` | `1` | One font size step (in the Type unit) |
 | `STROKE_STEP` | `0.1` | One stroke weight step (in the Stroke unit) |
 
@@ -45,11 +45,8 @@ To use separate shortcuts for increasing, decreasing or each multiplier, duplica
 
 ### Update History
 
-- v1.0.4 (2026-12-30): Shows an alert and quits when opened in an app other than Illustrator (shared part added)
-- v1.0.4 (2026-12-30): Shows an alert and quits when opened in an app other than Illustrator (shared part added)
-- v1.0.4 (2026-12-30): Shows an alert and quits when opened in an app other than Illustrator (shared part added)
-- v1.0.4 (2026-12-30): Shows an alert and quits when opened in an app other than Illustrator (shared part added)
 - v1.0.0 (2026-11-01): Initial release
 - v1.0.1 (2026-11-01): Raised the minimum stroke weight from 0 pt to 0.1 pt, so a thinned stroke does not become invisible
 - v1.0.2 (2026-11-02): Fixed paragraph returns and forced line breaks changing size twice when the font size is stepped; they now change by the same amount as the other characters
 - v1.0.3 (2026-11-02): Raised the minimum font size from 0.1 pt to 5.5 pt
+- v1.0.4 (2026-12-30): Shows an alert and quits when opened in an app other than Illustrator (shared part added)
