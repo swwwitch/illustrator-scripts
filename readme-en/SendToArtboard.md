@@ -15,7 +15,7 @@ Duplicates or moves the selected objects to the same position on the next, previ
 ### Main Features
 
 - Choose Move or Duplicate in the dialog box
-- Everything on artboard sends every object on the active artboard
+- All objects sends every object on the active artboard
 - Send to the Next artboard, the Previous artboard, a Specified artboard, All other artboards, New artboard (last) or New artboard (after active)
 - Click an artboard in the map to choose it as the destination. Shift-click to choose several
 - All other artboards duplicates the objects to every artboard other than their own
@@ -42,7 +42,7 @@ These keys choose the action and the destination.
 | Key | Item |
 |---|---|
 | M / D | Move / Duplicate |
-| E | Everything on artboard |
+| E | All objects |
 | N / P | Next artboard / Previous artboard |
 | S | Specified artboard |
 | A | All other artboards |
@@ -51,7 +51,7 @@ These keys choose the action and the destination.
 
 ### Notes
 
-- Everything on artboard leaves out locked and hidden objects and guides. An object that spans several artboards belongs to the one its center is on. This setting is not remembered
+- All objects leaves out locked and hidden objects and guides. An object that spans several artboards belongs to the one its center is on. This setting is not remembered
 - "Next" and "Previous" follow the order in the Artboards panel
 - Objects with no destination (next from the last artboard, previous from the first) are left as they are; the script does not wrap around
 - When sending to several artboards, Move is not available, and the current artboard stays the same afterward
@@ -65,6 +65,7 @@ These keys choose the action and the destination.
 
 ### Update History
 
+- v1.5.1 (2027-01-02): Shortened Everything on artboard to All objects
 - v1.5.0 (2027-01-02): Added Everything on artboard, which sends every object on the active artboard; the script now also runs with nothing selected. Move now comes before Duplicate. A new artboard is filled with gray in the layout
 - v1.4.1 (2027-01-02): Renamed New artboard (after the active artboard) to New artboard (after active)
 - v1.4.0 (2027-01-02): Split New artboard into New artboard (last) and New artboard (after the active artboard). New artboards now follow the direction, spacing and column count of the current layout

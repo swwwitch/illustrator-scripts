@@ -16,7 +16,7 @@ Name=選択したオブジェクトを別のアートボードに複製・移動
 Name[en]=Duplicate or move selected objects to another artboard
 Author=Masahiro Takano (@swwwitch)
 Target-App=Illustrator
-Version=1.5.0
+Version=1.5.1
 Release-Date=2027-01-02
 Tags=artboard,アートボード
 X-com.swwwitch-Script-Name=SendToArtboard
@@ -77,7 +77,7 @@ var SCRIPT_META = readScriptMeta();
 /* SCRIPTMETA の写し。helpers/sync-scriptmeta.py が SCRIPTMETA から書く（手で直さない）
    A copy of SCRIPTMETA written by helpers/sync-scriptmeta.py; do not edit by hand */
 var SCRIPT_META_COPY = {
-    "Version": "1.5.0",
+    "Version": "1.5.1",
     "Name": "選択したオブジェクトを別のアートボードに複製・移動",
     "X-com.swwwitch-Script-Name": "SendToArtboard",
     "X-com.swwwitch-Updated": "2027-01-02",
@@ -2466,7 +2466,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             newNext: { ja: "新規アートボード（現在の次）", en: "New artboard (after active)" }
         },
         checkbox: {
-            wholeArtboard: { ja: "アートボードのすべて", en: "Everything on artboard" }
+            wholeArtboard: { ja: "全オブジェクト", en: "All objects" }
         },
         tooltip: {
             wholeArtboard: { ja: "選択にかかわらず、現在のアートボードにあるすべてのオブジェクトを対象にします（ロック・非表示のもの、ガイドは除く）", en: "Send every object on the active artboard, whatever is selected (except locked or hidden objects and guides)" },
@@ -3781,7 +3781,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         }
 
         /**
-         * ［アートボードのすべて］に合わせて対象を切り替え、送れなくなった送り先は選び直す
+         * ［全オブジェクト］に合わせて対象を切り替え、送れなくなった送り先は選び直す
          * @returns {void}
          */
         function switchTarget() {
