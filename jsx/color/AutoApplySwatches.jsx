@@ -15,11 +15,11 @@ Name=スウォッチの連続適用
 Name[en]=Distribute swatch colors across the selection
 Author=Masahiro Takano (@swwwitch)
 Target-App=Illustrator
-Version=1.2.3
+Version=1.2.4
 Release-Date=2026-03-05
 Tags=color,カラー
 X-com.swwwitch-Script-Name=AutoApplySwatches
-X-com.swwwitch-Updated=2026-12-30
+X-com.swwwitch-Updated=2027-01-02
 X-com.swwwitch-README-JA=https://github.com/swwwitch/illustrator-scripts/blob/master/readme-ja/AutoApplySwatches.md
 X-com.swwwitch-README-EN=https://github.com/swwwitch/illustrator-scripts/blob/master/readme-en/AutoApplySwatches.md
 X-com.swwwitch-Source-URL=https://github.com/swwwitch/illustrator-scripts/blob/master/jsx/color/AutoApplySwatches.jsx
@@ -80,10 +80,10 @@ var SCRIPT_META = readScriptMeta();
 /* SCRIPTMETA の写し。helpers/sync-scriptmeta.py が SCRIPTMETA から書く（手で直さない）
    A copy of SCRIPTMETA written by helpers/sync-scriptmeta.py; do not edit by hand */
 var SCRIPT_META_COPY = {
-    "Version": "1.2.3",
+    "Version": "1.2.4",
     "Name": "スウォッチの連続適用",
     "X-com.swwwitch-Script-Name": "AutoApplySwatches",
-    "X-com.swwwitch-Updated": "2026-12-30",
+    "X-com.swwwitch-Updated": "2027-01-02",
     "X-com.swwwitch-README-JA": "https://github.com/swwwitch/illustrator-scripts/blob/master/readme-ja/AutoApplySwatches.md",
     "X-com.swwwitch-README-EN": "https://github.com/swwwitch/illustrator-scripts/blob/master/readme-en/AutoApplySwatches.md",
     "X-com.swwwitch-Source-URL": "https://github.com/swwwitch/illustrator-scripts/blob/master/jsx/color/AutoApplySwatches.jsx"
@@ -242,13 +242,14 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     // =========================================
 
     /**
-     * 色付け対象（パス・複合パス・テキスト）を集める。グループ内は再帰的にたどる
+     * 色付け対象（パス・複合パス・テキスト）を集める。グループ内は再帰的にたどる。
+     * ロック・非表示のオブジェクトは、グループ内にあっても対象にしない（グループ自体がロック・非表示なら中身もすべて）
      * @param {PageItem} item - 対象のオブジェクト
      * @param {PageItem[]} outItems - 集めたオブジェクトの格納先
      * @returns {void}
      */
     function collectColorTargets(item, outItems) {
-        if (!item) return;
+        if (!item || item.locked || item.hidden) return;
         if (item.typename === "PathItem" || item.typename === "CompoundPathItem" || item.typename === "TextFrame") {
             outItems.push(item);
             return;
