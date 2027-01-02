@@ -63,7 +63,9 @@ Z and A do not toggle while the prefix or suffix field has focus — typing take
 
 ### Notes
 
-- Point text only. The script does not change paragraph alignment or styling.
+- Select exactly one point text object. The script does not run with area type, type on a path, or multiple objects selected.
+- The top-left corner of the template text must be on an artboard.
+- Font, size and other styling stay as in the template. Only Justification can be changed.
 - Edits to the prefix, suffix, start number, and skipped artboards reach the preview once the field is committed, by pressing Tab or moving focus to another control.
 - During preview and on commit, existing text on the `_pagenumber` layer is replaced by copies of the template.
 - If the `_pagenumber` layer did not exist beforehand, it is removed on Cancel. On OK it is kept.
@@ -74,6 +76,7 @@ Z and A do not toggle while the prefix or suffix field has focus — typing take
 
 ### Update History
 
+- v2.4.4 (2027-01-02) Fixed cases where the template text could be lost when rolling back the preview or pasting failed. OK now reports a non-numeric start number, or every artboard being skipped, without closing the dialog. Skip ranges accept the minus sign (`3−5`). The script now checks up front that the template is a single point text object on an artboard. Negative start numbers become 0
 - v2.4.3 (2026-12-30) Shows an alert and quits when opened in an app other than Illustrator (shared part added)
 - v2.4.2 (2026-12-27) Fixed the letter-key shortcuts not working in the dialog (shared part updated)
 - v2.4.1 (2026-12-13) Fitting the window can now be turned on and off with the Fit All in Window checkbox (off returns to the view before the run; the setting is kept for the next run). The controls are now grouped into two panels, Page Number and Options

@@ -32,8 +32,11 @@
 
 ### 修正
 
+- ウィンドウの左下のスクリプト名・バージョンと、右下の「DTP Transit」が表示されない問題を修正（13本：SmartRenamer、SelectionInspectorPalette、ImportGraphicStyles、ImportStyles、Slice2Artboards、RectangularGridReverseTool、AdjustPairGap、SmartAlignDistribute、SmartAlignAndTile-simple、SpeechBubbleMaker、AiMemoPalette、TextWithShapeToAreaType、VariableDataImport）
+- [ファイル名を変更して保存](readme-ja/AiFileNameManager.md) v1.3.25：「バージョン番号のみ」を選んだ状態で開くと、ウィンドウの左下のスクリプト名・バージョンと、右下の「DTP Transit」が表示されない問題を修正
 - [アートボード名を最前面のテキストや特定のレイヤーのテキストに設定](readme-ja/SmartArtboardRenamer.md) v1.5.18：ダイアログボックスの左下のスクリプト名・バージョンと、右下の「DTP Transit」が表示されない問題を修正
 - [アートボード名を最前面のテキストや特定のレイヤーのテキストに設定](readme-ja/SmartArtboardRenamer.md) v1.5.17：並び替えたあとに［更新］すると、別のアートボードがリネームされる問題を修正。「01」の連番が100件目で「00」に戻る問題を修正。リネームの条件が空でも、手動の名前や並び替えがあれば［OK］で適用し、条件が足りないときはダイアログボックスを閉じる前に知らせるように変更。並び替えやキャンセルで、アートボードの位置がずれることがある問題を修正。入力の途中で［OK］を押しても、手動の名前と「指定範囲」を反映するようにした。ファイル名に「$&」や「#DT」が含まれると、#FN が正しく展開されない問題を修正
+- [ページ番号を一括配置](readme-ja/AddPageNumberFromTextSelection.md) v2.4.4：プレビューの巻き戻しや貼り付けに失敗したときに、雛形のテキストが消えるおそれがある問題を修正。開始番号が数値でないとき・すべてのアートボードをスキップしたときは、ダイアログボックスを閉じずに知らせるようにした。スキップの範囲に全角マイナスを使えるようにした。雛形がポイントテキスト1つでないとき・アートボードの外にあるときは、実行前に知らせるようにした
 - [アートボード単位でオブジェクトをレイヤーに整理](readme-ja/ArtboardLayerOrganizer.md) v1.5.7：「名前を含める」をオフにし、アートボード名が数字のときに、別のアートボードのレイヤーに統合されることがあったのを修正。「現在のアートボード」で、ルーラーガイドを重心ではなく位置で判定して _guide に集めるようにした。移動先のレイヤーがロック中／非表示のとき、オブジェクトやガイド自身のロック／非表示が元に戻らなかったのを修正。空になった非表示レイヤーが削除されなかったのを修正。レイヤー名の例で、コロンのあとに空白を入れた
 
 ## 20270101

@@ -16,11 +16,11 @@ Name=ページ番号を一括配置
 Name[en]=Place page numbers across artboards
 Author=Masahiro Takano (@swwwitch)
 Target-App=Illustrator
-Version=2.4.3
+Version=2.4.4
 Release-Date=2025-06-25
 Tags=artboard,アートボード
 X-com.swwwitch-Script-Name=AddPageNumberFromTextSelection
-X-com.swwwitch-Updated=2026-12-30
+X-com.swwwitch-Updated=2027-01-02
 X-com.swwwitch-README-JA=https://github.com/swwwitch/illustrator-scripts/blob/master/readme-ja/AddPageNumberFromTextSelection.md
 X-com.swwwitch-README-EN=https://github.com/swwwitch/illustrator-scripts/blob/master/readme-en/AddPageNumberFromTextSelection.md
 X-com.swwwitch-Article-URL=https://note.com/dtp_tranist/n/ndc3d96ffc335
@@ -80,10 +80,10 @@ var SCRIPT_META = readScriptMeta();
 /* SCRIPTMETA の写し。helpers/sync-scriptmeta.py が SCRIPTMETA から書く（手で直さない）
    A copy of SCRIPTMETA written by helpers/sync-scriptmeta.py; do not edit by hand */
 var SCRIPT_META_COPY = {
-    "Version": "2.4.3",
+    "Version": "2.4.4",
     "Name": "ページ番号を一括配置",
     "X-com.swwwitch-Script-Name": "AddPageNumberFromTextSelection",
-    "X-com.swwwitch-Updated": "2026-12-30",
+    "X-com.swwwitch-Updated": "2027-01-02",
     "X-com.swwwitch-README-JA": "https://github.com/swwwitch/illustrator-scripts/blob/master/readme-ja/AddPageNumberFromTextSelection.md",
     "X-com.swwwitch-README-EN": "https://github.com/swwwitch/illustrator-scripts/blob/master/readme-en/AddPageNumberFromTextSelection.md",
     "X-com.swwwitch-Article-URL": "https://note.com/dtp_tranist/n/ndc3d96ffc335",
@@ -114,6 +114,8 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     // ユーザー設定 / User Settings
     // =========================================
 
+    // 開始番号に使える値（整数・下限）/ Allowed start numbers (integers, lower limit)
+    var START_NUMBER_RANGE = { integer: true, min: 0 };
     // 連番テキストを配置する対象レイヤー名 / Layer that receives the page-number text
     var PAGENUMBER_LAYER_NAME = "_pagenumber";
     // プレビュー中の雛形を退避する一時レイヤー名 / Temp layer used to back up the template during preview
@@ -2116,6 +2118,14 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
                 ja: "ページ番号の雛形となるポイントテキストを1つ選択してから実行してください。",
                 en: "Select a single point text object to use as the page-number template, then run the script again."
             },
+            templateOffArtboard: {
+                ja: "雛形のテキストの左上が、アートボードの外にあります。アートボードの中に移動してから実行してください。",
+                en: "The top-left corner of the template text is outside the artboards. Move it onto an artboard, then run the script again."
+            },
+            allSkipped: {
+                ja: "すべてのアートボードがスキップの対象になっています。スキップするアートボードの指定を見直してください。",
+                en: "Every artboard is set to be skipped. Check the Skip artboards field."
+            },
             commitFailed: {
                 ja: "ページ番号を配置できませんでした。テキストや配置先レイヤーのロック状態を確認してください。",
                 en: "Could not place the page numbers. Check whether the text or the destination layer is locked."
@@ -2246,9 +2256,12 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     /**
      * プレビュー編集をUndoステップとして積み、巻き戻し・確定を一括管理するクラス
      * Manages preview edits as undo steps for batch rollback or commit
+     * @param {Function} isPreviewLeft - プレビューの変更がまだ残っていれば true を返す関数
      * @constructor
      */
-    function PreviewManager() {
+    function PreviewManager(isPreviewLeft) {
+        var MAX_EXTRA_UNDO = 100; // 数えた回数を超えて取り消す上限 / cap on undos beyond the counted steps
+
         this.undoDepth = 0; // プレビュー中に実行したアクション数 / number of preview actions executed
 
         // 変更操作を実行し、実際に変更があった場合だけ1ステップとしてカウント / Run an action and count it only when it actually changes the document
@@ -2272,6 +2285,16 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
                     break;
                 }
                 this.undoDepth--;
+            }
+            this.undoDepth = 0;
+            // ［このスクリプトについて］のコピーなど、数えていない変更が上に積まれているとプレビューが残るので、消えるまで取り消す
+            // Uncounted edits (e.g. Copy in About This Script) may sit on top of the preview, so keep undoing until it is gone
+            for (var i = 0; i < MAX_EXTRA_UNDO && isPreviewLeft(); i++) {
+                try {
+                    app.undo();
+                } catch (e) {
+                    break;
+                }
             }
             safeRedraw();
         };
@@ -2303,16 +2326,14 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     }
 
     /**
-     * 選択先頭が TextFrame ならそれを返す（無ければ null）/ Return the selected TextFrame, or null if none is selected
-     * @returns {TextFrame|null} 選択中のテキスト
+     * ポイントテキストを1つだけ選択していればそれを返す / Return the selected text when exactly one point text is selected
+     * @returns {TextFrame|null} 選択中のポイントテキスト（複数選択・エリア内文字・パス上文字なら null）
      */
     function getSelectedTextFrame() {
         if (app.documents.length === 0) return null;
-        var currentSelection = app.selection;
-        if (currentSelection && currentSelection.length > 0 && isTextFrame(currentSelection[0])) {
-            return currentSelection[0];
-        }
-        return null;
+        var currentSelection = app.activeDocument.selection;
+        if (!currentSelection || currentSelection.length !== 1 || !isTextFrame(currentSelection[0])) return null;
+        return (currentSelection[0].kind === TextType.POINTTEXT) ? currentSelection[0] : null;
     }
 
     // =========================================
@@ -2379,15 +2400,16 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
      * @param {Document} doc - 対象ドキュメント
      * @param {Layer} pagenumberLayer - _pagenumber レイヤー
      * @param {object} originalState - capturePagenumberState() の戻り値
-     * @param {boolean} removeWhenAutoCreated - 自動作成したレイヤーなら削除する（キャンセル時）
+     * @param {boolean} removeWhenAutoCreated - 自動作成した空のレイヤーなら削除する（キャンセル時・配置の失敗時）
      * @returns {void}
      */
     function restorePagenumberState(doc, pagenumberLayer, originalState, removeWhenAutoCreated) {
         if (!pagenumberLayer || !originalState) return;
 
-        // キャンセル時のみ、元々存在しなかった _pagenumber を削除 / remove an auto-created _pagenumber only on Cancel
+        // キャンセル時・配置の失敗時は、元々存在しなかった _pagenumber を削除 / remove an auto-created _pagenumber on Cancel or failure
         if (!originalState.existed && removeWhenAutoCreated) {
-            forceRemoveLayerByName(doc, PAGENUMBER_LAYER_NAME);
+            // 中身が残っているときは、雛形かもしれないので消さない / keep it when anything is left; it may be the template
+            if (pagenumberLayer.pageItems.length === 0) forceRemoveLayerByName(doc, PAGENUMBER_LAYER_NAME);
             return;
         }
 
@@ -2449,6 +2471,15 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     }
 
     /**
+     * 並べ替えのキーに使う、8桁ゼロ埋めの文字列にする
+     * @param {number} sortNumber - 0以上の整数
+     * @returns {string} 8桁の文字列
+     */
+    function padSortNumber(sortNumber) {
+        return ("0000000" + sortNumber).slice(-8);
+    }
+
+    /**
      * TextFrame 群をアートボード順に並べた配列を返す（excludedFrame とアートボード外は除外）/ Return the TextFrames sorted by artboard order (excludedFrame and off-artboard frames are skipped)
      * @param {Document} doc - 対象ドキュメント
      * @param {TextFrames|TextFrame[]} textFrames - 並べるテキスト
@@ -2456,19 +2487,23 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
      * @returns {TextFrame[]} アートボード順のテキスト
      */
     function sortFramesByArtboard(doc, textFrames, excludedFrame) {
-        var frameEntries = [];
+        /* 比較関数つきの sort() は並びが狂うことがあるので、桁をそろえた文字列キーで並べる
+           sort() with a comparator can misorder in ExtendScript, so sort fixed-width string keys */
+        var sortKeys = [];
         for (var i = 0; i < textFrames.length; i++) {
             var textFrame = textFrames[i];
             if (excludedFrame && textFrame === excludedFrame) continue;
             var artboardIndex = getArtboardIndexByPosition(doc, textFrame.position);
             // どのアートボードにも乗らないテキストは採番対象外 / text that sits on no artboard is not numbered
             if (artboardIndex < 0) continue;
-            frameEntries.push({ frame: textFrame, artboardIndex: artboardIndex });
+            sortKeys.push(padSortNumber(artboardIndex) + ":" + padSortNumber(i));
         }
-        frameEntries.sort(function (entryA, entryB) { return entryA.artboardIndex - entryB.artboardIndex; });
+        sortKeys.sort();
 
         var sortedFrames = [];
-        for (var j = 0; j < frameEntries.length; j++) sortedFrames.push(frameEntries[j].frame);
+        for (var j = 0; j < sortKeys.length; j++) {
+            sortedFrames.push(textFrames[parseInt(sortKeys[j].split(":")[1], 10)]);
+        }
         return sortedFrames;
     }
 
@@ -2506,7 +2541,8 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         var skippedArtboards = {};
         var normalizedText = String(skipText || "")
             .replace(/[０-９]/g, function (ch) { return String.fromCharCode(ch.charCodeAt(0) - 0xFEE0); })
-            .replace(/[－ー―〜～~–]/g, "-")
+            /* 全角マイナス（U+2212）など、日本語入力で入る横線もハイフンに / also the minus sign and other dashes typed with an IME */
+            .replace(/[\u2010-\u2015\u2212\uFF0D\u30FC\u301C\uFF5E~]/g, "-")
             .replace(/\s*-\s*/g, "-") /* 「1 - 3」も範囲に / treat "1 - 3" as a range */
             .replace(/[、，,\s]+/g, ",");
         var skipTokens = normalizedText.split(",");
@@ -2803,14 +2839,12 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         backupTemplateText(doc, templateText);
         /* 行揃えは退避のあとに変える（キャンセルで元の行揃えへ戻すため）/ Change it after the backup so Cancel restores the original */
         applyJustifyKeepingPosition(templateText, justifyId);
-        var pasteSucceeded = cutAndPasteToAllArtboards(doc, templateText, pagenumberLayer, function () {
+        /* 失敗しても退避レイヤーは残す（巻き戻しの目印と、雛形を戻す元になる）
+           Keep the backup layer even on failure: it marks the preview for rollback and holds the template */
+        return cutAndPasteToAllArtboards(doc, templateText, pagenumberLayer, function () {
             // 貼り付け前に既存のページ番号を一掃 / clear the existing page numbers before pasting
             removeOtherTextFrames(pagenumberLayer, null);
         });
-
-        // 失敗時は退避レイヤーごと破棄して、中途半端な状態を残さない / on failure, drop the backup layer so no half-finished state remains
-        if (!pasteSucceeded) forceRemoveLayerByName(doc, BACKUP_LAYER_NAME);
-        return pasteSucceeded;
     }
 
     /**
@@ -2834,8 +2868,11 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             pagenumberLayer.textFrames[0];
         if (!templateText) return false;
 
-        if (!rebuildFramesAcrossArtboards(doc, pagenumberLayer, templateText, formatOptions.justify)) return false;
-        numberFramesInOrder(doc, pagenumberLayer, null, startNumber, formatOptions);
+        /* 失敗しても、カットなどの変更は済んでいるので「変更した」と返し、巻き戻しの対象にする
+           Even on failure the cut may have happened, so report a change and let rollback undo it */
+        if (rebuildFramesAcrossArtboards(doc, pagenumberLayer, templateText, formatOptions.justify)) {
+            numberFramesInOrder(doc, pagenumberLayer, null, startNumber, formatOptions);
+        }
 
         // 再描画は呼び出し元（PreviewManager）で1回だけ行い、Undoの区切りを1プレビュー＝1ステップに保つ
         // The caller (PreviewManager) redraws once, keeping the undo boundary at one step per preview pass
@@ -2843,27 +2880,29 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     }
 
     /**
-     * 退避レイヤーに残ったテキストを _pagenumber へ戻し、退避レイヤーを削除
-     * Move any text left on the backup layer back to _pagenumber, then remove the backup layer
+     * 巻き戻しで戻りきらなかったときに、退避レイヤーの雛形を元のレイヤーへ戻し、退避レイヤーを削除する。
+     * 戻せなかった雛形は、退避レイヤーごと表示して残す（消さない）
+     * When rollback could not finish, move the backed-up template to its original layer; anything that cannot be moved stays on the visible backup layer
      * @param {Document} doc - 対象ドキュメント
+     * @param {Layer|null} templateLayer - 雛形が元々あったレイヤー
      * @returns {void}
      */
-    function restorePreviewBackupOnCancel(doc) {
+    function restorePreviewBackupOnCancel(doc, templateLayer) {
         var backupLayer = findLayerByName(doc, BACKUP_LAYER_NAME);
         if (!backupLayer) return;
 
-        var pagenumberLayer = getOrCreateLayer(doc, PAGENUMBER_LAYER_NAME);
-        removeOtherTextFrames(pagenumberLayer, null);
+        var pagenumberLayer = findLayerByName(doc, PAGENUMBER_LAYER_NAME);
+        if (pagenumberLayer) removeOtherTextFrames(pagenumberLayer, null);
         backupLayer.locked = false;
         backupLayer.visible = true;
 
         for (var i = backupLayer.pageItems.length - 1; i >= 0; i--) {
             var backupItem = backupLayer.pageItems[i];
             trySetProperty(backupItem, 'locked', false);
-            tryCall(function () { backupItem.move(pagenumberLayer, ElementPlacement.PLACEATBEGINNING); });
             trySetProperty(backupItem, 'visible', true);
+            tryCall(function () { backupItem.move(templateLayer, ElementPlacement.PLACEATBEGINNING); });
         }
-        forceRemoveLayerByName(doc, BACKUP_LAYER_NAME);
+        if (backupLayer.pageItems.length === 0) forceRemoveLayerByName(doc, BACKUP_LAYER_NAME);
         safeRedraw();
     }
 
@@ -3113,7 +3152,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
      * @returns {object} pageNumberDialog と各入力欄・チェックボックス・ボタン
      */
     function buildPageNumberDialog(initialJustifyId) {
-        // タイトルバーにはバージョンを併記 / show the version in the title bar
+        // バージョンは左下のフッターに出す / the version goes in the footer at the bottom left
         var pageNumberDialog = new Window("dialog", getLabel("dialog.title"));
         setupWindow(pageNumberDialog);
 
@@ -3133,8 +3172,8 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         var startNumberColumn = addColumnGroup(columnsGroup);
         var startNumberField = addLabeledEditText(startNumberColumn, getLabel("fieldLabel.start"), "1", START_NUMBER_FIELD_CHARS,
             getLabel("tooltip.start"), {
-                integer: true,
-                min: 0,
+                integer: START_NUMBER_RANGE.integer,
+                min: START_NUMBER_RANGE.min,
                 /* ∧∨・↑↓キーで変えたら、確定時と同じくプレビューを更新する / refresh the preview as on commit */
                 onStep: function (numberInput) {
                     if (typeof numberInput.onChange === "function") numberInput.onChange();
@@ -3196,12 +3235,14 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     }
 
     /**
-     * 開始番号欄を整数として読む
+     * 開始番号欄を、0以上の整数にそろえて読む（計算式・全角の数字も可）
      * @param {object} dialogControls - buildPageNumberDialog() の戻り値
      * @returns {number} 開始番号（数値でなければ NaN）
      */
     function readStartNumber(dialogControls) {
-        return parseInt(dialogControls.startNumberField.text, 10);
+        var typedNumber = evaluateArithmetic(dialogControls.startNumberField.text);
+        if (isNaN(typedNumber)) return NaN;
+        return clampSteppedValue(Math.round(typedNumber), START_NUMBER_RANGE);
     }
 
     /**
@@ -3273,7 +3314,29 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     }
 
     /**
-     * OK確定時の本処理：雛形テキストを _pagenumber へ移し、全アートボードへ連番を確定配置
+     * OK を押したときの入力を確かめ、問題があれば知らせて該当の欄へフォーカスを移す（プレビューには触らない）
+     * @param {Document} doc - 対象ドキュメント
+     * @param {object} dialogControls - buildPageNumberDialog() の戻り値
+     * @returns {boolean} 確定してよければ true
+     */
+    function validateDialogInput(doc, dialogControls) {
+        if (isNaN(readStartNumber(dialogControls))) {
+            alert(getLabel("alert.notNumber"));
+            focusNumberInput(dialogControls.startNumberField);
+            return false;
+        }
+        var artboardCount = doc.artboards.length;
+        if (countNumberedArtboards(artboardCount, parseSkippedArtboards(dialogControls.skipField.text, artboardCount)) === 0) {
+            alert(getLabel("alert.allSkipped"));
+            focusNumberInput(dialogControls.skipField);
+            return false;
+        }
+        return true;
+    }
+
+    /**
+     * OK確定時の本処理：雛形テキストを _pagenumber へ移し、全アートボードへ連番を確定配置。
+     * 入力は validateDialogInput() で確かめてから呼ぶ。配置できなければ変更を取り消す
      * @param {Document} doc - 対象ドキュメント
      * @param {object} dialogControls - buildPageNumberDialog() の戻り値
      * @param {TextFrame} originalTemplateText - 実行時に選択していたテキスト
@@ -3281,18 +3344,10 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
      * @returns {void}
      */
     function commitPageNumbers(doc, dialogControls, originalTemplateText, pagenumberSetup) {
-        var startNumber = readStartNumber(dialogControls);
-        if (isNaN(startNumber)) {
-            alert(getLabel("alert.notNumber"));
-            return;
-        }
-
-        // プレビュー用の退避レイヤーを破棄 / discard the preview backup layer
-        forceRemoveLayerByName(doc, BACKUP_LAYER_NAME);
-
         var pagenumberLayer = getOrCreateLayer(doc, PAGENUMBER_LAYER_NAME);
         var templateText = resolveTemplateTextForCommit(doc, pagenumberLayer, originalTemplateText);
         if (!templateText || !moveTemplateTextToPagenumberLayer(pagenumberLayer, templateText)) {
+            restorePagenumberState(doc, pagenumberSetup.layer, pagenumberSetup.originalState, true);
             alert(getLabel("alert.invalidSelection"));
             return;
         }
@@ -3301,9 +3356,12 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         /* 行揃えは開始番号を入れる前に変える（プレビューと同じく、元の文字列で位置を保つ）
            Change the justification before the start number goes in, keeping the position with the original text as the preview does */
         applyJustifyKeepingPosition(templateText, formatOptions.justify);
-        var placed = applyNumberingToAllArtboards(doc, pagenumberLayer, templateText, startNumber, formatOptions);
+        var placed = applyNumberingToAllArtboards(doc, pagenumberLayer, templateText, readStartNumber(dialogControls), formatOptions);
         safeRedraw();
-        restorePagenumberState(doc, pagenumberSetup.layer, pagenumberSetup.originalState, false);
+        /* カットだけ済んで貼り付けに失敗すると雛形が消えるので、確定の1ステップを取り消して戻す
+           If the cut worked but the paste failed the template is gone, so undo the commit step */
+        if (!placed) tryCall(function () { app.undo(); });
+        restorePagenumberState(doc, pagenumberSetup.layer, pagenumberSetup.originalState, !placed);
         if (!placed) alert(getLabel("alert.commitFailed"));
     }
 
@@ -3324,9 +3382,22 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         }
 
         var doc = app.activeDocument;
+        // アートボードの外にあると、複製しても番号が入らない / copies of an off-artboard template would stay unnumbered
+        if (getArtboardIndexByPosition(doc, originalTemplateText.position) < 0) {
+            alert(getLabel("alert.templateOffArtboard"));
+            return;
+        }
+
+        // 前回の異常終了で残った退避レイヤーは、今回のプレビューと取り違えないよう先に消す
+        // Drop a backup layer left by an earlier crash so it is not mistaken for this preview
+        forceRemoveLayerByName(doc, BACKUP_LAYER_NAME);
+
+        var templateLayer = getOwnerLayer(originalTemplateText);
         var pagenumberSetup = setupPagenumberLayer(doc);
         var dialogControls = buildPageNumberDialog(readTextJustifyId(originalTemplateText));
-        var previewManager = new PreviewManager();
+        var previewManager = new PreviewManager(function () {
+            return !!findLayerByName(doc, BACKUP_LAYER_NAME);
+        });
 
         /* 現在の入力値でライブプレビューを更新（前回分を巻き戻し、1ステップとして再実行）
            Refresh the live preview with current input values (roll back the previous one, run as a single step) */
@@ -3345,7 +3416,12 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         // Refresh on commit of the field (Tab or focus change); onChanging would rebuild every artboard on each keystroke
         dialogControls.prefixField.onChange = refreshPreview;
         dialogControls.suffixField.onChange = refreshPreview;
-        dialogControls.startNumberField.onChange = refreshPreview;
+        dialogControls.startNumberField.onChange = function () {
+            /* 負の数や小数は、使う値にそろえて欄にも出す / show the value actually used */
+            var startNumber = readStartNumber(dialogControls);
+            if (!isNaN(startNumber)) this.text = String(startNumber);
+            refreshPreview();
+        };
         dialogControls.skipField.onChange = refreshPreview;
 
         // チェックボックスのON/OFFでプレビューを更新（キー操作での切り替えもこの onClick を通る）
@@ -3372,6 +3448,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
 
         // OK：プレビュー分を全Undoしてから確定処理を1回だけ実行 / OK: undo all preview steps, then run the commit action once
         dialogControls.btnOK.onClick = function () {
+            if (!validateDialogInput(doc, dialogControls)) return; // ダイアログボックスは閉じない / keep the dialog open
             previewManager.commit(function () {
                 commitPageNumbers(doc, dialogControls, originalTemplateText, pagenumberSetup);
             });
@@ -3382,7 +3459,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         // キャンセル：プレビューを巻き戻し、退避テキストと _pagenumber 状態を復元 / Cancel: roll back the preview, restore the backed-up text and the _pagenumber state
         dialogControls.btnCancel.onClick = function () {
             previewManager.rollback();
-            restorePreviewBackupOnCancel(doc);
+            restorePreviewBackupOnCancel(doc, templateLayer);
             restorePagenumberState(doc, pagenumberSetup.layer, pagenumberSetup.originalState, true);
             dialogControls.pageNumberDialog.close(0);
         };
