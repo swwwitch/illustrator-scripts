@@ -16,11 +16,11 @@ Name=アートボード名を最前面のテキストや特定のレイヤーの
 Name[en]=Batch rename artboards with a prefix and suffix
 Author=Masahiro Takano (@swwwitch)
 Target-App=Illustrator
-Version=1.5.16
+Version=1.5.17
 Release-Date=2025-05-09
 Tags=artboard,アートボード
 X-com.swwwitch-Script-Name=SmartArtboardRenamer
-X-com.swwwitch-Updated=2026-12-30
+X-com.swwwitch-Updated=2027-01-02
 X-com.swwwitch-README-JA=https://github.com/swwwitch/illustrator-scripts/blob/master/readme-ja/SmartArtboardRenamer.md
 X-com.swwwitch-README-EN=https://github.com/swwwitch/illustrator-scripts/blob/master/readme-en/SmartArtboardRenamer.md
 X-com.swwwitch-Article-URL=https://note.com/dtp_tranist/n/ne0934ee22972
@@ -80,10 +80,10 @@ var SCRIPT_META = readScriptMeta();
 /* SCRIPTMETA の写し。helpers/sync-scriptmeta.py が SCRIPTMETA から書く（手で直さない）
    A copy of SCRIPTMETA written by helpers/sync-scriptmeta.py; do not edit by hand */
 var SCRIPT_META_COPY = {
-    "Version": "1.5.16",
+    "Version": "1.5.17",
     "Name": "アートボード名を最前面のテキストや特定のレイヤーのテキストに設定",
     "X-com.swwwitch-Script-Name": "SmartArtboardRenamer",
-    "X-com.swwwitch-Updated": "2026-12-30",
+    "X-com.swwwitch-Updated": "2027-01-02",
     "X-com.swwwitch-README-JA": "https://github.com/swwwitch/illustrator-scripts/blob/master/readme-ja/SmartArtboardRenamer.md",
     "X-com.swwwitch-README-EN": "https://github.com/swwwitch/illustrator-scripts/blob/master/readme-en/SmartArtboardRenamer.md",
     "X-com.swwwitch-Article-URL": "https://note.com/dtp_tranist/n/ne0934ee22972",
@@ -1107,12 +1107,14 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             var numberToken = numberMatch[0];
             var sequenceValue = parseInt(numberToken, 10) + sequenceNumber - 1;
             var isZeroPadded = numberToken.charAt(0) === "0" && numberToken.length > 1;
-            expanded = expanded.replace(numberToken, isZeroPadded
-                ? ("0000000000" + sequenceValue).slice(-numberToken.length)
-                : sequenceValue.toString());
+            var sequenceText = sequenceValue.toString();
+            /* 桁が足りないときだけ 0 を足す（"01" の100件目は "100"） / Pad only when short, so "01" reaches "100" intact */
+            while (isZeroPadded && sequenceText.length < numberToken.length) sequenceText = "0" + sequenceText;
+            expanded = expanded.replace(numberToken, sequenceText);
         }
 
-        return expanded.replace(/#FN/g, documentBaseName).replace(/#DT/g, todayStamp);
+        /* ファイル名の中の "$&" や "#DT" を展開しないよう、#FN を最後に文字どおり差し込む / Insert the file name last and literally, so "$&" or "#DT" in it stays as is */
+        return expanded.split("#DT").join(todayStamp).split("#FN").join(documentBaseName);
     }
 
     /**
@@ -1200,6 +1202,21 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     }
 
     /**
+     * リネーム条件が空でも適用する変更（手動の名前・並び替え・［更新］での確定）があるかを判定する
+     * @param {object} renameSettings - リネーム設定
+     * @returns {boolean} あれば true
+     */
+    function hasManualChanges(renameSettings) {
+        if (renameSettings.hasCommittedChanges) return true;
+        var artboardEntries = renameSettings.artboardEntries;
+        if (!artboardEntries) return false;
+        for (var i = 0; i < artboardEntries.length; i++) {
+            if (artboardEntries[i].checked && artboardEntries[i].userEdited) return true;
+        }
+        return hasReorderedEntries(artboardEntries);
+    }
+
+    /**
      * リネーム設定が実行可能かを検証する
      * @param {Document} doc - 対象ドキュメント
      * @param {object} renameSettings - リネーム設定
@@ -1207,7 +1224,8 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
      */
     function validateRenameSettings(doc, renameSettings) {
         if (renameSettings.textSourceMode === "custom" &&
-            renameSettings.customText === "" && renameSettings.prefix === "" && renameSettings.suffix === "") {
+            renameSettings.customText === "" && renameSettings.prefix === "" && renameSettings.suffix === "" &&
+            !hasManualChanges(renameSettings)) {
             return "needSettings";
         }
         if (renameSettings.textSourceMode === "layer") {
@@ -1442,7 +1460,11 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             for (var i = 0; i < entryRowControls.length; i++) {
                 var entry = entryRowControls[i].entry;
                 entry.checked = entryRowControls[i].checkbox.value;
-                if (entry.checked) entry.newName = entryRowControls[i].newNameField.text;
+                if (!entry.checked) continue;
+                var fieldText = entryRowControls[i].newNameField.text;
+                /* onChange が来る前の入力も手動編集として扱う / Treat typing not yet reported by onChange as a manual edit */
+                if (fieldText !== entryRowControls[i].paintedName) entry.userEdited = true;
+                entry.newName = fieldText;
             }
         }
 
@@ -1504,8 +1526,19 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
                 artboardEntries[entryIndex] = artboardEntries[neighborIndex];
                 artboardEntries[neighborIndex] = movedEntry;
             }
+            finishMove();
+        }
+
+        /**
+         * 移動後の並びを一覧と対象アートボード設定に反映する
+         * @returns {void}
+         */
+        function finishMove() {
             scrollToFirstChecked();
             refreshRows();
+            /* 「指定範囲」は表示位置なので、移動したら書き直す（古いままだと［更新］で別の行が対象になる）
+               / The range holds display positions, so rewrite it after a move; a stale one makes Refresh target other rows */
+            if (listCallbacks.onCheckedChange) listCallbacks.onCheckedChange();
         }
 
         /**
@@ -1549,6 +1582,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
                 rowControls.checkbox.value = entry.checked;
                 rowControls.newNameField.enabled = entry.checked;
                 rowControls.newNameField.text = entry.newName;
+                rowControls.paintedName = rowControls.newNameField.text;
             }
         }
 
@@ -1599,11 +1633,14 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
                 entry: entry,
                 checkbox: rowCheckbox,
                 currentNameLabel: currentNameLabel,
-                newNameField: newNameField
+                newNameField: newNameField,
+                paintedName: newNameField.text /* 最後に描画した名前（入力の有無の判定用） / last painted name, to detect typing */
             };
 
             rowCheckbox.onClick = function () {
                 var isChecked = rowCheckbox.value;
+                /* 描き直す前に、ほかの行の入力中の名前を取り込む / Keep names being typed in other rows before repainting */
+                syncEditingValues();
                 /* Option+クリックで全行を一括切り替え / Option-click toggles every row */
                 var isOptionKeyHeld = ScriptUI.environment && ScriptUI.environment.keyboardState &&
                     ScriptUI.environment.keyboardState.altKey;
@@ -1684,14 +1721,12 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         moveToTopButton.onClick = function () {
             syncEditingValues();
             partitionEntriesByChecked(true);
-            scrollToFirstChecked();
-            refreshRows();
+            finishMove();
         };
         moveToBottomButton.onClick = function () {
             syncEditingValues();
             partitionEntriesByChecked(false);
-            scrollToFirstChecked();
-            refreshRows();
+            finishMove();
         };
         moveUpButton.onClick = function () { moveCheckedEntries(-1); };
         moveDownButton.onClick = function () { moveCheckedEntries(1); };
@@ -2936,20 +2971,6 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         var btnCancel = buttonRow.rightGroup.add("button", undefined, getLabel("button.cancel"), { name: "cancel" });
         var btnOK = buttonRow.rightGroup.add("button", undefined, getLabel("button.ok"), { name: "ok" });
 
-        btnOK.onClick = function () {
-            reorderList.syncEditingValues();
-            var artboardEntries = reorderList.getEntries();
-            for (var i = 0; i < artboardEntries.length; i++) {
-                if (artboardEntries[i].checked && artboardEntries[i].newName === "") {
-                    /* 該当行が見えるところまでスクロールしてから知らせる / Scroll to the offending row before alerting */
-                    reorderList.revealEntry(i);
-                    alert(getLabel("alert.emptyName").replace("{n}", (i + 1)));
-                    return;
-                }
-            }
-            renameDialog.close(1);
-        };
-
         /* 全UI構築後に初回レンダリング / Render the list once every control exists */
         reorderList.refreshRows();
 
@@ -2967,6 +2988,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             rangeArtboardsRadio: targetControls.rangeArtboardsRadio,
             rangeInput: targetControls.rangeInput,
             refreshButton: btnRefresh,
+            okButton: btnOK,
             reorderList: reorderList,
             setRequestPreviewUpdate: function (previewUpdater) { requestPreviewUpdate = previewUpdater; }
         };
@@ -3013,6 +3035,9 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             sourceNames.push(originalNames[nameIndex]);
         }
 
+        /* ［更新］で確定した変更があるか / Whether Refresh has already committed changes */
+        var hasCommittedChanges = false;
+
         /**
          * 現在のダイアログ状態からリネーム設定を作る
          * @returns {object} リネーム設定
@@ -3029,6 +3054,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
                 if (artboardEntries[i].checked) targetIndices.push(artboardEntries[i].originalIndex);
             }
             renameSettings.targetIndices = targetIndices;
+            renameSettings.hasCommittedChanges = hasCommittedChanges;
             return renameSettings;
         }
 
@@ -3067,9 +3093,39 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
                    / Re-anchor the reference names and entries to the committed order */
                 sourceNames = reorderNamesByEntries(sourceNames, renameSettings.artboardEntries);
                 dialogUI.reorderList.syncEntriesToCanvas();
+                hasCommittedChanges = true;
                 app.redraw();
             }
             updatePreview();
+        }
+
+        /**
+         * 入力を確かめてからダイアログを閉じる（［OK］）。問題があれば知らせて、閉じずに戻る
+         * @returns {void}
+         */
+        function confirmAndClose() {
+            /* 入力中の名前と指定範囲も取り込む / Include a name or range still being typed */
+            dialogUI.reorderList.syncEditingValues();
+            applyTargetToCheckboxes();
+            updatePreview();
+
+            var artboardEntries = dialogUI.reorderList.getEntries();
+            var renameSettings = buildActiveSettings();
+            renameSettings.artboardEntries = artboardEntries;
+            var alertKey = validateRenameSettings(doc, renameSettings);
+            if (alertKey) {
+                alert(getLabel("alert." + alertKey));
+                return;
+            }
+            for (var i = 0; i < artboardEntries.length; i++) {
+                if (artboardEntries[i].checked && artboardEntries[i].newName === "") {
+                    /* 該当行が見えるところまでスクロールしてから知らせる / Scroll to the offending row before alerting */
+                    dialogUI.reorderList.revealEntry(i);
+                    alert(getLabel("alert.emptyName", { n: i + 1 }));
+                    return;
+                }
+            }
+            dialogUI.dialog.close(1);
         }
 
         /**
@@ -3132,6 +3188,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         dialogUI.prefixInput.onChange = updatePreview;
         dialogUI.suffixInput.onChange = updatePreview;
         dialogUI.refreshButton.onClick = commitCurrentSettings;
+        dialogUI.okButton.onClick = confirmAndClose;
 
         /* チェックボックス操作 → 対象アートボード設定 の逆同期でプレビューを更新 / Refresh the preview when checkboxes drive the target settings */
         dialogUI.setRequestPreviewUpdate(updatePreview);
@@ -3173,6 +3230,22 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     function main() {
         if (app.documents.length === 0) return;
 
+        /* アートボード基準のままだと、作業中のアートボードを書き換えたときに原点ごと動くので、ドキュメント基準にする
+           / In artboard coordinates the origin moves with the active artboard, so work in document coordinates */
+        var savedCoordinateSystem = app.coordinateSystem;
+        app.coordinateSystem = CoordinateSystem.DOCUMENTCOORDINATESYSTEM;
+        try {
+            renameActiveDocumentArtboards();
+        } finally {
+            app.coordinateSystem = savedCoordinateSystem;
+        }
+    }
+
+    /**
+     * ダイアログを表示し、作業中のドキュメントのアートボードに結果を適用する（キャンセル時は元に戻す）
+     * @returns {void}
+     */
+    function renameActiveDocumentArtboards() {
         var doc = app.activeDocument;
         var originalNames = [];
         var originalRects = [];
