@@ -16,7 +16,7 @@ Name=アートボード名を最前面のテキストや特定のレイヤーの
 Name[en]=Batch rename artboards with a prefix and suffix
 Author=Masahiro Takano (@swwwitch)
 Target-App=Illustrator
-Version=1.5.17
+Version=1.5.18
 Release-Date=2025-05-09
 Tags=artboard,アートボード
 X-com.swwwitch-Script-Name=SmartArtboardRenamer
@@ -80,7 +80,7 @@ var SCRIPT_META = readScriptMeta();
 /* SCRIPTMETA の写し。helpers/sync-scriptmeta.py が SCRIPTMETA から書く（手で直さない）
    A copy of SCRIPTMETA written by helpers/sync-scriptmeta.py; do not edit by hand */
 var SCRIPT_META_COPY = {
-    "Version": "1.5.17",
+    "Version": "1.5.18",
     "Name": "アートボード名を最前面のテキストや特定のレイヤーのテキストに設定",
     "X-com.swwwitch-Script-Name": "SmartArtboardRenamer",
     "X-com.swwwitch-Updated": "2027-01-02",
@@ -2971,6 +2971,10 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         var btnCancel = buttonRow.rightGroup.add("button", undefined, getLabel("button.cancel"), { name: "cancel" });
         var btnOK = buttonRow.rightGroup.add("button", undefined, getLabel("button.ok"), { name: "ok" });
 
+        /* フッターは、大きさを決める最初のレイアウト（refreshRows）より前に足す。後だと場所が無く表示されない
+           / Add the footer before the first layout (in refreshRows) fixes the window size; added later it has no room */
+        addVersionFooter(renameDialog);
+
         /* 全UI構築後に初回レンダリング / Render the list once every control exists */
         reorderList.refreshRows();
 
@@ -3210,7 +3214,6 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         var dialogUI = createRenameDialog(doc);
         var buildActiveSettings = bindDialogEvents(dialogUI, doc, originalNames);
 
-        addVersionFooter(dialogUI.dialog);
         prepareDialogWindow(dialogUI.dialog, SCRIPT_NAME);
         if (dialogUI.dialog.show() !== 1) return null;
 
