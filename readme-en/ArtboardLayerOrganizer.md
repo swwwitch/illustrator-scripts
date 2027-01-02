@@ -31,6 +31,7 @@
   - **_guide layer** (default): collects every guide on _guide
   - **Each layer**: moves guides to the artboard layers like other objects, including those already on _guide
   - Ruler guides are judged by position (vertical position for horizontal guides, horizontal position for vertical ones) rather than by centroid, and move only when exactly one artboard spans that position. Guides spanning several artboards or none stay on _guide
+  - With "Current artboard" and "_guide layer", the ruler guides that cross the current artboard are collected, including those that also cross other artboards
 - Exclude options
   - Locked: Layers / Objects / Guides, Hidden: Layers / Objects / Guides (on by default except Guides)
   - Whatever you turn off is temporarily unlocked / shown for the move, then restored to its original state
@@ -64,6 +65,7 @@
 
 ### Update History
 
+- v1.5.7 (2027-01-02) Fixed objects being merged into another artboard's layer when "Include name" was off and the artboard names were numbers. With "Current artboard", ruler guides are now collected on _guide by position rather than by centroid. Fixed objects and guides losing their own locked / hidden state when the destination layer was locked or hidden. Fixed hidden layers not being removed once empty. Added the missing space after the colon in the Japanese layer name example
 - v1.5.6 (2026-12-30) Shows an alert and quits when opened in an app other than Illustrator (shared part added)
 - v1.5.5 (2026-12-21) Merging legacy layers now respects the Exclude options; before, locked and hidden objects and the contents of sub-layers listed under "Layer names" were moved as well. Clipping groups are now assigned by the bounds of their mask rather than by the full contents, including the parts clipped away
 - v1.5.4 (2026-12-02) The version, the README and other links, and the name used for saved settings now keep working even when the SCRIPTMETA block at the top is removed for redistribution (shared part updated)

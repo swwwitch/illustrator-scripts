@@ -16,11 +16,11 @@ Name=アートボード単位でオブジェクトをレイヤーに整理
 Name[en]=Sort objects into layers by artboard
 Author=Masahiro Takano (@swwwitch)
 Target-App=Illustrator
-Version=1.5.6
+Version=1.5.7
 Release-Date=2026-04-04
 Tags=layer,レイヤー
 X-com.swwwitch-Script-Name=ArtboardLayerOrganizer
-X-com.swwwitch-Updated=2026-12-30
+X-com.swwwitch-Updated=2027-01-02
 X-com.swwwitch-README-JA=https://github.com/swwwitch/illustrator-scripts/blob/master/readme-ja/ArtboardLayerOrganizer.md
 X-com.swwwitch-README-EN=https://github.com/swwwitch/illustrator-scripts/blob/master/readme-en/ArtboardLayerOrganizer.md
 X-com.swwwitch-Article-URL=https://note.com/dtp_tranist/n/nadb8b8ba49fe
@@ -80,10 +80,10 @@ var SCRIPT_META = readScriptMeta();
 /* SCRIPTMETA の写し。helpers/sync-scriptmeta.py が SCRIPTMETA から書く（手で直さない）
    A copy of SCRIPTMETA written by helpers/sync-scriptmeta.py; do not edit by hand */
 var SCRIPT_META_COPY = {
-    "Version": "1.5.6",
+    "Version": "1.5.7",
     "Name": "アートボード単位でオブジェクトをレイヤーに整理",
     "X-com.swwwitch-Script-Name": "ArtboardLayerOrganizer",
-    "X-com.swwwitch-Updated": "2026-12-30",
+    "X-com.swwwitch-Updated": "2027-01-02",
     "X-com.swwwitch-README-JA": "https://github.com/swwwitch/illustrator-scripts/blob/master/readme-ja/ArtboardLayerOrganizer.md",
     "X-com.swwwitch-README-EN": "https://github.com/swwwitch/illustrator-scripts/blob/master/readme-en/ArtboardLayerOrganizer.md",
     "X-com.swwwitch-Article-URL": "https://note.com/dtp_tranist/n/nadb8b8ba49fe",
@@ -1556,7 +1556,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             if (sampleLayerName.length > LAYER_NAME_PREVIEW_MAX_LENGTH) {
                 sampleLayerName = sampleLayerName.substring(0, LAYER_NAME_PREVIEW_MAX_LENGTH) + "...";
             }
-            return labelText("fieldLabel.layerNamePreview") + sampleLayerName;
+            return labelValueText("fieldLabel.layerNamePreview", sampleLayerName);
         }
 
         /**
@@ -1887,17 +1887,26 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     }
 
     /**
-     * レイヤーを削除する（ロックされていれば解除してから削除する）
-     * 親レイヤーのロックなどで削除できない場合は何もしない
+     * レイヤーを削除する（ロック／非表示のままでは削除できないため、解除・表示してから削除する）
+     * 親レイヤーのロックなどで削除できない場合は、ロック／非表示を元に戻して残す
      * @param {Layer} targetLayer - 削除するレイヤー
      * @returns {boolean} 削除できたら true
      */
     function removeLayerSafely(targetLayer) {
+        var wasLocked = targetLayer.locked;
+        var wasHidden = !targetLayer.visible;
         try {
-            if (targetLayer.locked) targetLayer.locked = false;
+            if (wasLocked) targetLayer.locked = false;
+            if (wasHidden) targetLayer.visible = true;
             targetLayer.remove();
             return true;
         } catch (e) {
+            try {
+                if (wasHidden) targetLayer.visible = false;
+                if (wasLocked) targetLayer.locked = true;
+            } catch (restoreError) {
+                // 親レイヤーがロック中などで書き戻せないものはそのまま
+            }
             return false;
         }
     }
@@ -1981,6 +1990,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     /**
      * suspendLockAndHidden で解除したロック／非表示を元へ戻す
      * 子より親を後に戻す必要があるため、記録の逆順で処理する
+     * オブジェクトの移動先レイヤーがロック中／非表示だと書き戻せないため、そのあいだだけレイヤーを書き込み可にする
      * @param {Object[]} suspendedEntries - 復元する記録の配列
      * @returns {void}
      */
@@ -1988,15 +1998,34 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         for (var i = suspendedEntries.length - 1; i >= 0; i--) {
             var suspendedEntry = suspendedEntries[i];
             try {
-                if (suspendedEntry.wasLocked) suspendedEntry.node.locked = true;
-                if (suspendedEntry.wasHidden) {
-                    if (suspendedEntry.isLayer) suspendedEntry.node.visible = false;
-                    else suspendedEntry.node.hidden = true;
-                }
+                if (suspendedEntry.isLayer) restoreLayerState(suspendedEntry);
+                else restoreItemState(suspendedEntry);
             } catch (e) {
                 // 統合処理で削除されたレイヤーなど、書き戻せないものはスキップ
             }
         }
+    }
+
+    /**
+     * レイヤーのロック／非表示を記録どおりに戻す
+     * @param {Object} suspendedEntry - 復元する記録
+     * @returns {void}
+     */
+    function restoreLayerState(suspendedEntry) {
+        if (suspendedEntry.wasLocked) suspendedEntry.node.locked = true;
+        if (suspendedEntry.wasHidden) suspendedEntry.node.visible = false;
+    }
+
+    /**
+     * オブジェクトのロック／非表示を記録どおりに戻す（ロックすると変更できなくなるため、非表示を先に戻す）
+     * @param {Object} suspendedEntry - 復元する記録
+     * @returns {void}
+     */
+    function restoreItemState(suspendedEntry) {
+        withWritableLayer(suspendedEntry.node.parent, function () {
+            if (suspendedEntry.wasHidden) suspendedEntry.node.hidden = true;
+            if (suspendedEntry.wasLocked) suspendedEntry.node.locked = true;
+        });
     }
 
     // =========================================
@@ -2141,51 +2170,48 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     }
 
     /**
-     * ルーラーから引いたガイド（すべてのアートボードを貫く水平／垂直線）の所属アートボードを求める
-     * 重心はカンバスの中央付近になり当てにならないため、線の位置（水平なら y、垂直なら x）が
-     * 範囲に入るアートボードが1つだけのときにそのアートボードとする
+     * ルーラーから引いたガイド（すべてのアートボードを貫く水平／垂直線）が通るアートボードを求める
+     * 重心はカンバスの中央付近になり当てにならないため、線の位置（水平なら y、垂直なら x）が範囲に入るかで判定する
      * @param {number[]} itemBounds - ガイドの geometricBounds [left, top, right, bottom]
      * @param {number[]} unionRect - すべてのアートボードを囲む矩形
-     * @returns {number} アートボードのインデックス。決まらなければ -1、ルーラーガイドでなければ null
+     * @returns {number[]} 通るアートボードのインデックスの配列。ルーラーガイドでなければ null
      */
-    function findRulerGuideArtboardIndex(itemBounds, unionRect) {
+    function findRulerGuideArtboards(itemBounds, unionRect) {
         var isHorizontal = Math.abs(itemBounds[1] - itemBounds[3]) < BOUNDS_TOLERANCE &&
             itemBounds[0] <= unionRect[0] && itemBounds[2] >= unionRect[2];
         var isVertical = Math.abs(itemBounds[2] - itemBounds[0]) < BOUNDS_TOLERANCE &&
             itemBounds[1] >= unionRect[1] && itemBounds[3] <= unionRect[3];
         if (!isHorizontal && !isVertical) return null;
 
-        var matchedIndex = -1;
+        var crossedArtboards = [];
         for (var i = 0; i < documentArtboards.length; i++) {
             var artboardRect = documentArtboards[i].artboardRect;
             var isInside = isHorizontal ?
                 (itemBounds[1] <= artboardRect[1] && itemBounds[1] >= artboardRect[3]) :
                 (itemBounds[0] >= artboardRect[0] && itemBounds[0] <= artboardRect[2]);
-            if (!isInside) continue;
-            if (matchedIndex >= 0) return -1;
-            matchedIndex = i;
+            if (isInside) crossedArtboards.push(i);
         }
-        return matchedIndex;
+        return crossedArtboards;
     }
 
     /**
-     * 各アートボードのレイヤーへ送るガイドのうち、ルーラーガイドの所属アートボードを先に求める
+     * 移動候補のうち、ルーラーガイドが通るアートボードを先に求める
      * @param {PageItem[]} movableItems - 移動候補のオブジェクト配列
-     * @returns {Array} インデックスごとのアートボード番号（-1 は決まらない、null はルーラーガイド以外）
+     * @returns {Array} 要素ごとの、通るアートボードのインデックスの配列（null はルーラーガイド以外）
      */
-    function buildRulerGuideArtboardIndexes(movableItems) {
-        var rulerGuideIndexes = [];
+    function buildRulerGuideArtboards(movableItems) {
+        var rulerGuideArtboards = [];
         var unionRect = getArtboardUnionRect();
         for (var i = 0; i < movableItems.length; i++) {
-            rulerGuideIndexes.push(null);
+            rulerGuideArtboards.push(null);
             if (!isGuideItem(movableItems[i])) continue;
             try {
-                rulerGuideIndexes[i] = findRulerGuideArtboardIndex(movableItems[i].geometricBounds, unionRect);
+                rulerGuideArtboards[i] = findRulerGuideArtboards(movableItems[i].geometricBounds, unionRect);
             } catch (e) {
                 // 座標を取れないものは重心判定に任せる
             }
         }
-        return rulerGuideIndexes;
+        return rulerGuideArtboards;
     }
 
     /**
@@ -2206,17 +2232,24 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
 
     /**
      * 指定アートボードに属するかを判定するフィルター関数を作る
-     * ルーラーガイドは先に求めた所属アートボードで、それ以外は重心で判定する
+     * ルーラーガイドは先に求めた通るアートボードで、それ以外は重心で判定する
      * @param {number[][]} itemCentroids - 重心座標の配列
-     * @param {Array} rulerGuideIndexes - ルーラーガイドの所属アートボード（null はルーラーガイド以外）
+     * @param {Array} rulerGuideArtboards - ルーラーガイドが通るアートボード（null はルーラーガイド以外）
      * @param {number} artboardIndex - 判定するアートボードのインデックス
+     * @param {boolean} allowSharedGuides - 複数のアートボードを通るルーラーガイドも属するとみなすなら true
      * @returns {function(number):boolean} インデックスを受け取る判定関数
      */
-    function buildArtboardFilter(itemCentroids, rulerGuideIndexes, artboardIndex) {
+    function buildArtboardFilter(itemCentroids, rulerGuideArtboards, artboardIndex, allowSharedGuides) {
         var artboardRect = documentArtboards[artboardIndex].artboardRect;
         return function (itemIndex) {
-            var rulerGuideIndex = rulerGuideIndexes[itemIndex];
-            if (typeof rulerGuideIndex === "number") return rulerGuideIndex === artboardIndex;
+            var crossedArtboards = rulerGuideArtboards[itemIndex];
+            if (crossedArtboards) {
+                if (crossedArtboards.length > 1 && !allowSharedGuides) return false;
+                for (var i = 0; i < crossedArtboards.length; i++) {
+                    if (crossedArtboards[i] === artboardIndex) return true;
+                }
+                return false;
+            }
             return isCentroidInsideArtboard(itemCentroids[itemIndex], artboardRect);
         };
     }
@@ -2317,11 +2350,11 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     function assignItemsToArtboardLayers(movableItems, itemCentroids, organizeOptions, handledFlags, artboardRange) {
         var failedMoveCount = 0;
         var separateGuides = organizeOptions.collectGuidesToGuideLayer;
-        /* _guide に集めるときはガイドも重心で判定してよい（行き先は同じ） / Ruler-guide handling only matters when guides follow artboards */
-        var rulerGuideIndexes = separateGuides ? [] : buildRulerGuideArtboardIndexes(movableItems);
+        var rulerGuideArtboards = buildRulerGuideArtboards(movableItems);
         for (var artboardIndex = artboardRange.start; artboardIndex < artboardRange.end; artboardIndex++) {
             var artboardLayer = getOrCreateTopLevelLayer(getArtboardLayerName(artboardIndex, organizeOptions));
-            var artboardFilter = buildArtboardFilter(itemCentroids, rulerGuideIndexes, artboardIndex);
+            /* _guide に集めるときは、ほかのアートボードも通るガイドを含める / When collecting on _guide, include guides that also cross other artboards */
+            var artboardFilter = buildArtboardFilter(itemCentroids, rulerGuideArtboards, artboardIndex, separateGuides);
             var moveEntries = collectMoveEntries(movableItems, handledFlags, artboardFilter, separateGuides);
             failedMoveCount += moveEntriesToTargets(moveEntries, artboardLayer, handledFlags);
         }
@@ -2357,6 +2390,8 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
 
     /**
      * 旧仕様（アートボード名のみ）のレイヤーを新仕様レイヤーへ統合する
+     * いずれかのアートボードの移動先になっているレイヤーは、名前がほかのアートボード名と一致しても統合しない
+     * （番号だけのレイヤー「3」と、名前が「3」のアートボードなど）
      * @param {Object} organizeOptions - 処理設定
      * @returns {number} 移動に失敗した件数
      */
@@ -2367,15 +2402,29 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             var legacyLayer = topLevelLayers[i];
             if (isProtectedSystemLayer(legacyLayer)) continue;
             if (isLayerExcluded(legacyLayer, organizeOptions)) continue;
+            if (isArtboardTargetLayer(legacyLayer, organizeOptions)) continue;
             var legacyArtboardIndex = findLegacyArtboardIndexByLayerName(legacyLayer.name);
             if (legacyArtboardIndex < 0) continue;
 
             var targetLayer = getOrCreateTopLevelLayer(getArtboardLayerName(legacyArtboardIndex, organizeOptions));
-            if (legacyLayer === targetLayer) continue;
-
             failedMoveCount += mergeSingleLegacyLayer(legacyLayer, targetLayer, organizeOptions);
         }
         return failedMoveCount;
+    }
+
+    /**
+     * いずれかのアートボードの移動先になっているレイヤーか判定する
+     * @param {Layer} targetLayer - 判定するトップレベルレイヤー
+     * @param {Object} organizeOptions - 処理設定
+     * @returns {boolean} 移動先のレイヤーなら true
+     */
+    function isArtboardTargetLayer(targetLayer, organizeOptions) {
+        for (var i = 0; i < documentArtboards.length; i++) {
+            if (getArtboardLayerName(i, organizeOptions) !== targetLayer.name) continue;
+            /* 同名のレイヤーが複数あるときは、移動先に使う先頭の1枚だけ / With duplicate names, only the first one is the target */
+            return findTopLevelLayerByName(targetLayer.name) === targetLayer;
+        }
+        return false;
     }
 
     /**
