@@ -49,6 +49,7 @@ After release, we continue to fix bugs and make adjustments through daily use.
 - [Create a composite font from Japanese, Kana and Roman fonts](readme-en/CompositeFontMaker.md)
 - [Replace composite fonts with their component fonts](readme-en/DeCompositeFontMaker.md)
 - [Switch the selected text to the next heavier weight](readme-en/FontWeightUp.md)
+- [Switch the selected text to the next lighter weight](readme-en/FontWeightDown.md)
 - [Compare weights of similar fonts with samples and apply one](readme-en/FontWeightPicker.md)
 - [Pick from your favorite fonts and apply one](readme-en/FavoriteFontPickerPalette.md)
 - [Generate a specimen sheet of installed fonts](readme-en/FontCatalogGenerator.md)
@@ -76,6 +77,9 @@ After release, we continue to fix bugs and make adjustments through daily use.
 - [Outline text and restore it later](readme-en/AiTextOutlineRestorePalette.md)
 - [Adjust font size and horizontal / vertical scale](readme-en/AdjustFontSize.md)
 - [Step the font size of text, or the stroke weight of other objects](readme-en/AdjustFontSizeOrStroke.md)
+- [Increase the font size of text by 10, or the stroke weight of other objects by 1](readme-en/AdjustFontSizeOrStroke+10.md)
+- [Decrease the font size of text by 1, or the stroke weight of other objects by 0.1](readme-en/AdjustFontSizeOrStroke-1.md)
+- [Decrease the font size of text by 10, or the stroke weight of other objects by 1](readme-en/AdjustFontSizeOrStroke-10.md)
 - [Adds a bullet or a sequential number to the start of e…](readme-en/AddBulletsAndNumbers.md)
 - [A floating memo palette for Illustrator](readme-en/AiMemoPalette.md)
 - [Randomizes the baseline shift, scale, rotation and kerning of each character](readme-en/AutoTouchType.md)
@@ -106,6 +110,7 @@ After release, we continue to fix bugs and make adjustments through daily use.
 - [List the document's text, edit it and write it back](readme-en/TextScopeEdit.md)
 - [Select text frames by a combination of conditions](readme-en/TextSelector.md)
 - [Apply rotated Roman characters, Tate-Chu-Yoko and number rewriting to vertical text](readme-en/VerticalTextFormatter.md)
+- [Rotate Roman characters and apply Tate-Chu-Yoko to 2–3 digit numbers](readme-en/RotateRomanAndTateChuYoko.md)
 - [Turn text formatted for vertical setting back into horizontal text](readme-en/HorizontalTextFormatter.md)
 - [Find and adjust Tate-Chu-Yoko](readme-en/FindEditTCY.md)
 - [Switch glyph forms and variants of the selected characters](readme-en/ReplaceAlternateGlyphs.md)
@@ -126,6 +131,7 @@ After release, we continue to fix bugs and make adjustments through daily use.
 - [Swap the positions of two selected objects](readme-en/SwapObjects.md)
 - [Swap or reorder objects by dragging shapes in a schematic](readme-en/SwapObjectsByDragging.md)
 - [Ungroup subgroups inside the selected group to simplify the group structure](readme-en/SimplifyGroups.md)
+- [Flatten nested groups, choosing how in a dialog box](readme-en/SimplifyGroupsDialog.md)
 - [Resize objects](readme-en/SmartObjectResizer.md)
 - [Place a mark at the center of the gap between adjacent objects](readme-en/RightMarkPlacer.md)
 - [A docking palette that sets the vertical gap between t…](readme-en/AiAdjustVerticalGapPalette.md)
@@ -159,6 +165,8 @@ After release, we continue to fix bugs and make adjustments through daily use.
 - [Distribute objects evenly along a path](readme-en/ArrangeObjectsAlongPath.md)
 - [Align multiple objects to the artboard edges, center,…](readme-en/GroupEdgeAlign.md)
 - [Adjust leading and placement up or down from a palette](readme-en/SmartDistributorPalette.md)
+- [Arrange the selected placed images in a grid](readme-en/ArrangeImagesInGrid.md)
+- [Center objects on their own artboards](readme-en/CenterAlignToArtboards.md)
 
 
 ## Basic shapes and Ajust
@@ -167,6 +175,7 @@ After release, we continue to fix bugs and make adjustments through daily use.
 - [Adjust by Aspect Ratio](readme-en/AspectRatioScaler.md)
 - [Free distort with presets](readme-en/SmartFreeDistort.md)
 - [Path optimization](readme-en/PathCleanupTool.md)
+- [Reduce anchor points by replacing curves with arcs](readme-en/SimplifyArcPoints.md)
 - [Flatten overlaps with offset path and pathfinder](readme-en/OverlapRemover.md)
 - [Reset the rotation of selected objects to 0°](readme-en/ResetRotation.md)
 - [Duplicates the selection, sends it behind, applies Off…](readme-en/AddOutlineOffsetPath.md)
@@ -181,6 +190,7 @@ After release, we continue to fix bugs and make adjustments through daily use.
 - [Make a newspaper-style headline](readme-en/ShimbunTitleMaker.md)
 - [Lay a shape behind text or objects](readme-en/AddBackdrop.md)
 - [Draw a curly bracket against a live preview](readme-en/AiCurlyBracketMaker.md)
+- [Draw a laurel wreath](readme-en/LaurelWreathMaker.md)
 - [Pathfinder operations from a palette](readme-en/AiSmartPathfinderPalette.md)
 - [Create and adjust a blend](readme-en/BlendSp.md)
 - [Merge the selection's bounds into one rectangle](readme-en/BoundsToRectangle.md)
@@ -199,6 +209,7 @@ After release, we continue to fix bugs and make adjustments through daily use.
 - [Draw a branching Sankey diagram from the selected obj…](readme-en/SankeyFlowMaker.md)
 - [Start a text appearance from a new fill](readme-en/StartTextAppearance.md)
 - [Generate rain-like rules](readme-en/VTRainMaker.md)
+- [Split paths evenly into a grid of rows and columns](readme-en/SplitIntoGridTemplate.md)
 
 
 ## Artwork and files
@@ -207,6 +218,7 @@ After release, we continue to fix bugs and make adjustments through daily use.
 - [Align and merge multiple open files into one](readme-en/SmartBatchImporter.md)
 - [Copy as PNG like Figma’s ⌘ + Shift + C](readme-en/CopyAsPngLikeFigma.md)
 - [Import styles, brushes, and font samples from registered AI files](readme-en/ImportStyles.md)
+- [Apply the Grain effect](readme-en/ApplyGrainEffect.md)
 - [Convert embedded images into linked images (action-based)](readme-en/UnembedToLinks.md)
 - [Linked image management](readme-en/LinkedImageManagerPalette.md)
 - [Batch save AI / SVG files in a folder with a specified version](readme-en/AIBatchVersionSave.md)
@@ -216,6 +228,7 @@ After release, we continue to fix bugs and make adjustments through daily use.
 - [Exports every registered action set to an `Illustrator…](readme-en/ExportActions.md)
 - [Imports a PDF or AI file over a given page range and p…](readme-en/PDFAIImporter.md)
 - [Relink every placed image that shares the same linked file](readme-en/RelinkSameImages.md)
+- [Replace the selected objects with the clipboard contents](readme-en/Paste2Replace.md)
 - [Finds every PlacedItem in the active document that ref…](readme-en/SelectSameLinks.md)
 - [Generates a dedicated "Symbol List" artboard that lays…](readme-en/SymbolListBuilder.md)
 - [Converts the selected object into a symbol and replace…](readme-en/SymbolizeAndReplace.md)
@@ -225,6 +238,7 @@ After release, we continue to fix bugs and make adjustments through daily use.
 - [Exports the artboards chosen in a dialog as PNG, JPEG or PDF](readme-en/ArtboardExporter.md)
 - [Exports the active artboard as PNG24](readme-en/export200.md)
 - [Open files, save them as PDF, and close them](readme-en/OpenSaveAsPDFAndClose.md)
+- [Save all open documents as .ai and close them](readme-en/SaveAllAsAIAndClose.md)
 - [Find .ai/.svg files across several folders](readme-en/AiFileFinder.md)
 - [Select all instances of the same symbols](readme-en/FindAllSymbolInstances.md)
 - [Embed, unembed and relink placed images in one dialog](readme-en/ImageLinkManager.md)
@@ -255,6 +269,7 @@ After release, we continue to fix bugs and make adjustments through daily use.
 - [Turn strokes into two-color dashed graphs (loads an AI file)](readme-en/StrokeGraphFromFile.md)
 - [Register fill colors as a swatch group in layout order](readme-en/SwatchGroupFromSelection.md)
 - [Turn the whole document into CMYK monochrome (text in K100)](readme-en/ConvertDocumentToGrayscale.md)
+- [Set the fill color from RGB values on the clipboard](readme-en/SetFillColorFromClipboard.md)
 
 
 ## Artboards
@@ -266,7 +281,7 @@ After release, we continue to fix bugs and make adjustments through daily use.
 - [Delete Objects Outside Artboards](readme-en/DeleteOutsideArtboard.md)
 - [Fit artboard size to your objects](readme-en/FitArtboardWithMargin.md)
 - [Extend objects at the artboard edge to the bleed](readme-en/ExtendToBleed.md)
-- [Duplicate or move selected objects to the next artboard](readme-en/DuplicateToNextArtboard.md)
+- [Duplicate or move selected objects to another artboard](readme-en/SendToArtboard.md)
 - [Splits selected image or objects into grid pieces usin…](readme-en/Slice2Artboards.md)
 - [Align selected objects to nine reference points on each artboard](readme-en/AlignToArtboards.md)
 - [Rearrange artboards into a grid based on their names](readme-en/GridArrangeArtboards.md)
@@ -311,9 +326,11 @@ After release, we continue to fix bugs and make adjustments through daily use.
 - [Replace the clipping shape with a square, circle or h…](readme-en/ClipMaskShapeChanger.md)
 - [Fit and clip several images to their shapes](readme-en/ImgFitMaskMultiple.md)
 - [Cut an image into pieces with paths](readme-en/ClipImageWithEachPath.md)
+- [Split linked images into a grid](readme-en/SplitLinkedImage.md)
 - [Create or release a clipping mask](readme-en/MakeClippingMask.md)
 - [Build a blur, a spotlight, a loupe or a detail callou…](readme-en/MaskSpotlight.md)
 - [Trim an image with break lines](readme-en/TrimWithBreakLine.md)
+- [Import graphic styles from a library and apply them](readme-en/ImportAndApplyGraphicLibary.md)
 
 
 ## Guides
@@ -327,6 +344,7 @@ After release, we continue to fix bugs and make adjustments through daily use.
 - [Automatically creates rectangles based on intersection…](readme-en/MakeRectangleFromGuides.md)
 - [Release guides on the _guide layer as paths](readme-en/ReleaseGuidesAsPaths.md)
 - [Copy guides as stroked paths](readme-en/CopyGuidesAsPaths.md)
+- [Copy guides to the other open document](readme-en/CopyGuidesToOtherDocument.md)
 
 
 ## Document
@@ -347,6 +365,7 @@ After release, we continue to fix bugs and make adjustments through daily use.
 - [Change preferences in one pass, without a dialog](readme-en/PresetManagerNoDialog.md)
 - [Switch transform and align preferences from a palette](readme-en/PreferenceManagerForTransformAndAlignPalette.md)
 - [Switch view and snapping options on or off in one dia…](readme-en/ViewToggles.md)
+- [Hide artboard edges for an "infinite canvas" view](readme-en/InfiniteArtboard.md)
 
 
 ## Others

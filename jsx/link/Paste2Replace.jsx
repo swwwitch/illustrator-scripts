@@ -12,6 +12,7 @@ SCRIPTMETA-BEGIN
 Script-ID=com.swwwitch.illustrator.Paste2Replace
 Meta-Default-language=ja
 Name=選択したオブジェクトをクリップボードの内容で置き換える
+Name[en]=Replace the selected objects with the clipboard contents
 Author=Masahiro Takano (@swwwitch)
 Target-App=Illustrator
 Version=1.0.4
@@ -19,6 +20,8 @@ Release-Date=2024-10-27
 Tags=link,リンク
 X-com.swwwitch-Script-Name=Paste2Replace
 X-com.swwwitch-Updated=2026-12-30
+X-com.swwwitch-README-JA=https://github.com/swwwitch/illustrator-scripts/blob/master/readme-ja/Paste2Replace.md
+X-com.swwwitch-README-EN=https://github.com/swwwitch/illustrator-scripts/blob/master/readme-en/Paste2Replace.md
 X-com.swwwitch-Source-URL=https://github.com/swwwitch/illustrator-scripts/blob/master/jsx/link/Paste2Replace.jsx
 Description-BEGIN
 [ja]
@@ -93,6 +96,8 @@ var SCRIPT_META_COPY = {
     "Name": "選択したオブジェクトをクリップボードの内容で置き換える",
     "X-com.swwwitch-Script-Name": "Paste2Replace",
     "X-com.swwwitch-Updated": "2026-12-30",
+    "X-com.swwwitch-README-JA": "https://github.com/swwwitch/illustrator-scripts/blob/master/readme-ja/Paste2Replace.md",
+    "X-com.swwwitch-README-EN": "https://github.com/swwwitch/illustrator-scripts/blob/master/readme-en/Paste2Replace.md",
     "X-com.swwwitch-Source-URL": "https://github.com/swwwitch/illustrator-scripts/blob/master/jsx/link/Paste2Replace.jsx"
 };
 

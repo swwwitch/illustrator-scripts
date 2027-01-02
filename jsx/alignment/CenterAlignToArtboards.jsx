@@ -13,6 +13,7 @@ SCRIPTMETA-BEGIN
 Script-ID=com.swwwitch.illustrator.CenterAlignToArtboards
 Meta-Default-language=ja
 Name=オブジェクトをそれぞれのアートボードの中央に整列
+Name[en]=Center objects on their own artboards
 Author=Masahiro Takano (@swwwitch)
 Target-App=Illustrator
 Version=1.0.6
@@ -20,6 +21,8 @@ Release-Date=2026-10-03
 Tags=alignment,整列
 X-com.swwwitch-Script-Name=CenterAlignToArtboards
 X-com.swwwitch-Updated=2026-12-30
+X-com.swwwitch-README-JA=https://github.com/swwwitch/illustrator-scripts/blob/master/readme-ja/CenterAlignToArtboards.md
+X-com.swwwitch-README-EN=https://github.com/swwwitch/illustrator-scripts/blob/master/readme-en/CenterAlignToArtboards.md
 X-com.swwwitch-Source-URL=https://github.com/swwwitch/illustrator-scripts/blob/master/jsx/alignment/CenterAlignToArtboards.jsx
 Description-BEGIN
 [ja]
@@ -80,6 +83,8 @@ var SCRIPT_META_COPY = {
     "Name": "オブジェクトをそれぞれのアートボードの中央に整列",
     "X-com.swwwitch-Script-Name": "CenterAlignToArtboards",
     "X-com.swwwitch-Updated": "2026-12-30",
+    "X-com.swwwitch-README-JA": "https://github.com/swwwitch/illustrator-scripts/blob/master/readme-ja/CenterAlignToArtboards.md",
+    "X-com.swwwitch-README-EN": "https://github.com/swwwitch/illustrator-scripts/blob/master/readme-en/CenterAlignToArtboards.md",
     "X-com.swwwitch-Source-URL": "https://github.com/swwwitch/illustrator-scripts/blob/master/jsx/alignment/CenterAlignToArtboards.jsx"
 };
 

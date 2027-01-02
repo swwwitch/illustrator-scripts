@@ -12,6 +12,7 @@ SCRIPTMETA-BEGIN
 Script-ID=com.swwwitch.illustrator.CopyGuidesToOtherDocument
 Meta-Default-language=ja
 Name=ガイドをもう一方のドキュメントへ複製
+Name[en]=Copy guides to the other open document
 Author=Masahiro Takano (@swwwitch)
 Target-App=Illustrator
 Version=1.0.3
@@ -19,6 +20,8 @@ Release-Date=2026-09-07
 Tags=guide,ガイド
 X-com.swwwitch-Script-Name=CopyGuidesToOtherDocument
 X-com.swwwitch-Updated=2026-12-30
+X-com.swwwitch-README-JA=https://github.com/swwwitch/illustrator-scripts/blob/master/readme-ja/CopyGuidesToOtherDocument.md
+X-com.swwwitch-README-EN=https://github.com/swwwitch/illustrator-scripts/blob/master/readme-en/CopyGuidesToOtherDocument.md
 X-com.swwwitch-Source-URL=https://github.com/swwwitch/illustrator-scripts/blob/master/jsx/guide/CopyGuidesToOtherDocument.jsx
 Description-BEGIN
 [ja]
@@ -79,6 +82,8 @@ var SCRIPT_META_COPY = {
     "Name": "ガイドをもう一方のドキュメントへ複製",
     "X-com.swwwitch-Script-Name": "CopyGuidesToOtherDocument",
     "X-com.swwwitch-Updated": "2026-12-30",
+    "X-com.swwwitch-README-JA": "https://github.com/swwwitch/illustrator-scripts/blob/master/readme-ja/CopyGuidesToOtherDocument.md",
+    "X-com.swwwitch-README-EN": "https://github.com/swwwitch/illustrator-scripts/blob/master/readme-en/CopyGuidesToOtherDocument.md",
     "X-com.swwwitch-Source-URL": "https://github.com/swwwitch/illustrator-scripts/blob/master/jsx/guide/CopyGuidesToOtherDocument.jsx"
 };
 

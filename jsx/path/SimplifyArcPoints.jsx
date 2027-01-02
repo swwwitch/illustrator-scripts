@@ -13,6 +13,7 @@ SCRIPTMETA-BEGIN
 Script-ID=com.swwwitch.illustrator.SimplifyArcPoints
 Meta-Default-language=ja
 Name=円弧に置き換えてアンカーポイントを減らす
+Name[en]=Reduce anchor points by replacing curves with arcs
 Author=Masahiro Takano (@swwwitch)
 Target-App=Illustrator
 Version=1.0.4
@@ -20,6 +21,8 @@ Release-Date=2026-10-17
 Tags=path,パス
 X-com.swwwitch-Script-Name=SimplifyArcPoints
 X-com.swwwitch-Updated=2026-12-30
+X-com.swwwitch-README-JA=https://github.com/swwwitch/illustrator-scripts/blob/master/readme-ja/SimplifyArcPoints.md
+X-com.swwwitch-README-EN=https://github.com/swwwitch/illustrator-scripts/blob/master/readme-en/SimplifyArcPoints.md
 X-com.swwwitch-Source-URL=https://github.com/swwwitch/illustrator-scripts/blob/master/jsx/path/SimplifyArcPoints.jsx
 Description-BEGIN
 [ja]
@@ -80,6 +83,8 @@ var SCRIPT_META_COPY = {
     "Name": "円弧に置き換えてアンカーポイントを減らす",
     "X-com.swwwitch-Script-Name": "SimplifyArcPoints",
     "X-com.swwwitch-Updated": "2026-12-30",
+    "X-com.swwwitch-README-JA": "https://github.com/swwwitch/illustrator-scripts/blob/master/readme-ja/SimplifyArcPoints.md",
+    "X-com.swwwitch-README-EN": "https://github.com/swwwitch/illustrator-scripts/blob/master/readme-en/SimplifyArcPoints.md",
     "X-com.swwwitch-Source-URL": "https://github.com/swwwitch/illustrator-scripts/blob/master/jsx/path/SimplifyArcPoints.jsx"
 };
 

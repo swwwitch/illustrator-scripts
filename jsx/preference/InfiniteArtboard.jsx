@@ -12,6 +12,7 @@ SCRIPTMETA-BEGIN
 Script-ID=com.swwwitch.illustrator.InfiniteArtboard
 Meta-Default-language=ja
 Name=アートボードの境目が見えない「無限のカンバス」表示にする
+Name[en]=Hide artboard edges for an "infinite canvas" view
 Author=Masahiro Takano (@swwwitch)
 Target-App=Illustrator
 Version=1.0.2
@@ -19,6 +20,8 @@ Release-Date=2026-10-09
 Tags=preferences,環境設定
 X-com.swwwitch-Script-Name=InfiniteArtboard
 X-com.swwwitch-Updated=2026-12-30
+X-com.swwwitch-README-JA=https://github.com/swwwitch/illustrator-scripts/blob/master/readme-ja/InfiniteArtboard.md
+X-com.swwwitch-README-EN=https://github.com/swwwitch/illustrator-scripts/blob/master/readme-en/InfiniteArtboard.md
 X-com.swwwitch-Source-URL=https://github.com/swwwitch/illustrator-scripts/blob/master/jsx/preference/InfiniteArtboard.jsx
 Description-BEGIN
 [ja]
@@ -93,6 +96,8 @@ var SCRIPT_META_COPY = {
     "Name": "アートボードの境目が見えない「無限のカンバス」表示にする",
     "X-com.swwwitch-Script-Name": "InfiniteArtboard",
     "X-com.swwwitch-Updated": "2026-12-30",
+    "X-com.swwwitch-README-JA": "https://github.com/swwwitch/illustrator-scripts/blob/master/readme-ja/InfiniteArtboard.md",
+    "X-com.swwwitch-README-EN": "https://github.com/swwwitch/illustrator-scripts/blob/master/readme-en/InfiniteArtboard.md",
     "X-com.swwwitch-Source-URL": "https://github.com/swwwitch/illustrator-scripts/blob/master/jsx/preference/InfiniteArtboard.jsx"
 };
 

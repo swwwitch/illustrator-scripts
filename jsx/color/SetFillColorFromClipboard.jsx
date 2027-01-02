@@ -12,6 +12,7 @@ SCRIPTMETA-BEGIN
 Script-ID=com.swwwitch.illustrator.SetFillColorFromClipboard
 Meta-Default-language=ja
 Name=クリップボードのRGB値を塗り色に設定
+Name[en]=Set the fill color from RGB values on the clipboard
 Author=Masahiro Takano (@swwwitch)
 Target-App=Illustrator
 Version=1.0.3
@@ -19,6 +20,8 @@ Release-Date=2026-09-23
 Tags=color,カラー
 X-com.swwwitch-Script-Name=SetFillColorFromClipboard
 X-com.swwwitch-Updated=2026-12-30
+X-com.swwwitch-README-JA=https://github.com/swwwitch/illustrator-scripts/blob/master/readme-ja/SetFillColorFromClipboard.md
+X-com.swwwitch-README-EN=https://github.com/swwwitch/illustrator-scripts/blob/master/readme-en/SetFillColorFromClipboard.md
 X-com.swwwitch-Source-URL=https://github.com/swwwitch/illustrator-scripts/blob/master/jsx/color/SetFillColorFromClipboard.jsx
 Description-BEGIN
 [ja]
@@ -91,6 +94,8 @@ var SCRIPT_META_COPY = {
     "Name": "クリップボードのRGB値を塗り色に設定",
     "X-com.swwwitch-Script-Name": "SetFillColorFromClipboard",
     "X-com.swwwitch-Updated": "2026-12-30",
+    "X-com.swwwitch-README-JA": "https://github.com/swwwitch/illustrator-scripts/blob/master/readme-ja/SetFillColorFromClipboard.md",
+    "X-com.swwwitch-README-EN": "https://github.com/swwwitch/illustrator-scripts/blob/master/readme-en/SetFillColorFromClipboard.md",
     "X-com.swwwitch-Source-URL": "https://github.com/swwwitch/illustrator-scripts/blob/master/jsx/color/SetFillColorFromClipboard.jsx"
 };
 

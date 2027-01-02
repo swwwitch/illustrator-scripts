@@ -11,8 +11,8 @@ if (IS_TARGET_APP) app.preferences.setBooleanPreference('ShowExternalJSXWarning'
 SCRIPTMETA-BEGIN
 Script-ID=com.swwwitch.illustrator.FontWeightDown
 Meta-Default-language=ja
-Name=選択テキストのフォントを一つ上／下のウェイトに切り替え
-Name[en]=Switch the selected text to the next heavier / lighter weight
+Name=選択テキストのフォントを一つ下のウェイトに切り替え
+Name[en]=Switch the selected text to the next lighter weight
 Author=Masahiro Takano (@swwwitch)
 Target-App=Illustrator
 Version=1.0.4
@@ -20,8 +20,8 @@ Release-Date=2026-09-28
 Tags=font,フォント
 X-com.swwwitch-Script-Name=FontWeightDown
 X-com.swwwitch-Updated=2026-12-30
-X-com.swwwitch-README-JA=https://github.com/swwwitch/illustrator-scripts/blob/master/readme-ja/FontWeightUp.md
-X-com.swwwitch-README-EN=https://github.com/swwwitch/illustrator-scripts/blob/master/readme-en/FontWeightUp.md
+X-com.swwwitch-README-JA=https://github.com/swwwitch/illustrator-scripts/blob/master/readme-ja/FontWeightDown.md
+X-com.swwwitch-README-EN=https://github.com/swwwitch/illustrator-scripts/blob/master/readme-en/FontWeightDown.md
 X-com.swwwitch-Article-URL=https://note.com/dtp_tranist/n/n255437cfdba0
 X-com.swwwitch-Source-URL=https://github.com/swwwitch/illustrator-scripts/blob/master/jsx/fonts/FontWeightDown.jsx
 Description-BEGIN
@@ -90,11 +90,11 @@ var SCRIPT_META = readScriptMeta();
    A copy of SCRIPTMETA written by helpers/sync-scriptmeta.py; do not edit by hand */
 var SCRIPT_META_COPY = {
     "Version": "1.0.4",
-    "Name": "選択テキストのフォントを一つ上／下のウェイトに切り替え",
+    "Name": "選択テキストのフォントを一つ下のウェイトに切り替え",
     "X-com.swwwitch-Script-Name": "FontWeightDown",
     "X-com.swwwitch-Updated": "2026-12-30",
-    "X-com.swwwitch-README-JA": "https://github.com/swwwitch/illustrator-scripts/blob/master/readme-ja/FontWeightUp.md",
-    "X-com.swwwitch-README-EN": "https://github.com/swwwitch/illustrator-scripts/blob/master/readme-en/FontWeightUp.md",
+    "X-com.swwwitch-README-JA": "https://github.com/swwwitch/illustrator-scripts/blob/master/readme-ja/FontWeightDown.md",
+    "X-com.swwwitch-README-EN": "https://github.com/swwwitch/illustrator-scripts/blob/master/readme-en/FontWeightDown.md",
     "X-com.swwwitch-Article-URL": "https://note.com/dtp_tranist/n/n255437cfdba0",
     "X-com.swwwitch-Source-URL": "https://github.com/swwwitch/illustrator-scripts/blob/master/jsx/fonts/FontWeightDown.jsx"
 };

@@ -12,8 +12,8 @@ if (IS_TARGET_APP) app.preferences.setBooleanPreference('ShowExternalJSXWarning'
 SCRIPTMETA-BEGIN
 Script-ID=com.swwwitch.illustrator.AdjustFontSizeOrStrokeMinus10
 Meta-Default-language=ja
-Name=テキストは文字サイズ、それ以外は線幅を一定量ずつ増減
-Name[en]=Step the font size of text, or the stroke weight of other objects
+Name=テキストは文字サイズを10、それ以外は線幅を1減らす
+Name[en]=Decrease the font size of text by 10, or the stroke weight of other objects by 1
 Author=Masahiro Takano (@swwwitch)
 Target-App=Illustrator
 Version=1.0.4
@@ -21,8 +21,8 @@ Release-Date=2026-11-01
 Tags=text,テキスト
 X-com.swwwitch-Script-Name=AdjustFontSizeOrStroke-10
 X-com.swwwitch-Updated=2026-12-30
-X-com.swwwitch-README-JA=https://github.com/swwwitch/illustrator-scripts/blob/master/readme-ja/AdjustFontSizeOrStroke.md
-X-com.swwwitch-README-EN=https://github.com/swwwitch/illustrator-scripts/blob/master/readme-en/AdjustFontSizeOrStroke.md
+X-com.swwwitch-README-JA=https://github.com/swwwitch/illustrator-scripts/blob/master/readme-ja/AdjustFontSizeOrStroke-10.md
+X-com.swwwitch-README-EN=https://github.com/swwwitch/illustrator-scripts/blob/master/readme-en/AdjustFontSizeOrStroke-10.md
 X-com.swwwitch-Source-URL=https://github.com/swwwitch/illustrator-scripts/blob/master/jsx/text/AdjustFontSizeOrStroke-10.jsx
 Description-BEGIN
 [ja]
@@ -78,11 +78,11 @@ var SCRIPT_META = readScriptMeta();
    A copy of SCRIPTMETA written by helpers/sync-scriptmeta.py; do not edit by hand */
 var SCRIPT_META_COPY = {
     "Version": "1.0.4",
-    "Name": "テキストは文字サイズ、それ以外は線幅を一定量ずつ増減",
+    "Name": "テキストは文字サイズを10、それ以外は線幅を1減らす",
     "X-com.swwwitch-Script-Name": "AdjustFontSizeOrStroke-10",
     "X-com.swwwitch-Updated": "2026-12-30",
-    "X-com.swwwitch-README-JA": "https://github.com/swwwitch/illustrator-scripts/blob/master/readme-ja/AdjustFontSizeOrStroke.md",
-    "X-com.swwwitch-README-EN": "https://github.com/swwwitch/illustrator-scripts/blob/master/readme-en/AdjustFontSizeOrStroke.md",
+    "X-com.swwwitch-README-JA": "https://github.com/swwwitch/illustrator-scripts/blob/master/readme-ja/AdjustFontSizeOrStroke-10.md",
+    "X-com.swwwitch-README-EN": "https://github.com/swwwitch/illustrator-scripts/blob/master/readme-en/AdjustFontSizeOrStroke-10.md",
     "X-com.swwwitch-Source-URL": "https://github.com/swwwitch/illustrator-scripts/blob/master/jsx/text/AdjustFontSizeOrStroke-10.jsx"
 };
 

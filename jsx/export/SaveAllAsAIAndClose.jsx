@@ -12,6 +12,7 @@ SCRIPTMETA-BEGIN
 Script-ID=com.swwwitch.illustrator.SaveAllAsAIAndClose
 Meta-Default-language=ja
 Name=開いているドキュメントをすべて .ai で保存して閉じる
+Name[en]=Save all open documents as .ai and close them
 Author=Masahiro Takano (@swwwitch)
 Target-App=Illustrator
 Version=1.0.3
@@ -19,6 +20,8 @@ Release-Date=2026-10-01
 Tags=export,書き出し
 X-com.swwwitch-Script-Name=SaveAllAsAIAndClose
 X-com.swwwitch-Updated=2026-12-30
+X-com.swwwitch-README-JA=https://github.com/swwwitch/illustrator-scripts/blob/master/readme-ja/SaveAllAsAIAndClose.md
+X-com.swwwitch-README-EN=https://github.com/swwwitch/illustrator-scripts/blob/master/readme-en/SaveAllAsAIAndClose.md
 X-com.swwwitch-Source-URL=https://github.com/swwwitch/illustrator-scripts/blob/master/jsx/export/SaveAllAsAIAndClose.jsx
 Description-BEGIN
 [ja]
@@ -79,6 +82,8 @@ var SCRIPT_META_COPY = {
     "Name": "開いているドキュメントをすべて .ai で保存して閉じる",
     "X-com.swwwitch-Script-Name": "SaveAllAsAIAndClose",
     "X-com.swwwitch-Updated": "2026-12-30",
+    "X-com.swwwitch-README-JA": "https://github.com/swwwitch/illustrator-scripts/blob/master/readme-ja/SaveAllAsAIAndClose.md",
+    "X-com.swwwitch-README-EN": "https://github.com/swwwitch/illustrator-scripts/blob/master/readme-en/SaveAllAsAIAndClose.md",
     "X-com.swwwitch-Source-URL": "https://github.com/swwwitch/illustrator-scripts/blob/master/jsx/export/SaveAllAsAIAndClose.jsx"
 };
 

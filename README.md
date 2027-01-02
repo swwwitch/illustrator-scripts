@@ -49,6 +49,7 @@ Adobe Illustratorでのデザイン制作に役立つスクリプト集です。
 - [和文・かな・欧文のフォントを指定して合成フォントを作成](readme-ja/CompositeFontMaker.md)
 - [合成フォントを構成フォントに置き換え](readme-ja/DeCompositeFontMaker.md)
 - [選択テキストのフォントを一つ上／下のウェイトに切り替え](readme-ja/FontWeightUp.md)
+- [選択テキストのフォントを一つ下のウェイトに切り替え](readme-ja/FontWeightDown.md)
 - [似ているフォントのウェイトを見本で見比べて適用](readme-ja/FontWeightPicker.md)
 - [よく使うフォントだけを一覧から選んで適用](readme-ja/FavoriteFontPickerPalette.md)
 - [インストール済みフォントの見本を自動生成](readme-ja/FontCatalogGenerator.md)
@@ -80,6 +81,9 @@ Adobe Illustratorでのデザイン制作に役立つスクリプト集です。
 - [テキストの検索・置換・整形](readme-ja/SmartTextFindReplace.md)
 - [フォントサイズと水平比率／垂直比率を調整](readme-ja/AdjustFontSize.md)
 - [テキストは文字サイズ、それ以外は線幅を一定量ずつ増減](readme-ja/AdjustFontSizeOrStroke.md)
+- [テキストは文字サイズを10、それ以外は線幅を1増やす](readme-ja/AdjustFontSizeOrStroke+10.md)
+- [テキストは文字サイズを1、それ以外は線幅を0.1減らす](readme-ja/AdjustFontSizeOrStroke-1.md)
+- [テキストは文字サイズを10、それ以外は線幅を1減らす](readme-ja/AdjustFontSizeOrStroke-10.md)
 - [選択したテキストフレームの各行の先頭に、箇条書き記号または連番を付与します](readme-ja/AddBulletsAndNumbers.md)
 - [Illustrator 用のメモ入力フローティングパレット](readme-ja/AiMemoPalette.md)
 - [選択したテキストの各文字にベースライン・比率・回転・カーニングをランダムに付与](readme-ja/AutoTouchType.md)
@@ -107,6 +111,7 @@ Adobe Illustratorでのデザイン制作に役立つスクリプト集です。
 - [テキストを一覧で編集してドキュメントに書き戻す](readme-ja/TextScopeEdit.md)
 - [複数の条件でテキストフレームを一括選択](readme-ja/TextSelector.md)
 - [縦組みの欧文回転・縦中横・数字の書き換えをまとめて適用](readme-ja/VerticalTextFormatter.md)
+- [縦組み中の欧文回転と、2〜3桁の数字の縦中横を適用](readme-ja/RotateRomanAndTateChuYoko.md)
 - [縦組み用のテキストを横組み用に戻す](readme-ja/HorizontalTextFormatter.md)
 - [縦中横の検索と調整](readme-ja/FindEditTCY.md)
 - [選択した文字の字形と異体字を切り換える](readme-ja/ReplaceAlternateGlyphs.md)
@@ -159,6 +164,8 @@ Adobe Illustratorでのデザイン制作に役立つスクリプト集です。
 - [パスに沿ってオブジェクトを等間隔に配置](readme-ja/ArrangeObjectsAlongPath.md)
 - [複数のオブジェクトをアートボードの端・中央・ガイドへ整列](readme-ja/GroupEdgeAlign.md)
 - [行送りと配置を上下方向に調整するパレット](readme-ja/SmartDistributorPalette.md)
+- [選択した配置画像をグリッド状に並べる](readme-ja/ArrangeImagesInGrid.md)
+- [オブジェクトをそれぞれのアートボードの中央に整列](readme-ja/CenterAlignToArtboards.md)
 
 
 ## 基本図形と変形
@@ -168,6 +175,7 @@ Adobe Illustratorでのデザイン制作に役立つスクリプト集です。
 - [自由変形（フリーディストート）](readme-ja/SmartFreeDistort.md)
 - [パスファインダー](readme-ja/AiSmartPathfinderPalette.md)
 - [パスの最適化](readme-ja/PathCleanupTool.md)
+- [円弧に置き換えてアンカーポイントを減らす](readme-ja/SimplifyArcPoints.md)
 - [重なりをならす（オフセットパス＋合流）](readme-ja/OverlapRemover.md)
 - [チケット・クーポン形状の作成（ミシン目、ギザギザ、スリット／ホール）](readme-ja/CouponTicketMaker.md)
 - [選択オブジェクトの回転を水平（0°）に補正](readme-ja/ResetRotation.md)
@@ -184,6 +192,7 @@ Adobe Illustratorでのデザイン制作に役立つスクリプト集です。
 - [テキストやオブジェクトの背面に図形を敷く](readme-ja/AddBackdrop.md)
 - [新聞の見出しのような画像を作る](readme-ja/ShimbunTitleMaker.md)
 - [波括弧（カーリーブラケット）をプレビューしながら作成](readme-ja/AiCurlyBracketMaker.md)
+- [月桂樹（ローレル）を描く](readme-ja/LaurelWreathMaker.md)
 - [ブレンドの作成と調整](readme-ja/BlendSp.md)
 - [選択全体の外接矩形をひとつの長方形に](readme-ja/BoundsToRectangle.md)
 - [行×列に分割し、セルを結合してBento Gridを作成](readme-ja/BentoGridMaker.md)
@@ -200,6 +209,7 @@ Adobe Illustratorでのデザイン制作に役立つスクリプト集です。
 - [選択したオブジェクトから枝分かれするサンキー図を作る](readme-ja/SankeyFlowMaker.md)
 - [テキストのアピアランスを新規塗りから始める](readme-ja/StartTextAppearance.md)
 - [雨のような罫線を生成](readme-ja/VTRainMaker.md)
+- [パスを行×列の格子で等分割](readme-ja/SplitIntoGridTemplate.md)
 
 
 ## アートワークやファイル
@@ -210,6 +220,7 @@ Adobe Illustratorでのデザイン制作に役立つスクリプト集です。
 - [リンク画像の管理](readme-ja/LinkedImageManagerPalette.md)
 - [埋め込み画像をリンク画像に変換（アクション方式）](readme-ja/UnembedToLinks.md)
 - [登録済みAIファイルからスタイル・ブラシ・フォント見本を読み込み](readme-ja/ImportStyles.md)
+- [［粒状］効果を適用](readme-ja/ApplyGrainEffect.md)
 - [フォルダー内のAI／SVGをバージョン指定で一括保存](readme-ja/AIBatchVersionSave.md)
 - [CSV／タブ区切りデータをテンプレートに流し込むデータ結合](readme-ja/VariableDataImport.md)
 - [クリップボードの申し込み内容から領収書・請求書・納品書のPDFを作成](readme-ja/InvoiceFromClipboard.md)
@@ -217,6 +228,7 @@ Adobe Illustratorでのデザイン制作に役立つスクリプト集です。
 - [登録されているアクションセットを、デスクトップの `Illustrator_Actions` フォルダーへ…](readme-ja/ExportActions.md)
 - [PDF/AI ファイルを指定したページ範囲で読み込み、現在のドキュメント上にページを配置します](readme-ja/PDFAIImporter.md)
 - [同じリンクファイルを参照する配置画像を一括で差し替え](readme-ja/RelinkSameImages.md)
+- [選択したオブジェクトをクリップボードの内容で置き換える](readme-ja/Paste2Replace.md)
 - [現在選択中のリンク画像（PlacedItem）と同じリンクファイルを参照する](readme-ja/SelectSameLinks.md)
 - [Illustrator ドキュメントに登録されたシンボルを一覧表示する専用アートボード「シンボル一覧」を自動…](readme-ja/SymbolListBuilder.md)
 - [選択オブジェクトをシンボルとして登録し、ドキュメント内の一致するオブジェクトをそのインスタンスに置き換え](readme-ja/SymbolizeAndReplace.md)
@@ -226,6 +238,7 @@ Adobe Illustratorでのデザイン制作に役立つスクリプト集です。
 - [ダイアログで選んだアートボードを PNG・JPEG・PDF で書き出します](readme-ja/ArtboardExporter.md)
 - [アクティブなアートボードを PNG24 形式で書き出します](readme-ja/export200.md)
 - [指定したファイルを開いて PDF として保存し、閉じる](readme-ja/OpenSaveAsPDFAndClose.md)
+- [開いているドキュメントをすべて .ai で保存して閉じる](readme-ja/SaveAllAsAIAndClose.md)
 - [複数のフォルダーを横断して .ai/.svg ファイルを探す](readme-ja/AiFileFinder.md)
 - [同じシンボルのインスタンスをすべて選択](readme-ja/FindAllSymbolInstances.md)
 - [配置画像の埋め込み・解除・リンクをまとめて扱う](readme-ja/ImageLinkManager.md)
@@ -256,6 +269,7 @@ Adobe Illustratorでのデザイン制作に役立つスクリプト集です。
 - [線を2色の破線グラフにする（AI ファイル読み込み版）](readme-ja/StrokeGraphFromFile.md)
 - [配置順で塗り色を抽出してスウォッチグループに登録](readme-ja/SwatchGroupFromSelection.md)
 - [ドキュメント全体を CMYK のモノクロにする（テキストは K100）](readme-ja/ConvertDocumentToGrayscale.md)
+- [クリップボードのRGB値を塗り色に設定](readme-ja/SetFillColorFromClipboard.md)
 
 
 ## アートボード
@@ -267,7 +281,7 @@ Adobe Illustratorでのデザイン制作に役立つスクリプト集です。
 - [アートボード外のオブジェクトを削除](readme-ja/DeleteOutsideArtboard.md)
 - [オブジェクトに合わせてアートボードのサイズを調整](readme-ja/FitArtboardWithMargin.md)
 - [アートボードの端にあるオブジェクトを裁ち落としまで伸ばす](readme-ja/ExtendToBleed.md)
-- [選択したオブジェクトを次のアートボードに複製・移動](readme-ja/DuplicateToNextArtboard.md)
+- [選択したオブジェクトを別のアートボードに複製・移動](readme-ja/SendToArtboard.md)
 - [画像を分割してアートボード化](readme-ja/Slice2Artboards.md)
 - [アートボードサイズ変更](readme-ja/AiArtboardScaler.md)
 - [アートボードナビゲーター](readme-ja/ArtboardNavigatorPalette.md)
@@ -291,6 +305,7 @@ Adobe Illustratorでのデザイン制作に役立つスクリプト集です。
 - [選択しているオブジェクトを新規レイヤーに移動し、そのレイヤーを最背面に移動してロック](readme-ja/SendToBgLayer.md)
 - [座標を基準に重ね順を変更](readme-ja/SortItemsByPosition.md)
 - [選択したグループ内のサブグループを解除して、グループ構造を簡素化](readme-ja/SimplifyGroups.md)
+- [グループの入れ子をダイアログボックスで選んだ方法で解消](readme-ja/SimplifyGroupsDialog.md)
 - [アートボード単位でオブジェクトをレイヤーに整理](readme-ja/ArtboardLayerOrganizer.md)
 - [実行前にダイアログを表示し、処理条件を選択可能](readme-ja/FlattenLayers.md)
 - [アクティブレイヤーの「テンプレート」属性（ロック・印刷不可・画像を薄く表示）を ON / OFF する](readme-ja/ToggleTemplateLayer.md)
@@ -315,7 +330,9 @@ Adobe Illustratorでのデザイン制作に役立つスクリプト集です。
 - [クリップ形状を正方形・正円・六角形に置き換え](readme-ja/ClipMaskShapeChanger.md)
 - [複数の図形と画像をまとめてクリッピングマスク化](readme-ja/ImgFitMaskMultiple.md)
 - [画像をパスごとに切り分け](readme-ja/ClipImageWithEachPath.md)
+- [リンク画像をグリッドに分割](readme-ja/SplitLinkedImage.md)
 - [クリッピングマスクの作成と解除を切り替える](readme-ja/MakeClippingMask.md)
+- [ライブラリーからグラフィックスタイルを取り込んで適用](readme-ja/ImportAndApplyGraphicLibary.md)
 
 
 ## ガイド
@@ -329,6 +346,7 @@ Adobe Illustratorでのデザイン制作に役立つスクリプト集です。
 - [ドキュメント内のガイド（ルーラーガイド含む）の交点を基準に長方形を自動生成します](readme-ja/MakeRectangleFromGuides.md)
 - [「_guide」レイヤーのガイドをパスに戻して移動](readme-ja/ReleaseGuidesAsPaths.md)
 - [ガイドを線付きのパスに変換してコピー](readme-ja/CopyGuidesAsPaths.md)
+- [ガイドをもう一方のドキュメントへ複製](readme-ja/CopyGuidesToOtherDocument.md)
 
 
 ## ドキュメント
@@ -349,6 +367,7 @@ Adobe Illustratorでのデザイン制作に役立つスクリプト集です。
 - [Illustrator の各種環境設定をダイアログボックスから変更可能にします](readme-ja/PreferenceManager-unit.md)
 - [環境設定をまとめて変更（ダイアログなし）](readme-ja/PresetManagerNoDialog.md)
 - [表示とスナップのオン・オフをまとめて切り替え](readme-ja/ViewToggles.md)
+- [アートボードの境目が見えない「無限のカンバス」表示にする](readme-ja/InfiniteArtboard.md)
 
 
 ## その他

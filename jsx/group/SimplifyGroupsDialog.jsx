@@ -13,6 +13,7 @@ SCRIPTMETA-BEGIN
 Script-ID=com.swwwitch.illustrator.SimplifyGroupsDialog
 Meta-Default-language=ja
 Name=グループの入れ子をダイアログボックスで選んだ方法で解消
+Name[en]=Flatten nested groups, choosing how in a dialog box
 Author=Masahiro Takano (@swwwitch)
 Target-App=Illustrator
 Version=1.0.14
@@ -20,6 +21,8 @@ Release-Date=2026-09-22
 Tags=group,グループ
 X-com.swwwitch-Script-Name=SimplifyGroupsDialog
 X-com.swwwitch-Updated=2026-12-30
+X-com.swwwitch-README-JA=https://github.com/swwwitch/illustrator-scripts/blob/master/readme-ja/SimplifyGroupsDialog.md
+X-com.swwwitch-README-EN=https://github.com/swwwitch/illustrator-scripts/blob/master/readme-en/SimplifyGroupsDialog.md
 X-com.swwwitch-Source-URL=https://github.com/swwwitch/illustrator-scripts/blob/master/jsx/group/SimplifyGroupsDialog.jsx
 Description-BEGIN
 [ja]
@@ -80,6 +83,8 @@ var SCRIPT_META_COPY = {
     "Name": "グループの入れ子をダイアログボックスで選んだ方法で解消",
     "X-com.swwwitch-Script-Name": "SimplifyGroupsDialog",
     "X-com.swwwitch-Updated": "2026-12-30",
+    "X-com.swwwitch-README-JA": "https://github.com/swwwitch/illustrator-scripts/blob/master/readme-ja/SimplifyGroupsDialog.md",
+    "X-com.swwwitch-README-EN": "https://github.com/swwwitch/illustrator-scripts/blob/master/readme-en/SimplifyGroupsDialog.md",
     "X-com.swwwitch-Source-URL": "https://github.com/swwwitch/illustrator-scripts/blob/master/jsx/group/SimplifyGroupsDialog.jsx"
 };
 

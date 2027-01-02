@@ -13,6 +13,7 @@ SCRIPTMETA-BEGIN
 Script-ID=com.swwwitch.illustrator.RotateRomanAndTateChuYoko
 Meta-Default-language=ja
 Name=縦組み中の欧文回転と、2〜3桁の数字の縦中横を適用
+Name[en]=Rotate Roman characters and apply Tate-Chu-Yoko to 2–3 digit numbers
 Author=Masahiro Takano (@swwwitch)
 Target-App=Illustrator
 Version=1.0.2
@@ -20,6 +21,8 @@ Release-Date=2026-10-15
 Tags=text,テキスト
 X-com.swwwitch-Script-Name=RotateRomanAndTateChuYoko
 X-com.swwwitch-Updated=2026-12-30
+X-com.swwwitch-README-JA=https://github.com/swwwitch/illustrator-scripts/blob/master/readme-ja/RotateRomanAndTateChuYoko.md
+X-com.swwwitch-README-EN=https://github.com/swwwitch/illustrator-scripts/blob/master/readme-en/RotateRomanAndTateChuYoko.md
 X-com.swwwitch-Source-URL=https://github.com/swwwitch/illustrator-scripts/blob/master/jsx/text/RotateRomanAndTateChuYoko.jsx
 Description-BEGIN
 [ja]
@@ -80,6 +83,8 @@ var SCRIPT_META_COPY = {
     "Name": "縦組み中の欧文回転と、2〜3桁の数字の縦中横を適用",
     "X-com.swwwitch-Script-Name": "RotateRomanAndTateChuYoko",
     "X-com.swwwitch-Updated": "2026-12-30",
+    "X-com.swwwitch-README-JA": "https://github.com/swwwitch/illustrator-scripts/blob/master/readme-ja/RotateRomanAndTateChuYoko.md",
+    "X-com.swwwitch-README-EN": "https://github.com/swwwitch/illustrator-scripts/blob/master/readme-en/RotateRomanAndTateChuYoko.md",
     "X-com.swwwitch-Source-URL": "https://github.com/swwwitch/illustrator-scripts/blob/master/jsx/text/RotateRomanAndTateChuYoko.jsx"
 };
 

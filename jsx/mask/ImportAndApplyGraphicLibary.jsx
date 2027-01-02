@@ -13,6 +13,7 @@ SCRIPTMETA-BEGIN
 Script-ID=com.swwwitch.illustrator.ImportAndApplyGraphicLibary
 Meta-Default-language=ja
 Name=ライブラリーからグラフィックスタイルを取り込んで適用
+Name[en]=Import graphic styles from a library and apply them
 Author=Masahiro Takano (@swwwitch)
 Target-App=Illustrator
 Version=1.0.14
@@ -20,6 +21,8 @@ Release-Date=2026-09-20
 Tags=mask,マスク
 X-com.swwwitch-Script-Name=ImportAndApplyGraphicLibary
 X-com.swwwitch-Updated=2026-12-30
+X-com.swwwitch-README-JA=https://github.com/swwwitch/illustrator-scripts/blob/master/readme-ja/ImportAndApplyGraphicLibary.md
+X-com.swwwitch-README-EN=https://github.com/swwwitch/illustrator-scripts/blob/master/readme-en/ImportAndApplyGraphicLibary.md
 X-com.swwwitch-Source-URL=https://github.com/swwwitch/illustrator-scripts/blob/master/jsx/mask/ImportAndApplyGraphicLibary.jsx
 Description-BEGIN
 [ja]
@@ -80,6 +83,8 @@ var SCRIPT_META_COPY = {
     "Name": "ライブラリーからグラフィックスタイルを取り込んで適用",
     "X-com.swwwitch-Script-Name": "ImportAndApplyGraphicLibary",
     "X-com.swwwitch-Updated": "2026-12-30",
+    "X-com.swwwitch-README-JA": "https://github.com/swwwitch/illustrator-scripts/blob/master/readme-ja/ImportAndApplyGraphicLibary.md",
+    "X-com.swwwitch-README-EN": "https://github.com/swwwitch/illustrator-scripts/blob/master/readme-en/ImportAndApplyGraphicLibary.md",
     "X-com.swwwitch-Source-URL": "https://github.com/swwwitch/illustrator-scripts/blob/master/jsx/mask/ImportAndApplyGraphicLibary.jsx"
 };
 

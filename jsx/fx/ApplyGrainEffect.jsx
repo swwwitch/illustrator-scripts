@@ -13,6 +13,7 @@ SCRIPTMETA-BEGIN
 Script-ID=com.swwwitch.illustrator.ApplyGrainEffect
 Meta-Default-language=ja
 Name=［粒状］効果を適用
+Name[en]=Apply the Grain effect
 Author=Masahiro Takano (@swwwitch)
 Target-App=Illustrator
 Version=1.0.2
@@ -20,6 +21,8 @@ Release-Date=2026-10-12
 Tags=effect,効果
 X-com.swwwitch-Script-Name=ApplyGrainEffect
 X-com.swwwitch-Updated=2026-12-30
+X-com.swwwitch-README-JA=https://github.com/swwwitch/illustrator-scripts/blob/master/readme-ja/ApplyGrainEffect.md
+X-com.swwwitch-README-EN=https://github.com/swwwitch/illustrator-scripts/blob/master/readme-en/ApplyGrainEffect.md
 X-com.swwwitch-Source-URL=https://github.com/swwwitch/illustrator-scripts/blob/master/jsx/fx/ApplyGrainEffect.jsx
 Description-BEGIN
 [ja]
@@ -80,6 +83,8 @@ var SCRIPT_META_COPY = {
     "Name": "［粒状］効果を適用",
     "X-com.swwwitch-Script-Name": "ApplyGrainEffect",
     "X-com.swwwitch-Updated": "2026-12-30",
+    "X-com.swwwitch-README-JA": "https://github.com/swwwitch/illustrator-scripts/blob/master/readme-ja/ApplyGrainEffect.md",
+    "X-com.swwwitch-README-EN": "https://github.com/swwwitch/illustrator-scripts/blob/master/readme-en/ApplyGrainEffect.md",
     "X-com.swwwitch-Source-URL": "https://github.com/swwwitch/illustrator-scripts/blob/master/jsx/fx/ApplyGrainEffect.jsx"
 };
 

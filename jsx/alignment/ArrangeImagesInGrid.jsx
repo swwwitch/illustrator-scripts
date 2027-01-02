@@ -21,6 +21,8 @@ Release-Date=2026-11-21
 Tags=alignment,整列
 X-com.swwwitch-Script-Name=ArrangeImagesInGrid
 X-com.swwwitch-Updated=2026-12-30
+X-com.swwwitch-README-JA=https://github.com/swwwitch/illustrator-scripts/blob/master/readme-ja/ArrangeImagesInGrid.md
+X-com.swwwitch-README-EN=https://github.com/swwwitch/illustrator-scripts/blob/master/readme-en/ArrangeImagesInGrid.md
 X-com.swwwitch-Source-URL=https://github.com/swwwitch/illustrator-scripts/blob/master/jsx/alignment/ArrangeImagesInGrid.jsx
 Description-BEGIN
 [ja]
@@ -95,6 +97,8 @@ var SCRIPT_META_COPY = {
     "Name": "選択した配置画像をグリッド状に並べる",
     "X-com.swwwitch-Script-Name": "ArrangeImagesInGrid",
     "X-com.swwwitch-Updated": "2026-12-30",
+    "X-com.swwwitch-README-JA": "https://github.com/swwwitch/illustrator-scripts/blob/master/readme-ja/ArrangeImagesInGrid.md",
+    "X-com.swwwitch-README-EN": "https://github.com/swwwitch/illustrator-scripts/blob/master/readme-en/ArrangeImagesInGrid.md",
     "X-com.swwwitch-Source-URL": "https://github.com/swwwitch/illustrator-scripts/blob/master/jsx/alignment/ArrangeImagesInGrid.jsx"
 };
 

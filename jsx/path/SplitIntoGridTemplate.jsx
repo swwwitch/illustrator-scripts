@@ -13,6 +13,7 @@ SCRIPTMETA-BEGIN
 Script-ID=com.swwwitch.illustrator.SplitIntoGridTemplate
 Meta-Default-language=ja
 Name=パスを行×列の格子で等分割
+Name[en]=Split paths evenly into a grid of rows and columns
 Author=Masahiro Takano (@swwwitch)
 Target-App=Illustrator
 Version=1.0.11
@@ -20,6 +21,8 @@ Release-Date=2026-09-28
 Tags=path,パス
 X-com.swwwitch-Script-Name=SplitIntoGridTemplate
 X-com.swwwitch-Updated=2026-12-30
+X-com.swwwitch-README-JA=https://github.com/swwwitch/illustrator-scripts/blob/master/readme-ja/SplitIntoGridTemplate.md
+X-com.swwwitch-README-EN=https://github.com/swwwitch/illustrator-scripts/blob/master/readme-en/SplitIntoGridTemplate.md
 X-com.swwwitch-Source-URL=https://github.com/swwwitch/illustrator-scripts/blob/master/jsx/path/SplitIntoGridTemplate.jsx
 Description-BEGIN
 [ja]
@@ -78,6 +81,8 @@ var SCRIPT_META_COPY = {
     "Name": "パスを行×列の格子で等分割",
     "X-com.swwwitch-Script-Name": "SplitIntoGridTemplate",
     "X-com.swwwitch-Updated": "2026-12-30",
+    "X-com.swwwitch-README-JA": "https://github.com/swwwitch/illustrator-scripts/blob/master/readme-ja/SplitIntoGridTemplate.md",
+    "X-com.swwwitch-README-EN": "https://github.com/swwwitch/illustrator-scripts/blob/master/readme-en/SplitIntoGridTemplate.md",
     "X-com.swwwitch-Source-URL": "https://github.com/swwwitch/illustrator-scripts/blob/master/jsx/path/SplitIntoGridTemplate.jsx"
 };
 

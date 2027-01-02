@@ -13,6 +13,7 @@ SCRIPTMETA-BEGIN
 Script-ID=com.swwwitch.illustrator.LaurelWreathMaker
 Meta-Default-language=ja
 Name=月桂樹（ローレル）を描く
+Name[en]=Draw a laurel wreath
 Author=Masahiro Takano (@swwwitch)
 Target-App=Illustrator
 Version=1.0.4
@@ -20,6 +21,8 @@ Release-Date=2026-11-03
 Tags=shape,シェイプ
 X-com.swwwitch-Script-Name=LaurelWreathMaker
 X-com.swwwitch-Updated=2026-12-30
+X-com.swwwitch-README-JA=https://github.com/swwwitch/illustrator-scripts/blob/master/readme-ja/LaurelWreathMaker.md
+X-com.swwwitch-README-EN=https://github.com/swwwitch/illustrator-scripts/blob/master/readme-en/LaurelWreathMaker.md
 X-com.swwwitch-Source-URL=https://github.com/swwwitch/illustrator-scripts/blob/master/jsx/shape/LaurelWreathMaker.jsx
 Description-BEGIN
 [ja]
@@ -80,6 +83,8 @@ var SCRIPT_META_COPY = {
     "Name": "月桂樹（ローレル）を描く",
     "X-com.swwwitch-Script-Name": "LaurelWreathMaker",
     "X-com.swwwitch-Updated": "2026-12-30",
+    "X-com.swwwitch-README-JA": "https://github.com/swwwitch/illustrator-scripts/blob/master/readme-ja/LaurelWreathMaker.md",
+    "X-com.swwwitch-README-EN": "https://github.com/swwwitch/illustrator-scripts/blob/master/readme-en/LaurelWreathMaker.md",
     "X-com.swwwitch-Source-URL": "https://github.com/swwwitch/illustrator-scripts/blob/master/jsx/shape/LaurelWreathMaker.jsx"
 };
 
