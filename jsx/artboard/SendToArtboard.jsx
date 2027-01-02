@@ -1,5 +1,5 @@
 #target illustrator
-#targetengine "DuplicateToNextArtboardEngine"
+#targetengine "SendToArtboardEngine"
 // 対象アプリの確認（再利用パーツ） / Target app check (reusable)
 /* 別のアプリで開いたときは、知らせて何もしない（本体の先頭で IS_TARGET_APP を見て抜ける）
    In another app, say so and do nothing; the main function returns when IS_TARGET_APP is false */
@@ -10,25 +10,25 @@ if (IS_TARGET_APP) app.preferences.setBooleanPreference('ShowExternalJSXWarning'
 
 /*
 SCRIPTMETA-BEGIN
-Script-ID=com.swwwitch.illustrator.DuplicateToNextArtboard
+Script-ID=com.swwwitch.illustrator.SendToArtboard
 Meta-Default-language=ja
-Name=選択したオブジェクトを次のアートボードに複製・移動
-Name[en]=Duplicate or move selected objects to the next artboard
+Name=選択したオブジェクトを別のアートボードに複製・移動
+Name[en]=Duplicate or move selected objects to another artboard
 Author=Masahiro Takano (@swwwitch)
 Target-App=Illustrator
-Version=1.0.0
+Version=1.1.0
 Release-Date=2027-01-02
 Tags=artboard,アートボード
-X-com.swwwitch-Script-Name=DuplicateToNextArtboard
+X-com.swwwitch-Script-Name=SendToArtboard
 X-com.swwwitch-Updated=2027-01-02
-X-com.swwwitch-README-JA=https://github.com/swwwitch/illustrator-scripts/blob/master/readme-ja/DuplicateToNextArtboard.md
-X-com.swwwitch-README-EN=https://github.com/swwwitch/illustrator-scripts/blob/master/readme-en/DuplicateToNextArtboard.md
-X-com.swwwitch-Source-URL=https://github.com/swwwitch/illustrator-scripts/blob/master/jsx/artboard/DuplicateToNextArtboard.jsx
+X-com.swwwitch-README-JA=https://github.com/swwwitch/illustrator-scripts/blob/master/readme-ja/SendToArtboard.md
+X-com.swwwitch-README-EN=https://github.com/swwwitch/illustrator-scripts/blob/master/readme-en/SendToArtboard.md
+X-com.swwwitch-Source-URL=https://github.com/swwwitch/illustrator-scripts/blob/master/jsx/artboard/SendToArtboard.jsx
 Description-BEGIN
 [ja]
-選択したオブジェクトを、次のアートボードの同じ位置に複製、または移動します。
+選択したオブジェクトを、次・前・指定したアートボード、または新規アートボードの同じ位置に複製、または移動します。
 [en]
-Duplicates or moves the selected objects to the same position on the next artboard.
+Duplicates or moves the selected objects to the same position on the next, previous, a specified or a new artboard.
 Description-END
 SCRIPTMETA-END
 */
@@ -77,13 +77,13 @@ var SCRIPT_META = readScriptMeta();
 /* SCRIPTMETA の写し。helpers/sync-scriptmeta.py が SCRIPTMETA から書く（手で直さない）
    A copy of SCRIPTMETA written by helpers/sync-scriptmeta.py; do not edit by hand */
 var SCRIPT_META_COPY = {
-    "Version": "1.0.0",
-    "Name": "選択したオブジェクトを次のアートボードに複製・移動",
-    "X-com.swwwitch-Script-Name": "DuplicateToNextArtboard",
+    "Version": "1.1.0",
+    "Name": "選択したオブジェクトを別のアートボードに複製・移動",
+    "X-com.swwwitch-Script-Name": "SendToArtboard",
     "X-com.swwwitch-Updated": "2027-01-02",
-    "X-com.swwwitch-README-JA": "https://github.com/swwwitch/illustrator-scripts/blob/master/readme-ja/DuplicateToNextArtboard.md",
-    "X-com.swwwitch-README-EN": "https://github.com/swwwitch/illustrator-scripts/blob/master/readme-en/DuplicateToNextArtboard.md",
-    "X-com.swwwitch-Source-URL": "https://github.com/swwwitch/illustrator-scripts/blob/master/jsx/artboard/DuplicateToNextArtboard.jsx"
+    "X-com.swwwitch-README-JA": "https://github.com/swwwitch/illustrator-scripts/blob/master/readme-ja/SendToArtboard.md",
+    "X-com.swwwitch-README-EN": "https://github.com/swwwitch/illustrator-scripts/blob/master/readme-en/SendToArtboard.md",
+    "X-com.swwwitch-Source-URL": "https://github.com/swwwitch/illustrator-scripts/blob/master/jsx/artboard/SendToArtboard.jsx"
 };
 
 /**
@@ -112,12 +112,30 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
 
     /* ダイアログの初期値（2回目からは前回の値）/ Initial dialog value; the last used value is kept */
     var DEFAULT_SETTINGS = {
-        transferMode: "duplicate"  /* "duplicate"（複製）/ "move"（移動） */
+        transferMode: "duplicate",  /* "duplicate"（複製）/ "move"（移動） */
+        destination: "next"         /* "next"（次）/ "previous"（前）/ "specified"（指定）/ "new"（新規） */
     };
+
+    var NEW_ARTBOARD_GAP = 20;      /* 新規アートボードと、いまあるアートボードの間隔（pt）/ gap between the new artboard and the existing ones */
 
     // =========================================
     // レイアウト / Layout
     // =========================================
+
+    var ARTBOARD_DROPDOWN_WIDTH = 180;  /* アートボードの一覧の幅（長い名前でダイアログを広げない）/ fixed width, so a long name cannot widen the dialog */
+    var MAP_SIZE = [240, 150];          /* アートボードの配置図の最小幅と高さ（px）/ minimum width and height of the artboard map */
+    var MAP_INSET = 10;                 /* 配置図の枠とアートボードの間（px）/ gap between the map edge and the artboards */
+    var MAP_NUMBER_SIZE = 11;           /* 配置図の番号の文字サイズ / font size of the numbers in the map */
+    var TARGET_FRAME_WIDTH = 2;         /* 送り先の赤枠の太さ（px）/ width of the red frame */
+    var MAP_COLORS = {
+        backdrop: [0.55, 0.55, 0.55, 1],
+        artboard: [1, 1, 1, 1],
+        outline: [0.35, 0.35, 0.35, 1],
+        object: [0.72, 0.78, 0.88, 1],  /* 選択したオブジェクト / selected objects */
+        number: [0.35, 0.35, 0.35, 1],
+        target: [0.9, 0.1, 0.1, 1]      /* 送り先 / destination */
+    };
+    var ARTBOARD_DROPDOWN_INDENT = 18;  /* ラジオボタンの文字にそろえる字下げ / indent matching the radio button text */
 
     // UIレイアウト（再利用パーツ） / UI layout (reusable)
 
@@ -425,6 +443,126 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     }
 
     // ボタン行（再利用パーツ）ここまで / End of the reusable button row
+
+    // 縮小図（再利用パーツ） / Thumbnail canvas (reusable)
+
+    var thumbnailFontCache = {}; /* 文字サイズごとの書体 / fonts per size */
+    var THUMBNAIL_MEASURED_FONT_SIZE = 13; /* measureString が文字サイズの指定を無視するときに、実際に測っている文字サイズ（px） / size measureString really uses when it ignores the font size */
+    var thumbnailIgnoresFontSize = null;   /* measureString だけが文字サイズの指定を無視するか（最初に測るときに調べる） / whether only measureString ignores the font size; checked on first use */
+
+    /**
+     * 縮小図を自作描画する描画域（group）を追加する
+     * @param {Window|Panel|Group} parent - 追加先
+     * @param {number[]} canvasSize - [幅, 高さ]（px）。fillWidth のときの幅は最小幅
+     * @param {Function} drawFn - 描くたびに drawFn(canvasGraphics, canvasWidth, canvasHeight) で呼ぶ関数
+     * @param {boolean} [fillWidth] - true なら親の幅いっぱいに伸ばす（ダイアログの幅は広げない）
+     * @returns {Group} 描画域
+     */
+    function addThumbnailCanvas(parent, canvasSize, drawFn, fillWidth) {
+        var thumbnailCanvas = parent.add("group");
+        thumbnailCanvas.preferredSize = [canvasSize[0], canvasSize[1]];
+        thumbnailCanvas.minimumSize = [canvasSize[0], canvasSize[1]];
+        thumbnailCanvas.maximumSize = [fillWidth ? 10000 : canvasSize[0], canvasSize[1]];
+        if (fillWidth) thumbnailCanvas.alignment = ["fill", "top"];
+        thumbnailCanvas.onDraw = function () {
+            var drawnSize = thumbnailCanvas.size;
+            drawFn(thumbnailCanvas.graphics, drawnSize.width, drawnSize.height);
+        };
+        return thumbnailCanvas;
+    }
+
+    /**
+     * 縮小図を描き直す（group には notify() が無いので、隠して再表示する）
+     * @param {Group} thumbnailCanvas - addThumbnailCanvas() の戻り値
+     * @returns {void}
+     */
+    function redrawThumbnailCanvas(thumbnailCanvas) {
+        thumbnailCanvas.hide();
+        thumbnailCanvas.show();
+    }
+
+    /**
+     * 縮小図に矩形を塗る（rectPath の前に newPath を呼ばないとパスが重なって線画になる）
+     * @param {ScriptUIGraphics} canvasGraphics - 描画先
+     * @param {number} left - 左（px）
+     * @param {number} top - 上（px）
+     * @param {number} width - 幅（px）
+     * @param {number} height - 高さ（px）
+     * @param {number[]} color - RGBA
+     * @returns {void}
+     */
+    function fillThumbnailRect(canvasGraphics, left, top, width, height, color) {
+        canvasGraphics.newPath();
+        canvasGraphics.rectPath(left, top, width, height);
+        canvasGraphics.fillPath(canvasGraphics.newBrush(canvasGraphics.BrushType.SOLID_COLOR, color));
+    }
+
+    /**
+     * 縮小図に矩形の枠を描く（1px の線が内側に収まるよう 0.5px 内に寄せる）
+     * @param {ScriptUIGraphics} canvasGraphics - 描画先
+     * @param {number} left - 左（px）
+     * @param {number} top - 上（px）
+     * @param {number} width - 幅（px）
+     * @param {number} height - 高さ（px）
+     * @param {number[]} color - RGBA
+     * @returns {void}
+     */
+    function strokeThumbnailRect(canvasGraphics, left, top, width, height, color) {
+        canvasGraphics.newPath();
+        canvasGraphics.rectPath(left + 0.5, top + 0.5, Math.max(width - 1, 0), Math.max(height - 1, 0));
+        canvasGraphics.strokePath(canvasGraphics.newPen(canvasGraphics.PenType.SOLID_COLOR, color, 1));
+    }
+
+    /**
+     * 縮小図の文字の書体を返す（作れない環境ではコントロールの書体を使う）
+     * @param {ScriptUIGraphics} canvasGraphics - 描画先
+     * @param {number} fontSize - 文字サイズ（px。InDesign では無視される）
+     * @returns {ScriptUIFont} 書体
+     */
+    function getThumbnailFont(canvasGraphics, fontSize) {
+        if (thumbnailFontCache[fontSize]) return thumbnailFontCache[fontSize];
+        try {
+            thumbnailFontCache[fontSize] = ScriptUI.newFont(canvasGraphics.font.name, "REGULAR", fontSize);
+        } catch (e) {
+            thumbnailFontCache[fontSize] = canvasGraphics.font;
+        }
+        return thumbnailFontCache[fontSize];
+    }
+
+    /**
+     * 文字列の幅と高さを、指定した書体の文字サイズで測る。
+     * Illustrator の measureString は文字サイズの指定を無視して 13px 相当で測るので、比率で直す
+     * @param {ScriptUIGraphics} canvasGraphics - 描画先
+     * @param {string} text - 文字列
+     * @param {ScriptUIFont} font - 書体
+     * @returns {number[]} [幅, 高さ]（px）
+     */
+    function measureThumbnailText(canvasGraphics, text, font) {
+        if (thumbnailIgnoresFontSize === null) {
+            /* InDesign は描くときの文字サイズも無視するので、直さない / InDesign ignores the size when drawing too, so nothing to correct */
+            thumbnailIgnoresFontSize = BridgeTalk.appName === "illustrator" &&
+                readThumbnailTextSize(canvasGraphics, "MMMM", getThumbnailFont(canvasGraphics, 10))[0] ===
+                readThumbnailTextSize(canvasGraphics, "MMMM", getThumbnailFont(canvasGraphics, 20))[0];
+        }
+        var measuredSize = readThumbnailTextSize(canvasGraphics, text, font);
+        var sizeRatio = thumbnailIgnoresFontSize ? font.size / THUMBNAIL_MEASURED_FONT_SIZE : 1;
+        return [measuredSize[0] * sizeRatio, measuredSize[1] * sizeRatio];
+    }
+
+    /**
+     * measureString の戻り値を配列にそろえる（配列か {width, height} で返る）
+     * @param {ScriptUIGraphics} canvasGraphics - 描画先
+     * @param {string} text - 文字列
+     * @param {ScriptUIFont} font - 書体
+     * @returns {number[]} [幅, 高さ]（px）
+     */
+    function readThumbnailTextSize(canvasGraphics, text, font) {
+        var measured = canvasGraphics.measureString(text, font);
+        if (measured.width !== undefined) return [measured.width, measured.height];
+        return [measured[0], measured[1]];
+    }
+
+    // 縮小図（再利用パーツ）ここまで / End of the reusable thumbnail canvas
 
     // バージョン表示（再利用パーツ） / Version footer (reusable)
 
@@ -1754,18 +1892,28 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
 
     var LABELS = {
         dialog: {
-            title: { ja: "次のアートボードに複製・移動", en: "Send to Next Artboard" }
+            title: { ja: "別のアートボードに複製・移動", en: "Send to Another Artboard" }
         },
         panel: {
-            transferMode: { ja: "処理", en: "Action" }
+            transferMode: { ja: "処理", en: "Action" },
+            destination: { ja: "送り先", en: "Destination" }
         },
         radio: {
             duplicate: { ja: "複製", en: "Duplicate" },
-            move: { ja: "移動", en: "Move" }
+            move: { ja: "移動", en: "Move" },
+            next: { ja: "次のアートボード", en: "Next artboard" },
+            previous: { ja: "前のアートボード", en: "Previous artboard" },
+            specified: { ja: "アートボードを指定", en: "Specified artboard" },
+            "new": { ja: "新規アートボード", en: "New artboard" }
         },
         tooltip: {
-            duplicate: { ja: "元のオブジェクトを残し、次のアートボードの同じ位置に複製します", en: "Keep the originals and place copies at the same position on the next artboard" },
-            move: { ja: "次のアートボードの同じ位置に移動します", en: "Move the objects to the same position on the next artboard" }
+            duplicate: { ja: "元のオブジェクトを残し、送り先のアートボードの同じ位置に複製します", en: "Keep the originals and place copies at the same position on the destination artboard" },
+            move: { ja: "送り先のアートボードの同じ位置に移動します", en: "Move the objects to the same position on the destination artboard" },
+            next: { ja: "オブジェクトのあるアートボードの、1つ次に送ります（［アートボード］パネルの並び順）", en: "Send each object to the artboard after its own, in the order of the Artboards panel" },
+            previous: { ja: "オブジェクトのあるアートボードの、1つ前に送ります（［アートボード］パネルの並び順）", en: "Send each object to the artboard before its own, in the order of the Artboards panel" },
+            specified: { ja: "一覧で選んだアートボードに送ります", en: "Send the objects to the artboard chosen in the list" },
+            "new": { ja: "オブジェクトのあるアートボードと同じ大きさのアートボードを右端（入らなければ下端）に作り、そこに送ります", en: "Create an artboard of the same size at the far right (or at the bottom if there is no room) and send the objects to it" },
+            map: { ja: "アートボードの配置です。送り先を赤枠で、選択したオブジェクトを青みのグレーで示します", en: "The artboard layout. Destinations are framed in red and the selected objects are shown in blue-gray" }
         },
         button: {
             cancel: { ja: "キャンセル", en: "Cancel" },
@@ -1774,10 +1922,15 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         alert: {
             noDocument: { ja: "ドキュメントを開いてください。", en: "Please open a document." },
             noSelection: { ja: "オブジェクトを選択してください。", en: "Please select one or more objects." },
-            noNextArtboard: { ja: "次のアートボードがありません。", en: "There is no next artboard." },
-            skippedItems: {
-                ja: "最後のアートボードにある{count}個のオブジェクトは、次のアートボードがないため、そのままにしました。",
-                en: "Objects left as they were because they are on the last artboard: {count}"
+            noDestination: { ja: "送り先のアートボードがなく、新規アートボードを作るスペースもありません。", en: "There is no other artboard, and no room for a new one." },
+            alreadyThere: { ja: "選択したオブジェクトは、すでに指定したアートボードにあります。", en: "The selected objects are already on the specified artboard." },
+            skippedEdge: {
+                ja: "送り先のアートボードがないため、{count}個のオブジェクトはそのままにしました。",
+                en: "Objects left as they were because there is no destination artboard: {count}"
+            },
+            skippedSame: {
+                ja: "すでに指定したアートボードにあるため、{count}個のオブジェクトはそのままにしました。",
+                en: "Objects left as they were because they are already on the specified artboard: {count}"
             }
         }
     };
@@ -1786,6 +1939,8 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     // 移動量の計算 / Offset planning
     // =========================================
 
+    var MAX_ARTBOARD_COUNT = 1000;  /* Illustrator の上限 / Illustrator's limit */
+
     /**
      * 1つのオブジェクトの送り先
      * @typedef {Object} TransferEntry
@@ -1793,6 +1948,23 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
      * @property {number} targetIndex - 送り先のアートボードの番号
      * @property {number} dx - 横の移動量（pt）
      * @property {number} dy - 縦の移動量（pt）
+     */
+
+    /**
+     * ダイアログの設定
+     * @typedef {Object} TransferSettings
+     * @property {string} transferMode - "duplicate"（複製）/ "move"（移動）
+     * @property {string} destination - "next"（次）/ "previous"（前）/ "specified"（指定）/ "new"（新規）
+     * @property {number} specifiedIndex - 指定したアートボードの番号
+     */
+
+    /**
+     * ダイアログと配置図で使う、選択とアートボードの情報
+     * @typedef {Object} TransferContext
+     * @property {number[][]} artboardRects - いまあるアートボードの範囲
+     * @property {number[]|null} newRect - 新規アートボードの範囲。作れなければ null
+     * @property {number[]} sourceIndexes - オブジェクトごとの、いまあるアートボードの番号
+     * @property {number[][]} itemBounds - オブジェクトごとの境界
      */
 
     /**
@@ -1836,27 +2008,99 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     }
 
     /**
-     * 選択したオブジェクトの送り先と移動量を求める（最後のアートボードにあるものは除く）
+     * すべてのアートボードの範囲を返す
      * @param {Document} doc - 対象ドキュメント
-     * @param {PageItem[]} selectedItems - 選択したオブジェクト
-     * @returns {TransferEntry[]} 送り先の一覧
+     * @returns {number[][]} アートボードの範囲 [左, 上, 右, 下]
      */
-    function planTransfer(doc, selectedItems) {
+    function readArtboardRects(doc) {
         var artboardRects = [];
         for (var i = 0; i < doc.artboards.length; i++) artboardRects.push(doc.artboards[i].artboardRect);
-        var activeIndex = doc.artboards.getActiveArtboardIndex();
+        return artboardRects;
+    }
 
+    /**
+     * オブジェクトごとに、いまあるアートボードの番号を求める
+     * @param {number[][]} itemBounds - オブジェクトごとの境界
+     * @param {number[][]} artboardRects - アートボードの範囲
+     * @param {number} activeIndex - 現在のアートボードの番号
+     * @returns {number[]} itemBounds と同じ順の番号
+     */
+    function findSourceIndexes(itemBounds, artboardRects, activeIndex) {
+        var sourceIndexes = [];
+        for (var i = 0; i < itemBounds.length; i++) {
+            sourceIndexes.push(findArtboardIndex(itemBounds[i], artboardRects, activeIndex));
+        }
+        return sourceIndexes;
+    }
+
+    /**
+     * 送り先のアートボードの番号を求める
+     * @param {number} sourceIndex - いまあるアートボードの番号
+     * @param {TransferSettings} transferSettings - ダイアログの設定
+     * @param {number} artboardCount - アートボードの数（新規アートボードに送るときは、最後に足したそれも含む）
+     * @returns {number} 番号。送り先がない、またはいまと同じなら -1
+     */
+    function getTargetIndex(sourceIndex, transferSettings, artboardCount) {
+        var targetIndex = transferSettings.specifiedIndex;
+        if (transferSettings.destination === "next") targetIndex = sourceIndex + 1;
+        if (transferSettings.destination === "previous") targetIndex = sourceIndex - 1;
+        if (transferSettings.destination === "new") targetIndex = artboardCount - 1;
+        if (targetIndex < 0 || targetIndex >= artboardCount || targetIndex === sourceIndex) return -1;
+        return targetIndex;
+    }
+
+    /**
+     * 新規アートボードの範囲を求める（元のアートボードと同じ大きさ。すべてのアートボードの右、入らなければ下）
+     * @param {number[][]} artboardRects - いまあるアートボードの範囲
+     * @param {number[]} sourceRect - 大きさと位置の元にするアートボードの範囲
+     * @param {number[]} canvasRect - カンバスの範囲
+     * @returns {number[]|null} 範囲。カンバスに入らなければ null
+     */
+    function findNewArtboardRect(artboardRects, sourceRect, canvasRect) {
+        if (artboardRects.length >= MAX_ARTBOARD_COUNT) return null;
+        var rightEdge = artboardRects[0][2];
+        var bottomEdge = artboardRects[0][3];
+        for (var i = 1; i < artboardRects.length; i++) {
+            rightEdge = Math.max(rightEdge, artboardRects[i][2]);
+            bottomEdge = Math.min(bottomEdge, artboardRects[i][3]);
+        }
+        var artboardWidth = sourceRect[2] - sourceRect[0];
+        var artboardHeight = sourceRect[1] - sourceRect[3];
+        /* カンバスの外に作ると Illustrator が落ちることがあるので、先に確かめる / check first: going off the canvas can crash Illustrator */
+        var newLeft = rightEdge + NEW_ARTBOARD_GAP;
+        if (newLeft + artboardWidth <= canvasRect[2]) {
+            return [newLeft, sourceRect[1], newLeft + artboardWidth, sourceRect[3]];
+        }
+        var newTop = bottomEdge - NEW_ARTBOARD_GAP;
+        if (newTop - artboardHeight >= canvasRect[3]) {
+            return [sourceRect[0], newTop, sourceRect[2], newTop - artboardHeight];
+        }
+        return null;
+    }
+
+    /**
+     * 選択したオブジェクトの送り先と移動量を求める（送り先のないものは除く）
+     * @param {PageItem[]} selectedItems - 選択したオブジェクト
+     * @param {number[]} sourceIndexes - オブジェクトごとの、いまあるアートボードの番号
+     * @param {number[][]} existingRects - いまあるアートボードの範囲
+     * @param {number[]|null} newRect - 新規アートボードの範囲
+     * @param {TransferSettings} transferSettings - ダイアログの設定
+     * @returns {TransferEntry[]} 送り先の一覧
+     */
+    function planTransfer(selectedItems, sourceIndexes, existingRects, newRect, transferSettings) {
+        /* 新規アートボードは最後の番号になる / the new artboard takes the last number */
+        var artboardRects = (transferSettings.destination === "new") ? existingRects.concat([newRect]) : existingRects;
         var transferEntries = [];
-        for (var j = 0; j < selectedItems.length; j++) {
-            var sourceIndex = findArtboardIndex(getItemBounds(selectedItems[j]), artboardRects, activeIndex);
-            var targetIndex = sourceIndex + 1;
-            if (targetIndex >= artboardRects.length) continue;
+        for (var i = 0; i < selectedItems.length; i++) {
+            var sourceRect = artboardRects[sourceIndexes[i]];
+            var targetIndex = getTargetIndex(sourceIndexes[i], transferSettings, artboardRects.length);
+            if (targetIndex < 0) continue;
             /* アートボードの左上からの位置を保つ / keep the distance from the artboard's top-left corner */
             transferEntries.push({
-                item: selectedItems[j],
+                item: selectedItems[i],
                 targetIndex: targetIndex,
-                dx: artboardRects[targetIndex][0] - artboardRects[sourceIndex][0],
-                dy: artboardRects[targetIndex][1] - artboardRects[sourceIndex][1]
+                dx: artboardRects[targetIndex][0] - sourceRect[0],
+                dy: artboardRects[targetIndex][1] - sourceRect[1]
             });
         }
         return transferEntries;
@@ -1882,9 +2126,136 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
             targetItem.translate(entry.dx, entry.dy, true, true, true, true);
             transferredItems.push(targetItem);
         }
-        /* 続けて実行すると、さらに次のアートボードへ進む / running again continues to the following artboard */
+        /* 続けて実行すると、さらに次（前）のアートボードへ進む / running again continues to the following (or preceding) artboard */
         doc.artboards.setActiveArtboardIndex(transferEntries[0].targetIndex);
         doc.selection = transferredItems;
+    }
+
+    // =========================================
+    // カンバスの範囲 / Canvas bounds
+    // =========================================
+
+    var MAX_CANVAS_SIZE = 16383;   /* カンバスの一辺（pt）/ canvas side length */
+
+    /**
+     * カンバスの範囲を測る（作った直後のテキストはカンバスの左上にあるので、一時レイヤーに作って位置を読む）
+     * @param {Document} doc - 対象ドキュメント
+     * @returns {number[]} カンバスの範囲 [左, 上, 右, 下]
+     */
+    function measureCanvasRect(doc) {
+        var savedActiveLayer = doc.activeLayer;
+        var tempLayer = doc.layers.add();
+        try {
+            var probeMatrix = tempLayer.textFrames.add().matrix;
+            var canvasLeft = probeMatrix.mValueTX;
+            var canvasTop = probeMatrix.mValueTY;
+        } finally {
+            tempLayer.remove();
+            doc.activeLayer = savedActiveLayer;
+        }
+        return [canvasLeft, canvasTop, canvasLeft + MAX_CANVAS_SIZE, canvasTop - MAX_CANVAS_SIZE];
+    }
+
+    // =========================================
+    // アートボードの配置図 / Artboard map
+    // =========================================
+
+    /**
+     * 配置図の縮尺と位置を求める（すべてのアートボードが中央に収まるように）
+     * @param {number[][]} mapRects - 描くアートボードの範囲（pt）
+     * @param {number} canvasWidth - 描画域の幅（px）
+     * @param {number} canvasHeight - 描画域の高さ（px）
+     * @returns {function(number[]): number[]} pt の範囲 [左, 上, 右, 下] を px の [左, 上, 幅, 高さ] に直す関数
+     */
+    function createMapTransform(mapRects, canvasWidth, canvasHeight) {
+        var bounds = mapRects[0].slice(0);
+        for (var i = 1; i < mapRects.length; i++) {
+            bounds[0] = Math.min(bounds[0], mapRects[i][0]);
+            bounds[1] = Math.max(bounds[1], mapRects[i][1]);
+            bounds[2] = Math.max(bounds[2], mapRects[i][2]);
+            bounds[3] = Math.min(bounds[3], mapRects[i][3]);
+        }
+        var boundsWidth = bounds[2] - bounds[0];
+        var boundsHeight = bounds[1] - bounds[3];
+        var scale = Math.min((canvasWidth - MAP_INSET * 2) / boundsWidth, (canvasHeight - MAP_INSET * 2) / boundsHeight);
+        var originX = (canvasWidth - boundsWidth * scale) / 2;
+        var originY = (canvasHeight - boundsHeight * scale) / 2;
+        return function (rect) {
+            var left = Math.round(originX + (rect[0] - bounds[0]) * scale);
+            var top = Math.round(originY + (bounds[1] - rect[1]) * scale);
+            return [
+                left,
+                top,
+                Math.max(1, Math.round(originX + (rect[2] - bounds[0]) * scale) - left),
+                Math.max(1, Math.round(originY + (bounds[1] - rect[3]) * scale) - top)
+            ];
+        };
+    }
+
+    /**
+     * アートボードの配置図を描く。送り先のアートボードは赤枠で囲む
+     * @param {ScriptUIGraphics} canvasGraphics - 描画先
+     * @param {number} canvasWidth - 幅（px）
+     * @param {number} canvasHeight - 高さ（px）
+     * @param {{artboardRects: number[][], itemBounds: number[][], targetIndexes: Object}} mapData - アートボードの範囲、選択したオブジェクトの境界、送り先の番号（キー）
+     * @returns {void}
+     */
+    function drawArtboardMap(canvasGraphics, canvasWidth, canvasHeight, mapData) {
+        var toMapRect = createMapTransform(mapData.artboardRects, canvasWidth, canvasHeight);
+        var mapRect;
+        var i;
+        fillThumbnailRect(canvasGraphics, 0, 0, canvasWidth, canvasHeight, MAP_COLORS.backdrop);
+        for (i = 0; i < mapData.artboardRects.length; i++) {
+            mapRect = toMapRect(mapData.artboardRects[i]);
+            fillThumbnailRect(canvasGraphics, mapRect[0], mapRect[1], mapRect[2], mapRect[3], MAP_COLORS.artboard);
+        }
+        for (i = 0; i < mapData.itemBounds.length; i++) {
+            mapRect = toMapRect(mapData.itemBounds[i]);
+            /* アートボードの外にあるオブジェクトが、配置図からはみ出さないように切り詰める / clip objects that reach beyond the map */
+            var clippedLeft = Math.max(0, mapRect[0]);
+            var clippedTop = Math.max(0, mapRect[1]);
+            var clippedWidth = Math.min(canvasWidth, mapRect[0] + mapRect[2]) - clippedLeft;
+            var clippedHeight = Math.min(canvasHeight, mapRect[1] + mapRect[3]) - clippedTop;
+            if (clippedWidth <= 0 || clippedHeight <= 0) continue;
+            fillThumbnailRect(canvasGraphics, clippedLeft, clippedTop, clippedWidth, clippedHeight, MAP_COLORS.object);
+        }
+        var numberFont = getThumbnailFont(canvasGraphics, MAP_NUMBER_SIZE);
+        var numberPen = canvasGraphics.newPen(canvasGraphics.PenType.SOLID_COLOR, MAP_COLORS.number, 1);
+        for (i = 0; i < mapData.artboardRects.length; i++) {
+            mapRect = toMapRect(mapData.artboardRects[i]);
+            strokeThumbnailRect(canvasGraphics, mapRect[0], mapRect[1], mapRect[2], mapRect[3], MAP_COLORS.outline);
+            /* 番号が収まらない小さなアートボードには書かない / skip the number when the artboard is too small for it */
+            var numberText = String(i + 1);
+            var numberSize = measureThumbnailText(canvasGraphics, numberText, numberFont);
+            if (numberSize[0] + 4 > mapRect[2] || numberSize[1] + 2 > mapRect[3]) continue;
+            canvasGraphics.drawString(numberText, numberPen,
+                mapRect[0] + (mapRect[2] - numberSize[0]) / 2, mapRect[1] + (mapRect[3] - numberSize[1]) / 2, numberFont);
+        }
+        /* 隣のアートボードに隠れないよう、赤枠は最後に描く / red frames go last so that neighbors cannot cover them */
+        for (i = 0; i < mapData.artboardRects.length; i++) {
+            if (!mapData.targetIndexes[i]) continue;
+            mapRect = toMapRect(mapData.artboardRects[i]);
+            for (var j = 0; j < TARGET_FRAME_WIDTH; j++) {
+                strokeThumbnailRect(canvasGraphics, mapRect[0] - j, mapRect[1] - j, mapRect[2] + j * 2, mapRect[3] + j * 2, MAP_COLORS.target);
+            }
+        }
+    }
+
+    /**
+     * 今の設定で、配置図に描くものをまとめる
+     * @param {TransferContext} context - 選択とアートボードの情報
+     * @param {TransferSettings} transferSettings - ダイアログの設定
+     * @returns {{artboardRects: number[][], itemBounds: number[][], targetIndexes: Object}} 配置図のデータ
+     */
+    function buildMapData(context, transferSettings) {
+        var artboardRects = context.artboardRects;
+        if (transferSettings.destination === "new") artboardRects = artboardRects.concat([context.newRect]);
+        var targetIndexes = {};
+        for (var i = 0; i < context.sourceIndexes.length; i++) {
+            var targetIndex = getTargetIndex(context.sourceIndexes[i], transferSettings, artboardRects.length);
+            if (targetIndex >= 0) targetIndexes[targetIndex] = true;
+        }
+        return { artboardRects: artboardRects, itemBounds: context.itemBounds, targetIndexes: targetIndexes };
     }
 
     // =========================================
@@ -1892,12 +2263,58 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
     // =========================================
 
     /**
-     * ダイアログを表示し、選んだ処理を返す
-     * @returns {string|null} "duplicate" または "move"。キャンセル時は null
+     * 説明付きのラジオボタンを追加する
+     * @param {Panel|Group} parentContainer - 追加先
+     * @param {string} labelKey - radio / tooltip 共通のキー名
+     * @returns {RadioButton} 追加したラジオボタン
      */
-    function showDialog() {
+    function addRadio(parentContainer, labelKey) {
+        var addedRadio = parentContainer.add("radiobutton", undefined, getLabel("radio." + labelKey));
+        addedRadio.helpTip = getLabel("tooltip." + labelKey);
+        return addedRadio;
+    }
+
+    /**
+     * 選べる送り先を調べる（次・前は、そちらに送れるオブジェクトが1つでもあれば選べる）
+     * @param {number[]} sourceIndexes - オブジェクトごとの、いまあるアートボードの番号
+     * @param {number} artboardCount - アートボードの数
+     * @param {boolean} canAddArtboard - 新規アートボードを作れるなら true
+     * @returns {Object} 送り先の名前をキーにした真偽値
+     */
+    function findAvailableDestinations(sourceIndexes, artboardCount, canAddArtboard) {
+        var availability = { next: false, previous: false, specified: artboardCount > 1, "new": canAddArtboard };
+        for (var i = 0; i < sourceIndexes.length; i++) {
+            if (sourceIndexes[i] < artboardCount - 1) availability.next = true;
+            if (sourceIndexes[i] > 0) availability.previous = true;
+        }
+        return availability;
+    }
+
+    /**
+     * 最初に選ぶ送り先を決める（前回の送り先。選べなければ、次・前・新規の順で選べるもの）
+     * @param {string} savedDestination - 前回の送り先
+     * @param {Object} availability - findAvailableDestinations() の結果
+     * @returns {string} 送り先の名前
+     */
+    function pickInitialDestination(savedDestination, availability) {
+        var candidates = [savedDestination, "next", "previous", "new"];
+        for (var i = 0; i < candidates.length; i++) {
+            if (availability[candidates[i]]) return candidates[i];
+        }
+        return "specified";
+    }
+
+    /**
+     * ダイアログを表示し、選んだ設定を返す
+     * @param {Document} doc - 対象ドキュメント
+     * @param {TransferContext} context - 選択とアートボードの情報
+     * @param {Object} availability - findAvailableDestinations() の結果
+     * @returns {TransferSettings|null} 設定。キャンセル時は null
+     */
+    function showDialog(doc, context, availability) {
         var settingsStore = createSettingsStore(SCRIPT_NAME, "persistent");
         var savedSettings = settingsStore.load(DEFAULT_SETTINGS);
+        var initialDestination = pickInitialDestination(savedSettings.destination, availability);
 
         var dialog = new Window("dialog", getLabel("dialog.title"));
         setupWindow(dialog);
@@ -1905,12 +2322,66 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         /* 処理パネル / Action panel */
         var modePanel = dialog.add("panel", undefined, getLabel("panel.transferMode"));
         setupPanel(modePanel, 6);
-        var duplicateRadio = modePanel.add("radiobutton", undefined, getLabel("radio.duplicate"));
-        duplicateRadio.helpTip = getLabel("tooltip.duplicate");
-        var moveRadio = modePanel.add("radiobutton", undefined, getLabel("radio.move"));
-        moveRadio.helpTip = getLabel("tooltip.move");
-        moveRadio.value = (savedSettings.transferMode === "move");
-        duplicateRadio.value = !moveRadio.value;
+        var modeRow = modePanel.add("group");
+        setupRow(modeRow, "left");
+        var duplicateRadio = addRadio(modeRow, "duplicate");
+        var moveRadio = addRadio(modeRow, "move");
+        var isMoveInitially = (savedSettings.transferMode === "move");
+        duplicateRadio.value = !isMoveInitially;
+        moveRadio.value = isMoveInitially;
+
+        /* 送り先パネル / Destination panel */
+        var destinationPanel = dialog.add("panel", undefined, getLabel("panel.destination"));
+        setupPanel(destinationPanel, 6);
+
+        /* アートボードの一覧は［アートボードを指定］のすぐ下に置き、ラジオボタンは1つのパネルの直下に並べて排他にする
+           The list sits right below its radio button; the radios share one parent so they stay exclusive */
+        var destinationRadios = {};
+        var artboardDropdown = null;
+        var destinationKeys = ["next", "previous", "specified", "new"];
+        for (var i = 0; i < destinationKeys.length; i++) {
+            var destinationKey = destinationKeys[i];
+            var destinationRadio = addRadio(destinationPanel, destinationKey);
+            destinationRadio.enabled = availability[destinationKey];
+            destinationRadio.value = (destinationKey === initialDestination);
+            destinationRadios[destinationKey] = destinationRadio;
+            if (destinationKey === "specified") artboardDropdown = addArtboardDropdown(destinationPanel, doc, context.sourceIndexes[0]);
+        }
+        artboardDropdown.enabled = (initialDestination === "specified");
+
+        /**
+         * ダイアログの今の設定を読む
+         * @returns {TransferSettings} 設定
+         */
+        function readSettings() {
+            var destination = "next";
+            for (var key in destinationRadios) {
+                if (destinationRadios[key].value) destination = key;
+            }
+            return {
+                transferMode: moveRadio.value ? "move" : "duplicate",
+                destination: destination,
+                specifiedIndex: artboardDropdown.selection.index
+            };
+        }
+
+        /* アートボードの配置図 / Artboard map */
+        var mapCanvas = addThumbnailCanvas(dialog, MAP_SIZE, function (canvasGraphics, canvasWidth, canvasHeight) {
+            drawArtboardMap(canvasGraphics, canvasWidth, canvasHeight, buildMapData(context, readSettings()));
+        }, true);
+        mapCanvas.helpTip = getLabel("tooltip.map");
+
+        /**
+         * 送り先に合わせて、一覧の有効・無効と配置図の赤枠を更新する
+         * @returns {void}
+         */
+        function refresh() {
+            artboardDropdown.enabled = destinationRadios.specified.value;
+            redrawThumbnailCanvas(mapCanvas);
+        }
+
+        artboardDropdown.onChange = refresh;
+        for (var radioKey in destinationRadios) destinationRadios[radioKey].onClick = refresh;
 
         /* ボタン / Buttons */
         var buttonRow = addButtonRow(dialog);
@@ -1922,14 +2393,82 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         prepareDialogWindow(dialog, SCRIPT_NAME);
         if (dialog.show() !== 1) return null;
 
-        var transferMode = moveRadio.value ? "move" : "duplicate";
-        settingsStore.save({ transferMode: transferMode });
-        return transferMode;
+        var transferSettings = readSettings();
+        /* アートボードの番号はドキュメントごとに異なるので覚えない / the artboard number depends on the document, so it is not kept */
+        settingsStore.save({
+            transferMode: transferSettings.transferMode,
+            destination: transferSettings.destination
+        });
+        return transferSettings;
+    }
+
+    /**
+     * アートボードの一覧を追加する。初期値は、最初のオブジェクトの次（なければ前）のアートボード
+     * @param {Panel} parentPanel - 追加先
+     * @param {Document} doc - 対象ドキュメント
+     * @param {number} sourceIndex - 最初のオブジェクトのあるアートボードの番号
+     * @returns {DropDownList} 追加した一覧
+     */
+    function addArtboardDropdown(parentPanel, doc, sourceIndex) {
+        var artboardCount = doc.artboards.length;
+        var artboardTitles = [];
+        for (var i = 0; i < artboardCount; i++) artboardTitles.push((i + 1) + ": " + doc.artboards[i].name);
+        var artboardRow = parentPanel.add("group");
+        setupRow(artboardRow, "left");
+        artboardRow.margins = [ARTBOARD_DROPDOWN_INDENT, 0, 0, 0];
+        var artboardDropdown = artboardRow.add("dropdownlist", undefined, artboardTitles);
+        artboardDropdown.preferredSize.width = ARTBOARD_DROPDOWN_WIDTH;
+        artboardDropdown.helpTip = getLabel("tooltip.specified");
+        artboardDropdown.selection = (sourceIndex < artboardCount - 1) ? sourceIndex + 1 : Math.max(0, sourceIndex - 1);
+        return artboardDropdown;
     }
 
     // =========================================
     // メイン処理 / Main
     // =========================================
+
+    /**
+     * 送り先をダイアログで選び、複製または移動する
+     * @param {Document} doc - 対象ドキュメント
+     * @param {PageItem[]} selectedItems - 選択したオブジェクト
+     * @returns {void}
+     */
+    function runTransfer(doc, selectedItems) {
+        var artboardRects = readArtboardRects(doc);
+        var itemBounds = [];
+        for (var i = 0; i < selectedItems.length; i++) itemBounds.push(getItemBounds(selectedItems[i]));
+        var sourceIndexes = findSourceIndexes(itemBounds, artboardRects, doc.artboards.getActiveArtboardIndex());
+        var newRect = findNewArtboardRect(artboardRects, artboardRects[sourceIndexes[0]], measureCanvasRect(doc));
+        var availability = findAvailableDestinations(sourceIndexes, artboardRects.length, newRect !== null);
+        if (!availability.specified && !availability["new"]) {
+            alert(getLabel("alert.noDestination"));
+            return;
+        }
+
+        var transferSettings = showDialog(doc, {
+            artboardRects: artboardRects,
+            newRect: newRect,
+            sourceIndexes: sourceIndexes,
+            itemBounds: itemBounds
+        }, availability);
+        if (!transferSettings) return;
+
+        var transferEntries = planTransfer(selectedItems, sourceIndexes, artboardRects, newRect, transferSettings);
+        /* 次・前は送れるときだけ選べるので、空になるのは指定のときだけ / only a specified artboard can leave nothing to send */
+        if (transferEntries.length === 0) {
+            alert(getLabel("alert.alreadyThere"));
+            return;
+        }
+        if (transferSettings.destination === "new") doc.artboards.add(newRect);
+        applyTransfer(doc, transferEntries, transferSettings.transferMode === "duplicate");
+
+        var skippedCount = selectedItems.length - transferEntries.length;
+        if (skippedCount > 0) {
+            app.redraw();
+            var skippedKey = (transferSettings.destination === "specified") ? "alert.skippedSame" : "alert.skippedEdge";
+            alert(getLabel(skippedKey, { count: skippedCount }));
+        }
+    }
 
     /**
      * メイン処理
@@ -1952,20 +2491,7 @@ var SCRIPT_NAME = getScriptMetaValue("X-com.swwwitch-Script-Name") || decodeURI(
         var savedCoordinateSystem = app.coordinateSystem;
         app.coordinateSystem = CoordinateSystem.DOCUMENTCOORDINATESYSTEM;
         try {
-            var transferEntries = planTransfer(doc, selectedItems);
-            if (transferEntries.length === 0) {
-                alert(getLabel("alert.noNextArtboard"));
-                return;
-            }
-            var transferMode = showDialog();
-            if (!transferMode) return;
-            applyTransfer(doc, transferEntries, transferMode === "duplicate");
-
-            var skippedCount = selectedItems.length - transferEntries.length;
-            if (skippedCount > 0) {
-                app.redraw();
-                alert(getLabel("alert.skippedItems", { count: skippedCount }));
-            }
+            runTransfer(doc, selectedItems);
         } finally {
             app.coordinateSystem = savedCoordinateSystem;
         }

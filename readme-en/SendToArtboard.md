@@ -1,0 +1,45 @@
+# Duplicate or move selected objects to another artboard
+
+[![Direct](https://img.shields.io/badge/Direct%20Link-SendToArtboard.jsx-ffcc00.svg)](https://github.com/swwwitch/illustrator-scripts/blob/master/jsx/artboard/SendToArtboard.jsx)
+
+[![Japanese](https://img.shields.io/badge/README-Japanese-4b8bbe.svg)](https://github.com/swwwitch/illustrator-scripts/blob/master/readme-ja/SendToArtboard.md)
+
+[![Direct](https://img.shields.io/badge/Back%20to%20home-All%20scripts-cccccc.svg)](https://github.com/swwwitch/illustrator-scripts/blob/master/README.md)
+
+---
+
+### Overview
+
+Duplicates or moves the selected objects to the same position on the next, previous, a specified or a new artboard.
+
+### Main Features
+
+- Choose Duplicate or Move in the dialog box
+- Send to the Next artboard, the Previous artboard, a Specified artboard (chosen from a list of numbers and names) or a New artboard
+- New artboard creates an artboard the same size as the one the objects are on, to the right of all artboards (or below them if there is no room)
+- Shows the artboard layout in the dialog box, with the destination artboards framed in red (and the positions of the selected objects)
+- The action and the destination are remembered (the number of the specified artboard is not)
+- Keeps the distance from the artboard's top-left corner
+- When objects on several artboards are selected, each goes to the artboard after (or before) its own
+- The duplicated or moved objects are selected afterward, so running the script again continues to the following (or preceding) artboard
+
+### How to Use
+
+1. Select the objects
+2. Run the script and choose the Action and the Destination
+3. Check the destination framed in red and click OK
+
+### Notes
+
+- "Next" and "Previous" follow the order in the Artboards panel
+- Objects with no destination (next from the last artboard, previous from the first) are left as they are; the script does not wrap around
+- Objects already on the specified artboard are left as they are
+- With New artboard, objects selected on several artboards all go to one new artboard, sized after the artboard of the first (frontmost) selected object
+- Change the gap before the new artboard (20 pt by default) with `NEW_ARTBOARD_GAP` at the top of the script
+- Objects outside every artboard are treated as being on the current artboard
+- Each copy goes on the same layer as its original, directly in front of it
+
+### Update History
+
+- v1.1.0 (2027-01-02): Added Previous artboard, Specified artboard and New artboard as destinations. The dialog box now shows the artboard layout with the destinations framed in red. Duplicate and Move now sit side by side. Renamed the file from DuplicateToNextArtboard to SendToArtboard
+- v1.0.0 (2027-01-02): Initial version
